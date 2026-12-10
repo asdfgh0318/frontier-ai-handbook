@@ -194,8 +194,8 @@ button.node { text-align: left; }
 .map-legend { margin-left: auto; display: flex; flex-wrap: wrap; gap: .9rem; font-size: .78rem; color: var(--muted); }
 .map-body { display: grid; grid-template-columns: minmax(0, 1fr) 350px; }
 .map-stage { position: relative; height: clamp(420px, 72vh, 860px); background: var(--bg); overflow: hidden; }
-.map-svg { width: 100%; height: 100%; display: block; touch-action: none; cursor: grab; user-select: none; -webkit-user-select: none; }
-.map-svg.is-panning { cursor: grabbing; }
+.map-svg { width: 100%; height: 100%; display: block; touch-action: none; cursor: default; user-select: none; -webkit-user-select: none; }
+.map-svg.is-panning { cursor: move; }
 .map-zoom { position: absolute; right: .7rem; bottom: .7rem; display: grid; gap: .3rem; }
 .map-list { display: none; height: 100%; overflow: auto; padding: .5rem 1rem 1.5rem; }
 [data-view="list"] .map-svg, [data-view="list"] .map-zoom { display: none; }

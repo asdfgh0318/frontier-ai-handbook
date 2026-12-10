@@ -393,12 +393,12 @@
     canvas.addEventListener('pointerdown', function (e) {
       var q = pos(e); moved = false;
       active = o.hit ? o.hit(q.x, q.y, q.px, q.py) : null;
-      if (active != null) { canvas.setPointerCapture(e.pointerId); canvas.style.cursor = 'grabbing'; e.preventDefault(); }
+      if (active != null) { canvas.setPointerCapture(e.pointerId); canvas.style.cursor = 'pointer'; e.preventDefault(); }
     });
     canvas.addEventListener('pointermove', function (e) {
       var q = pos(e);
       if (active != null) { moved = true; if (o.drag) o.drag(active, q.x, q.y, q.px, q.py); return; }
-      if (o.hit) canvas.style.cursor = o.hit(q.x, q.y, q.px, q.py) != null ? 'grab' : (o.click ? 'crosshair' : '');
+      if (o.hit) canvas.style.cursor = o.hit(q.x, q.y, q.px, q.py) != null ? 'pointer' : (o.click ? 'crosshair' : '');
       if (o.move) o.move(q.x, q.y, q.px, q.py);
     });
     function up(e) {
