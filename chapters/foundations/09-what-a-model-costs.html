@@ -262,7 +262,7 @@
         ctx.fillStyle = bytes > 23e9 ? t.series[1] : t.series[2]; ctx.fillRect(x0, y + 5, fx(bytes) - x0, rowH - 10);
         ctx.strokeStyle = t.ink; ctx.lineWidth = 2; ctx.beginPath(); ctx.moveTo(fx(23e9), y); ctx.lineTo(fx(23e9), y + rowH); ctx.stroke();
         ctx.textAlign = 'center'; ctx.font = '11px ' + t.font; ctx.fillStyle = t.muted; ctx.textBaseline = 'top';
-        ctx.fillText('23 GB', fx(23e9), y + rowH + 2); ctx.fillText('1 kB', x0 + 10, y + rowH + 2); ctx.fillText('1 MB', fx(1e6), y + rowH + 2); ctx.fillText('1 GB', fx(1e9), y + rowH + 2);
+        ctx.fillText('23 GB', fx(23e9), y + rowH + 2); ctx.fillText('1 kB', x0 + 10, y + rowH + 2); ctx.fillText('1 MB', fx(1e6), y + rowH + 2);
         ctx.restore();
         f.readout.textContent = r.P.name + ' vocabulary ' + r.P.V.toLocaleString('en-US') + ', width ' + r.d.toLocaleString('en-US') + ', ' + s.L + ' blocks: ' + human(r.total) + ' parameters × ' + s.bits + ' bits = ' + gb(bytes) +
           (bytes > 23e9 ? '   (does not fit in 23 GB)' : '   (fits in 23 GB)');
@@ -271,7 +271,7 @@
       s.$on(function () { if (s.preset !== last) { last = s.preset; s.$set({ d: PRE[s.preset].d, L: PRE[s.preset].L }); } c.redraw(); });
       Viz.select(f.controls, { label: 'Preset', state: s, key: 'preset', options: Object.keys(PRE).map(function (k) { return { value: k, label: PRE[k].name }; }) });
       Viz.slider(f.controls, { label: 'width d', min: 0, max: WIDTHS.length - 1, step: 1, state: s, key: 'd', format: function (i) { return WIDTHS[i].toLocaleString('en-US'); } });
-      Viz.slider(f.controls, { label: 'blocks L', min: 1, max: 96, step: 1, state: s, key: 'L' });
+      Viz.slider(f.controls, { label: 'blocks L', min: 1, max: 96, step: 1, state: s, key: 'L', format: function (v) { return String(Math.round(v)); } });
       Viz.select(f.controls, { label: 'Bits per parameter', state: s, key: 'bits', options: ['32', '16', '8', '4'] });
     })();
     </script>
@@ -407,7 +407,7 @@
       <strong>Read the source</strong>
       <ul>
         <li><a href="https://github.com/karpathy/nanochat">karpathy/nanochat</a>, <code>README.md</code>: the cost paragraph at the top (the $48 figure and its basis, "~$3/GPU/hr") and the leaderboard table.<a class="cite" href="#src-nanochat">nanochat</a></li>
-        <li><a href="https://github.com/karpathy/build-nanogpt">karpathy/build-nanogpt</a>, <code>train_gpt2.py</code>: search for <code>torch.autocast</code>. One line switches the forward pass to bfloat16: <code>torch.autocast(device_type=device_type, dtype=torch.bfloat16)</code>.<a class="cite" href="#src-build-nanogpt">build-nanogpt</a></li>
+        <li><a href="https://github.com/karpathy/build-nanogpt">karpathy/build-nanogpt</a>, <code>train_gpt2.py</code>: search for <code>torch.autocast</code>. One line switches the forward pass to bfloat16; its arguments are <code>device_type=device_type</code> and <code>dtype=torch.bfloat16</code>.<a class="cite" href="#src-build-nanogpt">build-nanogpt</a></li>
       </ul>
     </aside>
   </section>

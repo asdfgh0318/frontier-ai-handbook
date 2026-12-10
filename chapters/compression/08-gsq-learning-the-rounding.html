@@ -206,7 +206,11 @@ print(soft_weight(np.array([0.0, 2.0, 1.0, -1.0]), 0.5))
     </div>
     <p>All rows are from the paper.<a class="cite" href="#src-gsq">gsq</a> The 5-logit shift rests on an observation the paper states: "each coordinate typically remains close to its initialized quantized value, and large jumps across the quantization grid rarely happen".<a class="cite" href="#src-gsq">gsq</a></p>
 
+    <div class="recall" data-prompt="compression.gsq.what-is-learned"></div>
+
     <p>The starting point matters. The paper ran 2-bit GSQ on an 8B model from three starts and scored the results on five multiple-choice tests: 36.29 on average from random codes, 65.32 from round-to-nearest, 65.54 from GPTQ. Its conclusion: "GSQ needs a meaningful initial assignment, though not GPTQ specifically".<a class="cite" href="#src-gsq">gsq</a> GSQ is a refinement of a rounding, with far more freedom than GPTQ's single pass. It is not a search from nothing.</p>
+
+    <div class="recall" data-prompt="compression.gsq.initialization"></div>
 
     <p>What it achieves, from the paper's main table (average accuracy on five multiple-choice tests; the bit counts exclude tensors that were not quantized):<a class="cite" href="#src-gsq">gsq</a></p>
     <div class="table-wrap">
@@ -226,8 +230,6 @@ print(soft_weight(np.array([0.0, 2.0, 1.0, -1.0]), 0.5))
     </div>
     <p>Read it in two directions. Against other methods that produce the same simple format, GSQ is far ahead at 2 bits: 68.55 against 37.53 for GPTQ on the 8B model. Against QTIP, which uses a more elaborate code (<a class="node" data-node="compression.codebook-quantization"></a> explains why such formats round better), GSQ is close and still slightly behind. That is how the release card summarizes it: GSQ "closes most of the gap between scalar and vector quantization at 2 to 3 bits while remaining deployable in standard scalar formats".<a class="cite" href="#src-gguf-card">gguf-card</a> The simple format is the point, because it decodes fast: with 2-bit GSQ weights the paper measures 374 tokens per second per GPU on a 70B model, against 60.3 for the 16-bit original, which needed four GPUs to fit.<a class="cite" href="#src-gsq">gsq</a></p>
 
-    <div class="recall" data-prompt="compression.gsq.what-is-learned"></div>
-    <div class="recall" data-prompt="compression.gsq.initialization"></div>
     <div class="recall" data-prompt="compression.gsq.vs-gptq"></div>
   </section>
 

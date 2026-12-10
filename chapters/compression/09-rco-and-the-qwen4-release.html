@@ -66,7 +66,7 @@
       var f = Viz.figure('#fig-alloc', { title: 'Spend 64.6 bits on 8 tensors' });
       var ROW = 44, c = Viz.canvas(f.stage, { height: ROW * 8 + 8, label: 'Eight rows, one per tensor, with the bits spent on each and buttons to change its type' });
       c.draw = function () {
-        var t = Viz.theme(), ctx = c.ctx, L = 86, R = c.w - 104, i;
+        var t = Viz.theme(), ctx = c.ctx, L = 86, R = c.w - 150, i;
         for (i = 0; i < 8; i++) {
           var y = 4 + i * ROW, w = W[i] * COST[pick[i]] / 24 * (R - L);
           ctx.fillStyle = t.ink; ctx.font = '12px ' + t.font; ctx.textAlign = 'left'; ctx.textBaseline = 'middle';
@@ -183,7 +183,7 @@
       </div>
     </div>
 
-    <figure id="fig-manifold" data-caption="Two tensors (sizes 1 and 3), two types each (2 and 4 bits). Horizontal: how strongly tensor 1 prefers 4 bits (a logit difference); vertical: the same for tensor 2. The curve is every setting whose expected cost is exactly 11 bits. Shading: an invented loss, darker is lower."></figure>
+    <figure id="fig-manifold" data-caption="Two tensors (sizes 1 and 3), two types each (2 and 4 bits). Horizontal: how strongly tensor 1 prefers 4 bits (a logit difference); vertical: the same for tensor 2. The curve is every setting whose expected cost is exactly 11 bits. Shading: an invented loss; the readout gives its value at the point."></figure>
     <script>
     (function () {
       function sg(x) { return 1 / (1 + Math.exp(-x)); }
@@ -202,7 +202,7 @@
       function retract(x, y) { var lo = -8, hi = 8, i; for (i = 0; i < 60; i++) { var m = (lo + hi) / 2; if (C(x + m, y + m) > B) hi = m; else lo = m; } return (lo + hi) / 2; }
       function next() {
         var tg = tangent();
-        if (s.plain) { from = [s.x, s.y]; moved = null; s.x -= LR * tg.g[0]; s.y -= LR * tg.g[1]; s.steps++; return; }
+        if (s.plain) { from = [s.x, s.y]; moved = null; s.x -= 0.4 * tg.g[0]; s.y -= 0.4 * tg.g[1]; s.steps++; return; }
         if (s.phase === 0) { s.phase = 1; }
         else if (s.phase === 1) { from = [s.x, s.y]; moved = [s.x - LR * tg.t[0], s.y - LR * tg.t[1]]; s.x = moved[0]; s.y = moved[1]; s.phase = 2; }
         else { var t = retract(s.x, s.y); s.x += t; s.y += t; s.phase = 0; s.steps++; }
@@ -259,7 +259,7 @@
         <thead><tr><th>Method at 2.25 bits on average</th><th class="num">Perplexity, text 1</th><th class="num">Perplexity, text 2</th><th>Search time</th></tr></thead>
         <tbody>
           <tr><td>RCO</td><td class="num">20.47</td><td class="num">32.45</td><td>62 to 215 minutes</td></tr>
-          <tr><td>EvoPress (evolutionary search)</td><td class="num">21.40</td><td class="num">33.92</td><td>11 to 14 hours</td></tr>
+          <tr><td>EvoPress</td><td class="num">21.40</td><td class="num">33.92</td><td>11 to 14 hours</td></tr>
           <tr><td>IMPQ</td><td class="num">24.18</td><td class="num">38.68</td><td></td></tr>
           <tr><td>HIGGS</td><td class="num">32.07</td><td class="num">53.61</td><td>about 2 hours</td></tr>
         </tbody>
@@ -268,7 +268,6 @@
     <p>And its own caveat: "By 3.5–4.0 bits surrogate methods already solve the problem well (HIGGS within 3% of RCO), and RCO's edge is wall-clock time."<a class="cite" href="#src-rco">rco</a> A careful allocation matters most where bits are scarcest. The search runs on a single GPU of 24 to 48 GB in the paper's experiments, but its default calibration set needs about 159 GB of ordinary memory to hold the original model's outputs.<a class="cite" href="#src-rco">rco</a></p>
 
     <div class="recall" data-prompt="compression.rco.exact-meaning"></div>
-    <div class="recall" data-prompt="compression.rco.where-it-helps"></div>
   </section>
 
   <section id="release">
@@ -294,7 +293,7 @@
       </div>
     </div>
 
-    <figure id="fig-heat" data-caption="The allocation of one released build, read from the release's own allocation files. Columns: layers 0 to 39. Rows: the four searched tensor kinds. Lighter is fewer bits per weight. Tap a cell or use the layer control."></figure>
+    <figure id="fig-heat" data-caption="The allocation of one released build, read from the release's own allocation files. Columns: layers 0 to 39. Rows: the four searched tensor kinds. The shade encodes bits per weight (the two expert rows and the two attention rows each have their own shade scale); the readout gives the exact type. Tap a cell or use the controls."></figure>
     <script>
     (function () {
       var TYPES = ['IQ1_S', 'IQ1_M', 'IQ2_XXS', 'IQ2_XS', 'IQ2_S', 'IQ3_XXS', 'IQ3_S', 'IQ4_XS', 'Q4_K', 'Q5_K', 'Q6_K', 'Q8_0'];
@@ -343,7 +342,7 @@
     })();
     </script>
 
-    <p>Things to read off the real data. The routed experts sit between 1.56 and 3.44 bits, the attention tensors between 4.25 and 8.5: the search spends where a bit is cheap (2.3 billion weights) and saves where it is expensive (32.2 billion). Within the experts, the first layers get the fewest bits in every build, and neighboring layers often get quite different types: this is not a pattern a hand-written rule would produce. The granularity is per layer because, as the card says, a type per individual expert is something "GGUF cannot express".<a class="cite" href="#src-gguf-card">gguf-card</a></p>
+    <p>Things to read off the real data. The routed experts sit between 1.56 and 3.44 bits, the attention tensors between 4.25 and 8.5: the search spends where a bit is cheap (2.3 billion weights) and saves where it is expensive (32.2 billion). Within the experts, the gate and up matrices of the first few layers get among the fewest bits in every build, and neighboring layers often get quite different types: this is not a pattern a hand-written rule would produce. The granularity is per layer because, as the card says, a type per individual expert is something "GGUF cannot express".<a class="cite" href="#src-gguf-card">gguf-card</a></p>
 
     <aside class="callout warn">
       <strong>What is not established</strong>

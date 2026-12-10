@@ -1,0 +1,355 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>From base model to assistant · Frontier AI Handbook</title>
+<link rel="stylesheet" href="../../assets/style.css">
+<script src="../../assets/core.js"></script>
+<script src="../../data/map-foundations.js"></script>
+<script src="../../data/map-training.js"></script>
+<script src="../../data/map-compression.js"></script>
+<script src="../../data/map-inference.js"></script>
+<script src="../../data/map-harness.js"></script>
+<script src="../../data/map-compute.js"></script>
+<script src="../../assets/viz.js"></script>
+<script src="../../assets/lesson.js"></script>
+<script src="../../assets/chapter.js"></script>
+</head>
+<body>
+<article class="chapter">
+
+  <header>
+    <h1>From base model to assistant</h1>
+    <p class="lede">After this chapter you can say what happens to a model between pretraining and release, count the trainable parameters of a LoRA adapter and say where its memory saving comes from, explain what a student model learns from a teacher's probabilities, and judge a claim that reinforcement learning improved a model.</p>
+  </header>
+
+  <section id="question">
+    <h2>A model that continues text is not yet a model that answers</h2>
+    <p>Everything so far produced one thing: a network trained to continue internet text. Karpathy calls the result "an internet text token simulator" and adds that this "is not by itself useful yet because what we want is what's called an assistant".<a class="cite" href="#src-t-deep">t-deep</a></p>
+    <div class="predict" id="open">
+      <p class="ask">You give such a base model the text "What is the capital of France?" and let it continue. Describe one plausible continuation that is not an answer, and say what you would change in training to get answers.</p>
+      <div class="reveal"><p>Keep it. The next section says what is changed, and what it costs compared with pretraining.</p></div>
+    </div>
+  </section>
+
+  <section id="fine-tuning">
+    <h2>Fine-tuning: the same loop, a different starting point</h2>
+    <p>Two names. <span class="term">Fine-tuning</span> is training that starts from the weights of an already trained model. <span class="term">Post-training</span> is the collective name for the stages that turn a pretrained base model into a released assistant.</p>
+    <p>Nothing about the loop of the first chapter changes. The <code>nanoGPT</code> README says it in one sentence: "Finetuning is no different than training, we just make sure to initialize from a pretrained model and train with a smaller learning rate."<a class="cite" href="#src-nanogpt">nanogpt</a> What changes is the data. A base model asked a question may continue with more questions, or with the rest of a web page that happened to start that way, because that is what follows such text on the internet. Fine-tune it on conversations in which a question is followed by a good answer, and it continues the same way. You wrote: <span class="echo" data-from="open"></span>.</p>
+    <div class="recall" data-prompt="training.fine-tuning.definition"></div>
+    <p>The paper that made this standard is InstructGPT (2022). Its starting observation: "Making language models bigger does not inherently make them better at following a user's intent." Its first step is plain supervised fine-tuning on human-written demonstrations. Its result: outputs of a 1.3-billion-parameter fine-tuned model were preferred by raters to those of the 175-billion-parameter GPT-3.<a class="cite" href="#src-instruct">instruct</a></p>
+    <p>Post-training is cheap next to pretraining. DeepSeek's cost table for DeepSeek-V3, at an assumed $2 per H800 GPU-hour, reads: pre-training $5.328M, context extension $0.238M, post-training $0.01M, total $5.576M. The paper adds that this covers the official training run only, "excluding the costs associated with prior research and ablation experiments".<a class="cite" href="#src-dsv3">dsv3</a> Pretraining is 95.6% of that table.</p>
+    <div class="recall" data-prompt="training.fine-tuning.cost-split"></div>
+    <aside class="callout key">
+      <strong>Key idea</strong>
+      <p>Pretraining gives a model its knowledge and almost all of its cost. Post-training gives it its behavior, with the same loop, a smaller learning rate and far less data.</p>
+    </aside>
+  </section>
+
+  <section id="lora">
+    <h2>LoRA: train a small matrix beside a frozen one</h2>
+    <p>Two names. The <span class="term">rank</span> of a matrix is the number of independent directions it can produce as output: a rank-1 matrix maps every input onto a single line. A <span class="term">LoRA adapter</span> (low-rank adaptation) is a pair of small matrices <span class="math"><b>B</b></span> and <span class="math"><b>A</b></span> trained beside a frozen weight matrix <span class="math"><b>W</b><sub>0</sub></span>, so that the layer computes<a class="cite" href="#src-lora">lora</a></p>
+    <p class="math-block">y = W<sub>0</sub>x + B(Ax),   B: d × r,   A: r × k</p>
+    <p>with <span class="math">r</span> much smaller than <span class="math">d</span> and <span class="math">k</span>. The product <span class="math"><b>B</b><b>A</b></span> has the shape of <span class="math"><b>W</b><sub>0</sub></span> and rank at most <span class="math">r</span>. The bet is that the change a fine-tuning task needs is low-rank, so that a small <span class="math">r</span> can express it. The figure makes that bet testable on an 8 × 8 matrix: the needed change is built to have rank 2, and gradient descent trains an adapter of the rank you pick.</p>
+    <div class="predict" id="predict-lora" data-for="fig-lora">
+      <p class="ask">The change the task needs has rank 2. You train adapters of rank 1, 2 and 4. Which of them can drive the error to zero?</p>
+      <ul class="options">
+        <li>Only rank 4: more parameters always fit better</li>
+        <li data-correct>Rank 2 and rank 4, but not rank 1</li>
+        <li>All three, given enough steps</li>
+      </ul>
+      <div class="reveal"><p>Rank 2 and rank 4. The rank-1 adapter stops at an error of 0.445 however long it trains: it can only produce a change along one direction, and the needed change has two. The rank-4 adapter reaches zero too and uses twice the parameters of rank 2 for nothing. Step the rank up and down, and drag "Training steps" back to 0 to see where every adapter starts.</p></div>
+    </div>
+    <figure id="fig-lora" data-caption="Left: the change the task needs, an 8 × 8 matrix of rank 2. Middle: the adapter's product B·A after the chosen number of gradient steps. Right: what is still missing. Blue is negative, red positive."></figure>
+    <script>
+    (function () {
+      var n = 8, STEPS = 200, LR = 0.05;
+      function rng(seed) { var q = seed >>> 0; return function () { q = (Math.imul(q, 1664525) + 1013904223) >>> 0; return q / 4294967296; }; }
+      function gauss(r) { var u = 0; for (var i = 0; i < 6; i++) u += r(); return (u - 3) * 1.41; }
+      function mat(r, c, fn) { var M = []; for (var i = 0; i < r; i++) { M.push([]); for (var j = 0; j < c; j++) M[i].push(fn(i, j)); } return M; }
+      function mul(A, B) { return mat(A.length, B[0].length, function (i, j) { var q = 0; for (var k = 0; k < B.length; k++) q += A[i][k] * B[k][j]; return q; }); }
+      var r0 = rng(7), U = mat(n, 2, function () { return gauss(r0); }), Vt = mat(2, n, function () { return gauss(r0); });
+      var D = mul(U, Vt).map(function (row) { return row.map(function (v) { return v * 0.5; }); });      // the needed change, rank 2
+      // Train B (n x r) and A (r x n) by gradient descent on ||B A - D||^2 / 2; keep every step.
+      function train(rank) {
+        var r1 = rng(11), B = mat(n, rank, function () { return 0; }), A = mat(rank, n, function () { return gauss(r1) * 0.3; }), hist = [];
+        for (var st = 0; st <= STEPS; st++) {
+          var P = mul(B, A), R = mat(n, n, function (i, j) { return P[i][j] - D[i][j]; }), e = 0, d = 0, i, j, k;
+          for (i = 0; i < n; i++) for (j = 0; j < n; j++) { e += R[i][j] * R[i][j]; d += D[i][j] * D[i][j]; }
+          hist.push({ P: P, R: R, err: Math.sqrt(e / d) });
+          var gB = mat(n, rank, function (i, k) { var q = 0; for (var j = 0; j < n; j++) q += R[i][j] * A[k][j]; return q; });
+          var gA = mat(rank, n, function (k, j) { var q = 0; for (var i = 0; i < n; i++) q += B[i][k] * R[i][j]; return q; });
+          for (i = 0; i < n; i++) for (k = 0; k < rank; k++) B[i][k] -= LR * gB[i][k];
+          for (k = 0; k < rank; k++) for (j = 0; j < n; j++) A[k][j] -= LR * gA[k][j];
+        }
+        return hist;
+      }
+      var cache = {};
+      var s = Viz.state({ rank: 1, step: STEPS });
+      var f = Viz.figure('#fig-lora', { title: 'Fitting a rank-2 change with a rank-r adapter' });
+      var c = Viz.canvas(f.stage, { height: 170, label: 'Three heatmaps: the needed change, the adapter product, and the difference' });
+      c.draw = function () {
+        var t = Viz.theme(), h = (cache[s.rank] = cache[s.rank] || train(s.rank))[s.step], w = (c.w - 24) / 3, ctx = c.ctx;
+        var opt = { scale: Viz.scale.diverging, domain: [-1.05, 1.05], gap: 1, h: 140 };
+        [[D, 'needed change'], [h.P, 'adapter B·A'], [h.R.map(function (row) { return row.map(function (v) { return -v; }); }), 'still missing']].forEach(function (q, i) {
+          var o = { scale: opt.scale, domain: opt.domain, gap: 1, x: 6 + i * (w + 6), y: 0, w: w, h: Math.min(w, 140) };
+          Viz.heatmap(c, q[0], o);
+          ctx.save(); ctx.fillStyle = t.muted; ctx.font = '12px ' + t.font; ctx.textAlign = 'center'; ctx.textBaseline = 'top';
+          ctx.fillText(q[1], 6 + i * (w + 6) + Math.min(w, 140) / 2, Math.min(w, 140) + 6); ctx.restore();
+        });
+        f.readout.textContent = 'rank ' + s.rank + '   trainable numbers: ' + (s.rank * 2 * n) + ' (B is 8 × ' + s.rank + ', A is ' + s.rank + ' × 8) against 64 in the full matrix   after ' + s.step +
+          ' steps the error is ' + h.err.toFixed(3) + ' (1.000 = nothing learned, 0 = exact)';
+      };
+      s.$on(c.redraw);
+      Viz.legend(f.controls, { scale: Viz.scale.diverging, domain: [-1, 1], label: 'value', digits: 0 });
+      Viz.stepper(f.controls, { label: 'Adapter rank r', min: 1, max: 4, step: 1, state: s, key: 'rank' });
+      Viz.slider(f.controls, { label: 'Training steps', min: 0, max: STEPS, step: 1, state: s, key: 'step', format: function (v) { return String(v); } });
+    })();
+    </script>
+    <p>At step 0 the middle panel is blank for every rank. That is deliberate: the paper initializes <span class="math"><b>A</b></span> with small random numbers and <span class="math"><b>B</b></span> with zeros, "so ∆W = BA is zero at the beginning of training".<a class="cite" href="#src-lora">lora</a> The adapted model starts as exactly the pretrained model, the same device the speedrun uses for new gates.</p>
+    <div class="recall" data-prompt="training.lora.zero-init"></div>
+    <h3>Worked example: the size of an adapter</h3>
+    <p>A weight matrix with <span class="math">d = k = 4,096</span> and an adapter of rank <span class="math">r = 16</span>.</p>
+    <ol class="worked">
+      <li><p>The full matrix: 4,096 × 4,096 = 16,777,216 numbers.</p>
+        <p class="why">What full fine-tuning would train, and keep gradients and optimizer state for.</p></li>
+      <li><p><span class="math"><b>B</b></span>: 4,096 × 16 = 65,536. <span class="math"><b>A</b></span>: 16 × 4,096 = 65,536.</p>
+        <p class="why">B has one column per rank, A one row per rank.</p></li>
+      <li><p>Adapter: <span class="math">r × (d + k)</span> = 16 × 8,192 = 131,072 numbers.</p>
+        <p class="why">The count grows with the sum of the two dimensions, not their product.</p></li>
+      <li><p>Share: 131,072 ÷ 16,777,216 = 0.78%.</p>
+        <p class="why">For this one matrix. Across a model the share is smaller still, because adapters are usually attached to only some of the matrices.</p></li>
+    </ol>
+    <div class="recall" data-prompt="training.lora.param-count"></div>
+    <div class="practice" id="practice-lora">
+      <div class="problem" data-answer="6144" data-tolerance="10">
+        <p>How many trainable numbers has a rank-4 adapter on a 768 × 768 matrix?</p>
+        <ol class="steps">
+          <li><span class="math">r × (d + k)</span> with <span class="math">r = 4</span>, <span class="math">d = k = 768</span>.</li>
+          <li class="blank">4 × 1,536 = 6,144.</li>
+        </ol>
+        <div class="solution"><p>4 × (768 + 768) = <strong>6,144</strong>, against 589,824 in the matrix: about 1%.</p></div>
+      </div>
+      <div class="problem" data-answer="0.119" data-tolerance="0.003" data-unit="%">
+        <p>The quick start of the <code>peft</code> library attaches a rank-16 adapter to a 3-billion-parameter model and prints: <code>trainable params: 3,686,400 || all params: 3,089,625,088</code>.<a class="cite" href="#src-peft">peft</a> What percentage of the parameters is trainable?</p>
+        <ol class="steps">
+          <li class="blank">3,686,400 ÷ 3,089,625,088 = 0.001193.</li>
+          <li class="blank">As a percentage: 0.119%.</li>
+        </ol>
+        <div class="solution"><p>3,686,400 ÷ 3,089,625,088 ≈ <strong>0.119</strong>%. The library prints the same figure, <code>trainable%: 0.1193</code>. About one parameter in 840 is trained.</p></div>
+      </div>
+      <div class="problem">
+        <p>You LoRA-fine-tune a model on a GPU. Compared with full fine-tuning, which of these does <em>not</em> get smaller?</p>
+        <ul class="options">
+          <li data-why="It shrinks to the adapter: the paper reports 350 GB down to 35 MB for GPT-3.">The file you save at the end</li>
+          <li data-why="Frozen weights need no optimizer state; that is the main source of the training-memory saving.">The optimizer's running averages</li>
+          <li data-correct>The memory holding the base model's weights</li>
+        </ul>
+        <div class="solution"><p><strong>The base model still has to be loaded in full</strong>: every forward pass runs through all of it. What disappears is the optimizer state for the frozen weights, "we do not need to store the optimizer states for the frozen parameters", and the saved file shrinks to the adapter. For GPT-3 the paper reports training memory falling from 1.2 TB to 350 GB, a factor of about 3, and the checkpoint from 350 GB to 35 MB.<a class="cite" href="#src-lora">lora</a></p></div>
+      </div>
+    </div>
+    <div class="recall" data-prompt="training.lora.memory"></div>
+    <p>If the base model is the part that does not shrink, shrink the base model: QLoRA stores the frozen weights in 4 bits and trains 16-bit adapters on top. Its authors report fine-tuning a 65-billion-parameter model on a single 48 GB GPU, where regular 16-bit fine-tuning needs more than 780 GB.<a class="cite" href="#src-qlora">qlora</a></p>
+    <section class="lab" data-tier="laptop-cpu" data-time="1 min" data-tested="2026-12-10 · i5-8350U, Python 3.12, numpy 2.5" data-script="labs/training/lora_numpy.py">
+      <h3>Lab: rank against error on a 64 × 64 layer</h3>
+      <p>The figure's experiment at a larger size, in numpy: a frozen 64 × 64 layer, a new task whose true change has rank 4, and adapters of rank 1 to 16 trained by gradient descent, next to full fine-tuning. A single linear layer, so it shows the parameter arithmetic and the effect of rank, nothing about language. Needs numpy; downloads nothing; about 2 seconds.</p>
+      <div class="predict" id="predict-lab-lora">
+        <p class="ask">The true change has rank 4. A rank-3 adapter has 75% of the parameters of a rank-4 one. Before you run it: how much of the starting error (0.255) is left with rank 3?</p>
+        <ul class="options">
+          <li>None: three quarters of the parameters is close enough</li>
+          <li data-correct>A clearly visible part, more than a tenth of it</li>
+          <li>Almost all of it: below the true rank an adapter learns nothing</li>
+        </ul>
+        <div class="reveal"><p>0.035 of 0.255 is left: about 14%. Rank 1 leaves 0.147, rank 2 leaves 0.079, and rank 4 goes to zero. Each rank removes one direction of the needed change, the largest remaining one first. Ranks 8 and 16 also reach zero and buy nothing.</p></div>
+      </div>
+      <pre data-lang="shell"><code>python3 labs/training/lora_numpy.py</code></pre>
+      <pre data-lang="text" data-nocopy><code><span class="o">frozen layer: 64 x 64 = 4096 numbers; true change has rank 4
+error before any training (use W0 as is): 0.255290
+
+method              trainable numbers  share of full   error after training
+full fine-tuning                 4096          1.000             0.00000000
+LoRA, rank 1                      128          0.031             0.14731459
+LoRA, rank 2                      256          0.062             0.07923339
+LoRA, rank 3                      384          0.094             0.03476083
+LoRA, rank 4                      512          0.125             0.00000000
+LoRA, rank 8                     1024          0.250             0.00000000
+LoRA, rank 16                    2048          0.500             0.00000000</span></code></pre>
+      <p>What I measured on the reference laptop on 2026-12-10 (also in <code>labs/training/out/lora_numpy.out</code>; the last digits may differ with another numpy build).</p>
+      <div class="practice" id="practice-lab-lora">
+        <div class="problem" data-answer="512" data-tolerance="1">
+          <p>After you ran it: how many trainable numbers did the smallest adapter that reached zero error have?</p>
+          <div class="solution"><p><strong>512</strong>: rank 4, an eighth of the 4,096 numbers full fine-tuning trains.</p></div>
+        </div>
+      </div>
+    </section>
+    <section class="lab" data-tier="colab-g4" data-time="20 min" data-tested="no" data-notebook="labs/training/lora-peft-g4.ipynb">
+      <h3>Lab: a real adapter on a 3-billion-parameter model</h3>
+      <p>Loads <code>Qwen/Qwen2.5-3B-Instruct</code> (the model of the <code>peft</code> quick start; a download of several gigabytes inside Colab), attaches a rank-16 adapter, prints the trainable-parameter line, trains the adapter for 60 steps on a small instruction dataset written out in the notebook, saves the adapter every 20 steps, and compares the size of the saved adapter with the size of the model. The second cell checks for a GPU and stops with a message if there is none. <strong>Untested on Colab</strong>: I have not run this on a G4 runtime; the only expected output quoted here is the one printed in the <code>peft</code> README.</p>
+      <div class="predict" id="predict-lab-peft">
+        <p class="ask">The adapter has 3,686,400 parameters, saved as 32-bit floats. About how large is the adapter file?</p>
+        <ul class="options">
+          <li>About 150 KB</li>
+          <li data-correct>About 15 MB</li>
+          <li>About 1.5 GB</li>
+        </ul>
+        <div class="reveal"><p>3,686,400 × 4 bytes ≈ 14.7 MB, next to a base model of several gigabytes. This is why adapters are passed around as small files and swapped on top of one shared base model. The notebook's last cell prints the actual size on disk.</p></div>
+      </div>
+      <pre data-lang="text" data-nocopy><code>Open labs/training/lora-peft-g4.ipynb in Colab, choose Runtime → Change runtime type → G4 GPU, then Runtime → Run all.
+Expected from the peft README, cell 4:  trainable params: 3,686,400 || all params: 3,089,625,088 || trainable%: 0.1193</code></pre>
+      <div class="practice" id="practice-lab-peft">
+        <div class="problem">
+          <p>After you ran it: the notebook asks the same question before and after training. If the answers differ in style but the base model's weights on disk are unchanged, where is the difference stored?</p>
+          <ul class="options">
+            <li data-correct>In the adapter matrices B and A only</li>
+            <li data-why="The base weights are frozen: the notebook never updates or saves them.">In the base model's weights</li>
+            <li data-why="The tokenizer is not trained at all in this notebook.">In the tokenizer</li>
+          </ul>
+          <div class="solution"><p><strong>In the adapter.</strong> Remove it and the model is the original again, bit for bit, because the frozen weights were never touched.</p></div>
+        </div>
+      </div>
+    </section>
+  </section>
+
+  <section id="distillation">
+    <h2>Distillation: learn from another model's probabilities</h2>
+    <p>Two names. In <span class="term">distillation</span> a <span class="term">student</span> model is trained to reproduce the outputs of a <span class="term">teacher</span> model, usually a larger one. <span class="term">Soft targets</span> are the teacher's full probability distributions, used as training targets in place of the single correct answer.</p>
+    <p>The 2015 paper that named the method describes it as using "the class probabilities produced by the cumbersome model as 'soft targets' for training the small model".<a class="cite" href="#src-distill">distill</a> A label says which answer is right. A teacher's distribution also says which wrong answers are nearly right, and that is information the label does not carry.</p>
+    <div class="recall" data-prompt="training.distillation.soft-targets"></div>
+    <p>A confident teacher hides that information: it puts almost all probability on one answer. The paper's remedy is the <span class="term">temperature</span> <span class="math">T</span>: divide every logit by <span class="math">T</span> before the softmax. <span class="math">T = 1</span> is the ordinary softmax, and "a higher value for T produces a softer probability distribution".<a class="cite" href="#src-distill">distill</a></p>
+    <div class="predict" id="predict-temp" data-for="fig-temp"
+         data-answer="0.15" data-tolerance="0.05" data-min="0" data-max="1" data-step="0.01">
+      <p class="ask">A teacher's logits for three candidate next tokens are 5, 3 and 0 (illustrative values). At temperature 1 the third token gets a probability of 0.006. What probability does it get at temperature 4?</p>
+      <div class="reveal"><p>0.15: twenty-five times more. Dividing the logits by 4 turns gaps of 2 and 5 into gaps of 0.5 and 1.25, and the softmax of small gaps is flat. The order of the three never changes, only how much probability the runners-up receive. Your prediction is the hollow marker. Drag the temperature down below 1 to see the opposite: the distribution sharpens towards a single answer.</p></div>
+    </div>
+    <figure id="fig-temp" data-caption="Softmax probabilities of three tokens with fixed, illustrative logits 5, 3 and 0, as the temperature changes. Drag the temperature."></figure>
+    <script>
+    (function () {
+      var LOG = [5, 3, 0], NAMES = ['token A (logit 5)', 'token B (logit 3)', 'token C (logit 0)'];
+      function probs(T) { var z = LOG.map(function (v) { return Math.exp(v / T); }), q = z[0] + z[1] + z[2]; return z.map(function (v) { return v / q; }); }
+      var s = Viz.state({ e: 0, guess: null });           // T = 2^e
+      var f = Viz.figure('#fig-temp', { title: 'One set of logits at different temperatures (illustrative)' });
+      var c = Viz.canvas(f.stage, { height: 250, label: 'Bar chart of three softmax probabilities at the chosen temperature' });
+      var p = Viz.plot(c, { x: [-0.1, 3.1], y: [-0.14, 1.08], pad: 8 });
+      c.draw = function () {
+        var t = Viz.theme(), T = Math.pow(2, s.e), pr = probs(T);
+        [0.25, 0.5, 0.75, 1].forEach(function (v) { p.line([[0, v], [3, v]], { color: t.grid, width: 1 }); p.text(0, v, v.toFixed(2), { dx: 2, dy: -8, size: 11, color: t.muted }); });
+        p.line([[0, 0], [3, 0]], { color: t.axis, width: 1 });
+        pr.forEach(function (v, i) {
+          p.poly([[i + 0.18, 0], [i + 0.18, v], [i + 0.82, v], [i + 0.82, 0]], { fill: t.series[i], fillAlpha: 0.9 });
+          p.text(i + 0.5, v, v.toFixed(3), { align: 'center', dy: -10, size: 13 });
+          p.text(i + 0.5, 0, NAMES[i], { align: 'center', dy: 12, size: 11, color: t.muted });
+        });
+        if (s.guess != null) p.dot(2.5, s.guess, { r: 7, hollow: true, label: 'your prediction (T = 4)' });
+        f.readout.textContent = 'temperature ' + T.toFixed(2) + '   probabilities ' + pr.map(function (v) { return v.toFixed(3); }).join(', ') +
+          '   logits after dividing by T: ' + LOG.map(function (v) { return (v / T).toFixed(2); }).join(', ');
+      };
+      s.$on(c.redraw);
+      Viz.slider(f.controls, { label: 'Temperature T', min: -2, max: 3, step: 0.05, state: s, key: 'e', format: function (v) { return Math.pow(2, v).toFixed(2); } });
+      document.getElementById('predict-temp').addEventListener('handbook:predict', function (e) {
+        if (!e.detail.skipped) { s.guess = e.detail.value; s.e = 2; }
+      });
+    })();
+    </script>
+    <p>In the original recipe the same high temperature is used for the student while it trains, and afterwards the student runs at temperature 1.<a class="cite" href="#src-distill">distill</a></p>
+    <div class="recall" data-prompt="training.distillation.temperature"></div>
+    <p>Distillation today is as often about repairing a model as about shrinking one. The ARC Prize 2026 winners pruned and quantized their model to 3 bits, then ran "quantization-aware distillation", which "trains the compressed student to reproduce the 512-expert FP8 teacher": the full model teaches its own damaged copy. Since the 3-bit codes cannot move continuously, they froze those and trained what can: scales, the router, the dense projections.<a class="cite" href="#src-chen">chen</a> The same report is a caution about distilling into a much smaller model: a pruned 35-billion-parameter student fine-tuned on another model's solution traces reached 42.78% on the task where the large model scored 88.61% with no fine-tuning at all.<a class="cite" href="#src-chen">chen</a></p>
+    <div class="explain" id="explain-soft">
+      <p class="ask">The distillation paper says that soft targets "provide much more information per training case than hard targets".<a class="cite" href="#src-distill">distill</a> Explain where the extra information comes from. Use the three-token example.</p>
+      <div class="model">
+        <p>A label for that position says only "token A". It treats B and C as equally wrong. The teacher's distribution says A is most likely, B is a reasonable alternative and C is far off, and at a raised temperature those differences are large enough to produce gradients: at T = 4 the targets are 0.53, 0.32 and 0.15. So one training example now carries a ranking of every candidate, where the label carried one bit of the ranking. Over many examples those rankings encode which outputs are similar to which, something the teacher learned from far more data than the student will see. The student is being told about cases it has not met yet. The caveat is that the student inherits the teacher's errors along with its knowledge.</p>
+      </div>
+    </div>
+  </section>
+
+  <section id="rl">
+    <h2>Reinforcement learning on checkable tasks</h2>
+    <p>Two names. In <span class="term">reinforcement learning</span> (RL) a model is not shown the right output. It produces attempts, each attempt receives a number, the <span class="term">reward</span>, and the weights are moved to make high-reward attempts more likely. A reward is <span class="term">verifiable</span> when a program computes it.</p>
+    <p>Karpathy presents this as the third major stage of training, after pretraining and supervised fine-tuning, and "a different way of training language models".<a class="cite" href="#src-t-deep">t-deep</a> The first widely used form put people in the loop: InstructGPT collected human comparisons of outputs, trained a reward model on them, and optimized against it.<a class="cite" href="#src-instruct">instruct</a> A later method, DPO, reaches the same goal from the comparisons "with only a simple classification loss".<a class="cite" href="#src-dpo">dpo</a> Llama 3's post-training alternates rounds of supervised fine-tuning and DPO.<a class="cite" href="#src-llama3">llama3</a></p>
+    <p>The form behind reasoning models needs no rater. DeepSeek-R1's reward system "mainly consists of two types of rewards: accuracy rewards and format rewards": a program checks the final answer and the shape of the output. The paper's claim is that reasoning ability "can be incentivized through pure reinforcement learning", with no human-written reasoning traces.<a class="cite" href="#src-r1">r1</a> The usual algorithm is GRPO, introduced as a variant of the older PPO; a practitioner's description is that it judges each attempt "relative to other attempts on the same" problem, which avoids training a second network to estimate how good an attempt was.<a class="cite" href="#src-grpo">grpo</a><a class="cite" href="#src-tufa">tufa</a></p>
+    <div class="recall" data-prompt="training.rl-post-training.verifiable"></div>
+    <p>How much does it help? The ARC Prize 2026 teams measured it on their own task, and their numbers are a useful corrective to headlines.</p>
+    <div class="table-wrap">
+      <table>
+        <thead><tr><th>Team and setting</th><th>Reported effect of RL</th></tr></thead>
+        <tbody>
+          <tr><td>Winners, ARC-AGI-2, LoRA adapters</td><td>+4.2 ± 1.7 points on 60 held-out tasks<a class="cite" href="#src-chen">chen</a></td></tr>
+          <tr><td>Winners, ARC-AGI-3</td><td>+1.5 ± 2.7 at one token budget, −1.5 ± 2.5 at another<a class="cite" href="#src-chen">chen</a></td></tr>
+          <tr><td>Tufa Labs, same large model</td><td>"did not establish an additional gain, even in sample"<a class="cite" href="#src-tufa">tufa</a></td></tr>
+          <tr><td>A lower-placed team, RL on quantization scales and router only (629M of 125B parameters)</td><td>+7.0 points, repairing damage done by compression<a class="cite" href="#src-notnitsuj">notnitsuj</a></td></tr>
+        </tbody>
+      </table>
+    </div>
+    <p>Read the second row with the last chapter's lesson on noise: an effect of +1.5 with an uncertainty of 2.7 is no effect that anyone can claim. In the winners' interview a team member sums it up: "The RL approach led to faster reasoning, but uh sometimes the accuracy got worse."<a class="cite" href="#src-t-arc1">t-arc1</a> None of this contradicts the R1 result. It says that RL applied by a small team to an already strong model, on a short schedule, is not a reliable source of points.</p>
+    <aside class="callout warn">
+      <strong>Common mistake</strong>
+      <p>Treating "we fine-tuned with RL and the score went up" as evidence. Ask how many held-out tasks, how many runs, and what the same pipeline scores without the RL step. Two of the four rows in the table would have looked like wins from a single lucky run.</p>
+    </aside>
+  </section>
+
+  <section id="practice-today">
+    <h2>Where this sits in current practice</h2>
+    <p>A released model in 2026 has typically been through all of it: pretraining, supervised fine-tuning on conversations, preference optimization or RL, and often distillation into smaller or compressed variants. The organizers of ARC Prize describe the second of three capability jumps on their benchmark this way: "reinforcement learning with verifiable rewards made models much better at writing and checking code".<a class="cite" href="#src-arcblog">arcblog</a> That is their account of what the model developers did, not something the competition measured.</p>
+    <aside class="callout frontier">
+      <strong>Frontier, as of 2026-12</strong>
+      <p>The lines between these stages are blurring. The ARC Prize 2026 winners' RL run trained LoRA adapters; another team ran RL on nothing but quantization scales and a router; the winners' distillation used the student's own agent runs as its data.<a class="cite" href="#src-chen">chen</a><a class="cite" href="#src-notnitsuj">notnitsuj</a><a class="cite" href="#src-forge">forge</a> And a paper-track entry reports a 4-billion-parameter model, distilled from an open teacher and then trained with RL, at 69.4% on the ARC-AGI-2 semi-private set (a different test set from the competition's private one, so the number does not line up against the leaderboard).<a class="cite" href="#src-lashen">lashen</a></p>
+    </aside>
+    <aside class="callout">
+      <strong>Watch</strong>
+      <p>Andrej Karpathy, "Deep Dive into LLMs like ChatGPT": 59:23 to 1:20:32 (from pretraining to post-training, and what the conversation data looks like), then 2:07:28 to 2:48:26 (from supervised fine-tuning to reinforcement learning, including a walk through the DeepSeek-R1 paper at 2:27:47), and 2:48:26 for learning from human feedback.<a class="cite" href="#src-t-deep">t-deep</a> For the two-stage picture in five minutes: "Let's build GPT: from scratch, in code, spelled out", 1:48:53 to the end.<a class="cite" href="#src-t-build">t-build</a></p>
+    </aside>
+    <aside class="callout">
+      <strong>Read the source</strong>
+      <p><a href="https://github.com/huggingface/peft">huggingface/peft</a>: the README's quick start is a complete LoRA setup in a dozen lines.<a class="cite" href="#src-peft">peft</a> Then section 4 of the <a href="https://arxiv.org/abs/2106.09685">LoRA paper</a>, two pages that contain the whole method.<a class="cite" href="#src-lora">lora</a> For distillation and RL used under real constraints, <a href="https://github.com/ycchen-tw/ARC-Forge-2026">ycchen-tw/ARC-Forge-2026</a>: the README and the technical report linked from it.<a class="cite" href="#src-forge">forge</a></p>
+    </aside>
+  </section>
+
+  <section class="sources" id="sources">
+    <h2>Sources</h2>
+    <ol>
+      <li id="src-t-deep"><a href="https://www.youtube.com/watch?v=7xTGNNLPyMI">Andrej Karpathy, "Deep Dive into LLMs like ChatGPT"</a>. <span class="where">Transcript at 43:21, 1:00:21 and 2:10:09; chapter list. Retrieved 2026-12-10.</span>
+        <span class="extract">research/training.md § T_DEEP (T_DEEP-1, 2, 3); chapter list in research/karpathy-chapters.txt</span></li>
+      <li id="src-t-build"><a href="https://www.youtube.com/watch?v=kCc8FmEb1nY">Andrej Karpathy, "Let's build GPT: from scratch, in code, spelled out"</a>. <span class="where">Transcript at 1:49:02; chapter list. Retrieved 2026-12-10.</span>
+        <span class="extract">research/training.md § T_BUILD (T_BUILD-3); chapter list in research/karpathy-chapters.txt</span></li>
+      <li id="src-nanogpt"><a href="https://github.com/karpathy/nanoGPT">karpathy/nanoGPT, README</a>. <span class="where">Section "finetuning". Retrieved 2026-12-10.</span>
+        <span class="extract">research/training.md § NANOGPT (NANOGPT-4)</span></li>
+      <li id="src-instruct"><a href="https://arxiv.org/abs/2203.02155">Ouyang et al., "Training language models to follow instructions with human feedback"</a>. <span class="where">Abstract and section 3.1. Retrieved 2026-12-10.</span>
+        <span class="extract">research/training.md § INSTRUCT (INSTRUCT-1, 2, 3)</span></li>
+      <li id="src-dsv3"><a href="https://arxiv.org/abs/2412.19437">DeepSeek-AI, "DeepSeek-V3 Technical Report"</a>. <span class="where">Table 1 with its caption, and section 1. Retrieved 2026-12-10.</span>
+        <span class="extract">research/training.md § DSV3 (DSV3-6, 7, 9)</span></li>
+      <li id="src-lora"><a href="https://arxiv.org/abs/2106.09685">Hu et al., "LoRA: Low-Rank Adaptation of Large Language Models"</a>. <span class="where">Abstract, sections 4.1 and 4.2. Retrieved 2026-12-10.</span>
+        <span class="extract">research/training.md § LORA (LORA-1 to 7) and § 6 (LORA-8)</span></li>
+      <li id="src-qlora"><a href="https://arxiv.org/abs/2305.14314">Dettmers et al., "QLoRA: Efficient Finetuning of Quantized LLMs"</a>. <span class="where">Abstract and section 1. Retrieved 2026-12-10.</span>
+        <span class="extract">research/training.md § QLORA (QLORA-1, 2, 3)</span></li>
+      <li id="src-peft"><a href="https://github.com/huggingface/peft">huggingface/peft, README</a>. <span class="where">Quickstart. Retrieved 2026-12-10.</span>
+        <span class="extract">research/training.md § PEFT (PEFT-1, 2, 3)</span></li>
+      <li id="src-distill"><a href="https://arxiv.org/abs/1503.02531">Hinton et al., "Distilling the Knowledge in a Neural Network"</a>. <span class="where">Sections 1 and 2. Retrieved 2026-12-10.</span>
+        <span class="extract">research/training.md § DISTILL (DISTILL-2, 3) and § 6 (DISTILL-4, 5, 6)</span></li>
+      <li id="src-dpo"><a href="https://arxiv.org/abs/2305.18290">Rafailov et al., "Direct Preference Optimization: Your Language Model is Secretly a Reward Model"</a>. <span class="where">Abstract. Retrieved 2026-12-10.</span>
+        <span class="extract">research/training.md § DPO (DPO-1)</span></li>
+      <li id="src-llama3"><a href="https://arxiv.org/abs/2407.21783">Meta, "The Llama 3 Herd of Models"</a>. <span class="where">Section 1. Retrieved 2026-12-10.</span>
+        <span class="extract">research/training.md § LLAMA3 (LLAMA3-3)</span></li>
+      <li id="src-r1"><a href="https://arxiv.org/abs/2501.12948">DeepSeek-AI, "DeepSeek-R1: Incentivizing Reasoning Capability in LLMs via Reinforcement Learning"</a>. <span class="where">Abstract and section 2.2. Retrieved 2026-12-10.</span>
+        <span class="extract">research/training.md § R1 (R1-1, 2)</span></li>
+      <li id="src-grpo"><a href="https://arxiv.org/abs/2402.03300">Shao et al., "DeepSeekMath: Pushing the Limits of Mathematical Reasoning in Open Language Models"</a>. <span class="where">Section 1. Retrieved 2026-12-10.</span>
+        <span class="extract">research/training.md § GRPO (GRPO-1)</span></li>
+      <li id="src-chen"><a href="https://github.com/ycchen-tw/ARC-Forge-2026">Chen and Frieder, "No Silver Bullets for Top-Ranked ARC-AGI-2 &amp; 3 Agents"</a>. <span class="where">Sections 3.1, 7.4 and 11. Retrieved 2026-12-10.</span>
+        <span class="extract">research/training.md § CHEN (CHEN-10, 11, 24, 25, 27, 28, 29)</span></li>
+      <li id="src-forge"><a href="https://github.com/ycchen-tw/ARC-Forge-2026">ycchen-tw/ARC-Forge-2026, README</a>. <span class="where">Pipeline summary. Retrieved 2026-12-10.</span>
+        <span class="extract">research/training.md § FORGE (FORGE-1)</span></li>
+      <li id="src-tufa"><a href="https://tufalabs.github.io/arc-writeups/supplementary/overview.html">Tufa Labs, ARC Prize 2026 supplementary material, page "RL training"</a>. <span class="where">Results and method notes. The site states that it was written by AI agents and reviewed by people. Retrieved 2026-12-10.</span>
+        <span class="extract">research/training.md § TUFA (TUFA-1, 15, 16)</span></li>
+      <li id="src-notnitsuj"><a href="https://github.com/notnitsuj/arcagi2_flashnext_dots3">notnitsuj, ARC Prize 2026 ARC-AGI-2 write-up</a>. <span class="where">docs/writeup.md, "Summary". Retrieved 2026-12-10.</span>
+        <span class="extract">research/training.md § ARCREPOS (ARCREPOS-2) and § 6 (ARCREPOS-11)</span></li>
+      <li id="src-t-arc1"><a href="https://youtu.be/AKI9uF1UUsw">ARC Prize, "ARC Prize 2026 (ARC-AGI-2) Grand Prize Yi-Chia Chen @ Fields Model"</a>. <span class="where">Transcript at 21:21 (auto-captions; the speaker is on the winning team's side of the interview and is not identified further). Retrieved 2026-12-10.</span>
+        <span class="extract">research/training.md § T_ARC1 (T_ARC1-5)</span></li>
+      <li id="src-arcblog"><a href="https://arcprize.org/blog/arc-prize-2026-results-analysis">Mike Knoop, "ARC Prize 2026 Results &amp; Analysis"</a>. <span class="where">Section "Results &amp; Analysis". Retrieved 2026-12-10.</span>
+        <span class="extract">research/training.md § ARCBLOG (ARCBLOG-3)</span></li>
+      <li id="src-lashen"><a href="https://arcprize.org/competitions/2026">Lashen, "ARC-AGI Is an Experience Problem" (ARC Prize 2026 paper track, honorable mention)</a>. <span class="where">Abstract only. Retrieved 2026-12-10.</span>
+        <span class="extract">research/training.md § HM_* (HM_LASHEN-1, 2) and § 6 (HM_LASHEN-3)</span></li>
+    </ol>
+  </section>
+
+</article>
+</body>
+</html>

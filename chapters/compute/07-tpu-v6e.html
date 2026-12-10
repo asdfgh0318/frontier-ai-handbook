@@ -123,8 +123,8 @@
       } });
       var loop = Viz.loop({ interval: 800, tick: function () { if (s.t >= T()) return false; s.t = s.t + 1; } });
       Viz.playbar(f.controls, loop, { reset: function () { s.t = 0; } });
-      Viz.slider(f.controls, { label: 'Tick', min: 0, max: 9, step: 1, state: s, key: 't' });
-      Viz.slider(f.controls, { label: 'Vectors in the batch', min: 1, max: 3, step: 1, state: s, key: 'B' });
+      Viz.slider(f.controls, { label: 'Tick', min: 0, max: 9, step: 1, state: s, key: 't', format: function (v) { return String(Math.round(v)); } });
+      Viz.slider(f.controls, { label: 'Vectors in the batch', min: 1, max: 3, step: 1, state: s, key: 'B', format: function (v) { return String(Math.round(v)); } });
     })();
     </script>
     <p>Three things to take from the figure.</p>
@@ -381,7 +381,7 @@ print(f"Executed on device: {x.device}")</code></pre>
     <h2>Train a small GPT on the chip</h2>
     <section class="lab" data-tier="colab-tpu-v6e" data-time="20 min" data-tested="no" data-notebook="labs/compute/jax-gpt-tpu-v6e.ipynb">
       <h3>Lab: a GPT in plain JAX that survives a disconnect</h3>
-      <p><strong>Untested on Colab.</strong> I had no access to a TPU runtime. The notebook was run from top to bottom on the reference laptop's CPU with a much smaller model, which checks the code and not the hardware behaviour; the 20 minutes are a guess. On Colab it needs the v6e-1 TPU runtime and its first code cell stops with a message on anything else.</p>
+      <p><strong>Untested on Colab.</strong> I had no access to a TPU runtime. The notebook was run from top to bottom on the reference laptop's CPU with a much smaller model, which checks the code and not the hardware behaviour; the 20 minutes are a guess. On Colab it needs the v6e-1 TPU runtime and its first code cell stops with a message on anything else. It is on the TPU tier, and not on a cheaper one, because its subject is the chip: compile counts and checkpoints can be practised anywhere, but duty cycle, tile-sized batches and bfloat16 matrix products only exist there.</p>
       <p>It trains a character-level GPT (see <a class="node" data-node="foundations.transformer-block"></a>) on a 1 MB text file, written as plain functions over a dictionary of arrays so that nothing is hidden. Every size is chosen for this chip: width 512, batch 128, sequence length 256. The training step is compiled once and the notebook counts the compilations to prove it. A checkpoint with everything needed to continue is written every 200 steps, and rerunning the training cell resumes from it. Text is generated from a fixed-size buffer with one compiled program. Two cells are yours: one line to complete (round a prompt length up to a bucket, chapter 6) and one experiment to write (does a batch of 120 or 136 train slower than 128?).</p>
       <div class="predict" id="predict-lab-gpt"
            data-answer="1" data-tolerance="0" data-min="0" data-max="2000" data-step="1" data-unit="compilations">

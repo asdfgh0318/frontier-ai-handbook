@@ -104,7 +104,7 @@
         f.readout.textContent = s.N + ' layers, weight scale ' + Viz.fmt(s.sigma, 1) + '   gradient size at layer 1: plain ' + sci(a[0]) + '   residual ' + sci(b[0]);
       };
       s.$on(c.redraw);
-      Viz.slider(f.controls, { label: 'layers', min: 2, max: 40, step: 1, state: s, key: 'N' });
+      Viz.slider(f.controls, { label: 'layers', min: 2, max: 40, step: 1, state: s, key: 'N', format: function (v) { return String(Math.round(v)); } });
       Viz.slider(f.controls, { label: 'weight scale', min: 0.2, max: 2.5, step: 0.1, state: s, key: 'sigma', format: function (v) { return Viz.fmt(v, 1); } });
       Viz.button(f.controls, 'New random weights', function () { s.seed = s.seed % 9 + 1; });
       Viz.button(f.controls, 'Reset', function () { s.$set({ N: 30, sigma: 0.6, seed: 1 }); });

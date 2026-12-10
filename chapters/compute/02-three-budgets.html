@@ -136,7 +136,7 @@ print(decode_floor_ms(70e9, 1.597e12))     <span class="c"># the opening questio
       var s = Viz.state({ chip: 'G4', gb: 70, bpw: '2', lb: 0 });
       var f = Viz.figure('#fig-roofline', { title: 'One step: loading against arithmetic' });
       var c = Viz.canvas(f.stage, { height: 310, label: 'Time per step against batch size on logarithmic axes: flat while the step waits for its weights, rising once the arithmetic dominates' });
-      var p = Viz.plot(c, { x: [0, 12], y: [-1.4, 3.7], pad: { l: 50, r: 12, t: 10, b: 30 } });
+      var p = Viz.plot(c, { x: [0, 12], y: [-1.4, 3.7], pad: { l: 50, r: 22, t: 10, b: 30 } });
       function lg(v) { return Math.log(v) / Math.LN10; }
       function ms(sec) { var v = sec * 1e3; return Viz.fmt(v, v < 1 ? 3 : v < 100 ? 1 : 0) + ' ms'; }
       function model() {
@@ -155,7 +155,7 @@ print(decode_floor_ms(70e9, 1.597e12))     <span class="c"># the opening questio
           p.line([[x, -1.4], [x, 3.7]], { color: t.grid, width: 1 });
           p.text(x, -1.4, String(Math.pow(2, x)), { dy: 12, align: 'center', color: t.muted, size: 11, halo: false });
         });
-        p.text(12, -1.4, 'tokens per step', { dy: -10, align: 'right', italic: true, size: 12 });
+        p.text(6, -1.4, 'tokens per step', { dy: -10, align: 'center', italic: true, size: 12 });
         if (!m.fits) {
           p.text(6, 1.2, Viz.fmt(s.gb, 0) + ' GB of weights do not fit in', { align: 'center', bold: true, size: 14 });
           p.text(6, 0.7, 'the ' + Viz.fmt(m.ch.mem / 1e9, 1) + ' GB of a ' + s.chip, { align: 'center', bold: true, size: 14 });
@@ -175,7 +175,7 @@ print(decode_floor_ms(70e9, 1.597e12))     <span class="c"># the opening questio
         var lc = Math.log(m.crit) / Math.LN2;
         if (lc > 0 && lc < 12) p.line([[lc, -1.4], [lc, 3.7]], { color: t.axis, width: 1, dash: [2, 3] });
         ctx.restore();
-        p.text(11.8, lg(m.comms * 1e3), 'loading the weights', { dy: lc < 9 ? 12 : -10, align: 'right', size: 12 });
+        p.text(11.8, lg(m.comms * 1e3), 'loading the weights', { dy: 13, align: 'right', size: 12 });
         p.text(0.2, Math.max(-1.25, lg(m.math(1) * 1e3)), 'arithmetic at peak', { dy: -12, size: 12 });
         if (lc > 0 && lc < 12) p.text(lc, 3.7, 'critical batch ≈ ' + Math.round(m.crit), { dx: lc > 8 ? -6 : 6, dy: 10, align: lc > 8 ? 'right' : 'left', size: 12 });
         var tb = Math.max(m.math(m.B), m.comms);
@@ -222,7 +222,7 @@ print(step_floor(2048, 35e9, 70e9, 960e12, 1.597e12))
     <div class="recall" data-prompt="compute.roofline.matmul-intensity"></div>
     <p>Three consequences, each used later in this handbook.</p>
     <p><strong>One user wastes the chip.</strong> At batch 1 the G4 does one FLOP per byte loaded and could do 601. This is the factor from the opening question.</p>
-    <p><strong>A server batches.</strong> Putting many users' tokens into one step shares one load of the weights among all of them. The Scaling Book's advice for throughput is blunt: "use the largest per-chip batch size possible", and its cost: "Smaller batch sizes will allow you to improve latency at the cost of throughput."<a class="cite" href="#src-scaling-inference">scaling-inference</a> This is why the inference track serves models with an engine that runs requests in parallel.</p>
+    <p><strong>A server batches.</strong> Putting many users' tokens into one step shares one load of the weights among all of them. The Scaling Book's advice for throughput is blunt: "use the largest per-chip batch size possible", and its cost: "Smaller batch sizes will allow you to improve latency at the cost of throughput."<a class="cite" href="#src-scaling-inference">scaling-inference</a> This is why the inference track serves models with an engine that runs many requests in one step (<a class="node" data-node="inference.continuous-batching"></a>).</p>
     <p><strong>Training is compute-bound.</strong> "During training, we'll have a high intensity during all our matrix multiplications because we reuse the same weights over a very large batch."<a class="cite" href="#src-scaling-inference">scaling-inference</a> The same holds for reading a long prompt, which processes all its tokens in one step. For those jobs the arithmetic column of the table decides, and that column is nearly flat.</p>
     <div class="recall" data-prompt="compute.roofline.critical-batch"></div>
     <div class="explain" id="explain-free-tokens">

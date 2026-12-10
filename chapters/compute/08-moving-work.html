@@ -36,7 +36,7 @@
   <section id="checkpoint">
     <h2>What a checkpoint must contain</h2>
     <p>One name. A <span class="term">checkpoint</span> is a file from which a running job can be restarted: a snapshot of every piece of state the job would need to carry on.</p>
-    <p>The test for "every piece" is strict and easy to state: a run that is killed and resumed must end with the same result as a run that was never interrupted. The weights are the obvious part. A training loop has more state than that (see <a class="node" data-node="foundations.training-loop"></a>):</p>
+    <p>The test for "every piece" is strict and easy to state: a run that is killed and resumed must end with the same result as a run that was never interrupted. The weights are the obvious part. A training loop has more state than that (see <a class="node" data-node="foundations.gradient-descent"></a>):</p>
     <ul>
       <li><strong>The weights.</strong></li>
       <li><strong>The optimizer's state.</strong> An optimizer that keeps running averages for every weight (the TPU notebook's hand-written Adam does) would restart those averages from zero.</li>

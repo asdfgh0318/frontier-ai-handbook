@@ -120,7 +120,7 @@ out = W @ tokens</code></pre>
       };
       c2.draw = function () {
         var t = Viz.theme(), r = calc();
-        p2.grid({ step: 0.25 }).axes({ yLabel: 'weight' });
+        p2.grid({ step: 0.25 }).axes({ yLabel: 'weight', ticks: false });
         r.w.forEach(function (v, i) {
           p2.poly([[i + 0.2, 0], [i + 0.8, 0], [i + 0.8, v], [i + 0.2, v]], { fill: t.series[i], fillAlpha: 0.85 });
           p2.text(i + 0.5, v, NAMES[i] + ' ' + Viz.fmt(v, 2), { dy: -10, align: 'center' });

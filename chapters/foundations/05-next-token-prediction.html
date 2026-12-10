@@ -97,7 +97,7 @@ while not done:
       }
       c.draw = function () {
         var t = Viz.theme(), z = [s.z0, s.z1, s.z2];
-        p.grid({ step: 5 }).axes({ yLabel: 'logit' });
+        p.grid({ step: 5 }).axes({ yLabel: 'logit', ticks: false });
         z.forEach(function (v, i) {
           p.poly([[i + 0.25, 0], [i + 0.75, 0], [i + 0.75, v], [i + 0.25, v]], { fill: t.series[i], fillAlpha: 0.55 });
           p.dot(i + 0.5, v, { r: 8, color: t.series[i] });
@@ -106,7 +106,7 @@ while not done:
       };
       c2.draw = function () {
         var t = Viz.theme(), pr = probs();
-        p2.grid({ step: 0.25 }).axes({ yLabel: 'probability' });
+        p2.grid({ step: 0.25 }).axes({ yLabel: 'probability', ticks: false });
         pr.forEach(function (v, i) {
           p2.poly([[i + 0.25, 0], [i + 0.75, 0], [i + 0.75, v], [i + 0.25, v]], { fill: t.series[i], fillAlpha: 0.85 });
           p2.text(i + 0.5, v, Viz.fmt(v, 3), { dy: -10, align: 'center' });

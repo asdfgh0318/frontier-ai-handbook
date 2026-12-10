@@ -1975,3 +1975,8 @@ Local: papers/arxiv-2203.15556.txt, Appendix D.2, equation 10.
   - Establishes: Karpathy's cost comparison for GPT-2 in the Deep Dive video (chapter "GPT-2: training and inference", 31:09 to 42:52). Auto-caption spelling kept.
 - **[CHINCHILLA-14]** (Abstract and section 1; papers/arxiv-2203.15556.txt lines 14, 24, 92, 101) "By training over 400 language models ranging from 70 million to over 16 billion parameters"; "Chinchilla uniformly and significantly outperforms Gopher (280B)"; "its reduced model size reduces inference cost considerably"
   - Establishes: Size of the study; the headline comparison; the inference-cost remark.
+- **[DISTILL-6]** (Section 1; papers/arxiv-1503.02531.txt lines 84 to 87) "When the soft targets have high entropy, they provide much more information per training case than hard targets and much less variance in the gradient between training cases, so the small model can often be trained on much less data than the original cumbersome model"
+  - Establishes: The paper's own statement of why soft targets help.
+- **[HM_LASHEN-3]** (Abstract; papers/arc2026-lashen-experience.txt) "We distill an open teacher’s reasoning on these tasks into Qwen3.5 models and apply reinforcement learning."
+  - Establishes: The method behind HM_LASHEN-2, in the abstract's words.
+- **[ARCREPOS-11]** (repository location) The notnitsuj write-up was fetched from https://github.com/notnitsuj/arcagi2_flashnext_dots3 (docs/writeup.md; local copy research/training/arc/notnitsuj-writeup.md).

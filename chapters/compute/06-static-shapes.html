@@ -36,7 +36,7 @@
 
   <section id="static">
     <h2>One program per shape</h2>
-    <p>Two names. The <span class="term">shape</span> of an array is the list of its dimension sizes, such as <code>[90, 256]</code> for 90 tokens of width 256 (see <a class="node" data-node="foundations.vectors-and-matrices"></a>). A shape is <span class="term">static</span> when it is known before the program runs, without looking at any data.</p>
+    <p>Two names. The <span class="term">shape</span> of an array is the list of its dimension sizes, such as <code>[90, 256]</code> for 90 tokens of width 256 (see <a class="node" data-node="foundations.tensors"></a>). A shape is <span class="term">static</span> when it is known before the program runs, without looking at any data.</p>
     <p>Chapter 5 printed a jaxpr and every shape in it was a literal number: <code>a:f32[2,3]</code>. The compiled program is built for exactly those numbers: its loops have fixed lengths and its memory is laid out in advance. Call the jitted function with a different shape and none of that fits, so JAX traces and compiles again. The control-flow page of the documentation says a function "is re-compiled every time it is called on an input with a new shape or dtype."<a class="cite" href="#src-jax-control">jax-control</a></p>
     <p>That is where the 3.2 seconds went. The 200 requests had 138 distinct lengths, so the server compiled 138 programs: 138 × 23 ms ≈ 3.2 s. You guessed: <span class="echo" data-from="open"></span>.</p>
     <div class="recall" data-prompt="compute.static-shapes.recompile"></div>
@@ -107,18 +107,17 @@ jax.jit(lambda a: jnp.where(jnp.isnan(a), 0.0, a).sum())(v)
         p.y[1] = ymax * 1.1;
         [0, 0.5, 1].forEach(function (k) {
           p.line([[0, ymax * k], [9, ymax * k]], { color: t.grid, width: 1 });
-          p.text(0, ymax * k, sec(ymax * k), { dx: -6, align: 'right', color: t.muted, size: 11, halo: false });
+          p.text(0, ymax * k, k ? sec(ymax * k) : '0', { dx: -6, align: 'right', color: t.muted, size: 11, halo: false });
         });
         [0, 3, 5, 7, 9].forEach(function (x) {
           p.line([[x, 0], [x, p.y[1]]], { color: t.grid, width: 1 });
           p.text(x, 0, String(Math.pow(2, x)), { dy: 13, align: 'center', color: t.muted, size: 11, halo: false });
         });
-        p.text(9, 0, 'bucket size', { dy: -10, align: 'right', italic: true, size: 12 });
         p.line(GRID.map(function (g) { return [g.x, g.st.tokens * TAU]; }), { color: t.series[2], width: 2, dash: [5, 4] });
         p.line(GRID.map(function (g) { return [g.x, g.st.compiles * cost()]; }), { color: t.series[1], width: 2, dash: [5, 4] });
         p.line(GRID.map(function (g) { return [g.x, total(g)]; }), { color: t.series[0], width: 3.5 });
-        p.text(8.9, GRID[GRID.length - 1].st.tokens * TAU, 'arithmetic', { dy: 13, align: 'right', size: 12 });
-        p.text(0.15, GRID[0].st.compiles * cost(), 'compiling', { dy: 13, size: 12 });
+        p.text(0.2, GRID[0].st.tokens * TAU, 'arithmetic', { dy: -11, size: 12 });
+        p.text(GRID[9].x, GRID[9].st.compiles * cost(), 'compiling', { dx: 10, dy: -4, size: 12 });
         if (Math.abs(s.lc - 1.37) < 0.02) MEASURED.forEach(function (m) {
           var X = p.X(Math.log(m[0]) / Math.LN2), Y = p.Y(m[1]);
           c.ctx.fillStyle = t.ink; c.ctx.fillRect(X - 4, Y - 4, 8, 8);
