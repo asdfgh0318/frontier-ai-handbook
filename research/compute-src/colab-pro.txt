@@ -1,0 +1,145 @@
+
+##### CELL 0 [markdown]
+# Making the Most of your Colab Subscription
+
+
+
+##### CELL 1 [markdown]
+# Google Colab is available in VS Code!
+![logo.webp](data:image;base64,[STRIPPED])
+
+Try the new [Google Colab extension](https://marketplace.visualstudio.com/items?itemName=Google.colab) for Visual Studio Code. You can get up and running in just a few clicks:
+
+*  In VS Code, open the ***Extensions*** view and search for 'Google Colab' to install.
+*  Open the kernel selector by creating or opening any `.ipynb` notebook file in your local workspace and either running a cell or clicking the ***Select Kernel*** button in the top right.
+*  Click ***Colab*** and then select your desired runtime, sign in with your Google account, and you're all set!
+
+See more details in our [announcement blog here](https://developers.googleblog.com/google-colab-is-coming-to-vs-code).
+
+##### CELL 2 [markdown]
+# Access Popular LLMs via Google-Colab-AI Without an API Key
+
+##### CELL 3 [markdown]
+Users with Colab's paid plans have free access to most popular LLMs via google-colab-ai Python library. For more details, refer to the [getting started with google colab ai](https://colab.research.google.com/github/googlecolab/colabtools/blob/main/notebooks/Getting_started_with_google_colab_ai.ipynb).
+
+##### CELL 4 [code]
+from google.colab import ai
+response = ai.generate_text("What is the capital of France?")
+print(response)
+
+##### CELL 5 [markdown]
+## Faster GPUs
+
+Users who have purchased one of Colab's paid plans have access to faster GPUs and more memory. You can upgrade your notebook's GPU settings in `Runtime > Change runtime type` in the menu to select from several accelerator options, subject to availability.
+
+The free of charge version of Colab grants access to Nvidia's T4 GPUs subject to quota restrictions and availability.
+
+You can see what GPU you've been assigned at any time by executing the following cell. If the execution result of running the code cell below is "Not connected to a GPU", you can change the runtime by going to `Runtime > Change runtime type` in the menu to enable a GPU accelerator, and then re-execute the code cell.
+
+
+##### CELL 6 [code]
+gpu_info = !nvidia-smi
+gpu_info = '\n'.join(gpu_info)
+if gpu_info.find('failed') >= 0:
+  print('Not connected to a GPU')
+else:
+  print(gpu_info)
+
+##### CELL 7 [markdown]
+In order to use a GPU with your notebook, select the `Runtime > Change runtime type` menu, and then set the hardware accelerator to the desired option.
+
+##### CELL 8 [markdown]
+## More memory
+
+Users who have purchased one of Colab's paid plans have access to high-memory VMs when they are available. More powerful GPUs are always offered with high-memory VMs.
+
+
+
+You can see how much memory you have available at any time by running the following code cell. If the execution result of running the code cell below is "Not using a high-RAM runtime", then you can enable a high-RAM runtime via `Runtime > Change runtime type` in the menu. Then select High-RAM in the Runtime shape toggle button. After, re-execute the code cell.
+
+
+##### CELL 9 [code]
+import psutil
+
+ram_gb = psutil.virtual_memory().total / 1e9
+print('Your runtime has {:.1f} gigabytes of available RAM\n'.format(ram_gb))
+
+if ram_gb < 20:
+  print('Not using a high-RAM runtime')
+else:
+  print('You are using a high-RAM runtime!')
+
+##### CELL 10 [markdown]
+## Longer runtimes
+
+All Colab runtimes are reset after some period of time (which is faster if the runtime isn't executing code). Colab Pro and Pro+ users have access to longer runtimes than those who use Colab free of charge.
+
+## Background execution
+
+Colab Pro+ users have access to background execution, where notebooks will continue executing even after you've closed a browser tab. This is always enabled in Pro+ runtimes as long as you have compute units available.
+
+
+
+##### CELL 11 [markdown]
+## Relaxing resource limits in Colab Pro
+
+Your resources are not unlimited in Colab. To make the most of Colab, avoid using resources when you don't need them. For example, only use a GPU when required and close Colab tabs when finished.
+
+
+
+If you encounter limitations, you can relax those limitations by purchasing more compute units via Pay As You Go. Anyone can purchase compute units via [Pay As You Go](https://colab.research.google.com/signup); no subscription is required.
+
+##### CELL 12 [markdown]
+## Send us feedback!
+
+If you have any feedback for us, please let us know. The best way to send feedback is by using the Help > 'Send feedback...' menu. If you encounter usage limits in Colab Pro consider subscribing to Pro+.
+
+If you encounter errors or other issues with billing (payments) for Colab Pro, Pro+, or Pay As You Go, please email [colab-billing@google.com](mailto:colab-billing@google.com).
+
+##### CELL 13 [markdown]
+## More Resources
+
+### Working with Notebooks in Colab
+- [Overview of Colab](/notebooks/basic_features_overview.ipynb)
+- [Guide to Markdown](/notebooks/markdown_guide.ipynb)
+- [Importing libraries and installing dependencies](/notebooks/snippets/importing_libraries.ipynb)
+- [Saving and loading notebooks in GitHub](https://colab.research.google.com/github/googlecolab/colabtools/blob/main/notebooks/colab-github-demo.ipynb)
+- [Interactive forms](/notebooks/forms.ipynb)
+- [Interactive widgets](/notebooks/widgets.ipynb)
+
+<a name="working-with-data"></a>
+### Working with Data
+- [Loading data: Drive, Sheets, and Google Cloud Storage](/notebooks/io.ipynb)
+- [Charts: visualizing data](/notebooks/charts.ipynb)
+- [Getting started with BigQuery](/notebooks/bigquery.ipynb)
+
+### Machine Learning Crash Course
+These are a few of the notebooks from Google's online Machine Learning course. See the [full course website](https://developers.google.com/machine-learning/crash-course/) for more.
+- [Intro to Pandas DataFrame](https://colab.research.google.com/github/google/eng-edu/blob/main/ml/cc/exercises/pandas_dataframe_ultraquick_tutorial.ipynb)
+- [Intro to RAPIDS cuDF to accelerate pandas](https://nvda.ws/rapids-cudf)
+- [Getting Started with cuML's accelerator mode](https://colab.research.google.com/github/rapidsai-community/showcase/blob/main/getting_started_tutorials/cuml_sklearn_colab_demo.ipynb)
+
+
+<a name="using-accelerated-hardware"></a>
+### Using Accelerated Hardware
+- [Train a CNN to classify handwritten digits on the MNIST dataset using Flax NNX API](https://colab.research.google.com/github/google/flax/blob/main/docs_nnx/mnist_tutorial.ipynb)
+- [Train a Vision Transformer (ViT) for image classification with JAX](https://colab.research.google.com/github/jax-ml/jax-ai-stack/blob/main/docs/source/JAX_Vision_transformer.ipynb)
+- [Text classification with a transformer language model using JAX](https://colab.research.google.com/github/jax-ml/jax-ai-stack/blob/main/docs/source/JAX_transformer_text_classification.ipynb)
+
+##### CELL 14 [markdown]
+<a name="machine-learning-examples"></a>
+
+## Machine Learning Examples
+
+A few featured examples:
+
+- [Train a miniGPT language model with JAX AI Stack](https://docs.jaxstack.ai/en/latest/JAX_for_LLM_pretraining.html)
+- [LoRA/QLoRA finetuning for LLM using Tunix](https://github.com/google/tunix/blob/main/examples/qlora_gemma.ipynb)
+- [Parameter-efficient fine-tuning of Gemma with LoRA and QLoRA](https://keras.io/examples/keras_recipes/parameter_efficient_finetuning_of_gemma_with_lora_and_qlora/)
+- [Loading Hugging Face Transformers Checkpoints](https://keras.io/keras_hub/guides/hugging_face_keras_integration/)
+- [8-bit Integer Quantization in Keras](https://keras.io/guides/int8_quantization_in_keras/)
+- [Float8 training and inference with a simple Transformer model](https://keras.io/examples/keras_recipes/float8_training_and_inference_with_transformer/)
+- [Pretraining a Transformer from scratch with KerasHub](https://keras.io/keras_hub/guides/transformer_pretraining/)
+- [Simple MNIST convnet](https://keras.io/examples/vision/mnist_convnet/)
+- [Image classification from scratch using Keras 3](https://keras.io/examples/vision/image_classification_from_scratch/)
+- [Image Classification with KerasHub](https://keras.io/keras_hub/guides/classification_with_keras_hub/)

@@ -1,0 +1,377 @@
+<!DOCTYPE html>
+<html lang="en-US">
+  <head>
+    <meta charset="UTF-8">
+    <meta http-equiv="X-UA-Compatible" content="IE=edge">
+    <meta name="viewport" content="width=device-width, initial-scale=1">
+
+<!-- Begin Jekyll SEO tag v2.8.0 -->
+<title>ARC2 ablations | Tufa Labs ARC Prize 2026</title>
+<meta name="generator" content="Jekyll v3.10.0" />
+<meta property="og:title" content="ARC2 ablations" />
+<meta property="og:locale" content="en_US" />
+<meta name="description" content="Supplementary material for our ARC Prize 2026 writeups and paper" />
+<meta property="og:description" content="Supplementary material for our ARC Prize 2026 writeups and paper" />
+<link rel="canonical" href="https://tufalabs.github.io/arc-writeups/supplementary/arc2_ablations/arc2_ablations.html" />
+<meta property="og:url" content="https://tufalabs.github.io/arc-writeups/supplementary/arc2_ablations/arc2_ablations.html" />
+<meta property="og:site_name" content="Tufa Labs ARC Prize 2026" />
+<meta property="og:type" content="website" />
+<meta name="twitter:card" content="summary" />
+<meta property="twitter:title" content="ARC2 ablations" />
+<script type="application/ld+json">
+{"@context":"https://schema.org","@type":"WebPage","description":"Supplementary material for our ARC Prize 2026 writeups and paper","headline":"ARC2 ablations","url":"https://tufalabs.github.io/arc-writeups/supplementary/arc2_ablations/arc2_ablations.html"}</script>
+<!-- End Jekyll SEO tag -->
+
+    <link rel="stylesheet" href="/arc-writeups/assets/css/style.css?v=2680c7ecd448b4b31dba1a66078fa675fa12313f">
+    <!-- start custom head snippets, customize with your own _includes/head-custom.html file -->
+
+<!-- Setup Google Analytics -->
+
+
+
+<!-- You can set your favicon here -->
+<!-- link rel="shortcut icon" type="image/x-icon" href="/arc-writeups/favicon.ico" -->
+
+<!-- end custom head snippets -->
+
+  </head>
+  <body>
+    <div class="container-lg px-3 my-5 markdown-body">
+      
+      <h1><a href="https://tufalabs.github.io/arc-writeups/">Tufa Labs ARC Prize 2026</a></h1>
+      
+
+      <h1 id="arc2-ablations">ARC2 ablations</h1>
+
+<p>Supplementary material for our <a href="https://www.kaggle.com/competitions/arc-prize-2026-arc-agi-2/writeups/general-approaches-now-beat-domain-specific-tricks">ARC2 writeup</a> and <a href="https://www.kaggle.com/competitions/arc-prize-2026-paper-track/writeups/general-approaches-now-beat-domain-specific-tricks">paper</a>. This material was written by AI agents and human reviewed. An <a href="https://tufalabs.github.io/arc-writeups/supplementary/overview.html">overview</a> lists all our supplementary material.</p>
+
+<p>How much does each part of the submitted ARC2 harness contribute to its score? Ablating one setting at a time would take a 12-hour run on Kaggle’s four-L4 machine per setting and per repeat, far more compute than we had. Instead, we ran a combined sweep: every run varies seven settings of the <a href="https://github.com/Tufalabs/arc-prize-2026/tree/main/arc2/packages/duck">submitted agent</a> at once, and one regression over the runs separates their effects. Each run plays a simulated 12-hour Kaggle run. The agent plays for real on a B200, while a model of the four-L4 machine keeps its clock.</p>
+
+<p>The largest effects come from how the grids are shown and from compaction. Showing the grids as text instead of images costs 6.2 points, and pruning old rounds instead of writing a summary costs 4.7. Most other settings move the score by 3 points or less, and allowing up to ten passes per task instead of two shows no measurable difference at 12 hours.</p>
+
+<h2 id="the-sweep">The sweep</h2>
+
+<h3 id="the-games">The games</h3>
+
+<p>Each run plays the same 240 games, every one an ARC2 task scored as the competition scores it:</p>
+
+<ul>
+  <li>all 120 public evaluation tasks (<code class="language-plaintext highlighter-rouge">arc2-eval</code>), once;</li>
+  <li>the 47 hard training tasks (<code class="language-plaintext highlighter-rouge">arc2-train-hard</code>): training tasks an earlier version of the agent got right on at most one of two passes, once;</li>
+  <li>a seeded draw of 73 of the 105 hard tasks, once more. The hard tasks are those 47 and the 58 evaluation tasks the submitted agent did not solve on every one of six earlier passes.</li>
+</ul>
+
+<p>A repeated task is a separate game, played from scratch. A run’s score is the mean over the 240 games of each game’s ARC score: the percentage of its test outputs that either of its two attempts gets right, with a game left unanswered counting 0. The set is weighted towards hard tasks, and every task is public, so the score’s level is not comparable to the leaderboard. The differences between settings are what this note reports.</p>
+
+<h3 id="a-12-hour-kaggle-run-simulated-on-a-b200">A 12-hour Kaggle run, simulated on a B200</h3>
+
+<p>The submission runs on Kaggle’s four L4s for 12 hours, and the tokens generated in that time are its budget (see the <a href="https://tufalabs.github.io/arc-writeups/supplementary/throughput_and_serving/throughput_and_serving.html">throughput supplement</a>). Running each sweep run on that machine would have taken a Kaggle session per run. Instead each run plays on a B200 under a simulated Kaggle clock.</p>
+
+<ul>
+  <li><strong>The agent</strong> is the submitted one: the same code, prompts, settings and schedule of passes, apart from the parameter values the run draws. Its requests go to a B200 serving the submitted model: the same checkpoint, drafter and KV-cache format. Three runs share one B200, each with the submission’s 64 slots (the games the model serves at once).</li>
+  <li><strong>The clock</strong> charges each request the time the four-L4 machine would have taken to serve it. That is its generated tokens at the machine’s per-request decode rate, plus its uncached prompt tokens at the machine’s prefill cost. The decode rate depends on how many of the run’s requests the machine would decode at once: the requests in flight, capped by the 64 slots and by what its KV cache holds at their length. The uncached prompt is counted as if the cache always held each game’s recent contexts.</li>
+  <li><strong>The machine model</strong> was fitted on a real 12-hour Kaggle run of an earlier version of this agent (4 October 2026). It was then adjusted to the submitted checkpoint by replaying recorded agent traffic on the Kaggle machine itself.</li>
+  <li><strong>Each run keeps its own clock.</strong> How fast the B200 runs, and what else it serves, does not move a run’s simulated time.</li>
+  <li><strong>The read.</strong> A run stops at 13.5 simulated hours. Its score is read at 12 hours, from the answer each game held at that moment. The agent rewrites its answers whenever they change, so a game still in play at the deadline is scored on its current answer, as on Kaggle. The score’s slope is read over the hour either side.</li>
+</ul>
+
+<h3 id="the-parameters">The parameters</h3>
+
+<table>
+  <thead>
+    <tr>
+      <th>Parameter</th>
+      <th>Submitted</th>
+      <th>Alternatives</th>
+      <th>What the alternative changes</th>
+    </tr>
+  </thead>
+  <tbody>
+    <tr>
+      <td>Passes per task</td>
+      <td>up to 10</td>
+      <td>up to 2</td>
+      <td>each task stops after two passes, where the submission plays up to ten as the clock allows</td>
+    </tr>
+    <tr>
+      <td>Grids per pass</td>
+      <td>two, the second optional</td>
+      <td>one</td>
+      <td>each pass answers each test output with a single grid, so a task’s second attempt has to come from another pass</td>
+    </tr>
+    <tr>
+      <td>File tools</td>
+      <td>on</td>
+      <td>off</td>
+      <td>removes the file tools (create, view, edit), leaving the Python tool</td>
+    </tr>
+    <tr>
+      <td>The <code class="language-plaintext highlighter-rouge">check</code> function</td>
+      <td>optional</td>
+      <td>off; mandatory</td>
+      <td>off: <code class="language-plaintext highlighter-rouge">check(fn)</code> is not offered. Mandatory: the only accepted answer is a transform function that passes <code class="language-plaintext highlighter-rouge">check</code> on the training pairs, applied to the test inputs</td>
+    </tr>
+    <tr>
+      <td>How the grids are shown</td>
+      <td>images</td>
+      <td>text; images and text</td>
+      <td>text: the grids appear only as rows of digits. Images and text: both</td>
+    </tr>
+    <tr>
+      <td>At the context limit</td>
+      <td>summary</td>
+      <td>prune to half</td>
+      <td>instead of writing a summary, the oldest whole rounds are dropped until the context is half the prompt budget (about 24,000 of 49,000 tokens), keeping the task prompt</td>
+    </tr>
+    <tr>
+      <td>Audit turn</td>
+      <td>on</td>
+      <td>off</td>
+      <td>no audit turn when a pass would otherwise stop</td>
+    </tr>
+  </tbody>
+</table>
+
+<p>Each run draws every parameter at once, independently and uniformly over its levels, from the run’s seed. Two parameters have no effect under a mandatory check, which answers through <code class="language-plaintext highlighter-rouge">check</code> alone with one grid per test output and has no audit turn. Grids per pass and the audit turn are therefore drawn only on runs where the check is optional or off, and their effects are read on those runs.</p>
+
+<h3 id="runs-and-fit">Runs and fit</h3>
+
+<p>We ran 48 runs, in four batches of 12 (four B200s each). Three runs from one batch stopped early when the engine serving them failed, and are left out (see Provenance). That leaves 45 runs.</p>
+
+<p>The fit is one linear model of each run’s 12-hour score on every parameter at once. Each alternative enters as its own term against the submitted level, so its coefficient is the score difference that alternative makes, with every other parameter fitted out. Grids per pass and the audit turn enter only on the runs where they act, centred over those runs. The fit is ordinary least squares with heteroscedasticity-robust (HC3) standard errors: 45 runs, 10 coefficients and 35 residual degrees of freedom. It explains 86% of the variance between runs (83% adjusted). The 95% confidence intervals below are the estimate ± t(0.975, 35) × its standard error, which is about ±2.03 standard errors.</p>
+
+<h2 id="results">Results</h2>
+
+<p>At 12 hours, the 45 runs score 81.2 on average (standard deviation 4.2, range 71.3–90.0), and are still gaining 0.76 points per hour. The fit puts a run with all seven at their submitted levels at about 89, assuming the effects add up. Each row below is an alternative’s difference from the submitted level, with the 95% confidence interval.</p>
+
+<table>
+  <thead>
+    <tr>
+      <th>Parameter</th>
+      <th>Submitted</th>
+      <th>Alternative</th>
+      <th>Δ score at 12 h (95% CI)</th>
+      <th>Runs (submitted / alternative)</th>
+    </tr>
+  </thead>
+  <tbody>
+    <tr>
+      <td>Passes per task</td>
+      <td>up to 10</td>
+      <td>up to 2</td>
+      <td>−0.2 ± 1.3</td>
+      <td>21 / 24</td>
+    </tr>
+    <tr>
+      <td>Grids per pass ¹</td>
+      <td>two, the second optional</td>
+      <td>one</td>
+      <td>−3.2 ± 1.4</td>
+      <td>6 / 21</td>
+    </tr>
+    <tr>
+      <td>File tools</td>
+      <td>on</td>
+      <td>off</td>
+      <td>+1.6 ± 1.2</td>
+      <td>21 / 24</td>
+    </tr>
+    <tr>
+      <td>The <code class="language-plaintext highlighter-rouge">check</code> function</td>
+      <td>optional</td>
+      <td>off</td>
+      <td>+1.2 ± 1.8</td>
+      <td>18 / 9</td>
+    </tr>
+    <tr>
+      <td> </td>
+      <td> </td>
+      <td>mandatory</td>
+      <td>−2.6 ± 1.4</td>
+      <td>18 / 18</td>
+    </tr>
+    <tr>
+      <td>How the grids are shown</td>
+      <td>images</td>
+      <td>images and text</td>
+      <td>−2.6 ± 1.5</td>
+      <td>13 / 13</td>
+    </tr>
+    <tr>
+      <td> </td>
+      <td> </td>
+      <td>text</td>
+      <td>−6.2 ± 1.6</td>
+      <td>13 / 19</td>
+    </tr>
+    <tr>
+      <td>At the context limit</td>
+      <td>summary</td>
+      <td>prune to half</td>
+      <td>−4.7 ± 1.4</td>
+      <td>21 / 24</td>
+    </tr>
+    <tr>
+      <td>Audit turn ¹</td>
+      <td>on</td>
+      <td>off</td>
+      <td>+0.7 ± 1.4</td>
+      <td>14 / 13</td>
+    </tr>
+  </tbody>
+</table>
+
+<p>¹ Read on the 27 runs where the check is optional or off.</p>
+
+<ul>
+  <li><strong>Seeing the grids matters most.</strong> Showing them as text alone costs 6.2 points against images alone. Adding the digit rows to the images also costs 2.6 points.</li>
+  <li><strong>Summaries beat pruning.</strong> Pruning old rounds instead of summarizing them costs 4.7 points, at the same context limit and a similar length after compaction.</li>
+  <li><strong>A second grid per pass helps:</strong> one grid costs 3.2 points. This estimate rests on few runs: only 6 kept the submitted two grids, and 5 of those also showed the grids as text. Their raw scores match the one-grid runs’. The fit attributes the difference to the text grids, and that attribution depends on the effects adding up. Read this row with more caution than its interval suggests.</li>
+  <li><strong>The check function helps as an option, not as a requirement.</strong> Making it mandatory costs 2.6 points, and removing it is within noise of offering it.</li>
+  <li><strong>The file tools cost a little.</strong> Removing them gains 1.6 points, with an interval just clear of zero.</li>
+  <li><strong>The audit turn</strong> shows no measurable effect at 12 hours.</li>
+  <li><strong>Up to ten passes per task score no differently from up to two at 12 hours</strong> on this game set. The submission spends extra passes first on the tasks whose passes disagree, and within 12 hours that buys nothing measurable here. The second pass is part of both levels, so this does not measure the value of a second pass.</li>
+</ul>
+
+<h2 id="over-the-run">Over the run</h2>
+
+<p><img src="/arc-writeups/supplementary/arc2_ablations/score_over_time_by_parameter.png" alt="Each parameter's levels over the simulated run, other parameters fitted out" /></p>
+
+<p>Each panel shows one parameter’s levels over the simulated run, with every other parameter fitted out. The model above is refitted every 10 simulated minutes, on each run’s score at that moment.</p>
+
+<ul>
+  <li><strong>Lines:</strong> a level’s line is its fitted score, averaged over that level’s runs. A level is drawn only while at least half its runs have reached that moment, and the labels give each level’s run count.</li>
+  <li><strong>Bands:</strong> one standard error of the level against the parameter’s mean, from the fit’s HC3 covariance. These bands are narrower than the 95% intervals in the table.</li>
+  <li><strong>Dashed line:</strong> the 12-hour read, where the panels meet the table.</li>
+</ul>
+
+<p>The curves show when each difference appears:</p>
+
+<ul>
+  <li><strong>The grids as images</strong> lead from the first hour and hold the lead.</li>
+  <li><strong>Pruning</strong> keeps pace with summaries for about four hours, and then falls behind as more games reach the context limit and compact.</li>
+  <li><strong>A mandatory check</strong> leads for the first five hours and falls behind after.</li>
+  <li><strong>Without the audit turn,</strong> runs lead in the middle hours. The two levels meet again by 12 hours.</li>
+  <li><strong>Without file tools,</strong> runs lead by one to three points over the whole run.</li>
+  <li><strong>Up to ten passes and up to two</strong> track each other throughout. Runs are still gaining at 12 hours (see Results), so a longer run could still separate them.</li>
+</ul>
+
+<h2 id="caveats">Caveats</h2>
+
+<ul>
+  <li><strong>The clock is a model.</strong> It was fitted before the throughput stack the submission runs, and was not refitted. Every run is read through the same model, so it mainly shifts the score’s level and how far each run gets by 12 hours. Differences between settings that depend on token spend, such as the number of passes, could shift with it. The clock does not charge time spent in the agent’s own processes between requests.</li>
+  <li><strong>The B200 computes slightly differently from the L4s:</strong> its mixture-of-experts layers run a different kernel (FlashInfer’s CuteDSL against Marlin) on the same weights. This holds for every run alike.</li>
+  <li><strong>The game set is weighted towards hard tasks</strong> and is all public, so the differences may not carry over exactly to the hidden test set.</li>
+  <li><strong>Infrastructure faults in the first two batches.</strong> There, each run’s processes were held to 40 GiB, and a two-pass run sits near that limit. Seventeen times, a run lost a game’s Python kernel to the out-of-memory killer: 4 times in batch 0 and 13 in batch 1, all in two-pass runs. The model was told its kernel had died and played on. That is at most 13 of a batch’s 2,880 games, all on the two-pass side of the passes comparison. From batch 2 on, the runs shared the job’s memory, and no kernel was lost.</li>
+</ul>
+
+<h2 id="provenance">Provenance</h2>
+
+<p>The code at the revisions named here is available from Tufa Labs on request. The <a href="https://github.com/Tufalabs/arc-prize-2026">released code</a> is one repository, where arc2-platypus is <a href="https://github.com/Tufalabs/arc-prize-2026/tree/main/arc2"><code class="language-plaintext highlighter-rouge">arc2/</code></a> and arc3-platypus is <a href="https://github.com/Tufalabs/arc-prize-2026/tree/main/arc3"><code class="language-plaintext highlighter-rouge">arc3/</code></a>, with the vLLM fork in <a href="https://github.com/Tufalabs/arc-prize-2026-vllm">arc-prize-2026-vllm</a>. The experiments repository is not released.</p>
+
+<p><strong>The submission.</strong> Kaggle notebook <code class="language-plaintext highlighter-rouge">jeroencottaar/arc2-demo-duck-xkbl4-final</code>, version 1 (scriptVersionId 364541760), built from:</p>
+
+<ul>
+  <li>arc2-platypus <code class="language-plaintext highlighter-rouge">47a79fbd</code> (branch <code class="language-plaintext highlighter-rouge">jeroen/xkb-l4</code>): the agent, with its settings in <code class="language-plaintext highlighter-rouge">packages/duck/src/duck/presets.py</code>, built as <code class="language-plaintext highlighter-rouge">TieredTakeDuck.build(environment="kaggle-4xl4")</code> with nothing changed;</li>
+  <li>its serving layer, <code class="language-plaintext highlighter-rouge">ullm</code>, pinned from arc3-platypus <code class="language-plaintext highlighter-rouge">114c19df</code>;</li>
+  <li>the vLLM fork at vllm-tufa-arc <code class="language-plaintext highlighter-rouge">5ca56119</code>.</li>
+</ul>
+
+<p>The final-submission branch of arc2-platypus (<code class="language-plaintext highlighter-rouge">334e18cb</code>) reproduces it, with the vLLM fork three commits later (<code class="language-plaintext highlighter-rouge">082824c5</code>), which changes no GPU code.</p>
+
+<p><strong>The sweep’s harness.</strong> The submission’s commits plus what the sweep needed, each on a branch <code class="language-plaintext highlighter-rouge">jeroen/ablation</code>:</p>
+
+<ul>
+  <li>arc2-platypus <code class="language-plaintext highlighter-rouge">70e1f0cc</code>: <code class="language-plaintext highlighter-rouge">47a79fbd</code> and five commits:
+    <ul>
+      <li>TAAF’s step launcher;</li>
+      <li>a per-request observer the simulated clock reads, in two commits;</li>
+      <li>the <code class="language-plaintext highlighter-rouge">ullm</code> pin below;</li>
+      <li>the one-grid option (<code class="language-plaintext highlighter-rouge">DuckAgent.answer_slots</code>). At its default the agent renders and plays exactly as submitted.</li>
+    </ul>
+  </li>
+  <li>arc3-platypus <code class="language-plaintext highlighter-rouge">4b11c657</code>: <code class="language-plaintext highlighter-rouge">114c19df</code> plus the engine host and proxy that let several runs share one B200.</li>
+  <li>vLLM fork <code class="language-plaintext highlighter-rouge">5ca56119</code>, as submitted.</li>
+  <li>The model, served on B200s: the submitted checkpoint (Qwen3.8-Flash-Next NVFP4 with 307 routed experts per layer, <code class="language-plaintext highlighter-rouge">driessmit1/qwen3-8-flash-next-nvfp4-arc2-reap307</code>), the submitted drafter (<code class="language-plaintext highlighter-rouge">jeroencottaar/qwen3-8-flash-next-arc23-fp8-mtp-nvfp4-dv16k</code>), and FP8 KV caches, at 64 slots per run.</li>
+</ul>
+
+<p><strong>The sweep and its analysis.</strong> jeroen-arc2-experiments <code class="language-plaintext highlighter-rouge">44e02eaa</code> (branch <code class="language-plaintext highlighter-rouge">jeroen/ablation</code>):</p>
+
+<ul>
+  <li><code class="language-plaintext highlighter-rouge">ablation_sweep/knobs.py</code>: the parameters and how they are drawn;</li>
+  <li><code class="language-plaintext highlighter-rouge">ablation_sweep/sweep.py</code>: the batch launcher;</li>
+  <li><code class="language-plaintext highlighter-rouge">ablation_sweep/sweep_design.md</code>: the design and the batches’ log;</li>
+  <li><code class="language-plaintext highlighter-rouge">ablation_sweep/analyze_ablation.ipynb</code>: the analysis;</li>
+  <li><code class="language-plaintext highlighter-rouge">ablation_sweep/export_supplement.py</code>: this note’s table and figure;</li>
+  <li><code class="language-plaintext highlighter-rouge">arm_budget/clock.py</code>: the simulated clock;</li>
+  <li><code class="language-plaintext highlighter-rouge">arm_budget/box.py</code>: the four-L4 machine model;</li>
+  <li><code class="language-plaintext highlighter-rouge">arm_budget/arm_jobs.py</code>: the game set and the runs’ jobs.</li>
+</ul>
+
+<p>The machine model’s base fit is on the Kaggle run <code class="language-plaintext highlighter-rouge">driessmit1/arc2-demo-duck</code>, scriptVersionId 355066285 (4 October 2026). Its adjustments come from four-L4 traffic replays of 12–13 and 25 October 2026.</p>
+
+<p>The table and figure in this note refit that notebook’s per-run readings on the seven parameters above, each against its submitted level. Each parameter’s level is recorded beside its run, and its seed is 4,000,000 + 1,000 × batch + 100 × lane + run.</p>
+
+<p><strong>The batches.</strong> Each batch was one Slurm job of four B200s with three runs per GPU, using half a node’s host memory. The batches differed only in host memory settings. The KV tier changes the B200’s speed, not the simulated clock. The run memory limit did touch play (see Caveats).</p>
+
+<table>
+  <thead>
+    <tr>
+      <th>Batch</th>
+      <th>Slurm job</th>
+      <th>Ran (CET)</th>
+      <th>Launched at</th>
+      <th>Host KV tier per engine</th>
+      <th>Run memory</th>
+      <th>Runs read</th>
+    </tr>
+  </thead>
+  <tbody>
+    <tr>
+      <td>0</td>
+      <td>3687127</td>
+      <td>4 Nov 11:02–16:56</td>
+      <td><code class="language-plaintext highlighter-rouge">4f95237e</code></td>
+      <td>24 GiB</td>
+      <td>40 GiB per run</td>
+      <td>12</td>
+    </tr>
+    <tr>
+      <td>1</td>
+      <td>3693159</td>
+      <td>4 Nov 14:43–20:10</td>
+      <td><code class="language-plaintext highlighter-rouge">aaf0ce25</code></td>
+      <td>80 GiB</td>
+      <td>40 GiB per run</td>
+      <td>12</td>
+    </tr>
+    <tr>
+      <td>2</td>
+      <td>3699487</td>
+      <td>4 Nov 21:40 – 5 Nov 03:12</td>
+      <td><code class="language-plaintext highlighter-rouge">5975ec8c</code></td>
+      <td>56 GiB</td>
+      <td>shared by the job’s runs</td>
+      <td>9</td>
+    </tr>
+    <tr>
+      <td>3</td>
+      <td>3699495</td>
+      <td>4 Nov 21:41 – 5 Nov 03:09</td>
+      <td><code class="language-plaintext highlighter-rouge">5975ec8c</code></td>
+      <td>56 GiB</td>
+      <td>shared by the job’s runs</td>
+      <td>12</td>
+    </tr>
+  </tbody>
+</table>
+
+<p>In batch 2, the engine serving one GPU’s three runs ran out of host memory 2.4 hours in, and those runs stopped at 3.6–4.1 simulated hours. They are left out of every reading (<code class="language-plaintext highlighter-rouge">EXCLUDED_ARMS</code> in the notebook). Their parameter values were drawn at random, so leaving them out does not bias the rest, and every level keeps other runs. One run (batch 1) ended every game before its deadline, at 10.7 simulated hours; its final score stands from then on.</p>
+
+
+      
+    </div>
+    <script src="https://cdnjs.cloudflare.com/ajax/libs/anchor-js/4.1.0/anchor.min.js" integrity="sha256-lZaRhKri35AyJSypXXs4o6OPFTbTmUoltBbDCbdzegg=" crossorigin="anonymous"></script>
+    <script>anchors.add();</script>
+  </body>
+</html>

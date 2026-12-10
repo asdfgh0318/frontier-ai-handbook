@@ -1,0 +1,431 @@
+<!DOCTYPE html>
+<html lang="en-US">
+  <head>
+    <meta charset="UTF-8">
+    <meta http-equiv="X-UA-Compatible" content="IE=edge">
+    <meta name="viewport" content="width=device-width, initial-scale=1">
+
+<!-- Begin Jekyll SEO tag v2.8.0 -->
+<title>The harness: common architecture | Tufa Labs ARC Prize 2026</title>
+<meta name="generator" content="Jekyll v3.10.0" />
+<meta property="og:title" content="The harness: common architecture" />
+<meta property="og:locale" content="en_US" />
+<meta name="description" content="Supplementary material for our ARC Prize 2026 writeups and paper" />
+<meta property="og:description" content="Supplementary material for our ARC Prize 2026 writeups and paper" />
+<link rel="canonical" href="https://tufalabs.github.io/arc-writeups/supplementary/harness_common/harness_common.html" />
+<meta property="og:url" content="https://tufalabs.github.io/arc-writeups/supplementary/harness_common/harness_common.html" />
+<meta property="og:site_name" content="Tufa Labs ARC Prize 2026" />
+<meta property="og:type" content="website" />
+<meta name="twitter:card" content="summary" />
+<meta property="twitter:title" content="The harness: common architecture" />
+<script type="application/ld+json">
+{"@context":"https://schema.org","@type":"WebPage","description":"Supplementary material for our ARC Prize 2026 writeups and paper","headline":"The harness: common architecture","url":"https://tufalabs.github.io/arc-writeups/supplementary/harness_common/harness_common.html"}</script>
+<!-- End Jekyll SEO tag -->
+
+    <link rel="stylesheet" href="/arc-writeups/assets/css/style.css?v=2680c7ecd448b4b31dba1a66078fa675fa12313f">
+    <!-- start custom head snippets, customize with your own _includes/head-custom.html file -->
+
+<!-- Setup Google Analytics -->
+
+
+
+<!-- You can set your favicon here -->
+<!-- link rel="shortcut icon" type="image/x-icon" href="/arc-writeups/favicon.ico" -->
+
+<!-- end custom head snippets -->
+
+  </head>
+  <body>
+    <div class="container-lg px-3 my-5 markdown-body">
+      
+      <h1><a href="https://tufalabs.github.io/arc-writeups/">Tufa Labs ARC Prize 2026</a></h1>
+      
+
+      <h1 id="the-harness-common-architecture">The harness: common architecture</h1>
+
+<p>Supplementary material for our <a href="https://www.kaggle.com/competitions/arc-prize-2026-arc-agi-2/writeups/general-approaches-now-beat-domain-specific-tricks">ARC2 writeup</a> and <a href="https://www.kaggle.com/competitions/arc-prize-2026-arc-agi-3/writeups/general-approaches-now-beat-domain-specific-tricks">ARC3 writeup</a>. This material was written by AI agents and human reviewed. An <a href="https://tufalabs.github.io/arc-writeups/supplementary/overview.html">overview</a> lists all our supplementary material.</p>
+
+<p>Four pages together specify our harnesses in enough detail to rebuild them:</p>
+
+<ul>
+  <li>this page: the software layers both submissions share, and the patterns both agents follow;</li>
+  <li><a href="https://tufalabs.github.io/arc-writeups/supplementary/harness_arc2/harness_arc2.html">the ARC2 harness</a> (the <em>duck</em>);</li>
+  <li><a href="https://tufalabs.github.io/arc-writeups/supplementary/harness_arc3/harness_arc3.html">the ARC3 harness</a> (the <em>seal</em>);</li>
+  <li><a href="https://tufalabs.github.io/arc-writeups/supplementary/harness_framediff/harness_framediff.html">framediff</a>, the seal’s frame-description component.</li>
+</ul>
+
+<p>Everything below the agent’s request to the engine (checkpoints, quantization, scheduling, caching) is in <a href="https://tufalabs.github.io/arc-writeups/supplementary/throughput_and_serving/throughput_and_serving.html">Throughput and serving</a> and is not repeated here. The system prompts are shown in full on the <a href="https://tufalabs.github.io/arc-writeups/supplementary/arc2_example_trace/arc2_example_trace.html">ARC2</a> and <a href="https://tufalabs.github.io/arc-writeups/supplementary/arc3_example_trace/arc3_example_trace.html">ARC3</a> example traces.</p>
+
+<p>The code is in <a href="https://github.com/Tufalabs/arc-prize-2026">arc-prize-2026</a>, and our vLLM fork in <a href="https://github.com/Tufalabs/arc-prize-2026-vllm">arc-prize-2026-vllm</a>. The layers below live in these directories:</p>
+
+<table>
+  <thead>
+    <tr>
+      <th>Layer</th>
+      <th>ARC2</th>
+      <th>ARC3</th>
+    </tr>
+  </thead>
+  <tbody>
+    <tr>
+      <td>TAAF</td>
+      <td><a href="https://github.com/Tufalabs/arc-prize-2026/tree/main/arc2/packages/taaf"><code class="language-plaintext highlighter-rouge">arc2/packages/taaf</code></a></td>
+      <td><a href="https://github.com/Tufalabs/arc-prize-2026/tree/main/tufa-arc-agi-framework"><code class="language-plaintext highlighter-rouge">tufa-arc-agi-framework</code></a></td>
+    </tr>
+    <tr>
+      <td>platypus</td>
+      <td><a href="https://github.com/Tufalabs/arc-prize-2026/tree/main/arc2/packages/platypus"><code class="language-plaintext highlighter-rouge">arc2/packages/platypus</code></a></td>
+      <td><a href="https://github.com/Tufalabs/arc-prize-2026/tree/main/arc3/packages/platypus"><code class="language-plaintext highlighter-rouge">arc3/packages/platypus</code></a></td>
+    </tr>
+    <tr>
+      <td>Agent</td>
+      <td><a href="https://github.com/Tufalabs/arc-prize-2026/tree/main/arc2/packages/duck"><code class="language-plaintext highlighter-rouge">arc2/packages/duck</code></a></td>
+      <td><a href="https://github.com/Tufalabs/arc-prize-2026/tree/main/arc3/packages/seal"><code class="language-plaintext highlighter-rouge">arc3/packages/seal</code></a></td>
+    </tr>
+    <tr>
+      <td>ullm</td>
+      <td><a href="https://github.com/Tufalabs/arc-prize-2026/tree/main/arc3/packages/ullm"><code class="language-plaintext highlighter-rouge">arc3/packages/ullm</code></a></td>
+      <td>the same</td>
+    </tr>
+  </tbody>
+</table>
+
+<p>Links to individual classes below go to the ARC3 copy of a layer; ARC2’s copy has the same structure.</p>
+
+<h2 id="the-layers">The layers</h2>
+
+<div class="language-text highlighter-rouge"><div class="highlight"><pre class="highlight"><code> Kaggle notebook / Slurm job
+ └─ TAAF            what a game is, how it is scored, how a benchmark runs and deploys
+    └─ platypus     what an agent is; hosts one process per game, slots, diagnostics
+       ├─ agent     the duck (ARC2) or the seal (ARC3): prompts, kernel, control loop
+       └─ ullm      conversations, backends, tools, retries, capture and replay
+          └─ vLLM   our fork, one in-process engine per run (see Throughput and serving)
+</code></pre></div></div>
+
+<table>
+  <thead>
+    <tr>
+      <th>Layer</th>
+      <th>Owns</th>
+      <th>Must not know about</th>
+    </tr>
+  </thead>
+  <tbody>
+    <tr>
+      <td><strong>TAAF</strong></td>
+      <td>Games, the action or answer interface, scoring, run bookkeeping, deployment</td>
+      <td>LLMs and agents</td>
+    </tr>
+    <tr>
+      <td><strong>platypus</strong></td>
+      <td>The agent contract, process hosting, concurrency, seeds, diagnostics, references</td>
+      <td>How any one agent plays</td>
+    </tr>
+    <tr>
+      <td><strong>ullm</strong></td>
+      <td>The user-format conversation, backends, the tool-call loop, Python kernels and file tools</td>
+      <td>ARC</td>
+    </tr>
+    <tr>
+      <td><strong>Agent</strong></td>
+      <td>Every model-visible choice, as dataclass fields</td>
+      <td>Clocks, the environment, live resources on its own fields</td>
+    </tr>
+  </tbody>
+</table>
+
+<p>Each competition has its own TAAF and platypus. ARC2 and ARC3 differ in what a game is, so the two projects hold separate copies with the same structure. The one layer ARC2 does not fork is <strong>ullm</strong>, which it takes from the ARC3 project. The duck was first written for ARC3, and the seal is built on its control loop.</p>
+
+<table>
+  <thead>
+    <tr>
+      <th> </th>
+      <th>ARC2</th>
+      <th>ARC3</th>
+    </tr>
+  </thead>
+  <tbody>
+    <tr>
+      <td>One game is</td>
+      <td>One task</td>
+      <td>One interactive game of several levels</td>
+    </tr>
+    <tr>
+      <td>Agent entry point</td>
+      <td><code class="language-plaintext highlighter-rouge">_do_move(ctx, view)</code>, called <strong>once</strong> per game</td>
+      <td><code class="language-plaintext highlighter-rouge">_do_move(ctx, obs)</code>, called <strong>once per observation</strong></td>
+    </tr>
+    <tr>
+      <td>How the agent acts</td>
+      <td><code class="language-plaintext highlighter-rouge">ctx.submit(answer)</code>, any number of times; each replaces the standing answer</td>
+      <td><code class="language-plaintext highlighter-rouge">ctx.execute(action)</code> inside a move, or returning an <code class="language-plaintext highlighter-rouge">Action</code>; each is played on the game</td>
+    </tr>
+    <tr>
+      <td>Score feedback to the agent</td>
+      <td>None, by construction</td>
+      <td>Level progress and the game’s frames</td>
+    </tr>
+    <tr>
+      <td>Frame or grid</td>
+      <td>1–30 per side, 10 colours</td>
+      <td>64×64, 16 colours</td>
+    </tr>
+    <tr>
+      <td>A game ends</td>
+      <td>When the agent returns or gives up, or the run ends</td>
+      <td>Won, or the agent gives up, or the run ends</td>
+    </tr>
+  </tbody>
+</table>
+
+<h2 id="taaf">TAAF</h2>
+
+<p>A <a href="https://github.com/Tufalabs/arc-prize-2026/blob/main/tufa-arc-agi-framework/src/taaf/benchmark.py"><code class="language-plaintext highlighter-rouge">Benchmark</code></a> ties a <a href="https://github.com/Tufalabs/arc-prize-2026/blob/main/tufa-arc-agi-framework/src/taaf/solver.py"><code class="language-plaintext highlighter-rouge">Solver</code></a> to a list of <a href="https://github.com/Tufalabs/arc-prize-2026/blob/main/tufa-arc-agi-framework/src/taaf/game.py"><code class="language-plaintext highlighter-rouge">Game</code></a>s, plays each <code class="language-plaintext highlighter-rouge">n_passes</code> times, and writes a run’s results. <a href="https://github.com/Tufalabs/arc-prize-2026/blob/main/tufa-arc-agi-framework/src/taaf/deploy.py"><code class="language-plaintext highlighter-rouge">deploy</code></a> ships the same benchmark inline, to a Slurm cluster or to Kaggle.</p>
+
+<p><strong>Scoring</strong> follows each competition’s rule. On ARC2, each pair to answer is scored independently, either of two attempts counts, and Kaggle’s metric averages over test outputs. The score is recorded once, at <code class="language-plaintext highlighter-rouge">finish_game</code>, on the standing answer. Nothing the solver calls returns one, because that would be a scoring oracle. On ARC3, each won level scores <code class="language-plaintext highlighter-rouge">(baseline actions / actions taken)² × 100</code>, capped at 115, levels are averaged weighted by their number, unwon levels count 0, and the total is capped at 100 × the share of the level weight won.</p>
+
+<p><strong>Standing work is always saved.</strong> On ARC2, <code class="language-plaintext highlighter-rouge">submission.json</code> is seeded for every task before the solver starts and is rewritten atomically every 60 seconds, so a hard kill leaves something scorable and never truncated JSON. A run cut off part-way submits the best it reached.</p>
+
+<p><strong>Deadlines.</strong> The run has a <em>soft deadline</em> set 10 minutes before the budget on Kaggle. When it fires, the solver task is cancelled, games land <code class="language-plaintext highlighter-rouge">cancelled</code> with the score they hold, and teardown writes everything. A solver can end its own run the same way (<code class="language-plaintext highlighter-rouge">stop_run</code>).</p>
+
+<p><strong>Starting up.</strong> <code class="language-plaintext highlighter-rouge">Solver.start_up()</code> brings up the engine inside the deadline handling. On ARC3, the games stay closed until the engine is ready, and start-up deadlines apply. RESETs keep game sessions alive through a long start.</p>
+
+<p><strong>Submission dress rehearsal.</strong> <code class="language-plaintext highlighter-rouge">simulate_submission</code> withholds every answer the solver must produce and turns off diagnostics, because a real submission has neither. A simulated run’s submission must equal the scored run’s.</p>
+
+<h2 id="platypus">platypus</h2>
+
+<h3 id="the-contract">The contract</h3>
+
+<p>Agents are <a href="https://github.com/Tufalabs/arc-prize-2026/blob/main/arc3/packages/platypus/src/platypus/agent.py">dataclasses</a>: <strong>pure state plus configuration</strong>. Rules everything depends on:</p>
+
+<ul>
+  <li>Everything on the instance pickles. The solver deep-copies the agent per (game, pass) and, in the default mode, pickles the copy into a child process. One configured agent instance therefore describes a whole experiment.</li>
+  <li>Live resources are never stored on fields. They arrive per call on the context (<code class="language-plaintext highlighter-rouge">ctx.backend</code>, <code class="language-plaintext highlighter-rouge">ctx.rng</code>, <code class="language-plaintext highlighter-rouge">ctx.diag</code>, <code class="language-plaintext highlighter-rouge">ctx.history</code>).</li>
+  <li>No clocks and no environment reading for behaviour. <code class="language-plaintext highlighter-rouge">ctx.rng</code> is the only sanctioned randomness.</li>
+  <li><code class="language-plaintext highlighter-rouge">on_finish</code> runs on every terminal path and makes no LLM calls.</li>
+  <li><a href="https://github.com/Tufalabs/arc-prize-2026/blob/main/arc3/packages/platypus/src/platypus/contract.py"><code class="language-plaintext highlighter-rouge">GiveUp</code></a>, or raising <code class="language-plaintext highlighter-rouge">GiveUpError</code>, ends a game keeping what it scored.</li>
+</ul>
+
+<p>Actions in the ARC3 contract use engine names (<code class="language-plaintext highlighter-rouge">ACTION1</code>…<code class="language-plaintext highlighter-rouge">ACTION7</code>, <code class="language-plaintext highlighter-rouge">RESET</code>) plus an optional <code class="language-plaintext highlighter-rouge">(row, col)</code>. There is one bijection to the engine’s <code class="language-plaintext highlighter-rouge">{x: col, y: row}</code>, and a misshapen action fails at the agent. Agents see names such as <code class="language-plaintext highlighter-rouge">UP</code> and <code class="language-plaintext highlighter-rouge">MOUSE</code> only through their own presentation layer.</p>
+
+<h3 id="the-arc3-move-loop">The ARC3 move loop</h3>
+
+<p>One <code class="language-plaintext highlighter-rouge">do_move</code> per observation, identical in both process modes.</p>
+
+<ul>
+  <li>One engine state at a level transition yields two observations: the final frame becomes the new level’s first observation, and everything before it (animation and win screen) belongs to a <code class="language-plaintext highlighter-rouge">level_won</code> observation. A <code class="language-plaintext highlighter-rouge">level_won</code> call is delivery-only and its returned action is discarded.</li>
+  <li><code class="language-plaintext highlighter-rouge">ctx.execute</code> lets an agent play actions in the middle of a move. Whether it executes in-move or returns an action, the same path records the move, so history and diagnostics cannot diverge.</li>
+  <li><code class="language-plaintext highlighter-rouge">asyncio.wait_for</code> enforces <code class="language-plaintext highlighter-rouge">max_runtime_s_per_game</code> inside a move. Actions already executed are kept and the game ends <code class="language-plaintext highlighter-rouge">gave_up</code>.</li>
+  <li><code class="language-plaintext highlighter-rouge">meter.take()</code> runs just before each <code class="language-plaintext highlighter-rouge">game.execute_action</code>, so tokens spent since the previous action attach to the next one: a batch’s LLM cost lands on its first action.</li>
+</ul>
+
+<h3 id="process-topology">Process topology</h3>
+
+<p>By default each game runs in its own <a href="https://github.com/Tufalabs/arc-prize-2026/blob/main/arc3/packages/platypus/src/platypus/subproc.py">spawned child process</a>. The TAAF <code class="language-plaintext highlighter-rouge">Game</code> stays in the parent, and the agent and move loop run in the child. Actions flow child→parent and game states parent→child over two one-directional pipes, and diagnostics are written by the child directly.</p>
+
+<p>The hardening matters in long runs: <code class="language-plaintext highlighter-rouge">spawn</code> (a fresh interpreter), a liveness watchdog (a killed child may never deliver pipe EOF), a cancellation relay from SIGTERM, stderr capture with the tail in the death report, a stdout relay, <code class="language-plaintext highlighter-rouge">RLIMIT_AS</code> where failing to apply the limit is fatal, a synchronous reap in <code class="language-plaintext highlighter-rouge">finally</code>, and <strong>no engine in the child</strong>, since the engine spec is dropped before the agent crosses the boundary.</p>
+
+<p><strong>One host backend, behind a socket.</strong> The host builds one backend (the vLLM engine), and every game gets its own <a href="https://github.com/Tufalabs/arc-prize-2026/blob/main/arc3/packages/ullm/src/ullm/backends/proxy.py"><code class="language-plaintext highlighter-rouge">ProxyBackend</code></a> client over a Unix socket. Per-game accounting is therefore structural, and the client carries a <code class="language-plaintext highlighter-rouge">run_id</code> for attribution. A multiprocess semaphore makes the kernel pool’s caps machine-wide.</p>
+
+<h3 id="concurrency-slots">Concurrency: slots</h3>
+
+<p><a href="https://github.com/Tufalabs/arc-prize-2026/blob/main/arc3/packages/platypus/src/platypus/priority.py"><code class="language-plaintext highlighter-rouge">PrioritySlots</code></a> caps the number of games decoding at once (<code class="language-plaintext highlighter-rouge">max_concurrent</code>). Every game’s process runs from the start; a slot only gates its access to the engine. A freed slot goes to the best-ranked waiter under <code class="language-plaintext highlighter-rouge">slot_policy</code>:</p>
+
+<table>
+  <thead>
+    <tr>
+      <th>Policy</th>
+      <th>Ranking</th>
+      <th>Used by</th>
+    </tr>
+  </thead>
+  <tbody>
+    <tr>
+      <td><code class="language-plaintext highlighter-rouge">queue_order</code></td>
+      <td>The run’s own play order (FIFO)</td>
+      <td>Cluster runs</td>
+    </tr>
+    <tr>
+      <td><code class="language-plaintext highlighter-rouge">least_tokens</code></td>
+      <td>Whichever game has spent the fewest tokens, with handicaps</td>
+      <td>ARC2 on Kaggle</td>
+    </tr>
+    <tr>
+      <td><code class="language-plaintext highlighter-rouge">least_game_tokens</code></td>
+      <td>The same, by whole-game spend</td>
+      <td>ARC3 on Kaggle</td>
+    </tr>
+  </tbody>
+</table>
+
+<p>Rank never preempts. A slot changes hands only when a game finishes or offers its own back through <code class="language-plaintext highlighter-rouge">ctx.yield_slot(hints)</code>. An agent offers its slot where a swap is free, meaning after a compaction, when the KV prefix is already gone, or at a take boundary. An unplayed game outranks one that has spent, so a freed slot starts a new game until the queue is exhausted. Games start <code class="language-plaintext highlighter-rouge">start_gap_s</code> apart so they build their contexts, and later compact them, at different times.</p>
+
+<h3 id="seeds-and-determinism">Seeds and determinism</h3>
+
+<p><a href="https://github.com/Tufalabs/arc-prize-2026/blob/main/arc3/packages/platypus/src/platypus/solver.py"><code class="language-plaintext highlighter-rouge">_game_seed</code></a> is the one place a per-game seed is decided: an explicit per-game seed if set, else <code class="language-plaintext highlighter-rouge">rng_seed + game_index</code>, else drawn from OS entropy, but always a concrete recorded integer. Per-call LLM sampling seeds come from <code class="language-plaintext highlighter-rouge">ctx.rng</code>.</p>
+
+<h3 id="diagnostics">Diagnostics</h3>
+
+<p>Each (game, pass) writes <a href="https://github.com/Tufalabs/arc-prize-2026/blob/main/arc3/packages/platypus/src/platypus/diagnostics.py">one append-only JSONL stream of nested spans</a>, plus a run-level stream and a content-addressed block store. Inline values are restricted to JSON scalars, and anything larger becomes an artifact. Under <code class="language-plaintext highlighter-rouge">minimal_diagnostics</code>, every operation is a no-op. A <a href="https://github.com/Tufalabs/arc-prize-2026/blob/main/arc3/packages/platypus/src/platypus/viewer.py">viewer</a> renders the streams live or statically, and never unpickles anything from a run directory.</p>
+
+<p>Three token totals are reconciled at the end of a clean run: per-game span totals, per-game TAAF records, and what the host backend consumed. A mismatch on a clean run is a hard error.</p>
+
+<p><strong>Capture and replay.</strong> A run with capture on records every backend call. Replaying one (<a href="https://github.com/Tufalabs/arc-prize-2026/blob/main/arc3/packages/ullm/src/ullm/capture.py"><code class="language-plaintext highlighter-rouge">ReplayBackend</code></a>) serves recorded outcomes in order and checks each incoming request byte for byte, which gives a regression test for any change meant to leave model-visible behaviour alone. References are one flat JSONL file per (game, pass).</p>
+
+<h3 id="run-operations">Run operations</h3>
+
+<ul>
+  <li><strong><a href="https://github.com/Tufalabs/arc-prize-2026/blob/main/arc3/packages/platypus/src/platypus/watchdog.py">Stall watchdog.</a></strong> Once a minute the solver reads the engine’s generated-token counter. If it has not moved for <code class="language-plaintext highlighter-rouge">engine_stall_timeout_s</code> while requests are outstanding, the run ends through the soft-deadline path. It is switched off on Kaggle for the final ARC2 submission.</li>
+  <li><strong><a href="https://github.com/Tufalabs/arc-prize-2026/blob/main/arc3/packages/platypus/src/platypus/host_monitor.py">Host monitors.</a></strong> A loop watchdog snapshots thread stacks if the event loop stalls, and a sampler records memory pressure, reclaim and I/O latency.</li>
+  <li><strong>Status.</strong> Three coarse states per game (waiting for a slot, running, finished), refined by the agent’s status label.</li>
+  <li><strong>Memory</strong> is reported by PSS, split by role, since summed RSS counts shared pages once per process.</li>
+</ul>
+
+<h2 id="ullm">ullm</h2>
+
+<p>ullm is a backend-agnostic LLM conversation framework. Conversations exist in a <strong>user format</strong> that agents build and read, and a <strong>model format</strong> each backend owns.</p>
+
+<p><strong><a href="https://github.com/Tufalabs/arc-prize-2026/blob/main/arc3/packages/ullm/src/ullm/conv.py">Conversation model.</a></strong> Content types are text, list, empty, tool call and image (<code class="language-plaintext highlighter-rouge">(H, W, 3)</code> uint8 RGB). Elements are <code class="language-plaintext highlighter-rouge">SystemPrompt</code> (with tools and <code class="language-plaintext highlighter-rouge">reasoning_effort</code>), <code class="language-plaintext highlighter-rouge">UserPrompt</code>, <code class="language-plaintext highlighter-rouge">LLMResponse</code>, <code class="language-plaintext highlighter-rouge">ToolResult</code> and <code class="language-plaintext highlighter-rouge">ResponseTurn</code>. An <code class="language-plaintext highlighter-rouge">LLMResponse</code> separates <code class="language-plaintext highlighter-rouge">reasoning_content</code> from <code class="language-plaintext highlighter-rouge">final_content</code> and carries <code class="language-plaintext highlighter-rouge">token_usage</code> and a normalized <code class="language-plaintext highlighter-rouge">stop_reason</code>.</p>
+
+<p><strong><a href="https://github.com/Tufalabs/arc-prize-2026/blob/main/arc3/packages/ullm/src/ullm/backend.py">The backend seam.</a></strong> <code class="language-plaintext highlighter-rouge">respond(sampling_params, conversation, run_id)</code> is an async generator that streams partials and leaves the processed element on the conversation. Our backend is <a href="https://github.com/Tufalabs/arc-prize-2026/blob/main/arc3/packages/ullm/src/ullm/backends/vllmx.py"><code class="language-plaintext highlighter-rouge">VLLM</code></a>, over an in-process engine.</p>
+
+<ul>
+  <li><strong>Rendering.</strong> Hugging Face chat templates, with a reasoning parser and a tool-call parser. Past reasoning rides the template’s structured field, so it renders inside the think block.</li>
+  <li><strong><a href="https://github.com/Tufalabs/arc-prize-2026/blob/main/arc3/packages/ullm/src/ullm/continuation.py">Token continuation.</a></strong> On every answer the backend leaves a witness: the ids it was served after and those it sampled. The next call sends <code class="language-plaintext highlighter-rouge">served ids + tokenised delta</code> and never re-tokenizes the history. Agents declare rewrites with <code class="language-plaintext highlighter-rouge">Conversation.mark_history_rewritten()</code>, which bumps <code class="language-plaintext highlighter-rouge">history_epoch</code>. With <code class="language-plaintext highlighter-rouge">exact_history</code> on, any other reason to render afresh is an error (<code class="language-plaintext highlighter-rouge">HistoryDriftError</code>). This guarantees that each prompt is an exact extension of the last, so it hits the prefix cache. Every continued call is checked against the engine’s echoed ids.</li>
+  <li><strong>Exact counting.</strong> <code class="language-plaintext highlighter-rouge">token_count()</code> weighs a request exactly, from the same engine input that would be sent.</li>
+  <li><strong>Response injection.</strong> Caller text served as ids after the generation prompt, so the model continues from it. Compaction uses this to write its summary without thinking.</li>
+  <li><strong>Answer sampling.</strong> The answer after reasoning can be sampled with its own temperature. It is implemented as two requests, reasoning and then answer, on the same prefix-cache thread. Neither submission uses it.</li>
+</ul>
+
+<p><strong>Retry managers.</strong> <a href="https://github.com/Tufalabs/arc-prize-2026/blob/main/arc3/packages/ullm/src/ullm/manager.py"><code class="language-plaintext highlighter-rouge">ResponseManager</code></a> runs one LLM call with a malformed-output retry loop: roll back, bump the seed, and add an invisible-newline perturbation of the last perturbable content, which defeats deterministic kernel failures that survive a seed change. <code class="language-plaintext highlighter-rouge">PromptTooLongError</code> becomes a placeholder response rather than an exception. Degenerate output (long runs of repeated characters) is detected and the engine request aborted.</p>
+
+<p><a href="https://github.com/Tufalabs/arc-prize-2026/blob/main/arc3/packages/ullm/src/ullm/manager.py"><code class="language-plaintext highlighter-rouge">TurnManager</code></a> runs a full turn: the tool-call loop (parallel by default, serial in call order under <code class="language-plaintext highlighter-rouge">stop_when</code>), a per-turn completion cap, truncated-tool-call detection, and hooks. <code class="language-plaintext highlighter-rouge">before_round</code> runs before every LLM call and is where agents reshape the conversation. <code class="language-plaintext highlighter-rouge">after_tool_result</code> replaces each handled call’s result. <code class="language-plaintext highlighter-rouge">stop_when</code> ends a turn after a tool result.</p>
+
+<p><strong><a href="https://github.com/Tufalabs/arc-prize-2026/blob/main/arc3/packages/ullm/src/ullm/tools/python.py">PythonTool.</a></strong> A subprocess Jupyter-style REPL drawing from a machine-wide <code class="language-plaintext highlighter-rouge">KernelPool</code>, with two semaphore caps: <code class="language-plaintext highlighter-rouge">max_running</code> (what is executing, 24 by default) and <code class="language-plaintext highlighter-rouge">max_kernels</code> (what is alive). Waiting for a slot is not charged to the code being run. The timeout is a wall-clock deadline over the whole call, enforced by SIGINT then SIGKILL. Worker hardening includes rlimits on address space, file size and open files, plus <code class="language-plaintext highlighter-rouge">nice</code>. Tracebacks are shaped so the model sees its own frames and not ours. Output is truncated head and tail by characters. <em>Host functions</em> let kernel code call into the agent’s process, and are how <code class="language-plaintext highlighter-rouge">submit_action</code> reaches the game: they are model-reachable by contract, so they validate arguments and never close over secrets. A registered host function that raises is fatal.</p>
+
+<p><strong><a href="https://github.com/Tufalabs/arc-prize-2026/blob/main/arc3/packages/seal/src/seal/file_suite.py">File tools.</a></strong> The model’s file tools work over the kernel’s own working directory, so a file written there is a module a snippet can import. <code class="language-plaintext highlighter-rouge">str_replace</code> requires a unique verbatim match and reports where the change landed. Tools may repair malformed argument names, JSON and escapes (<code class="language-plaintext highlighter-rouge">auto_correct_arguments</code>) before schema validation.</p>
+
+<h2 id="patterns-both-agents-share">Patterns both agents share</h2>
+
+<p>Both agents treat a game as one long conversation with a persistent Python kernel. The following machinery is the same in both, up to configuration. Per-harness values are on each harness’s page.</p>
+
+<h3 id="prompts-are-configuration">Prompts are configuration</h3>
+
+<p>Every model-visible string is a field on a prompts dataclass (<a href="https://github.com/Tufalabs/arc-prize-2026/blob/main/arc2/packages/duck/src/duck/prompts.py"><code class="language-plaintext highlighter-rouge">DuckPrompts</code></a>, <a href="https://github.com/Tufalabs/arc-prize-2026/blob/main/arc3/packages/seal/src/seal/prompts.py"><code class="language-plaintext highlighter-rouge">SealPrompts</code></a>), and every wording flag adds, changes or deletes one thing. A sweep arm can therefore reach any of them.</p>
+
+<h3 id="reasoning-and-sampling">Reasoning and sampling</h3>
+
+<p>Both run Qwen3.8-Flash-Next at <code class="language-plaintext highlighter-rouge">xhigh</code> reasoning effort, sampling with temperature and top-k alone: top-k 194, top-p 1.0, no presence penalty. Temperature is 0.8 on ARC2 and 0.6 on ARC3. No served opening is injected into the response on Flash-Next.</p>
+
+<h3 id="the-context-budget">The context budget</h3>
+
+<div class="language-text highlighter-rouge"><div class="highlight"><pre class="highlight"><code>budget = context_window_tokens − reply_cap_tokens − safety_margin_tokens
+</code></pre></div></div>
+
+<p>Before every LLM call, in a <code class="language-plaintext highlighter-rouge">before_round</code> hook, the agent measures the next request exactly, using the backend’s count. If the request would not fit under the budget, it compacts. <code class="language-plaintext highlighter-rouge">safety_margin_tokens</code> is 512. A reply is capped at <code class="language-plaintext highlighter-rouge">reply_cap_tokens</code>. Separately, every billed response is checked against the window, and a response over it ends the game loudly.</p>
+
+<h3 id="summarizing-compaction">Summarizing compaction</h3>
+
+<p>When the context is full, the model writes a summary of its work. The request is the live request extended by an instruction: the same system prompt, tools and reasoning effort, with the whole history, so it continues the served ids and its prefill is cached.</p>
+
+<ol>
+  <li>The summary is written without thinking, by injecting <code class="language-plaintext highlighter-rouge">&lt;/think&gt;</code> after the generation prompt. Using the template’s <code class="language-plaintext highlighter-rouge">enable_thinking=False</code> would also drop the effort line that opens the system block, and with it the cached prefix.</li>
+  <li>The target is <code class="language-plaintext highlighter-rouge">context_window_tokens // compaction_ratio</code> tokens, with <code class="language-plaintext highlighter-rouge">compaction_ratio</code> 16 on both. It may run to twice that. The <code class="language-plaintext highlighter-rouge">&lt;tool_call&gt;</code> token is banned during the summary, because the request carries the tools.</li>
+  <li>The history is rebuilt atomically from the pinned task, the summary, and the newest assistant response with its tool results (<code class="language-plaintext highlighter-rouge">summary_tail</code>). The response’s reasoning is removed (<code class="language-plaintext highlighter-rouge">without_reasoning</code>).</li>
+  <li>A closing message lists the model’s files and the objects in its Python session, so it knows what still exists, and says whether the session is intact.</li>
+  <li>The rewrite is declared before the history is first re-counted, and again after install. The next ordinary call then renders afresh.</li>
+</ol>
+
+<p>An invalid summary gets one reseeded retry, with reasoning where the reply was entirely empty. Since the summary request goes past the agent’s window by an amount it cannot know, the engine is built with its checkpoint’s native context, and construction fails if the window, reply reserve and summary cap do not fit under that.</p>
+
+<h3 id="malformed-replies">Malformed replies</h3>
+
+<p>A play reply refused on all <code class="language-plaintext highlighter-rouge">malformed_retries</code> re-samples (3), for ending with no text and no tool call or for degenerate repetition, is dropped and the model is nudged once (<code class="language-plaintext highlighter-rouge">malformed_nudges</code>, 1). Past that, the game crashes. The nudges are counted because refused draws are not billed, so a token budget would never stop a model that loops.</p>
+
+<h3 id="the-kernel-and-its-files">The kernel and its files</h3>
+
+<ul>
+  <li>The kernel is a real persistent Python process; the working directory is the same one the file tools act on.</li>
+  <li>Tool output is capped (<code class="language-plaintext highlighter-rouge">tool_output_tokens</code>), and each Python call has a time limit (<code class="language-plaintext highlighter-rouge">python_timeout_s</code>).</li>
+  <li>A killed kernel restarts in the same directory without its session.</li>
+  <li>Errors are normalized so the model sees its own traceback.</li>
+  <li>Images are built by one shared frame→pixels mapping.</li>
+</ul>
+
+<h2 id="settings">Settings</h2>
+
+<p>Every setting belongs to one of eight buckets, based on two questions: is it task-free (then it belongs to ullm) or ARC-specific (platypus or the agent), and does it depend on the engine, the environment, both or neither?</p>
+
+<table>
+  <thead>
+    <tr>
+      <th> </th>
+      <th>Neither</th>
+      <th>Engine</th>
+      <th>Environment</th>
+      <th>Both</th>
+    </tr>
+  </thead>
+  <tbody>
+    <tr>
+      <td><strong>ullm</strong> (task-free)</td>
+      <td>U-00</td>
+      <td>U-E0</td>
+      <td>U-0V</td>
+      <td>U-EV</td>
+    </tr>
+    <tr>
+      <td><strong>platypus / agent</strong></td>
+      <td>P-00</td>
+      <td>P-E0</td>
+      <td>P-0V</td>
+      <td>P-EV</td>
+    </tr>
+  </tbody>
+</table>
+
+<p>A deployment is an <strong>engine</strong> (which checkpoint) and an <strong>environment</strong> (which box). <code class="language-plaintext highlighter-rouge">build(engine=…, environment=…)</code> constructs on the class defaults and assigns layers in order, general to specific: <code class="language-plaintext highlighter-rouge">U-00 → U-E0 / U-0V → U-EV → P-00 → P-E0 / P-0V → P-EV</code>. A later layer overwriting an earlier one is the mechanism, and each chain refuses a coordinate it does not cover.</p>
+
+<p>Three engine settings are derived from agent fields at <code class="language-plaintext highlighter-rouge">prepare_for_backend()</code>, the last moment before the backend is built:</p>
+
+<table>
+  <thead>
+    <tr>
+      <th>Derived</th>
+      <th>From</th>
+    </tr>
+  </thead>
+  <tbody>
+    <tr>
+      <td><code class="language-plaintext highlighter-rouge">max_model_len</code></td>
+      <td>The checkpoint’s native context, under summarizing compaction</td>
+    </tr>
+    <tr>
+      <td><code class="language-plaintext highlighter-rouge">max_num_seqs</code></td>
+      <td><code class="language-plaintext highlighter-rouge">run_config.max_concurrent</code></td>
+    </tr>
+    <tr>
+      <td>The image processor’s <code class="language-plaintext highlighter-rouge">max_pixels</code>, with video off</td>
+      <td>The largest image the agent will render</td>
+    </tr>
+  </tbody>
+</table>
+
+<h2 id="deployment-on-kaggle">Deployment on Kaggle</h2>
+
+<p>The two submissions are each one Kaggle notebook with no internet access at run time. A source bundle is attached as a dataset, a wheelhouse supplies the Python packages, and checkpoints mount as Kaggle Models.</p>
+
+<ul>
+  <li><a href="https://github.com/Tufalabs/arc-prize-2026/blob/main/tufa-arc-agi-framework/src/taaf/deploy_kaggle.py"><code class="language-plaintext highlighter-rouge">KaggleTarget</code></a> runs the same benchmark as a cluster run. On a competition rerun, the gateway’s games replace the notebook’s own game list.</li>
+  <li>The notebook prints a machine’s uptime at the start, and start-up deadlines end a start that went wrong.</li>
+  <li>A stdout relay and logging elsewhere keep the notebook’s pipe from blocking the engine.</li>
+  <li>Start-up steps and their times are in <a href="https://tufalabs.github.io/arc-writeups/supplementary/throughput_and_serving/throughput_and_serving.html">Throughput and serving</a>.</li>
+</ul>
+
+
+      
+    </div>
+    <script src="https://cdnjs.cloudflare.com/ajax/libs/anchor-js/4.1.0/anchor.min.js" integrity="sha256-lZaRhKri35AyJSypXXs4o6OPFTbTmUoltBbDCbdzegg=" crossorigin="anonymous"></script>
+    <script>anchors.add();</script>
+  </body>
+</html>

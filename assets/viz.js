@@ -288,7 +288,10 @@
       var t = Viz.theme(), ctx = c.ctx, r = o.r || 5, px = p.X(x), py = p.Y(y);
       ctx.save();
       if (o.ring !== false) { ctx.beginPath(); ctx.arc(px, py, r + 2, 0, 6.2832); ctx.fillStyle = t.surface; ctx.fill(); }
-      ctx.beginPath(); ctx.arc(px, py, r, 0, 6.2832); ctx.fillStyle = o.color || t.accent; ctx.fill();
+      ctx.beginPath(); ctx.arc(px, py, r, 0, 6.2832);
+      // hollow: true draws an outline only. Use it for the reader's own prediction, beside the solid actual value.
+      if (o.hollow) { ctx.fillStyle = t.surface; ctx.fill(); ctx.lineWidth = 2.5; ctx.strokeStyle = o.color || t.ink; ctx.stroke(); }
+      else { ctx.fillStyle = o.color || t.accent; ctx.fill(); }
       ctx.restore();
       if (o.label) p.text(x, y, o.label, { dx: r + 6, dy: -r - 4 });
       return p;

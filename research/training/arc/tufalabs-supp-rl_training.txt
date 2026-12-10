@@ -1,0 +1,185 @@
+
+Reinforcement learning for ARC2 and ARC3 | Tufa Labs ARC Prize 2026
+ Tufa Labs ARC Prize 2026
+ Reinforcement learning for ARC2 and ARC3
+Supplementary material for our ARC2 writeup, ARC3 writeup and paper. This material was written by AI agents and human reviewed. An overview lists all our supplementary material.
+We attempted to improve the base model’s performance using reinforcement learning within our Duck harness. The smaller-model runs produced learning signals and gains in specific settings. The tested Flash-Next recipes did not establish an additional gain, even in sample. Our goal was transfer to unseen games; the results below distinguish that goal from improvement on familiar training games.
+The training code, recipes and job scripts are in training/.
+Harness and game generation
+The agent used our existing inference interface: observe the game, reason about its mechanics, use tools and execute actions. The game pool combined public official games with games from our generation pipeline, ranging from easy to medium and hard. We also included games designed under direct supervision from team members, typically more difficult than the public official games. Training over varied mechanics was intended to teach transferable behaviour rather than a separate solver for each game. The exact training cohort differed between experiments.
+Every rollout had a fixed gameplay budget. ARC score was the optimization target: it rewards level progress and action efficiency, rather than simply counting fully solved games. A deadline can therefore leave a valid positive partial score. Game diversity, training iterations, epochs and rollout duration determined how much experience the policy received. Evaluation used frozen policies where specified; online validation instead measured policies changing during training.
+Algorithms and updates
+We explored policy-gradient methods with and without learned critics:
+ Proximal Policy Optimization (PPO) updates the policy using an advantage estimate and a clipped new-policy/collection-policy probability ratio, limiting how far an update can move from the behaviour that generated the rollout. The 9B and 27B recipes used learned state critics and generalized advantage estimation.
+ Group Relative Policy Optimization (GRPO) variants estimate advantages relative to other attempts on the same game, avoiding a separately learned value baseline. Group construction, reward normalization and loss weighting matter: changing them changes the learning objective, even when the agent and reward remain the same.
+ Divergence Proximal Policy Optimization (DPPO), as implemented in our training stack, uses a sampled-token total-variation gate and a detached, capped importance ratio in place of PPO clipping. It supports a same-game group baseline or a learned hidden-state critic. The controlled Flash comparison below includes the tested DPPO operating point.
+ Group Sequence Policy Optimization (GSPO) replaces per-token importance ratios with one length-normalized sequence ratio per attempt. The selected ARC2 Flash run used it in an on-policy mode with a single optimizer step per collection window, where the ratio is fixed at one and the objective reduces to a length-normalized score-function update with group-relative advantages.
+LoRA updates changed a low-rank policy adapter while retaining the base weights. Collection windows, optimizer epochs and gradient accumulation controlled how often each batch of gameplay was reused. The model-specific training settings are described below.
+Qwen3.5-9B
+In an initial evaluation on eight official games, neither the base nor the trained 9B model completed a level. Simpler generated games provided a tractable setting for learning. Three runs trained on 118 games, with 51 validation games excluded from gradient training: 43 synthetic games and eight official games. Rollouts used five-minute budgets, 8K context and temperature 1.0. Each online evaluation window sampled 32 validation games.
+The evaluated 9B policy used rank 16/alpha 32 LoRA, learning rate 5e−6, PPO clipping at 0.2, entropy coefficient 0.001 and a learned state critic. Generalized advantage estimation used gamma 0.9999 and lambda 0.95. Training used one epoch per window, gradient accumulation 20 and gradient clipping at 1.
+All three runs improved their validation means. First-ten to last-ten evaluation-window averages increased 0.493→1.23%, 0.246→1.97% and 0.393→1.63%. These curves show learning during training; the earliest windows already contain trained policies.
+Frozen-checkpoint evaluation
+After 444 training iterations, we merged the learned adapter into the base model and compared the frozen policies on 118 training games with four seeds and all 51 training-disjoint validation games with eight seeds. Each attempt had a 120-minute gameplay allowance, a 32K client context target, a 64K serving context limit and temperature 1.0. This gives 472 training and 408 validation seed pairs.
+Through 150K generated tokens per game, mean score increased 1.79→2.34% on training games and 1.11→1.81% on validation games. Neither increase was statistically significant: paired game-level sign-flip tests give p=0.338 and p=0.407, respectively. The validation gain was +0.693 percentage points, with a 95% game-bootstrap interval of [−0.890, +2.19] points. Validation informed checkpoint selection, so it was not an untouched test.
+Figure 1. Training games (left): 118 games and four seeds. Validation games (right): 51 training-disjoint games and eight seeds. Both frozen policies are evaluated in fresh sessions with a 120-minute allowance. Generated tokens are provider-reported output usage from per-attempt logs, including reasoning and tool-call text; prompt tokens are excluded. Curves average earned scores across the full game–seed cohort. Unsuccessful attempts remain in the denominator. Shape-preserving interpolation joins 1K-token checkpoints through 150K.
+Earlier validation comparisons gave 0.962→1.56% with five seeds and 30 minutes per attempt (p=0.514), and 0.839→1.54% with eight seeds and 60 minutes (p=0.431). These are separate duration studies, not pooled replicates.
+Supplementary policy-iteration curves
+Figure 2. Training games (left) and training-disjoint validation games (right), plotted over policy iteration for all three training runs. Faint lines retain the logged values; solid lines average observations within the preceding 50 policy iterations, using the same rule in both panels. The training metric equally averages each game’s rolling score history over all 118 training games; each validation window evaluates 32 sampled games from the 51-game pool. These are changing-policy learning curves, rather than the frozen-checkpoint score-over-token curves above.
+Qwen3.8-27B
+Training and in-sample evaluation
+The evaluated 27B policy completed 42 training iterations on all 25 public official games and achieved 11.9%. Its recipe used rank 16/alpha 32 LoRA, learning rate 5e−6, state-critic advantages, PPO clip bounds 0.3, previous-policy KL coefficient 0.02 and adaptive entropy control. Training rollouts used 15-minute windows, medium reasoning, temperature/top-p 1, 4,096 reply tokens, 28,672 context tokens and a 16,384-token compaction target. Gradient accumulation was 16, with one epoch per window.
+The training-game evaluation used 150K generated tokens/game and 64K context. The base archive contains 196 attempts and the trained archive 200; comparing their common 196 game–seed pairs retains all 25 games. Mean score increased 3.03→11.9%. Equal weighting of game means gives 3.02→11.9%; 23 games improved and two worsened. A post-hoc exact game sign-flip test gives p=5.36×10⁻⁷. This is a substantial training-suite improvement; checkpoint selection and different collection dates limit causal interpretation.
+Figure 3. Left: the 196 matched game–seed pairs across all 25 training games. Right: the longer held-out evaluation of the same frozen checkpoints on all 43 training-disjoint generated games and four paired seeds, with a four-hour/150K-token allowance in fresh sessions. Curves average recorded earned scores across the fixed cohort. Native per-action generated-token counts are aligned with recorded level completions. Seeds are averaged within each game, then games receive equal weight. The significance results below describe this full four-hour/150K-token evaluation. In-flight requests without saved usage can make token counts a lower bound.
+Transfer to training-disjoint games
+The held-out study evaluates the same trained adapter against its base model on 43 generated games excluded from training, using four seeds per game and a four-hour/150K generated-token allowance. Mean score increased 9.4→22.1%, a +12.7 percentage-point gain, with a 95% paired game-bootstrap interval of [8.27, 17.5] points. Of the 43 game means, 32 improved, six worsened and five tied.
+The two-sided paired game sign-flip test had no exceedances in one million draws, giving p ≈ 0.00000100 at that Monte Carlo resolution, or 0.00000300 after Holm adjustment across the four training/held-out comparisons. Games, rather than individual repeated seeds, are the statistical units. The base and trained policies recorded 135K and 107K generated tokens per attempt on average, respectively.
+This supports transfer to the training-disjoint generated-game suite. These games were previously used for 9B validation, and related generated mechanics limit broader population claims; this is not an evaluation on unseen official games. The longer evaluation followed the initial shorter study and is a secondary duration comparison.
+One RL-trained Qwen3.8-27B was submitted to ARC3: submission 56311225 (17 September) scored 4.05%, against about 10.5% for the untrained duck that week. It does not test the result above: it used a later checkpoint (235 updates rather than 42) and played our deployed harness, not the one the policy was trained and evaluated in.
+Level-based training
+Starting every rollout at level 1 repeatedly spends compute on early mechanics and can leave later levels almost untrained. We explored beginning episodes at unlocked later levels, using recorded action prefixes to place the environment there and memory about earlier play. Only new play after placement receives reward; replayed actions are not credited as newly learned solutions.
+The 27B authored-memory prototype sampled uniformly with replacement from unlocked levels and supplied authored notes. Evaluation still began at level 1. At the common evaluation checkpoint across five training seeds, mean 45-minute full-game score increased 26.2→52.5%, with every seed improving. There were 125 fresh attempts per endpoint. A separate agent-memory protocol, without authored notes or human replays, increased 8.93→11.5%, with four of five training seeds improving.
+Figure 4. Mean score changes and exploratory 95% seed-level intervals, based on five independent training seeds. The authored-memory and agent-memory protocols are separate experiments, not a causal comparison of memory types.
+The authored-memory interval for the change was [+16.9, +35.9] points; the agent-memory interval was [−0.0732, +5.14]. Fresh endpoint attempts were unpaired, so these are seed-level diagnostics, not rollout-paired tests or unseen-game transfer.
+Later implementations maintain a bank of valid action prefixes, generated memories and state digests. They sample available levels with weights 1/(L+1), then select among up to eight valid entries for that level; bank snapshots stay fixed within a rollout window. This newer sampler differs from the uniform sampler and cannot explain the earlier 27B result. Training used 15-minute episodes and 32K rolling context; 45-minute evaluation tested longer gameplay horizons.
+Statistical comparisons
+We average matched seeds within each game and use a two-sided paired game-level sign-flip test. Tests require an observed endpoint for both policies and retain unsuccessful outcomes. The table includes every planned pair in each evaluation cohort; zero scores and unsuccessful attempts are retained.
+ Model and set | 
+ Games | 
+ Pairs analyzed | 
+ Base → RL ARC score | 
+ Nominal p | 
+ Holm-adjusted p | 
+ 9B training | 
+ 118/118 | 
+ 472/472 | 
+ 1.79→2.34% | 
+ 0.338 | 
+ 0.675 | 
+ 9B held-out validation | 
+ 51/51 | 
+ 408/408 | 
+ 1.11→1.81% | 
+ 0.407 | 
+ 0.675 | 
+ 27B training | 
+ 25/25 | 
+ 196/196 | 
+ 3.02→11.9% | 
+ 5.36e-07 | 
+ 2.15e-06 | 
+ 27B held-out | 
+ 43/43 | 
+ 172/172 | 
+ 9.4→22.1% | 
+ 1e-06 | 
+ 3e-06 | 
+Scores use equal game weighting and progress earned through 150K generated tokens. Holm adjustment covers these four exploratory comparisons, separately from the two original transfer claims. The 27B held-out test had no exceedances in one million sign-flip draws; its reported p is the Monte Carlo resolution, not an exact probability. Repeated inspection, validation-based checkpoint selection and the secondary duration comparison limit confirmatory claims.
+ARC2: 27B policy training and transfer
+We also applied Group Relative Policy Optimization (GRPO) to Qwen3.8-27B in the ARC2 Duck harness. The agent used the demonstrations and test inputs to write and test transformations, then submitted two candidate grids per test input. Training reward used ARC correctness. Our initial LoRA recipe collected 32 parallel attempts across four puzzles, giving groups of eight, in 15-minute rollout windows. Training used the 120 ARC2 evaluation puzzles; these are training data for this experiment, not its held-out set. The recipe used rank 16/alpha 32 LoRA, learning rate 5e−6, clip bounds 0.3, token-mean loss with standard-deviation-normalized group advantages, no KL term, grid images in the prompt and several optimizer passes per window. Rollouts ran at medium reasoning, temperature 1.0, a 32K context compacted at 16K and a 4,096-token reply cap, whereas the Kaggle submissions below ran xhigh reasoning, temperature 0.6, 64K context and 16K replies; malformed replies were accepted without retry or penalty during training.
+Held-out hard-puzzle evaluation
+We evaluated a frozen trained checkpoint and its base model on 47 hard puzzles from ARC2’s training split, excluded from this policy’s training. The set was selected using a different model, Flash-Next. Each policy received 50 fresh passes per puzzle, giving 2,350 attempts per policy. The evaluation fixed the pass count in advance and retained unsuccessful attempts and their earned scores. The endpoints are unpaired across individual attempts; the paired statistical unit is each puzzle’s mean across passes.
+The mean official ARC score increased 46.3→51.9%, a +5.60 percentage-point gain. The paired puzzle-level t-test gives p=0.00337; a two-sided sign-flip permutation test over the 47 puzzle means gives p=0.0028 using 10,000 draws. These are post-hoc tests for this ARC2 replication, separate from the four ARC3 comparisons above. The mean recorded generated tokens per attempt decreased 39.8K→33.7K. This demonstrates transfer to the selected training-disjoint puzzle set, rather than an independent estimate on Kaggle’s hidden tasks.
+Figure 5. Base and trained Qwen3.8-27B on 47 held-out hard ARC2 puzzles, with 50 passes per puzzle. The score gain is statistically significant at the puzzle level. Each curve uses its recorded generated-token expenditure; the trained policy reaches a higher score with fewer tokens.
+Actual Kaggle submissions
+The first four submissions below form the comparison reported on 15 September 2026. They used the same harness code and configuration; the trained submission replaced the base checkpoint with a GRPO LoRA checkpoint after 160 updates. The next two rows document the subsequent trained-model and base-model changes; their settings differ from the initial comparison. The last two rows are trained Flash-Next submissions from October. The LoRA weights were merged into the BF16 base and requantized to FP8 before serving. The held-out replication above uses a separate archived trained checkpoint; its statistical result is not a test of this one leaderboard submission.
+ Submission ID | 
+ Model and configuration | 
+ Public leaderboard score | 
+ Recorded runtime | 
+ Interpretation | 
+ 56212012 | 
+ Base Qwen3.8-27B | 
+ 48.6% | 
+ 12 h 8 min | 
+ Highest of the three matched baseline submissions | 
+ 56150775 | 
+ Base Qwen3.8-27B | 
+ 45.0% | 
+ 12 h 9 min | 
+ Same-code baseline repeat | 
+ 56114434 | 
+ Base Qwen3.8-27B | 
+ 43.8% | 
+ 12 h 7 min | 
+ Same-code baseline repeat | 
+ 56240009 | 
+ Qwen3.8-27B + merged GRPO LoRA | 
+ 49.9% | 
+ 9 h 46 min | 
+ Earlier, locally weaker trained checkpoint | 
+ 56259162 | 
+ Further-trained 27B LoRA; per-game token cap removed; malformed outputs accepted | 
+ 58.3% | 
+ — | 
+ Stronger trained checkpoint, with inference adjustments to accommodate its outputs | 
+ 56273663 | 
+ First Flash-Next submission | 
+ 71.1% | 
+ — | 
+ The newer base model exceeded both trained-27B submissions | 
+ 57121439 | 
+ Flash-Next + merged GRPO LoRA, first trained Flash-Next submission | 
+ 85.3% | 
+ — | 
+ Within the 81.8–88.1% of untrained Flash-Next submissions from 7 to 18 October | 
+ 57245657 | 
+ Flash-Next e307 + merged GRPO LoRA (iteration 5) | 
+ 84.3% | 
+ — | 
+ Within the same range | 
+The earlier trained submission 56240009 scored 49.9%, marginally above the best baseline at 48.6%. It used a checkpoint that was substantially weaker in local evaluations than the further-trained checkpoint in submission 56259162. The stronger trained submission scored 58.3%, compared with 48.6% for the best previous untrained submission, 56212012. Using unrounded scores, the gain is 9.72 percentage points (58.33−48.61).
+The stronger checkpoint also used minor inference adjustments to accommodate a trained-model failure mode: removing the per-game token cap and accepting malformed outputs. Training had accepted malformed replies without penalty and never saw games longer than 15 minutes, so neither behaviour was discouraged during training. The leaderboard gain therefore describes the deployed trained system with those adjustments. One strong trained submission does not establish a statistically significant leaderboard gain, and submission-to-submission variability leaves its size uncertain. The separate local held-out evaluation above supplies the statistical transfer result.
+The first Flash-Next submission, 56273663, scored 71.1%, exceeding the stronger trained 27B submission. These are actual leaderboard observations, distinct from the simulated Kaggle evaluations discussed below. A dash indicates that runtime is not reported in this comparison.
+The model-release decision was practical: Flash-Next subsequently outperformed the trained 27B system, so we shifted the main effort to the stronger base model. That comparison spans model families and serving setups; it is not a controlled estimate of model size alone.
+Flash-Next
+Controlled ARC3 PPO and DPPO comparison
+The controlled REAP-307 study collected 400 episodes, approximately 129 million generated training targets, then applied four updates per variant. Evaluation used 25 official games × four matched seeds, 64K context, 175K generated tokens/level, up to nine hours and MTP4. It reused training seeds and therefore tested in-sample improvement.
+Against a 45.5% base score, PPO reached 45.9%, half-learning-rate PPO 44.2%, and DPPO 45.1%. All nominal and multiplicity-adjusted uncertainty intervals included zero; paired permutation p-values were 0.866, 0.608 and 0.919 respectively. We did not establish an accuracy or token-efficiency gain with these recipes.
+Figure 6. Mean score changes with nominal 95% paired intervals: PPO +0.439 [−4.77, +5.73], half-learning-rate PPO −1.27 [−5.09, +2.70], and DPPO −0.380 [−6.02, +5.18] percentage points.
+Longer ARC3 group-relative training
+The four-update comparison was a bounded test, not the entirety of our Flash work. We also ran repeated group-relative updates. In a separate single-game GRPO experiment, the ten-minute evaluation score changed 5.04→4.59→0.0710% at updates 0, 46 and 206. The early difference was inconclusive; the late checkpoint regressed. This is an in-sample result under a different budget and cannot be pooled with the official-25 comparison.
+Broader Dr. GRPO experiments sampled mixed game pools with fresh rollout groups. One 36-game recipe sampled 16 games per window and eight attempts per game, using 30-minute rollouts, 49K context and an 8K reply limit. Its group-mean advantage did not divide by the reward standard deviation. An audit covered seven training families and 687 online evaluation windows. These changing-policy and changing-game diagnostics informed checkpoint selection but did not supply an independent frozen-policy improvement estimate. They do not justify a claim that four updates exhausted the possible benefit of Flash RL.
+ARC2 Flash experiments
+The ARC2 Flash experiments trained LoRA adapters on ARC3’s joint205 checkpoint: the NVFP4-quantized, expert-pruned Flash-Next with routed experts frozen, trained rank 16/alpha 32 adapters on the dense projections plus the MoE routers, and merged back into NVFP4 by dithered rounding so the served weights matched the learner’s. About twenty runs on the 89 hard train/evaluation puzzles themselves, with dihedral and color augmentation, token-mean, episode-mean and Dr. GRPO objectives and learning rates from 2e−6 to 5e−5, either saturated or collapsed: runs training the routers at 2e−5 and above degraded into zero-action and malformed episodes within 30 windows, and runs at temperature 1.0 mostly relearned the sharpening lost to the sampling-temperature mismatch. The selected run therefore trained on 2,048 curated NVARC synthetic puzzles, disjoint from all official ARC2 tasks and chosen because the base model solved each at least once but not reliably, using on-policy GSPO with 256 attempts per window over 32 puzzles, 60-minute episodes at temperature 0.8 and learning rate 1e−5. Its checkpoint after 35 windows (about half an epoch) scored 75.8→78.3% on the 89 training-disjoint puzzles with ten passes, a paired +2.5 ± 3.0 point estimate (95% interval, p≈0.1; 35 puzzles improved, 23 worsened, 31 tied); the same recipe without standard-deviation normalization scored below the base. Twelve-seed simulated Kaggle evaluations did not show an improvement. Further training to 57 windows did not add a local gain (−0.3 ± 3.4 points, 95% interval, against the 35-window checkpoint). These are local evaluations and simulations. Two earlier GRPO-trained Flash-Next checkpoints were submitted to Kaggle: 57121439 scored 85.3% and 57245657 scored 84.3%, within the 81.8–88.1% of untrained Flash-Next submissions from 7 to 18 October. Together they did not establish an accuracy improvement from the tested ARC2 Flash recipes; differences between the local and simulated protocols remain unresolved.
+Does a successful first response improve a continuation?
+We tested whether the first response from a successful attempt supplied a better starting point than the first response from a failed attempt. At each of 76 restored game states, we replayed each of these two responses and sampled up to eight fresh continuations per response. The Flash-Next e307 model and harness settings were held fixed across the two arms: xhigh reasoning, temperature 0.6, 90K context, a 32K reply limit and a 175K generated-token allowance per level. The target was completing the current level, rather than an entire-game score or the effect of a trained policy.
+There were 1,216 planned forks: 76 states × two response choices × eight continuations. Thirty forks crashed. The valid-continuation analysis therefore uses 1,186 forks: 592 after successful responses and 594 after failed responses. The raw crash inventory is retained. We average continuation success within each response choice and state, then give each restored state equal weight.
+ First response replayed | 
+ Valid continuations | 
+ Current-level wins | 
+ State-mean success rate | 
+ From a successful attempt | 
+ 592 | 
+ 296 | 
+ 49.8% | 
+ From a failed attempt | 
+ 594 | 
+ 279 | 
+ 46.9% | 
+The state-mean difference is +2.91 percentage points, with a 95% paired state-bootstrap interval of [−2.01, +7.88] points from 100,000 draws. The interval includes zero; counting the 30 crashed forks as unsuccessful also leaves an interval containing zero. This diagnostic did not establish that a successful first response reliably improved later play. Different actions from the same state lead to nearly the same chance of winning, which suggests little signal for RL to reward. In contrast, smaller models sometimes exhibited bad behavior (e.g., looping or not being able to abandon a wrong hypothesis), so RL had a clear behavior to reinforce. We read Flash-Next’s failure as coming less from a bad strategy than from not having the right priors or committing to the wrong hypothesis, which is hard to fix with task-specific post-training.
+Evidence and conclusions
+ Evidence | 
+ Conclusion | 
+ Scope | 
+ 9B online validation and frozen-checkpoint comparisons | 
+ Learning occurred during training, but the frozen-policy gains were not statistically significant | 
+ Generated training and validation games; no official-level gain in the eight-game comparison | 
+ 27B ARC3 training and generated-game evaluation | 
+ RL improved the training suite and transferred to training-disjoint generated games | 
+ Not an unseen-official-game or leaderboard claim | 
+ 27B ARC2, 47 held-out puzzles and 50 passes | 
+ RL improved selected training-disjoint ARC2 puzzle performance | 
+ +5.60 points, puzzle-level permutation p=0.0028 | 
+ Actual Kaggle submissions (IDs above) | 
+ The stronger trained 27B scored 58.3% versus the best previous untrained score of 48.6%; a later Flash-Next submission scored 71.1% | 
+ One strong trained submission, with minor inference adjustments; insufficient replication for a significant leaderboard RL claim | 
+ Flash-Next controlled tests, longer training and ARC2 evaluations | 
+ The tested recipes did not establish a reliable additional accuracy gain | 
+ Recipe-specific evidence, not proof that further RL cannot work | 
+ Paired first-response continuation diagnostic | 
+ Successful first responses did not yield a reliable continuation advantage | 
+ Selected restored states; no model training in this diagnostic | 
+Interpretation
+RL produced learning and gains in particular smaller-model settings, while the tested Flash-Next recipes did not establish additional gains. The 27B checkpoints improve their ARC3 training games, training-disjoint generated games and the selected ARC2 held-out puzzles. We did not measure a statistically significant improvement on Kaggle using RL.
+Our largest practical performance improvements came from adopting newer, more capable open-source models, rather than from our additional harness- or environment-specific post-training. We interpret this as support for broad training and extensive post-training across diverse tasks and environments: the resulting general capabilities transferred more effectively to our setting than the specialization we tested.

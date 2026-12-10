@@ -1,0 +1,85 @@
+
+Harness comparisons | Tufa Labs ARC Prize 2026
+ Tufa Labs ARC Prize 2026
+ Harness comparisons
+Supplementary material for our ARC2 writeup, ARC3 writeup and paper. This material was written by AI agents and human reviewed. An overview lists all our supplementary material.
+We compare three approaches to connecting a model to ARC tasks: our production harness (the Duck on ARC2 and the Seal on ARC3), Qwen Code, and an adaptation of ARC Prize’s Provider Adapter harness. We label the latter ARC Prize in the ARC3 results and ARC Prize (adapted) in the ARC2 results, whose static-grid interface is our own. Our harnesses provide code execution, observations, memory and review. The two comparison setups are described below.
+Qwen Code setup
+Qwen Code is a terminal-based coding agent. It manages the model’s conversation, tool calls, workspace files and context compaction. We keep that agent loop and connect it to a task-specific interface. Each game or puzzle receives a separate session and workspace.
+ARC3: interactive games through Python
+For ARC3, Qwen Code accesses the live game through a persistent Python kernel exposed as a tool. The interface provides frames as text grids and arrays, valid actions, level state and action outcomes. The agent can inspect observations, write helper code, maintain Python variables and save notes or programs in its workspace. This permits exploration and executable models of game mechanics without access to the game’s implementation. The ARC3 environment runs locally inside the client container, outside the restricted Python kernel.
+The coding session executes Python, which submits individual actions or action batches through the game API. The ARC3 environment executes those actions and returns frames and state feedback to the session, refreshing the Python variables before execution continues. Batches stop at a level transition, loss or completed game; the agent then receives feedback and can continue with another call. Files and Python state persist across levels. The environment measures level progress and action efficiency to compute ARC score.
+ARC2: grid transformations through files
+For ARC2, the workspace contains a task file with demonstration input/output pairs and the test inputs. Qwen Code can use Python and its normal file tools to infer and test candidate transformations against the demonstrations. It writes an answer file containing two candidate output grids per test input and may revise those candidates within the time budget. The runner validates the grid structure and submits the saved answers. Test-answer correctness is never returned to the agent.
+Figure 1. Qwen Code retains its coding-agent loop. In ARC3, Python submits actions through the game API to the ARC3 environment, which returns frames and state feedback. The API is the interface to the environment. ARC2 uses task and answer files. Each task has its own session and workspace.
+ARC Prize Provider Adapter harness
+ARC Prize’s Provider Adapter harness retains conversation state between decisions and uses compaction to manage long histories. Its published Astra configuration preserves opaque reasoning state through the provider API. ARC Prize reported 99.9% on ARC3 Semi-Private with Astra at high reasoning effort. This is a published reference on a different evaluation set, not a reproduction result from our public-game experiments.
+Our implementation follows that interaction pattern using ARC Prize’s runtime and an open-model adapter. Qwen’s text reasoning is retained between requests, and older conversation is compacted with a harness-generated summary. This differs from Astra’s opaque reasoning state and provider-native compaction. The name identifies the source and design of the harness; it does not assert identical provider behaviour.
+ARC3: observations followed by one action
+The agent receives the current colour grid as text rows of integer IDs, together with game state and available actions. Up to seven frames are sampled across a long animation. The model reasons over the accumulated conversation and returns one final action. The harness parses and validates that action, executes it in the environment and appends the next observation. This repeats until completion or the gameplay limit.
+This setup does not expose the Python game tool available to Qwen Code. The parser selects the last valid action in the model’s final response; tentative actions mentioned only in reasoning are not executed. Empty or length-truncated responses are rejected before parsing. Each accepted model decision corresponds to one environment action rather than a batch.
+ARC2: our static-grid adaptation
+ARC2 has demonstration pairs and output grids rather than an interactive environment. We therefore replace the frame/action messages with JSON containing the demonstration pairs and test inputs. The model returns two candidate grids per test input, followed by two self-review turns in the same conversation. Each review may revise the proposed grids, without test-answer correctness feedback. There is no Python or external code-execution tool. The runner validates and submits the candidates.
+The ARC2 interface is our adaptation; ARC Prize did not supply this static-grid evaluation agent. Reusing the runtime lets us preserve the conversation and reasoning-management approach while changing the task’s input and output contract.
+Figure 2. ARC3 follows an observation–decision–action loop. Our ARC2 adaptation replaces environment actions with grid predictions and self-review. The Qwen experiments use text reasoning replay and harness-managed compaction.
+Experimental controls
+The Qwen Code and ARC Prize adapted experiments use the same Qwen3.8-Flash-Next checkpoint pruned to 307 experts per layer (e307), 262K context, temperature 0.6/top-p 1/top-k 194, automatic prefix caching, four-bit expert weights with BF16 activations, host-resident per-layer embeddings and FP8 key/value caches. They omit production multi-token prediction, context threads and host-KV parking. Production references retain their recorded models, serving settings and larger budgets. These are complete system comparisons rather than isolated tests of harness code.
+The adapted runs have no separate thinking-token cap. They retain a total reply allowance of 64K tokens for ARC3 and 32K for the full ARC2 comparison. Qwen Code also has no separate thinking cap. These are experimental operating points rather than requirements of ARC Prize’s runtime or a claim about Astra’s exact configuration.
+The plots reconstruct score as generated tokens accumulate in the recorded trajectories. At each common per-attempt token ceiling, we average the score and tokens spent across the fixed game set, retaining every pass and unsuccessful outcome. Attempts that finish before the budget keep their terminal scores as the token ceiling increases. ARC2 averages are weighted by the number of test outputs. This aligns the generation axis without equating input-token costs, models or serving settings.
+ARC3: 25 official games
+All ARC3 comparisons evaluate the same 25 public official games. The production Seal score is extracted from those games within its larger 36-game evaluation. We also include a GPT-6.1 (Sol) control using the ARC Prize game loop. Its substantially higher score shows that the loop supports effective gameplay, while Flash-Next struggles to use this interface effectively. All other plotted runs use variants of Qwen3.8-Flash-Next.
+Figure 3. ARC score over mean generated tokens on the 25 official ARC3 games. Qwen Code, ARC Prize and Sol average two runs with 90-minute gameplay allowances; Seal averages four passes. The dashed curve and hollow endpoint show GPT-6.1 (Sol). Each system retains its original model and serving configuration.
+ Harness | 
+ Model / configuration | 
+ ARC score | 
+ Allowance and repeats | 
+ Seal | 
+ ARC3 REAP307 Flash | 
+ 66.7% at 347K mean tokens | 
+ 175K tokens/level, up to 9 h; 4 passes | 
+ Qwen Code, concise instructions | 
+ e307 Flash-Next, xhigh /64K reply | 
+ 34.8% | 
+ 90 min/game; 2 seeds | 
+ ARC Prize | 
+ e307, 64K reply, medium | 
+ 0.170% | 
+ 90 min/game; 2 seeds | 
+ ARC Prize loop through Codex CLI | 
+ GPT-6.1 (Sol), high reasoning | 
+ 54.8% | 
+ 90 min/game allowance; 2 repeats | 
+The Seal uses an ARC3-specific REAP307 checkpoint. Qwen Code and the ARC Prize harness use the common e307 checkpoint.
+Qwen Code scored 31.9% and 37.7% across two seeds, completing six games in each run without crashes. It was selected by the highest 15-minute screen score among eight settings before the longer evaluations. It uses concise instructions and a 64K reply allowance; these results do not isolate the effect of duration. The other preselected finalist, with medium reasoning and temperature 0.2, averaged 26.0% across the same two seeds. These are public-set tuning results, not an untouched-test comparison.
+Each ARC Prize run completed two levels across the suite, with 23 budget-exhausted games and two invalid-action-response terminations. All outcomes remain in the averages. The ARC Prize harness traces contain executed environment actions; low scores do not mean the agent only reasoned without interacting. This row also differs from the others in more than the harness: it ran at medium reasoning effort where Qwen Code and the Seal ran at xhigh, and it takes one action per model call. With 23 of 25 games ending on the budget, the 0.17% partly reflects how few actions fit into 90 minutes at one call per action.
+The two 90-minute ARC Prize runs recorded elapsed accounting of 97.4 and 93.0 minutes. In-flight replies can extend accounting beyond the action allowance; late actions are rejected.
+The two GPT-6.1 (Sol) repeats scored 55.4% and 54.1%, averaging 54.8% across the same 25 official games. Both fully solved six games; the repeats completed 121 and 120 levels respectively. They recorded 5.73 million generated tokens in total, or 115K per game attempt, including action selection and conversation summaries. All 11,456 executed actions match the saved model choices.
+Sol used the ARC Prize game loop and harness summaries through Codex CLI; its CLI wrapper and hidden reasoning differ from native Astra Responses. It executed valid actions and solved games through this interface, but the comparison does not isolate the base model or reproduce ARC Prize’s published Astra result.
+ARC2: 120 evaluation puzzles
+We evaluate 120 ARC2 puzzles with 167 test outputs. Scores are weighted by the number of test outputs; the table also reports the mean across puzzles.
+Figure 4. Output-weighted ARC score over mean generated tokens on 120 ARC2 puzzles. Duck averages ten passes; Qwen Code and ARC Prize (adapted) each use one run per puzzle. Qwen Code and ARC Prize scores are reported at 90K mean generated tokens per puzzle. Qwen Code has a 270K per-puzzle ceiling, including reasoning and compaction. Each system retains its original budget and serving configuration.
+ Harness / configuration | 
+ Output-weighted score | 
+ Puzzle mean | 
+ Allowance and repeats | 
+ Duck | 
+ 90.2% | 
+ 90.5% | 
+ 1M tokens/task, up to 12 h; 10 passes | 
+ Qwen Code | 
+ 76.6% | 
+ 76.9% | 
+ 90K mean recorded tokens/puzzle; 270K per-puzzle ceiling; 1 seed | 
+ ARC Prize (adapted), 32K reply | 
+ 12.0% | 
+ 13.3% | 
+ 90K mean recorded tokens/puzzle; 1 seed | 
+ ARC Prize (adapted), same run at full length | 
+ 15.6% | 
+ 18.3% | 
+ 45 min/puzzle, ending at 123K mean recorded tokens/puzzle; 1 seed | 
+The adapted run ended 97 puzzles after invalid model outputs, including truncated or empty replies. These outcomes remain in the denominator. A deadline during review retains any earlier valid prediction. These scores measure the systems under their stated output contracts, including their ability to produce usable answers. The token axis includes recorded generation usage; interrupted requests can make this a lower bound on total generation.
+Interpretation
+Harness design mattered substantially for Flash-Next: Qwen Code outperformed the ARC Prize adaptation on both benchmarks, and our harnesses reached the highest final scores under their larger compute allowances. At matched generated tokens, Qwen Code trails by 17.8 points on ARC2 (72.5% against the Duck’s 90.2%, at 82K tokens per attempt) and by 12.5 on ARC3 (34.8% against the Seal’s 47.3%, at 231K). Smaller open models benefited from an interface that supplied code execution, useful observations and context management.
+The Sol result suggests that stronger base models can reduce this dependence on specialized harness engineering. Despite using the more restrictive ARC Prize action loop without Python execution or batched actions, Sol reached 54.8% at approximately 115K generated tokens per game. The recorded Seal trajectory was around 18.0% at a comparable generated-token expenditure, reaching 66.7% at approximately 347K tokens per game. Sol therefore outperformed the Seal at comparable recorded generation expenditure, although the Seal retained the higher final score with more compute.
+This supports our broader expectation that improvements in base-model capability will increasingly drive progress, reducing the relative benefit of task-specific harness development. The harness must still expose a usable interface, but stronger models may need less scaffolding to exploit it. These system comparisons motivate that interpretation; matched model-by-harness ablations would be needed to establish the trend causally.

@@ -1,0 +1,199 @@
+
+ARC2 ablations | Tufa Labs ARC Prize 2026
+ Tufa Labs ARC Prize 2026
+ ARC2 ablations
+Supplementary material for our ARC2 writeup and paper. This material was written by AI agents and human reviewed. An overview lists all our supplementary material.
+How much does each part of the submitted ARC2 harness contribute to its score? Ablating one setting at a time would take a 12-hour run on Kaggle’s four-L4 machine per setting and per repeat, far more compute than we had. Instead, we ran a combined sweep: every run varies seven settings of the submitted agent at once, and one regression over the runs separates their effects. Each run plays a simulated 12-hour Kaggle run. The agent plays for real on a B200, while a model of the four-L4 machine keeps its clock.
+The largest effects come from how the grids are shown and from compaction. Showing the grids as text instead of images costs 6.2 points, and pruning old rounds instead of writing a summary costs 4.7. Most other settings move the score by 3 points or less, and allowing up to ten passes per task instead of two shows no measurable difference at 12 hours.
+The sweep
+The games
+Each run plays the same 240 games, every one an ARC2 task scored as the competition scores it:
+ all 120 public evaluation tasks (arc2-eval), once;
+ the 47 hard training tasks (arc2-train-hard): training tasks an earlier version of the agent got right on at most one of two passes, once;
+ a seeded draw of 73 of the 105 hard tasks, once more. The hard tasks are those 47 and the 58 evaluation tasks the submitted agent did not solve on every one of six earlier passes.
+A repeated task is a separate game, played from scratch. A run’s score is the mean over the 240 games of each game’s ARC score: the percentage of its test outputs that either of its two attempts gets right, with a game left unanswered counting 0. The set is weighted towards hard tasks, and every task is public, so the score’s level is not comparable to the leaderboard. The differences between settings are what this note reports.
+A 12-hour Kaggle run, simulated on a B200
+The submission runs on Kaggle’s four L4s for 12 hours, and the tokens generated in that time are its budget (see the throughput supplement). Running each sweep run on that machine would have taken a Kaggle session per run. Instead each run plays on a B200 under a simulated Kaggle clock.
+ The agent is the submitted one: the same code, prompts, settings and schedule of passes, apart from the parameter values the run draws. Its requests go to a B200 serving the submitted model: the same checkpoint, drafter and KV-cache format. Three runs share one B200, each with the submission’s 64 slots (the games the model serves at once).
+ The clock charges each request the time the four-L4 machine would have taken to serve it. That is its generated tokens at the machine’s per-request decode rate, plus its uncached prompt tokens at the machine’s prefill cost. The decode rate depends on how many of the run’s requests the machine would decode at once: the requests in flight, capped by the 64 slots and by what its KV cache holds at their length. The uncached prompt is counted as if the cache always held each game’s recent contexts.
+ The machine model was fitted on a real 12-hour Kaggle run of an earlier version of this agent (4 October 2026). It was then adjusted to the submitted checkpoint by replaying recorded agent traffic on the Kaggle machine itself.
+ Each run keeps its own clock. How fast the B200 runs, and what else it serves, does not move a run’s simulated time.
+ The read. A run stops at 13.5 simulated hours. Its score is read at 12 hours, from the answer each game held at that moment. The agent rewrites its answers whenever they change, so a game still in play at the deadline is scored on its current answer, as on Kaggle. The score’s slope is read over the hour either side.
+The parameters
+ Parameter | 
+ Submitted | 
+ Alternatives | 
+ What the alternative changes | 
+ Passes per task | 
+ up to 10 | 
+ up to 2 | 
+ each task stops after two passes, where the submission plays up to ten as the clock allows | 
+ Grids per pass | 
+ two, the second optional | 
+ one | 
+ each pass answers each test output with a single grid, so a task’s second attempt has to come from another pass | 
+ File tools | 
+ on | 
+ off | 
+ removes the file tools (create, view, edit), leaving the Python tool | 
+ The check function | 
+ optional | 
+ off; mandatory | 
+ off: check(fn) is not offered. Mandatory: the only accepted answer is a transform function that passes check on the training pairs, applied to the test inputs | 
+ How the grids are shown | 
+ images | 
+ text; images and text | 
+ text: the grids appear only as rows of digits. Images and text: both | 
+ At the context limit | 
+ summary | 
+ prune to half | 
+ instead of writing a summary, the oldest whole rounds are dropped until the context is half the prompt budget (about 24,000 of 49,000 tokens), keeping the task prompt | 
+ Audit turn | 
+ on | 
+ off | 
+ no audit turn when a pass would otherwise stop | 
+Each run draws every parameter at once, independently and uniformly over its levels, from the run’s seed. Two parameters have no effect under a mandatory check, which answers through check alone with one grid per test output and has no audit turn. Grids per pass and the audit turn are therefore drawn only on runs where the check is optional or off, and their effects are read on those runs.
+Runs and fit
+We ran 48 runs, in four batches of 12 (four B200s each). Three runs from one batch stopped early when the engine serving them failed, and are left out (see Provenance). That leaves 45 runs.
+The fit is one linear model of each run’s 12-hour score on every parameter at once. Each alternative enters as its own term against the submitted level, so its coefficient is the score difference that alternative makes, with every other parameter fitted out. Grids per pass and the audit turn enter only on the runs where they act, centred over those runs. The fit is ordinary least squares with heteroscedasticity-robust (HC3) standard errors: 45 runs, 10 coefficients and 35 residual degrees of freedom. It explains 86% of the variance between runs (83% adjusted). The 95% confidence intervals below are the estimate ± t(0.975, 35) × its standard error, which is about ±2.03 standard errors.
+Results
+At 12 hours, the 45 runs score 81.2 on average (standard deviation 4.2, range 71.3–90.0), and are still gaining 0.76 points per hour. The fit puts a run with all seven at their submitted levels at about 89, assuming the effects add up. Each row below is an alternative’s difference from the submitted level, with the 95% confidence interval.
+ Parameter | 
+ Submitted | 
+ Alternative | 
+ Δ score at 12 h (95% CI) | 
+ Runs (submitted / alternative) | 
+ Passes per task | 
+ up to 10 | 
+ up to 2 | 
+ −0.2 ± 1.3 | 
+ 21 / 24 | 
+ Grids per pass ¹ | 
+ two, the second optional | 
+ one | 
+ −3.2 ± 1.4 | 
+ 6 / 21 | 
+ File tools | 
+ on | 
+ off | 
+ +1.6 ± 1.2 | 
+ 21 / 24 | 
+ The check function | 
+ optional | 
+ off | 
+ +1.2 ± 1.8 | 
+ 18 / 9 | 
+   | 
+   | 
+ mandatory | 
+ −2.6 ± 1.4 | 
+ 18 / 18 | 
+ How the grids are shown | 
+ images | 
+ images and text | 
+ −2.6 ± 1.5 | 
+ 13 / 13 | 
+   | 
+   | 
+ text | 
+ −6.2 ± 1.6 | 
+ 13 / 19 | 
+ At the context limit | 
+ summary | 
+ prune to half | 
+ −4.7 ± 1.4 | 
+ 21 / 24 | 
+ Audit turn ¹ | 
+ on | 
+ off | 
+ +0.7 ± 1.4 | 
+ 14 / 13 | 
+¹ Read on the 27 runs where the check is optional or off.
+ Seeing the grids matters most. Showing them as text alone costs 6.2 points against images alone. Adding the digit rows to the images also costs 2.6 points.
+ Summaries beat pruning. Pruning old rounds instead of summarizing them costs 4.7 points, at the same context limit and a similar length after compaction.
+ A second grid per pass helps: one grid costs 3.2 points. This estimate rests on few runs: only 6 kept the submitted two grids, and 5 of those also showed the grids as text. Their raw scores match the one-grid runs’. The fit attributes the difference to the text grids, and that attribution depends on the effects adding up. Read this row with more caution than its interval suggests.
+ The check function helps as an option, not as a requirement. Making it mandatory costs 2.6 points, and removing it is within noise of offering it.
+ The file tools cost a little. Removing them gains 1.6 points, with an interval just clear of zero.
+ The audit turn shows no measurable effect at 12 hours.
+ Up to ten passes per task score no differently from up to two at 12 hours on this game set. The submission spends extra passes first on the tasks whose passes disagree, and within 12 hours that buys nothing measurable here. The second pass is part of both levels, so this does not measure the value of a second pass.
+Over the run
+Each panel shows one parameter’s levels over the simulated run, with every other parameter fitted out. The model above is refitted every 10 simulated minutes, on each run’s score at that moment.
+ Lines: a level’s line is its fitted score, averaged over that level’s runs. A level is drawn only while at least half its runs have reached that moment, and the labels give each level’s run count.
+ Bands: one standard error of the level against the parameter’s mean, from the fit’s HC3 covariance. These bands are narrower than the 95% intervals in the table.
+ Dashed line: the 12-hour read, where the panels meet the table.
+The curves show when each difference appears:
+ The grids as images lead from the first hour and hold the lead.
+ Pruning keeps pace with summaries for about four hours, and then falls behind as more games reach the context limit and compact.
+ A mandatory check leads for the first five hours and falls behind after.
+ Without the audit turn, runs lead in the middle hours. The two levels meet again by 12 hours.
+ Without file tools, runs lead by one to three points over the whole run.
+ Up to ten passes and up to two track each other throughout. Runs are still gaining at 12 hours (see Results), so a longer run could still separate them.
+Caveats
+ The clock is a model. It was fitted before the throughput stack the submission runs, and was not refitted. Every run is read through the same model, so it mainly shifts the score’s level and how far each run gets by 12 hours. Differences between settings that depend on token spend, such as the number of passes, could shift with it. The clock does not charge time spent in the agent’s own processes between requests.
+ The B200 computes slightly differently from the L4s: its mixture-of-experts layers run a different kernel (FlashInfer’s CuteDSL against Marlin) on the same weights. This holds for every run alike.
+ The game set is weighted towards hard tasks and is all public, so the differences may not carry over exactly to the hidden test set.
+ Infrastructure faults in the first two batches. There, each run’s processes were held to 40 GiB, and a two-pass run sits near that limit. Seventeen times, a run lost a game’s Python kernel to the out-of-memory killer: 4 times in batch 0 and 13 in batch 1, all in two-pass runs. The model was told its kernel had died and played on. That is at most 13 of a batch’s 2,880 games, all on the two-pass side of the passes comparison. From batch 2 on, the runs shared the job’s memory, and no kernel was lost.
+Provenance
+The code at the revisions named here is available from Tufa Labs on request. The released code is one repository, where arc2-platypus is arc2/ and arc3-platypus is arc3/, with the vLLM fork in arc-prize-2026-vllm. The experiments repository is not released.
+The submission. Kaggle notebook jeroencottaar/arc2-demo-duck-xkbl4-final, version 1 (scriptVersionId 364541760), built from:
+ arc2-platypus 47a79fbd (branch jeroen/xkb-l4): the agent, with its settings in packages/duck/src/duck/presets.py, built as TieredTakeDuck.build(environment="kaggle-4xl4") with nothing changed;
+ its serving layer, ullm, pinned from arc3-platypus 114c19df;
+ the vLLM fork at vllm-tufa-arc 5ca56119.
+The final-submission branch of arc2-platypus (334e18cb) reproduces it, with the vLLM fork three commits later (082824c5), which changes no GPU code.
+The sweep’s harness. The submission’s commits plus what the sweep needed, each on a branch jeroen/ablation:
+ arc2-platypus 70e1f0cc: 47a79fbd and five commits:
+ TAAF’s step launcher;
+ a per-request observer the simulated clock reads, in two commits;
+ the ullm pin below;
+ the one-grid option (DuckAgent.answer_slots). At its default the agent renders and plays exactly as submitted.
+ arc3-platypus 4b11c657: 114c19df plus the engine host and proxy that let several runs share one B200.
+ vLLM fork 5ca56119, as submitted.
+ The model, served on B200s: the submitted checkpoint (Qwen3.8-Flash-Next NVFP4 with 307 routed experts per layer, driessmit1/qwen3-8-flash-next-nvfp4-arc2-reap307), the submitted drafter (jeroencottaar/qwen3-8-flash-next-arc23-fp8-mtp-nvfp4-dv16k), and FP8 KV caches, at 64 slots per run.
+The sweep and its analysis. jeroen-arc2-experiments 44e02eaa (branch jeroen/ablation):
+ ablation_sweep/knobs.py: the parameters and how they are drawn;
+ ablation_sweep/sweep.py: the batch launcher;
+ ablation_sweep/sweep_design.md: the design and the batches’ log;
+ ablation_sweep/analyze_ablation.ipynb: the analysis;
+ ablation_sweep/export_supplement.py: this note’s table and figure;
+ arm_budget/clock.py: the simulated clock;
+ arm_budget/box.py: the four-L4 machine model;
+ arm_budget/arm_jobs.py: the game set and the runs’ jobs.
+The machine model’s base fit is on the Kaggle run driessmit1/arc2-demo-duck, scriptVersionId 355066285 (4 October 2026). Its adjustments come from four-L4 traffic replays of 12–13 and 25 October 2026.
+The table and figure in this note refit that notebook’s per-run readings on the seven parameters above, each against its submitted level. Each parameter’s level is recorded beside its run, and its seed is 4,000,000 + 1,000 × batch + 100 × lane + run.
+The batches. Each batch was one Slurm job of four B200s with three runs per GPU, using half a node’s host memory. The batches differed only in host memory settings. The KV tier changes the B200’s speed, not the simulated clock. The run memory limit did touch play (see Caveats).
+ Batch | 
+ Slurm job | 
+ Ran (CET) | 
+ Launched at | 
+ Host KV tier per engine | 
+ Run memory | 
+ Runs read | 
+ 0 | 
+ 3687127 | 
+ 4 Nov 11:02–16:56 | 
+ 4f95237e | 
+ 24 GiB | 
+ 40 GiB per run | 
+ 12 | 
+ 1 | 
+ 3693159 | 
+ 4 Nov 14:43–20:10 | 
+ aaf0ce25 | 
+ 80 GiB | 
+ 40 GiB per run | 
+ 12 | 
+ 2 | 
+ 3699487 | 
+ 4 Nov 21:40 – 5 Nov 03:12 | 
+ 5975ec8c | 
+ 56 GiB | 
+ shared by the job’s runs | 
+ 9 | 
+ 3 | 
+ 3699495 | 
+ 4 Nov 21:41 – 5 Nov 03:09 | 
+ 5975ec8c | 
+ 56 GiB | 
+ shared by the job’s runs | 
+ 12 | 
+In batch 2, the engine serving one GPU’s three runs ran out of host memory 2.4 hours in, and those runs stopped at 3.6–4.1 simulated hours. They are left out of every reading (EXCLUDED_ARMS in the notebook). Their parameter values were drawn at random, so leaving them out does not bias the rest, and every level keeps other runs. One run (batch 1) ended every game before its deadline, at 10.7 simulated hours; its final score stands from then on.

@@ -1,0 +1,312 @@
+
+Throughput and serving | Tufa Labs ARC Prize 2026
+ Tufa Labs ARC Prize 2026
+ Throughput and serving
+Supplementary material for our ARC2 writeup, ARC3 writeup and paper. This material was written by AI agents and human reviewed. An overview lists all our supplementary material.
+Both submissions serve Qwen3.8-Flash-Next, with NVFP4 expert weights, through our fork of vLLM. Each runs on a fixed Kaggle box against a fixed clock: four L4s for 12 hours (ARC2), one RTX PRO 6000 for 9 hours (ARC3). The tokens the engine generates in that time are the budget the agents solve with. This note covers every serving-side technique in the two submissions that raises that count, and why each setting has its value. The agents that send this traffic are specified in the harness pages.
+Most figures come from a traffic replay: recorded agent traffic replayed against the live engine on the Kaggle box itself, read as generated tokens per second over a settled window in which the KV cache is full. Its standard error is about 1.3%. Each change was measured against the configuration of its day, so the gains do not multiply exactly, and figures taken on a cluster GPU say so. For scale: on one recorded ARC2 workload, the four L4s generated 536 tokens per second in late September, before speculative decoding, and about 1,000 as submitted.
+The fork’s TUFA.md lists what it carries, and arc3/vllm_fork.md how the harnesses build and ship it. Expert pruning is described in training/docs/flash_pruning.md, and drafter training is in training/spec_decode. Commit hashes on this page are from our private development repositories; in the released code, arc3-platypus is arc3/, arc2-platypus is arc2/, and arc-training is training/.
+The two submissions
+   | 
+ ARC2 | 
+ ARC3 | 
+ Kaggle box | 
+ 4× L4: 22 GiB usable each, compute capability 8.9, PCIe | 
+ 1× RTX PRO 6000 Blackwell: 95 GiB, compute capability 12.0 | 
+ Host memory (container) | 
+ 173 GiB | 
+ 175 GiB | 
+ Run length | 
+ 12 h | 
+ 9 h | 
+ Engine | 
+ vLLM v0.29.0 with our fork; V2 model runner, async scheduling | 
+ the same | 
+ Checkpoint | 
+ Qwen3.8-Flash-Next NVFP4, REAP-pruned on ARC2 play | 
+ Qwen3.8-Flash-Next NVFP4, REAP-pruned on ARC3 play, then cut unevenly by learned dials (joint205) | 
+ Routed experts per layer (of 512) | 
+ 307 | 
+ 108–268, mean 205 | 
+ Experts per token | 
+ 10 routed + 1 shared | 
+ 10 routed + 1 shared | 
+ MoE kernel (4-bit weights, bf16 activations) | 
+ Marlin | 
+ the kernel stack’s own, with Marlin’s arithmetic | 
+ Kernel stack | 
+ its portable part | 
+ all of it | 
+ Parallelism | 
+ 2 pipeline stages × 2 tensor ranks, layers split 27/21 | 
+ single GPU | 
+ gpu_memory_utilization (one graph capture) | 
+ 0.935 | 
+ 0.9437 | 
+ CUDA graphs | 
+ FULL decode graphs only, 32 sizes up to 256 tokens | 
+ FULL decode graphs at every width, plus PIECEWISE | 
+ Sparse-attention KV cache | 
+ FP8, per token and head | 
+ INT4, per token and head, Hadamard-rotated | 
+ Indexer key cache | 
+ FP8 | 
+ FP8 | 
+ Recurrent (GDN) state | 
+ bf16 | 
+ bf16 | 
+ KV block | 
+ 1,840 tokens | 
+ 3,008 tokens | 
+ Compressor rings | 
+ a pool of their own | 
+ a pool of their own | 
+ Step token budget | 
+ 512 | 
+ 512 | 
+ Prefix-hit unit | 
+ 80 tokens | 
+ 64 tokens | 
+ Speculative decoding | 
+ MTP head, 4 drafts | 
+ MTP head, 3 drafts | 
+ Drafter | 
+ 512 NVFP4 experts, 16,384-token vocabulary, FP8 KV | 
+ the same, INT4 KV | 
+ Sampling | 
+ temperature 0.8, top-k 194, top-p 1.0 | 
+ temperature 0.6, top-k 194, top-p 1.0 | 
+ PLE table and input embedding | 
+ pinned host memory | 
+ pinned host memory | 
+ Host KV tier | 
+ 45 GiB, park mode | 
+ 50 GiB, park mode | 
+ Slots (games in the engine at once) | 
+ 64 | 
+ 80 | 
+ Agent context window | 
+ 73,728 tokens | 
+ 181,184 tokens | 
+ Image ceiling | 
+ 61,440 pixels | 
+ 262,144 pixels | 
+ Allocator | 
+ PyTorch default | 
+ expandable segments, KV cache in cuMem | 
+ Weight loading | 
+ vLLM’s prefetch | 
+ lazy, behind a bounded read-ahead | 
+ Game start gap | 
+ 10 s | 
+ 30 s | 
+Where the time goes
+Flash-Next is a hybrid mixture-of-experts model. Of its 48 layers, 36 are gated-delta-net (GDN) linear-attention layers, which carry a recurrent state, and 12 are sparse-attention layers whose indexer keeps its own compressed-key cache. Every layer routes each token to 10 of its routed experts beside a shared expert, and hyper-connections mix four residual streams. An n-gram embedding table (PLE) takes 47.7 GiB, and one multi-token-prediction (MTP) layer serves as the drafter.
+Two facts set the priorities on both boxes:
+ Decode is memory-bound. In an undrafted decode step on the RTX at 38 running requests, the MoE took half the step’s kernel time, within about 5% of the time needed just to read the expert weights the step touches. The arithmetic units sit mostly idle, so reading each weight once for more tokens is nearly free.
+ The KV pool bounds the running set. More games wait than the pool can hold, so memory freed on the card turns directly into more requests decoding at once.
+The levers follow: fit more requests on the card, generate more tokens per request per step, make each step cheaper, recompute less context, and lose less of the clock to boot and failures.
+Fitting more requests on the card
+Expert pruning
+Both checkpoints keep a subset of each layer’s 512 routed experts, and routing stays top-10. ARC2’s keeps 307 in every layer, chosen with REAP (router-weighted expert activation pruning) on the model’s own ARC2 play. ARC3’s keeps 108–268 per layer, 205 on average (“ARC3’s uneven cut”, below).
+ The unpruned checkpoint takes 74.3 GiB of the RTX card against 49.0 GiB at 307 experts, which leaves too small a KV pool for the concurrency. The 205-expert cut frees about 11.8 GiB more for the pool (measured on a B200).
+ Fewer experts also means fewer weight bytes per decode step.
+ On a B200, an earlier 307-expert prune scored higher than the unpruned checkpoint on both tasks. The 205-expert cut plays slightly worse than a 307-expert one, but its faster card more than makes up for it within the deadline.
+The fork builds each layer’s router and expert stack at that layer’s own expert count, and the MTP layer keeps all 512.
+How ARC2’s checkpoint was made
+It starts from Qwen3.8-Flash-Next in NVFP4 (RadixArk/Qwen3.8-Flash-Next-NVFP4 at revision 7b719225), whose routed experts are 4-bit while its routers, shared experts and attention are bf16.
+ Calibration play. The unpruned model played the B200 deployment of the time (arc2-platypus 6c1e6df2, vLLM fork 2f6aa17b) on the 120 public evaluation tasks and 47 hard training tasks, two passes each: 334 games, recorded as token ids.
+ Expert statistics. Every game was replayed through the unpruned model, its images through the vision tower, recording for each layer and expert the tokens routed to it, its gate values and gate × ‖expert output‖ (arc-training e37ae039, scripts/prune_route_stats.py --multimodal).
+ Plan. In each layer, the 307 experts with the highest mean gate × ‖expert output‖ over the tokens routed to them: the REAP criterion (scripts/prune_plans.py --keep 307).
+ Cut. The dropped experts are removed from the checkpoint (arc3-platypus a5196391, tools/checkpoints/prune_flashnext_experts.py). The MTP layer keeps its 512 experts.
+ARC3’s uneven cut
+ARC3’s checkpoint starts from the same base checkpoint as ARC2’s. Its routers, shared expert and attention were trained jointly with the choice of experts.
+ A 307-expert REAP cut for ARC3, made like ARC2’s, with the same commits. Calibration was the 25 public games and 11 hard ARC-like games of our own, two passes each: 72 games (harness arc3-platypus b47a77e0, vLLM fork 2f6aa17b). Its statistics were replayed as text, without the images.
+ Expert dials (arc-training ec29c6c6, sft/distillation/expert_dials.py). One learnable dial per routed expert of the 307-expert model (48 × 307), trained by distillation against the uncut 307-expert model (KL to its outputs) on 3,200 packed rows of ARC play, on 8 B200s with seed 20261005. Each training sequence runs under its own random draw of the dials, which decides the experts it may route to. The KL’s gradient on the dial logits gives one normalized step, after which the logits are lowered together until the expected number of experts kept meets that update’s budget. The budget falls from 307 to 205 per layer on average over the first 300 updates and then holds, spread freely across layers with at least 100 per layer. The 48 routers (learning rate 5e-6) and rank-8 LoRA adapters (alpha 16) on the shared expert and attention (learning rate 1e-4) train on the same loss; the routed experts stay frozen. The run takes 800 updates.
+ Cut. The 9,840 experts with the highest dials at update 800, at least 100 per layer: 108–268 per layer.
+ Merge and cut. The trained routers replace the old ones, and the LoRA adapters are merged into their 372 weights (sft/distillation/materialize.py); every other tensor stays byte-identical to the 307-expert model. scripts/prune_flashnext_experts.py --per-layer-counts then keeps each layer’s list, renumbered, with the router rows sliced to match. The routed experts keep their NVFP4 weights, and the MTP layer its 512 experts. The released checkpoint was built at arc-training 3bceda81; both tools are also in ec29c6c6.
+The KV cache
+On a hybrid model, vLLM gives every KV cache group the same page size, so an attention block (in tokens) is as long as it takes to fill one recurrent-state page. The recurrent state therefore sets the block size, and each running request holds a few whole blocks for its states and buffers whatever its length.
+ Recurrent state in bf16, where the checkpoint says float32. This halves the block (3,136 to 1,600 tokens before drafting) and the fixed blocks per request: +36% generated on the RTX and +24% on the L4s. The state is rounded at every token, and it held the score on both tasks.
+ Sparse-attention KV cache in INT4 (ARC3). Each token and head is rotated by a randomized Hadamard transform and stored as asymmetric 4-bit values, with the zero point packed into the float32 scale’s low mantissa bits. The query is rotated the same way and the output rotated back, and a split-dot kernel reads each packed row once. That is 288 bytes per token and KV head in each layer, against 544 for FP8 and 1,024 for bf16: +31.4% generated on the RTX. ARC2 stores the same cache in FP8 (e4m3 per token and head), with the scale computed as each row is written, since the checkpoint has no calibrated KV scales.
+ The indexer’s compressed-key cache in FP8: +5.1% pool and +5.6% generated on the RTX beside INT4, and +7.1% pool and +5.9% generated on the L4s.
+ Fewer fixed blocks per request (fork). The sparse-attention layers’ compressor rings, a few kilobytes of not-yet-compressed keys per request, each took a whole shared block; they now live in a pool of their own (both submissions). The block alignment now also counts an INT4 token’s bytes as stored, so ARC3’s block is the smallest multiple of its prefix-hit unit that holds a recurrent page (3,008 tokens) rather than a padded one. Together: +1.8% on the RTX.
+Tables in host memory, and images
+ The PLE table (47.7 GiB, FP8) lives in pinned host memory. Upstream vLLM’s Engram offload (#54371, in the fork) creates it there directly and gathers each token’s rows over PCIe through unified virtual addressing, on a side stream one layer ahead. The gather costs under 0.1 ms a step.
+ The input embedding (1.18 GiB) is gathered the same way, one row per token, and shared with the drafter. Its card memory goes to the KV pool.
+ Images. Both agents send images, so the vision tower stays. The start-up memory profile reserves activation memory for one image at the processor’s pixel ceiling; at the checkpoint’s own ceiling of 16.7 megapixels that left the four L4s a negative KV pool. Each agent therefore sets the ceiling to the largest image it renders, and video is off. The image-processor cache is off too: every request resends all the images in its context, so a cache smaller than the images in use evicts ones still in use while holding shared memory. Two renderer workers process the images instead.
+The memory budget
+ One CUDA graph capture. By default vLLM captures sample graphs while profiling memory, holds an estimate of their size back from the pool, then captures for real. With VLLM_MEMORY_PROFILER_ESTIMATE_CUDAGRAPHS=0, the graphs are captured once, after the pool, and the utilization is lowered by the estimate it used to hold back. The pool and margins stay the same, and engine initialization on the RTX went from 238 s to 158 s.
+ gpu_memory_utilization, measured on each box. On the RTX, 0.99 cannot start, 0.98 dies in play and 0.975 buys only 0.36% more pool, so the box keeps 0.97’s footprint. Under one capture that footprint is 0.9537, and 0.9437 with the kernel stack, whose CUDA graphs are about 0.65 GiB larger. On the L4s, what play needs beyond the start-up profile is an absolute amount: prefill working sets larger than the profile’s dummy run, allocator fragmentation, and about 1 GiB per process outside PyTorch. A hundredth of a 22 GiB card is only 0.22 GiB, and a ladder of 0.925–0.945 on the replay set ARC2’s value at 0.935.
+ 512 tokens per step (max_num_batched_tokens). vLLM sizes its activation reserve for the largest step, so a smaller step budget moves memory to the pool: +7.3% pool on the RTX, and 5.37 to 5.96 GiB of pool per L4. On the RTX, 512 tokens is also the largest CUDA graph the card captures, so mixed steps no longer run eagerly: +2.7% generated in all. On the L4s it read +2.3–2.7% beyond what the larger pool alone gives. Prefills advance in 512-token chunks beside the decodes, which relies on a scheduler change in the fork (see the host tier section below).
+ Expandable segments (ARC3). ARC3 runs PyTorch’s expandable segments, with the KV cache in vLLM’s cuMem allocator as vLLM requires beside a KV connector. Allocator failures on the replay fell from 10 to 0 at no throughput cost. ARC2 cannot use them: vLLM’s custom all-reduce shares graph buffers between the paired ranks over CUDA IPC, which expandable-segment memory does not support.
+ A bound on the indexer’s prefill buffer. The sparse-attention indexer scores a prefill chunk against the whole compressed context in one float32 buffer: for a 3,136-token chunk, about 126 MiB at a 42k-token context and 200 MiB at 65k. The start-up profile never reserves it, so each new largest buffer has to come from free card memory. Chunking it at 64 MB (VLLM_SPARSE_INDEXER_MAX_LOGITS_MB) costs nothing measurable, and it removed the allocation failure that ended a 12-hour ARC2 run.
+More tokens per step: speculative decoding
+Because decode is memory-bound, verifying several tokens per request in a step costs little more than generating one. Both submissions draft with the model’s own MTP layer, a single layer with 512 experts, run once per draft token. The target verifies each draft: an accepted prefix advances generation, and a rejection triggers a correction step. Correct speculative sampling preserves the target’s distribution, subject to implementation and numerical correctness, so a better drafter makes generation faster without changing what the model generates.
+Training (next section) produces the combined drafter. In generation it proposes four tokens on ARC2 and three on ARC3, and the target verifies them.
+ Sampled drafts. Drafts are sampled and verified against their probabilities (draft_sample_method="probabilistic"). vLLM’s default verifies an argmax draft as one-hot, which caps acceptance at the target’s top-1 probability.
+ GDN RecoverSSM (fork). The verify runs the draft window from the step’s starting recurrent state and records what each accepted prefix needs; a commit then replays only the accepted positions. No recurrent group holds a state block per draft token (+17.6% pool, measured on a B200). The commit also writes the state at any prefix-hit unit boundary the window crosses, which the decode tails below need.
+ No dropped block (upstream #53388). Under an EAGLE or MTP drafter, vLLM drops the last matched block of every prefix hit. On an attention-only model that is 16 tokens; here it would be a whole block of 1,840–3,008 tokens, recomputed on every call.
+ A compact head. The head’s routed experts are NVFP4 and run on the same MoE kernel as the target’s. Its LM head covers 16,384 tokens, over 99% of the tokens the agents generate, scattered back into the target vocabulary. Its own KV cache is FP8 for ARC2 and INT4 for ARC3, the formats each head was trained against (next section).
+ Drafts per step. In an L4 traffic replay, which reads above real play, four drafts accept 2.72 tokens per draft against 2.28 for three (85/72/62/54% by position). That is 13.4% more tokens per verify for a step 8–11% longer, a 2–3% gain at equal memory, so ARC2 drafts four. On the RTX, four drafts led three by 2–3% over two 9-hour runs on the public games. Those games are easier than the hidden set and inflate acceptance, and lower acceptance erodes four drafts’ lead first, so ARC3 drafts three.
+ Sampling that keeps acceptance high. Both agents sample with temperature and top-k alone (top-p 1.0, no presence penalty). vLLM samples drafts at temperature alone, so a nucleus or a penalty would lower acceptance, and the kernel stack’s sampler fold (below) engages only for rows sampled this way.
+Drafting took the RTX replay from 1,463 to 2,216 generated tokens per second (+51%). On the L4s, three drafts alone added 12%, and with the pipeline changes made to serve drafting (see “Four L4s” below) the box read 803 against 536 undrafted.
+Drafter training and quantization
+Both submissions draft with one combined head, trained on ARC2 and ARC3 play against both tasks’ final targets: ARC2’s 307-expert REAP checkpoint with FP8 KV, and ARC3’s uneven cut with INT4 KV. It was trained twice, on the same data, once per KV format the head itself uses: ARC2 serves the FP8 variant and ARC3 the INT4 one. Each run starts from the model’s original MTP layer, which pruning leaves whole at 512 experts. The targets stay frozen. The objective is to agree with the target’s next-token distribution, so one verification can accept a longer draft. This is distillation, rather than RL against a game score.
+Gameplay data and teacher features
+We record each target’s own gameplay on 120 ARC2 tasks and 32 ARC3 games, and join consecutive calls into training sequences when the next prompt extends the preceding prompt and reply. Compaction or a fresh rendering starts a new sequence. Games, rather than individual calls, are split between training and validation, keeping sequences from the same game together; 8 ARC2 tasks and 3 ARC3 games are held out. Training then uses 492 ARC2 sequences (16.0M generated tokens) and 232 ARC3 sequences (18.3M).
+The records retain exact token ids, reply boundaries, images and image-placeholder order. Records with missing images, mismatched image counts or generated image placeholders are rejected. Only reply tokens are supervised; prompts, tool results and images supply context.
+We replay each task’s sequences through its own frozen target at that target’s KV format, with drafting and prefix caching off, and cache its pre-final-mixer activations: four 2,560-dimensional bf16 residual streams per position, about 20 KiB per token. Each replay requests one completion token, which is discarded: it exists to run the target over the sequence, and no prompt log-probabilities are requested or stored. The frozen final mixer and LM head reconstruct the full teacher distribution during training. Caching these features avoids rerunning the target at every optimization step or storing a full-vocabulary logit tensor for every position.
+Sequences longer than 65,536 tokens are split into windows of at most that length, with 16,384 tokens of preceding context. The overlap supplies context without supervising a token twice, and rotary positions are aligned to 1,024-token boundaries. Only training is windowed; serving reads the whole conversation.
+Training
+The loss is full-vocabulary forward KL divergence, KL(target‖drafter), at temperature 1, equally weighted over four successive draft positions. An anchor is used only when its subsequent tokens remain inside the same recorded reply. At each position the drafter receives the recorded target token and the preceding drafter state, matching the condition that the earlier draft tokens were accepted. These tokens are teacher-forced inputs: the loss compares the full target and drafter distributions, rather than supervising only the sampled next token. There is no cross-entropy mixture or acceptance-based reweighting.
+The MTP projections, attention, MoE layer and its own router are trained; the target’s embedding and LM head are shared and frozen. The router uses a learning rate of 2e−6, one tenth of the other drafter parameters’ 2e−5. The indexer’s discrete selection receives no gradient. Training attention emulates the variant’s per-token/head KV quantization, FP8 or INT4, with straight-through gradients, rather than using bf16 attention alone, which can overstate the acceptance the served system reaches.
+ Setting | 
+ Value | 
+ Data mix | 
+ ARC2 and ARC3 weighted equally by generated tokens | 
+ Hardware and batch | 
+ Eight B200s; global batch of eight, one sequence or window per GPU; gradient accumulation 1 | 
+ Optimizer | 
+ AdamW; β=(0.9, 0.95), ε=1e−8, no weight decay | 
+ Schedule | 
+ One epoch; 3% warmup, then cosine decay to 0.1× the initial rate | 
+ Precision and memory | 
+ bf16 compute, FP32 master weights, gradient clip 1; draft steps recomputed during backward | 
+ Selection | 
+ Lowest mean four-step KL, the two tasks weighted equally: the final update in both runs | 
+ Each run | 
+ 124 updates, about 95 minutes | 
+The trainer was arc-training 40fc1c6a with local changes, and the recordings came from arc3-platypus 2f69fbf9 and arc2-platypus 4763234f.
+Export and quantization
+The trained routed expert weights are exported to NVFP4 for the W4A16 MoE kernel. Attention, routing weights, shared experts and projections remain outside this expert-weight quantization. Each 16-element block has an FP8 E4M3 scale and packed FP4 E2M1 values, with an outer FP32 scale. Gate/up projections share outer scales across groups of 128 experts; down projections use per-expert scales. Static input scales are calibrated on a sample of recorded validation sequences from both tasks.
+We also reduce the drafter’s output vocabulary to the 16,384 tokens most frequent in both tasks’ training replies. This reduces the draft-head work while the target retains its full vocabulary; a token outside this vocabulary ends the draft. Expert compression reduces the drafter’s memory footprint; both changes require acceptance checks.
+Acceptance
+We compared each submitted head with the model’s original MTP layer in real play on a B200. Each pair of runs played the same games on the submitted checkpoint, with the submitted KV format, sampling and draft count. Only the head differed, along with the MoE backend it needs: the original layer’s experts are bf16, so it runs on Triton. The figures are accepted tokens per draft, read from the engine’s per-minute log and weighted by generated tokens over the minutes of play both runs cover.
+ Task | 
+ Games | 
+ Drafts | 
+ Original MTP layer | 
+ Submitted head | 
+ Change | 
+ ARC2 | 
+ The 120 evaluation tasks | 
+ 4 | 
+ 2.09 | 
+ 2.36 | 
+ +12.8% | 
+ ARC3 | 
+ 32 games: 21 public, 11 of our own | 
+ 3 | 
+ 1.81 | 
+ 2.00 | 
+ +10.8% | 
+Each row is one run per head, with about half an hour of play. The submitted heads read the same in real play on Kaggle: 2.36 tokens per four-token draft on ARC2, and 2.00 per three-token draft on ARC3.
+These are acceptance figures, not equal percentage gains in generated tokens per second: the latter also depends on the cost of drafting and verification and the serving configuration described above.
+Cheaper steps: kernels and CUDA graphs
+The MoE kernel
+Both boxes select vLLM’s Marlin backend, which runs the NVFP4 experts as 4-bit weights over bf16 activations (W4A16). In decode each expert sees a token or two per step, too few for FP4 arithmetic to pay for quantizing its input. On the RTX, Marlin generated 10% more tokens per running request than FlashInfer’s CUTLASS FP4 path (4% more once the host tier was active), and was the fastest backend the card admits. The L4 (compute capability 8.9) admits no other NVFP4 MoE backend. Each box names its backend explicitly, since vLLM’s auto walks a priority list and logs a demotion only at debug level. FlashInfer’s autotuning is off; it found nothing to gain on Marlin. On the RTX, the kernel stack below then replaces Marlin’s kernel with its own in every MoE layer, the drafter’s included, with the same arithmetic up to the order of accumulation; Marlin’s kernel runs on the L4s.
+The kernel stack
+The kernel stack is a set of opt-in engine changes, each behind an environment variable, developed for this model on the RTX card’s architecture. ARC3 serves all of them. ARC2 serves the part that runs on any card and under pipeline stages: each change works on its tensor rank’s shard, and sampling and drafting run on the last stage.
+ Change (variable) | 
+ What it does | 
+ ARC2 | 
+ ARC3 | 
+ Sampler fold (XKB_SAMPLER_FOLD=2) | 
+ For batches sampled with temperature and top-k alone, the top-k kernel reads the logits and writes the scaled, masked row and the rejection sampler’s statistics itself | 
+ on | 
+ on | 
+ Sparse speculative sampling (XKB_SPARSE_SAMPLER) | 
+ The drafter samples over its own 16,384-token vocabulary, drawing the token the full-vocabulary sampler would, and caches compact rows; the target’s top-k lists its kept tokens, and rejection and bonus sampling run over those only | 
+ on | 
+ on | 
+ Last-row draft prefill (XKB_DRAFT_PRUNE=2) | 
+ The drafter computes attention output, MoE and mixing only for each request’s last token, while still writing its KV cache for every position | 
+ on | 
+ on | 
+ Copy-free GDN (XKB_GDN_NOCOPY, XKB_GDN_MIX=2) | 
+ The GDN verify reads q, k and v as strided views, and mixed verify-and-prefill batches are processed as row slices that write their outputs in place | 
+ on | 
+ on | 
+ Fused hyper-connection up-mix (XKB_HC_FUSED) | 
+ The hyper-connections’ up projection and gate mix in one Triton kernel | 
+ on | 
+ on | 
+ Transposed GDN projection (XKB_DENSE_KN) | 
+ The GDN input projection’s weight is stored [K, N], so cuBLAS runs its non-transposed kernels | 
+ on | 
+ on | 
+ Shared expert on a side stream (VLLM_SHARED_EXPERTS_STREAM_TOKEN_THRESHOLD=1024) | 
+ Overlaps the shared expert with the routed experts for steps up to 1,024 tokens rather than vLLM’s default 256 | 
+ on | 
+ on | 
+ Fused commit (GDN_FUSED_COMMIT) | 
+ The RecoverSSM commit folded into the next step’s verify, which reads the state once instead of read, write and read again; refused under pipeline stages | 
+ off | 
+ on | 
+ MoE kernel (XKB_XMOE) | 
+ Replaces Marlin’s kernel with a persistent one of the same arithmetic: it streams each touched expert’s weights once with TMA bulk copies and runs gate/up, SiLU and down in one launch, on weights repacked in place at load | 
+ off | 
+ on | 
+ Router kernel (XKB_XROUTER) | 
+ The router’s GEMM, softmax and top-k in two kernels, chained with programmatic dependent launch | 
+ off | 
+ on | 
+ Hyper-connection kernels (XKB_XHC) | 
+ The hyper-connection mix in three CUDA kernels | 
+ off | 
+ on | 
+ L2 prefetch (XKB_L2PF) | 
+ Prefetches the first 32 MB of a layer’s expert weights into L2 on a side stream, while the hyper-connection mix, router and shared expert run | 
+ off | 
+ on | 
+ Fused verify kernel (XKB_XGDN) | 
+ A CUDA port of the fused GDN verify | 
+ off | 
+ on | 
+The CUDA kernels are built for compute capability 12.0 only; any other card keeps vLLM’s kernels. The stack changes the order of floating-point reductions in sampling, routing and state updates, so its outputs are not bit-identical to stock vLLM’s.
+In native play on the RTX, the stack raised completed-request throughput from 2.84K to 3.36K tokens per second (+18.3%), in one short pair of runs on a stand-in checkpoint with an untrained drafter. On the L4s the portable part read +3.0% on the replay. The replay forces each reply’s length, which sends every batch down vLLM’s stock sampler, so that figure leaves out the sampler fold and sparse sampling, which play gets on top.
+An upstream fix taken into the fork also cuts host time in drafted steps: #58114 builds the PLE layer’s metadata without a device sync in mixed speculative batches. It read +3.1%, with the GPU waiting on the host 8–9% of the time instead of 13–15% (measured on a B200).
+CUDA graphs
+ ARC3 captures a FULL graph of the whole forward pass for every decode width up to its 80 slots, so a decode-only step is a single graph replay with no CPU-side kernel launches. Under drafting the widths are multiples of the verify width. PIECEWISE graphs, cut at attention, cover mixed steps.
+ ARC2 captures FULL decode graphs only, at 32 named sizes up to 256 tokens. The sizes are exact for the request counts its micro-batches actually decode (12–20 and 28), which removes padding and saves about 0.4 GiB per card. Steps that carry a prefill run eagerly: the PIECEWISE graphs held about half of the graph memory and bought 0.3%. With both kinds of graph, utilization 0.92 ran out of memory after 23 minutes and 0.91 was the ceiling; with FULL decode graphs alone the box runs at 0.935.
+Four L4s (ARC2)
+The checkpoint does not fit one 22 GiB L4, and the four cards talk over PCIe.
+ Two pipeline stages of two tensor ranks. Four tensor ranks pad Marlin’s expert shards by a fifth (a 640-wide expert split four ways is padded from 160 to 192 rows) and store every cached token’s attention twice (two KV heads over four ranks). Expert parallelism removes the padding but not the duplication: about 9.2 KiB per cached token per card, against about 5.4 KiB for 2×2. Four pipeline stages store each token once, but each stage then runs only a quarter of the running set per micro-batch. At the same pool size, 2×2 generated about 20% more than four stages.
+ Pipelining this model at all (fork). The PLE layer sits on the first stage, which alone receives token ids. Each stage allocates KV tensors for its own layers only. The embedding, LM head and vision tower are built only on the stage that runs them (+24.7% pool, measured on B200s emulating the L4s). Drafting under stages needed the MTP layer’s input path, RecoverSSM’s commit on the first stage deferred to its micro-batch’s next step, and the host tier’s shared region sized by the larger stage’s block.
+ Layers split 27/21. The second stage also holds the LM head, sampling and the drafter, so an even split makes it the busier stage and the smaller pool. The pool peaks at 27/21: +3.9% pool and +1.8% generated over 26/22.
+ 32 hardware queues (CUDA_DEVICE_MAX_CONNECTIONS=32). At the driver’s default of eight, a CUDA graph’s shared-expert branch sat in one queue behind the pipeline’s spinning NCCL receive, adding about 35 ms to every step above 64 tokens. Thirty-two queues separate them: +14.5%.
+ A shorter round trip. With two micro-batches in flight, a step takes half the sum of both stages and their hand-offs. Two fork changes shorten it. When every request samples from a top-k, each tensor rank all-gathers its own top-k logits (plus a margin of 128) instead of the whole vocabulary, which cut the all-gathers from 6.3 to 1.0 ms a step. Decodes are also balanced between the micro-batches, which had run 14 against 17–19 requests and now run 16 and 17. Together: +5.3%.
+ Weights load with vLLM’s own prefetch, every shard at once. The bounded read-ahead the RTX uses dropped shards that the second stage’s loaders had not yet read (535 s of loading against 252 s).
+Recomputing less: prefix caching and the host KV tier
+A game is one long conversation: a context of tens of thousands of tokens that comes back every turn with a few hundred new ones. Serving it from cache rather than recomputing it is the largest lever after the pool. On Kaggle the pool holds little more than the running set, so most of the cache lives in host memory.
+ Exact continuation. The client extends a conversation by the token ids the model sampled, and tokenizes only what the chat template appends after them. Each turn’s prompt is then an exact extension of the previous one and hits the cache.
+ Images in continued calls. vLLM silently ignores images sent beside a prompt typed as token ids. Continued calls went that way, so the model never saw their images, and the call after each fresh render missed the cache entirely. The client now sends such calls untyped: −33% uncached input on ARC2 (measured on a B200). The fork also fixes the block hash of a prompt tail that holds several images.
+ Dense recurrent retention (prefix_cache_retention_interval=None). By default vLLM keeps recurrent states only at boundaries it can prove reachable. A continuation resumes where its own previous turn ended, which is neither, so every continuation would find attention blocks with no state under them.
+ Hits inside a block. With blocks of 1,840–3,008 tokens, hits that end on block boundaries recompute half a block per call on average. Upstream’s partial hybrid hits (#46384, in the fork) hash every 80 tokens (ARC2) or 64 (ARC3), and a hit may end at any such unit where a recurrent state is stored. Decode tails keep that state at the last unit boundary a reply’s decode passed, written by RecoverSSM while drafting. The next turn then resumes within a unit of the previous reply’s end: 33 tokens recomputed per continuation instead of 551 (ARC2, measured on a B200).
+ Park mode (our KV connector). The client names each conversation’s thread. When a request finishes, its thread stays pinned on the GPU while the pool has room. Under pressure, the oldest finished thread is copied whole to a host tier in shared memory: its full attention blocks, its recurrent states and its decode tail. The next turn loads it back by hash. A thread replaced by a newer request, ended by a compaction or closed by the client is demoted. A block the tier serves back goes to its eviction end, so the tier holds what the pool does not. Every copy is checked against its block hash before it can be served, and a context’s recurrent states age with its attention blocks, so a context leaves the tier whole.
+ Scheduler changes (fork). When a request’s attention prefix is on the GPU but its recurrent state was evicted, only the state is loaded from the tier, rather than the whole context recomputed. A cold request at the head of the queue no longer blocks warm ones behind it. Requests whose context only needs loading are admitted even when the step’s token budget is spent. That last change matters at 512 tokens a step: without it, parked threads waited unread until the tier evicted them, then re-prefilled whole.
+ An admission reserve (watermark=0.10). vLLM’s default fills the pool to the last block and then preempts in storms. With 10% kept free, the engine queues requests instead, with their contexts parked in the tier.
+ Sizing. The tier shares the container’s 173–175 GiB with the pinned PLE table and the game processes, and each tier is sized from its own reuse-depth trace. ARC2’s is 45 GiB: on runs with a 60 GiB tier of 1,953 slots, the 99th-percentile resume reached about 1,150 slots deep, while unreclaimable host memory sat at 95–99% of the container and a spike from the games killed the engine. ARC3’s is 50 GiB: on a 9-hour run, the asks under the highest pressure landed within about 29 GiB.
+On the September replays, the GPU pool served only 2.5–16% of prompt tokens and the host tier 86–90% of the rest. Without a tier, running more games than the pool holds makes the cache thrash, about 20 times slower.
+Concurrency
+ Slots near what the pool holds. Slots are the games decoding in the engine at once: 64 for ARC2 and 80 for ARC3. They are set near what the pool holds, so the pool stays full while a short queue waits with its contexts in the tier. Every game’s process runs from the start; slots gate only the engine. More slots would only lengthen the queue in the tier, which shares host memory with the PLE table, and dilute the slot ranking, which gives the slots to the games that have spent the fewest tokens.
+ Staggered starts. Games start 10 s apart on ARC2 and 30 s apart on ARC3, so they build their contexts, and later compact them, at different times rather than in one wave.
+Spending the clock on play
+A Kaggle kernel has no network, and the boot comes out of the run’s clock.
+ No compiling at boot. The wheelhouse carries FlashInfer’s prebuilt kernels (cubins and JIT cache), and FLASHINFER_NO_DOWNLOAD=1 makes a missing kernel fail loudly. Without them FlashInfer compiled its kernels at boot, and the compilers’ memory killed the container. MAX_JOBS=4 bounds anything that still compiles.
+ Install by replay. The fork is pure Python over upstream’s precompiled v0.29.0 wheel, plus the kernel stack’s embedded CUDA images, so installing it means unpacking rather than building. A recorded install is replayed on a pinned Kaggle image, in about 70 s instead of about 200 s with pip.
+ Weights. The checkpoints mount as Kaggle Models rather than Datasets, since a dataset can be mounted over GCSFUSE, which stalled loads for hours. On the RTX, a reader starts with the kernel’s first setup command, while the engine installs, and keeps a bounded window of shards in page cache ahead of the loader, which maps them lazily. The drafter then loads in 0.55 s instead of 23 s.
+With these and the single graph capture, the RTX starts its games 457 s after the kernel starts instead of 744 s. Several items in this note came out of a study of public Kaggle notebooks serving the same model: the pinned input embedding, the single graph capture, the install replay, the read-ahead, and ARC3’s image ceiling.
+An engine that dies or stalls forfeits the rest of the clock, which is what the memory margins above guard against. Two more guards:
+ Nothing writes to the notebook’s stdout during play. The pipe is drained by a single kernel thread, and an engine writing to it once blocked for the last 2 h 10 min of a 12-hour run. Engine and game processes now log elsewhere.
+ A linear tool-call parse. vLLM’s tool-call parser converted every argument parsed so far again for each streamed chunk, which is quadratic in the call’s length: 4 s for a 40,000-character call, on the serving process’s event loop. The fork converts each call once.
+What we didn’t get around to
+These were still open when the submissions froze, and none is in either submission. The figures come from earlier configurations.
+ Choosing the draft count per step. The fork can pick the number of drafts from the batch size, so that a run’s tail, with few games left, drafts deeper. It never ran on this model. Five to eight drafts cannot run at all on these blocks, because the drafter’s key ring has to divide the attention block.
+ Drafts cut like the target’s distribution. Drafts are sampled at temperature alone, while the target also applies top-k. Applying the target’s cut to drafts raised acceptance by 3% but cost 5.7% of generated tokens on a B200, because it ran over the full vocabulary. The same cut on the drafter’s 16,384 logits would be about a fifteenth of the work; we didn’t build it.
+ A smaller drafter. The head keeps all 512 experts, and was never pruned by its own routing. On the L4s they take 0.66 GiB per rank against about 0.40 at 307, and the second stage also holds the head’s own copy of the input embedding (0.59 GiB per rank). Those savings would reach the pool only through the layer split.
+ More of the L4s’ memory. Every out-of-memory death in play had more memory reserved but unusable (326–477 MiB) than it asked for, the fragmentation expandable segments remove. Using them there needs fork work to keep custom all-reduce’s shared buffers out of them. Two costs were never traced: about 1.07 GiB per process outside PyTorch, and why a cached token costs more per card on 2×2 than on four stages (about 5.4 KiB against 4.85).
+ Kernel tuning on Kaggle’s own cards. The GDN and sparse-attention launch shapes were tuned on a B200 and apply only to its card family, so wherever the kernel stack doesn’t replace those kernels, both Kaggle cards run the base shapes. The stack’s CUDA kernels have no L4 build. On the RTX, prefill (about 10 ms of a 68 ms average step when profiled) went unexamined, and INT4’s rotations remain separate kernels: 64 launches and about 0.47 ms a step.
+ A faster boot. Both checkpoints still carry the target’s own MTP layer, 4.86 GiB and about 5% of every load, which goes unused because each submission serves its own drafter. A re-sharded copy without it did not fit our Kaggle storage at the time. Upstream’s parallel Triton warm-up (#58582) sits on a rework we didn’t port.
+ Direct numerical checks. The evidence that restored recurrent states are right is that games keep scoring; no test compares them directly. The same goes for the boundary between pipeline stages on the L4s, where a mistake would perturb a residual rather than collapse the output. Two engine starts on the same prompts also disagree on about a tenth of top-1 tokens (measured on a B200), for a reason we never found.

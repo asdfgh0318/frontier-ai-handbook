@@ -1,0 +1,383 @@
+
+The ARC3 harness | Tufa Labs ARC Prize 2026
+ Tufa Labs ARC Prize 2026
+ The ARC3 harness
+Supplementary material for our ARC3 writeup. This material was written by AI agents and human reviewed. An overview lists all our supplementary material.
+This page specifies the agent we submitted to ARC3, the seal, in enough detail to rebuild it. It assumes the common architecture. The frame descriptions it shows the model are specified in framediff, and serving in Throughput and serving. The system prompt and tool schemas are shown in full on the example trace. The rest of the prompt text is in the appendix.
+The code is in arc3/packages/seal: the submitted settings in presets.py, the model-visible text in prompts.py, the control loop in agent.py, the kernel in repl.py, what the model’s code sees of the game in harness/game.py, the world model in model.py and py_model.py, the search in search.py and planner.py, and the frame descriptions in frame_delta.py.
+The shape of a game
+A game is several levels, played as one conversation with one persistent Python kernel per level. The model reads the board as an image and through Python objects, plays by calling submit_action from inside Python, and can optionally write a world model of the game that the harness then uses to check and search its moves.
+ Resets at a new level | 
+ Survives the level | 
+ The Python namespace (the session is cleared) | 
+ The conversation | 
+ history, which is always per level | 
+ The files in the working directory | 
+Levels of one game share their mechanics, not their trajectory. A world model is a claim about the game and has to outlive the level that taught it, which is why files survive. A turn list is a claim about one level’s board, which is why history does not.
+The submitted configuration
+The agent is SealAgent.build(environment="kaggle-rtx"), unmodified.
+ Setting | 
+ Value | 
+ Model and effort | 
+ Qwen3.8-Flash-Next (the joint205 cut), xhigh | 
+ Sampling, all phases | 
+ temperature 0.6, top-p 1.0, top-k 194, no presence penalty | 
+ Reply cap | 
+ 32,768 tokens | 
+ Context window | 
+ 181,184 tokens | 
+ Prompt budget | 
+ 147,904 (window − reply cap − 512) | 
+ Compaction | 
+ summarize, target 11,324 tokens, no thinking, tail without reasoning, chronological restart | 
+ Engine context | 
+ 262,144 tokens | 
+ Slots, game start gap | 
+ 80, 30 s | 
+ Slot ranking | 
+ least_game_tokens | 
+ Token budget per level or game | 
+ None on Kaggle; the clock and the ranking bound it | 
+ Python call time limit | 
+ 180 s | 
+ Tool output cap | 
+ 4,000 tokens | 
+ Board image | 
+ Every user prompt, upscaled 8×, no axis labels | 
+ ascii_grid | 
+ One letter per colour, rows numbered | 
+ World model | 
+ optional, starting pixel tolerance 0, tolerance offered, energy loose | 
+ Search | 
+ On, 130 s and 2 GiB per search, at most 12 at once on the machine | 
+ Frame descriptions | 
+ Settled deltas on, animations on request, animated moves marked, each move’s changes listed | 
+ Segmentation | 
+ On | 
+ Level reflection | 
+ verbose, extra window 40,000 | 
+ Strategy audit | 
+ concise, at 300,000 tokens on a level, extra window 40,000 | 
+ UNDO | 
+ Not offered | 
+ Filesystem confinement | 
+ Off on Kaggle | 
+ Malformed retries, nudges | 
+ 3, 1 | 
+ Engine stall watchdog | 
+ 600 s | 
+ Game process memory limit | 
+ 32 GiB | 
+The control loop
+Each observation from the game is one do_move.
+do_move(observation):
+ record the observation
+ if a level was just won: return (delivery only)
+ run analyzer turns until the model has executed at least one action
+ if the move won a level (not the game's last): run the reflection turn
+ apply any kernel reset owed by a level change
+analyzer turns until acted:
+ while no action has been executed in this move:
+ build a fresh state prompt from what the last move did
+ run an analyzer entry
+analyzer entry:
+ prompt = the state prompt
+ loop:
+ run one turn block (model and tools)
+ if the model acted: end
+ if a strategy audit is due: run it; prompt = where to go on
+ if a reply was dropped as malformed: prompt = the malformed nudge
+ if the last turn made tool calls: end the entry
+ prompt = the follow-up nudge
+A turn ends right after the first python call that executes actions, and any other tool calls in that reply get an error result (already_acted_skip). The next prompt then reports what happened. Inside a turn, the model may make as many non-acting calls as it wants.
+Before every LLM call the agent measures and compacts if needed, then offers its slot back, reporting level, level_tokens, game_tokens and whether a compaction just fired (see the common page).
+After each python call, in order: collect the frame delta in a hidden harness cell, then run the search if the call earned one. A lost kernel is restarted with a notice.
+A lost game falls through to the LLM turn, since the turn’s current frame is the lost board and the prompt asks for the RESET. A game can’t be ended by the model. Everything stops at the end of the run, keeping the score.
+What the model sees each turn
+A palette legend, once per level: one swatch per colour index, labelled with the index, the character ascii_grid uses and the colour’s name. It is restored after a summary.
+The state prompt is text plus the current board as an image at 8× scale (512×512). It contains, in order, the report of the last batch, the level status, the frame description, any notices and, on a level’s first turn, a checklist. Rendered examples are in the appendix.
+The report of a batch lists each move on its own line with the pixels and colours it changed, or no change, because the frame delta explains only a batch’s last move. Moves that had animation frames are marked with their frame count and where to find them. Past ten moves, the report names the first and last five. Clicks are named with their coordinates and the colour they hit.
+The system prompt tells the model that a fixed token budget applies per level and that spending it ends the game. That is true of our cluster runs, which cap a level at 175,000 tokens. The Kaggle submission has no per-level cap; there, the slot ranking shares the machine between games.
+The kernel
+Real Python, with all builtins and the full standard library. The model’s code runs in a working directory it can write to, and open() refuses our source. On a cluster, Linux Landlock additionally confines the kernel and its children. It is off on Kaggle. The model’s environment variables are refused to its code so the kernel and the search process can never disagree over one.
+The system prompt on the example trace lists the whole surface. Its objects are:
+ history: this level’s turns. Each Turn has .action (None on the level’s first), .outcome (playing, won, lost), .step, .level, .frame, .animation_frames, and, under a world model, .state and .predicted_frame.
+ Frame: .grid (int8 array), .diff_sparse ({(old, new): [(row, col), …]} since the previous frame), .color_counts.
+ segment(grid): a Segmentation of Nodes, each one 4-connected same-colour component, with .id, .color, .hash (translation-invariant, so a shape matches itself anywhere), .pixels, .pixel_count, .bbox (half-open), .boundary, .children. It also has .adjacency_list and .by_color(c).
+ ascii_grid(grid) and from_ascii_grid(text): one character per cell and back.
+ Action: Action('UP') or Action('MOUSE', row=r, col=c). It is the same type in submit_action, history[i].action and do_move, so a plan stepped through a world model can be submitted unchanged.
+ available_actions: the game’s action names.
+ describe_animation(i, stride=None): see below.
+ File tools: view_file, str_replace and create_file, over one flat directory.
+ Preloaded names: np, os, re, json, math, copy, itertools, functools, collections, Counter, defaultdict, deque.
+submit_action(actions) plays a list of Actions on the real game from inside the snippet. It can be called several times and inside loops. The new turns are appended to history before it returns. A batch stops by itself at a level change or game end, and, under a passing world model, after the first action it mispredicts or declines. Stepped batches live on the host in one resumable loop, which parks after each executed move while the kernel answers continue or stop.
+Before a batch runs, each item is validated: an unknown name, UNDO when it isn’t offered, or a malformed click refuses the whole batch and names the game’s actions. Click coordinates are clamped to 0–63.
+Modules the model writes are loaded by one mechanism, world_model.py included. A file runs into the same module object each time, so a name bound in an earlier call sees the current version, and a file that raises is put back as it was. Module-level data is read-only once loaded. A file runs the first time a call imports it, and in a world-model check again if it was edited.
+State delivery. The kernel holds the live history objects and appends new turns as they come back in an action’s reply. A level’s reset or a dead kernel rebuilds them. A lost session is announced in the next call’s output.
+Errors. The model’s frames keep their file and line, and ours collapse to <harness>. An attribute guess renders help(Class). A refused batch ends by naming the game’s actions.
+The world model
+An optional file world_model.py in the working directory. At the start of a game, it holds a complete, working world model of a different, simpler game (one version for games with clicks, one without), so the model has the contract in front of it in working form.
+The contract
+Module-level code may read the full history and available_actions. It defines:
+ initial_state() -> dict, which must include outcome='playing' and a numeric energy;
+ do_move(state, move), which updates the state in place, writes outcome on a transition, and raises Unknown(reason) for a move whose effect it has never observed;
+ render(state), the 64×64 int8 board, where −1 always matches, so “decline to render this region” is expressible;
+ optionally distance_to_win(state), lower being closer, which the search orders by.
+RESET is intercepted, so do_move never sees it. Unknown on a move already in history fails the test, since an observed effect must be modelled and the wildcard, not Unknown, is the flexible out.
+Testing it
+test_world_model() loads the files fresh, replays the level’s history, checks every outcome and frame, and attaches each turn’s predicted state and render as history[i].state and history[i].predicted_frame. A falsy result is a pass. Winning and lost frames aren’t compared.
+One set of matching rules applies in all three places a render is held to a frame (the test, the check on every move, and the host’s test in the search chain):
+ Energy is loose by default. A frame passes if some energy value makes it pass. set_strict_energy(True) holds frames to the model’s own value.
+ Pixel tolerance. set_pixel_tolerance(n) passes a frame when at most n cells outside the wildcards miss. It starts at 0. Where a failure misses by only a few pixels, the harness suggests raising it.
+Both settings hold for the rest of the game.
+The check on every move
+On a call’s first move the validation runs silently in the kernel, every time, since a model can change between cells with world_model.py untouched. A passing model arms the check: each executed move is stepped through the model and its frame compared. A mismatch interrupts the batch at that move with WorldModelStop. Unknown stops the next move, not its own: the declined move is played, the model having made no claim about it, and nothing after it runs in that call. Each checked move’s turn carries the model’s state.
+Without a passing model, a batch runs unchecked. The user prompt says which it was, and after a stop offers fixing the model or playing on without it.
+The search
+After a python call whose last test_world_model() passed and which played no moves, this chain runs outside the call’s time limit, in hidden harness cells:
+ Test again in the REPL. A failure means the files changed after the pass: no search, and a short note.
+ Test in a separate process. A spawned child reads the working directory, loads the model the same way, and tests it over the same history and matching rules. A failure ends the game, because two replays of the same files disagreeing is a harness fault.
+ Search. A breadth-first search in that child over the model, from the level’s current state, ordered by distance_to_win where the model gives one. Targets are a win, or a boundary: a move the model answers with Unknown, one whose code raises (reported with its traceback), or in a MOUSE game a state that doesn’t render. There is no repetition check, since it rejects wins a real game can need.
+ Replay in the REPL. The found path, stepped through the kernel’s own model, must reproduce the search’s frames, or the game ends.
+ Tell the model. The tool result gives the target and path length, whether the space was searched completely or why not (time, memory, invisible edges), where the search started, and which kind of nothing it was if nothing was found.
+A found path binds suggested_actions and suggested_history in the kernel. Both are cleared on the next move.
+In the search, RESET and UNDO are never expanded. Every other simple action is one candidate. Clicks are one per maximal 4-connected same-colour region, its centroid snapped into the region, at most 100 biggest per state. The report says when that cap bound. The child holds a slot of a machine-wide semaphore and stops at 130 s and at 2 GiB, covering its load, test and replay as well as the search.
+Frame descriptions
+Settled frames
+A frame the model didn’t predict, or predicted wrongly, and a render its own test fails on, are described as a block of numpy from a frame it already knows. framediff searches and returns the cheapest source’s block.
+ Baseline, in priority order | 
+ Handicap | 
+ How it is named | 
+ The model’s mispredicted render | 
+ 0 | 
+ “your mispredicted frame” | 
+ The previous frame | 
+ 10 | 
+ “the previous frame” | 
+ The level’s opening frame, from the third turn on | 
+ 20 | 
+ “the level start frame” | 
+The budget is 150 bits, or 50 once a world model has passed on the level, since by then the model has already read the frame before. The block is shown as:
+<subject> can be most easily understood as a delta from the previous frame as follows (this is based on visual decomposition, without understanding the game). The code is exact: it was run against these frames and its assert holds, so there is no need to check it against the pixels.
+followed by the code. Over budget, it reads <subject> has no concise description as a delta from <baselines> (this is based on visual decomposition, without understanding the game). A frame predicted correctly gets one line. A level’s first frame gets nothing. A frame equal to an earlier frame of its level is named as that repeat, and after a RESET the line replaces the block, since a game restoring a board is no move’s effect.
+The block is executed in the kernel in a namespace of its own before it is shown, and a block that doesn’t reach its frame ends the game, which is a harness check. A framediff call searches for at most 300 s. A timeout reads as no concise description. Every decomposition is recorded in the diagnostics, shown or not.
+Animations
+Moves with animation frames are marked on the executed-actions line, and the animated frames are in history[i].animation_frames. describe_animation(i, stride=None) prints a block that rebuilds them, using framediff’s animation mode. Without a stride, strides 1, 2, 3, 4 and 6 are tried until the block fits 5,000 characters, and the text says when the stride is above 1. A model’s own stride is used as is, the block cut at 10,000 characters. A requested description doesn’t count against the tool’s output cap. The first animated move’s prompt points at this function, but nothing is described unasked.
+Side turns
+Level reflection. A turn after a move that wins a level, except the game’s last, with python and the file tools and no submit_action. A reply without a tool call ends it. It opens on the winning move’s report, its animation block and the win screen’s delta, with the win screen as the image, and a line if the model’s world model missed the win. It is charged to the new level, and nothing compacts inside it: its compaction limit is raised by 40,000 tokens, past which it is cut with a note, and a summary due then waits for the next level’s first call.
+Strategy audit. The same kind of side turn, once a level’s spend, less the reflection’s, passes 300,000 tokens. It is checked before every model call. It gives advice and lists the actions not yet tried and the colours no click has hit, on this level and in the game (RESET and UNDO excluded), with the level’s opening board and the current one as images.
+Notices.
+ Replay reminder. The turn after a RESET that closed an attempt repeating an earlier one on the level, move for move, names that attempt and says it cost score for nothing.
+ Irregular RESET. The turn after a RESET whose board differs from the level’s first says the difference is cosmetic and to render those cells as wildcards.
+ Malformed replies. See the common page.
+Compaction
+As specified on the common page, with these parameters: budget 147,904, summary target 11,324 tokens. The seal differs in four ways.
+ The summary request asks for the items in the appendix.
+ Chronological restart. A summary run in the middle of a turn rebuilds the history in the order things happened: the prompt and the kept call, each where it happened, then the summary and the closing message, under a preamble saying the game is already under way. Otherwise the turn’s opening prompt would follow the summary, and a model read it as news.
+ The closing message shows world_model.py in full, along with the listing of files and objects.
+ The closing message says when the Python session was reset, which is common at a level’s start.
+Appendix: the rest of the model-visible text
+These are rendered from the submitted configuration. The system prompt and tool schemas are on the example trace. In the text below, <…> marks a value filled in at run time.
+First turn:
+No actions have been executed yet.
+Current state: step 1, level 1.
+This turn:
+1. Orient on the newest frame: `segment(history[-1].frame.grid)` for structure.
+2. Decide the next move or short sequence — explore, advance the level, or write or update `world_model.py`, unless it does not pay here. Write a search if the right order is not obvious. `world_model.py` holds a working example of the contract for another game; read it if you decide to write one.
+3. Act with `submit_action([...])`.
+After a batch, with one of the two lines marked here, and the frame description last:
+The code executed 4 actions in the previous sequence.
+Executed actions:
+- UP (12 pix changed, colors 5->8)
+- UP (no change)
+- LEFT (30 pix changed, colors 5,8->8,5; 3 animation frames, history[7].animation_frames, use `describe_animation(7)` for a concise code description)
+- RESET (44 pix changed, colors 8->5)
+You are still on the same level.
+Your actions ran unchecked: `world_model.py` does not pass on this level. [or:]
+Your actions were checked by `world_model.py`.
+Current state: step 20, level 2.
+<frame description>
+After a world-model stop, the checked line is replaced by the reason and the offer:
+Your world model mispredicted the last executed action, so the rest of the sequence was not executed. `test_world_model()` now fails on that turn.
+Fix `world_model.py`, or play on without it: your actions run unchecked until it passes again.
+For Unknown, the first line reads: Your world model raised `Unknown` for the last executed action, so nothing after it was executed. That move is in `history` now, where `Unknown` fails `test_world_model()` until `do_move` models it.
+A new level:
+You have progressed to a new level!
+Actions that seemed inert on previous levels may not be now; retest your assumptions.
+Current state: step 20, level 3.
+`history` has started over for this level: `history[0]` is its starting state, and the previous level's turns are gone.
+Your files carried over, `world_model.py` among them; `test_world_model()` now checks this level's turns only, and it runs at your first move. New levels will generally change the layout and introduce new mechanics and elements; existing mechanics are usually preserved, and elements you've seen before will behave similarly. If you keep one, read `world_model.py` against the new board: keep what still applies, add what is new, and recheck anything calibrated from the previous level. Each new level starts with fresh energy, usually more than the last. Update it for this level unless you have good reason not to.
+This turn:
+1. Orient on the newest frame: `segment(history[-1].frame.grid)` for structure.
+2. Decide the next move or short sequence — explore, advance the level, or write or update `world_model.py`, unless it does not pay here. Write a search if the right order is not obvious.
+3. Act with `submit_action([...])`.
+A lost game:
+The game is over.
+Current state: step 20, level 2.
+Valid actions right now: RESET, UP, DOWN, LEFT, RIGHT.
+The frame above is the state you lost in — study it, since it shows exactly what went wrong.
+RESET is the only action that can be executed now. Call `submit_action([Action('RESET')])` inside Python; any other action is refused.
+RESET restores the current level to its starting state; the level you had reached is not lost.
+Level reflection:
+You have won level 2!
+<win delta>
+Reflect on what you learned from this level and how you beat it. Challenge your assumptions, and try to see if a simpler model explains what you saw. You may also write/update and clean up your world model along the way. Then answer these questions:
+(1) Which mechanics are proven, based on what evidence?
+(2) Which mechanics are hypothesized (i.e. holding up so far but not yet proven)?
+(3) What learnings do you want to keep in mind for future levels? Consider how to read the board, how to find mechanics, and how to find winning strategies.
+When you are done, answer the questions in plain text, with no tool call: that reply ends this turn.
+`submit_action` is not available in this turn.
+If the win was not predicted, the prompt adds: Your world model did not predict this win: `test_world_model()` now fails on `history[-1]`. A reflection cut for length is told: The reflection turn was ended due to token limits. Stop reflecting and continue with the next level.
+Strategy audit:
+You have been on level 2 for a while without clearing it. Take a step back and reflect briefly on your approach before playing on.
+Some things that may help:
+- If the win condition is unclear or mechanics seem arbitrary, consider if any static board elements give a clue.
+- If an action seems to be inert so far, consider if it may do something in some other game state.
+- If the rules are clear but your plans keep failing, search over your model instead of planning by hand.
+- The level is winnable by humans, so if it seems impossible reconsider what you may have missed.
+- Not yet tried on this level: DOWN; DOWN has not been tried in this game at all.
+When you are done, reply in plain text, with no tool call: that reply ends this turn.
+`submit_action` is not available in this turn.
+An audit cut for length is told: The audit turn was ended because it went on too long. Stop auditing and continue playing the level. submit_action is available again now.
+The summary request. If world_model.py will be shown, the line world_model.py will be shown in full after compaction, so do not restate it; say instead what it still gets wrong or leaves open. comes before the last paragraph.
+Your context window is nearly full. Write a thorough summary of your work so far to carry forward. Everything before this message will be discarded; your `python` session (its variables, functions and `history`) and your files will not. Whatever you don't write in the summary is lost, so be thorough. Discuss everything you learned and the evidence behind it. In this order:
+1. Known rules of the game: the hypotheses you tested and the outcome of each.
+2. Key observations about the frames on the current level that informed your thinking.
+3. The current state of the board: the objects that matter and where they are now.
+4. How you used `python` and your files for this game: the variables, functions and files worth knowing about, and what each is for.
+5. Open questions: the hypotheses you are working on now.
+6. Your immediate next step.
+Include mechanics that were in play on earlier levels even if you have not seen them on this one yet; they may resurface.
+A listing of your `python` session's objects and your files will be provided after compaction, so you need not repeat it, but do explain the most important ones.
+Reply in plain text only — do NOT call any tools (any earlier instruction to make a tool call is superseded for this reply). Do not add anything else.
+After a summary. The summary is wrapped as [context compacted — the following is your own summary of your work so far]. A summary run mid-turn opens with [context compacted — this game is already under way: its earlier turns are left out here, and your own summary of them follows the latest prompt and tool call below]. The closing message is:
+[context compacted — your `python` session and files are intact; continue from here]
+Your files:
+- `world_model.py` (1.2 KB)
+- `notes.md` (300 B)
+Your `python` session, objects you defined:
+- `f`: function
+If the session is gone, the first line reads [context compacted — your python session was reset but your files are intact; continue from the summary].
+After a reply with no tool call:
+You have not acted yet. Investigate further if you need to, then act: call `submit_action(actions)` inside Python. When calling `python`, emit exactly the tool-call format shown elsewhere in this prompt for this model. Use only that format; do not add markdown fences, prose wrappers, or alternate tool-call syntax. Do not quote or place tool-call markup inside explanatory text; when you decide to call the tool, emit the tool call itself.
+After a discarded malformed reply:
+Your last reply was discarded: it went in circles and ended with no text and no tool call. Take a different approach, and make your next step a `python` call. When calling `python`, emit exactly the tool-call format shown elsewhere in this prompt for this model. Use only that format; do not add markdown fences, prose wrappers, or alternate tool-call syntax. Do not quote or place tool-call markup inside explanatory text; when you decide to call the tool, emit the tool call itself.
+Other notices:
+You have now repeated <moves> from the start of the level exactly as before. The game is deterministic, so this cost you score while you could have just gotten everything from `history`.
+If you're just repeating actions because you've given up, keep in mind that the level is absolutely winnable. Review your assumptions and strategy.
+That RESET led to a different frame than the one this level started on (<cells> cells differ). This is purely cosmetic: the gameplay state should still be assumed to be fully reset. But it is impossible to deal with in the world model framework, which replays every RESET as `initial_state()`: render those cells as -1 (wildcards), so the replay does not check them.
+Your `python` session was cleared because <reason>: definitions and variables from earlier snippets are gone. Your files are still there — re-create anything else you need.
+The example world models. One of these is written to world_model.py once per game, before the model’s first look: the first for a game without clicks, the second for a game with them. Each is a complete, working model of a different, simpler game. Both are real: they replay played sequences of two small test games.
+"""World model for the square-recolouring game.
+One square sits in the middle of the board. LEFT darkens it by one colour
+index and RIGHT lightens it by one; the level is won when the square reaches
+colour 15 and lost when it reaches colour 0. Every move spends one unit of
+energy, drawn as the bar along the bottom, and the level is also lost when
+the energy runs out.
+UP has not been played yet, and the small marker in the top-right corner
+changes in a way no rule found so far explains.
+"""
+import numpy as np
+BACKGROUND = 0
+WIN_COLOUR = 15
+LOSE_COLOUR = 0
+# Between the marker and the energy bar the board holds only the square, so
+# the square's cells and starting colour are read off the level's first frame.
+_first = history[0].frame.grid
+PLAY_ROWS = slice(8, 56)
+SQUARE = np.zeros((64, 64), dtype=bool)
+SQUARE[PLAY_ROWS] = _first[PLAY_ROWS] != BACKGROUND
+START_COLOUR = int(_first[SQUARE][0])
+MARKER = (slice(2, 6), slice(58, 62))
+# The bar is 48 cells wide and loses two cells per move: 24 units of energy.
+BAR_ROWS = slice(60, 62)
+BAR_LEFT = 8
+BAR_WIDTH = 48
+BAR_TRACK = 3
+BAR_FILL = 11
+STARTING_ENERGY = 24
+def initial_state():
+ return {'outcome': 'playing', 'energy': STARTING_ENERGY, 'colour': START_COLOUR}
+def do_move(state, move):
+ if move.name == 'LEFT':
+ state['colour'] -= 1
+ elif move.name == 'RIGHT':
+ state['colour'] += 1
+ else:
+ raise Unknown(f'{move.name} has not been played yet')
+ state['energy'] -= 1
+ if state['colour'] == WIN_COLOUR:
+ state['outcome'] = 'won'
+ elif state['colour'] == LOSE_COLOUR or state['energy'] <= 0:
+ state['outcome'] = 'lost'
+def distance_to_win(state):
+ return WIN_COLOUR - state['colour']
+def render(state):
+ board = np.full((64, 64), BACKGROUND, dtype=np.int8)
+ board[SQUARE] = state['colour']
+ board[MARKER] = -1
+ board[BAR_ROWS, BAR_LEFT:BAR_LEFT + BAR_WIDTH] = BAR_TRACK
+ fill = round(BAR_WIDTH * state['energy'] / STARTING_ENERGY)
+ board[BAR_ROWS, BAR_LEFT:BAR_LEFT + fill] = BAR_FILL
+ return board
+"""World model for the tile-flipping game.
+Twelve 16x16 tiles fill the top 48 rows of the board, three rows of four.
+Each tile is a body inside a one-cell dark border, and the body is either
+grey or yellow; clicking anywhere on a tile, border included, flips its body
+to the other colour. The level is won once every body is yellow. Every click
+spends one unit of energy, drawn as the bar along the bottom, and the level
+is lost when the energy runs out.
+Clicks below the tiles have not been tried yet.
+"""
+import numpy as np
+BACKGROUND = 0
+BORDER = 4
+GREY = 5
+YELLOW = 11
+TILE = 16
+TILE_ROWS = 3
+TILE_COLS = 4
+# Each tile's starting body colour, sampled from the middle of its body in the
+# level's first frame.
+_first = history[0].frame.grid
+START_BODIES = np.array(
+ [[_first[TILE * i + TILE // 2, TILE * j + TILE // 2] for j in range(TILE_COLS)] for i in range(TILE_ROWS)],
+ dtype=np.int8,
+)
+# The bar is 32 cells wide and loses two cells per click: 16 units of energy.
+BAR_ROWS = slice(60, 62)
+BAR_LEFT = 16
+BAR_WIDTH = 32
+BAR_TRACK = 3
+BAR_FILL = 11
+STARTING_ENERGY = 16
+def initial_state():
+ # START_BODIES is read-only, as all module-level data is, so the state
+ # holds its own copy for do_move to change.
+ return {'outcome': 'playing', 'energy': STARTING_ENERGY, 'bodies': START_BODIES.copy()}
+def do_move(state, move):
+ if move.name != 'MOUSE':
+ raise Unknown(f'{move.name} has not been played yet')
+ i, j = move.row // TILE, move.col // TILE
+ if i >= TILE_ROWS:
+ raise Unknown(f'no click below the tiles has been tried (row {move.row})')
+ bodies = state['bodies']
+ bodies[i, j] = YELLOW if bodies[i, j] == GREY else GREY
+ state['energy'] -= 1
+ if (bodies == YELLOW).all():
+ state['outcome'] = 'won'
+ elif state['energy'] <= 0:
+ state['outcome'] = 'lost'
+def distance_to_win(state):
+ return int((state['bodies'] == GREY).sum())
+def render(state):
+ board = np.full((64, 64), BACKGROUND, dtype=np.int8)
+ for i in range(TILE_ROWS):
+ for j in range(TILE_COLS):
+ top, left = TILE * i, TILE * j
+ board[top:top + TILE, left:left + TILE] = BORDER
+ board[top + 1:top + TILE - 1, left + 1:left + TILE - 1] = state['bodies'][i, j]
+ board[BAR_ROWS, BAR_LEFT:BAR_LEFT + BAR_WIDTH] = BAR_TRACK
+ fill = round(BAR_WIDTH * state['energy'] / STARTING_ENERGY)
+ board[BAR_ROWS, BAR_LEFT:BAR_LEFT + fill] = BAR_FILL
+ return board

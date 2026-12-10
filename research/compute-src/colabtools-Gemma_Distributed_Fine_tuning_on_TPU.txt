@@ -1,0 +1,412 @@
+
+##### CELL 0 [markdown]
+##### Copyright 2024 Google LLC.
+
+##### CELL 1 [code]
+#@title Licensed under the Apache License, Version 2.0 (the "License");
+# you may not use this file except in compliance with the License.
+# You may obtain a copy of the License at
+#
+# https://www.apache.org/licenses/LICENSE-2.0
+#
+# Unless required by applicable law or agreed to in writing, software
+# distributed under the License is distributed on an "AS IS" BASIS,
+# WITHOUT WARRANTIES OR CONDITIONS OF ANY KIND, either express or implied.
+# See the License for the specific language governing permissions and
+# limitations under the License.
+
+##### CELL 2 [markdown]
+# Distributed tuning with Gemma using Keras
+
+##### CELL 3 [markdown]
+## Overview
+
+Gemma is a family of lightweight, state-of-the-art open models built from research and technology used to create Google Gemini models. Gemma can be further finetuned to suit specific needs. But Large Language Models, such as Gemma, can be very large in size and some of them may not fit on a sing accelerator for finetuning. In this case there are two general approaches for finetuning them:
+1. Parameter Efficient Fine-Tuning (PEFT), which seeks to shrink the effective model size by sacrificing some fidelity. LoRA falls in this category and the [Fine-tune Gemma models in Keras using LoRA](https://ai.google.dev/gemma/docs/lora_tuning) tutorial demonstrates how to finetune the Gemma 7B model `gemma_instruct_7b_en` with LoRA using KerasNLP on a single GPU.
+2. Full parameter finetuning with model parallelism. Model parallelism distributes a single model's weights across multiple devices and enables horizontal scaling. You can find out more about distributed training in this [Keras guide](https://keras.io/guides/distribution/).
+
+This tutorial walks you through using Keras with a JAX backend to finetune the Gemma 7B model with LoRA and model-parallism distributed training on Google's Tensor Processing Unit (TPU). Note that LoRA can be turned off in this tutorial for a slower but more accurate full-parameter tuning.
+
+##### CELL 4 [markdown]
+## Using accelerators
+
+Technically you can use either TPU or GPU for this tutorial.
+
+### Notes on TPU environments
+
+Google has 3 products that provide TPUs:
+* [Colab](https://colab.research.google.com/) provides TPU v2 for free, which works for this tutorial.
+* [Kaggle](https://www.kaggle.com/) offers TPU v3 for free, which also works for this tutorial.
+* [Cloud TPU](https://cloud.google.com/tpu?hl=en) offers TPU v3 and newer generations. One way to set it up is:
+  1. Create a new [TPU VM](https://cloud.google.com/tpu/docs/managing-tpus-tpu-vm#tpu-vms)
+  2. Set up [SSH port forwarding](https://cloud.google.com/solutions/connecting-securely#port-forwarding-over-ssh) for your intended Jupyter server port
+  3. Install Jupyter and start it on the TPU VM, then connect to Colab through "Connect to a local runtime". See: https://research.google.com/colaboratory/local-runtimes.html
+
+### Notes on multi-GPU setup
+
+Although this tutorial focuses on the TPU use case, you can easily adapt it for your own needs if you have a multi-GPU machine.
+
+If you prefer to work through Colab, it's also possible to provision a multi-GPU VM for Colab directly through "Connect to a custom GCE VM" in the Colab Connect menu.
+
+##### CELL 5 [markdown]
+## Before you begin
+
+##### CELL 6 [markdown]
+### Kaggle credentials
+
+Gemma models are hosted by Kaggle. To use Gemma, request access on Kaggle:
+
+- Sign in or register at [kaggle.com](https://www.kaggle.com)
+- Open the [Gemma model card](https://www.kaggle.com/models/google/gemma) and select _"Request Access"_
+- Complete the consent form and accept the terms and conditions
+
+Then, to use the Kaggle API, create an API token:
+
+- Open the [Kaggle settings](https://www.kaggle.com/settings)
+- Select _"Create New Token"_
+- A `kaggle.json` file is downloaded. It contains your Kaggle credentials
+
+Run the following cell.
+
+##### CELL 7 [code]
+import os
+from google.colab import userdata
+os.environ["KAGGLE_USERNAME"] = userdata.get('KAGGLE_USERNAME')
+os.environ["KAGGLE_KEY"] = userdata.get('KAGGLE_KEY')
+
+##### CELL 8 [markdown]
+## Installation
+
+Install Keras and KerasNLP with the Gemma model.
+
+##### CELL 9 [code]
+# Install Keras 3 last. See https://keras.io/getting_started/ for more details.
+!pip install tensorflow-cpu~=2.16.0 keras-nlp==0.8.2 tensorflow-hub==0.16.1 keras==3.0.5 tensorflow-text==2.16.1
+----- OUTPUT
+Collecting tensorflow-cpu~=2.16.0
+  Downloading tensorflow_cpu-2.16.1-cp310-cp310-manylinux_2_17_x86_64.manylinux2014_x86_64.whl (214.0 MB)
+[2K     [90m━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━[0m [32m214.0/214.0 MB[0m [31m2.9 MB/s[0m eta [36m0:00:00[0m
+[?25hCollecting keras-nlp==0.8.2
+  Downloading keras_nlp-0.8.2-py3-none-any.whl (465 kB)
+[2K     [90m━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━[0m [32m465.3/465.3 kB[0m [31m17.9 MB/s[0m eta [36m0:00:00[0m
+[?25hRequirement already satisfied: tensorflow-hub==0.16.1 in /usr/local/lib/python3.10/dist-packages (0.16.1)
+Collecting keras==3.0.5
+  Downloading keras-3.0.5-py3-none-any.whl (1.0 MB)
+[2K     [90m━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━[0m [32m1.0/1.0 MB[0m [31m16.7 MB/s[0m eta [36m0:00:00[0m
+[?25hCollecting tensorflow-text==2.16.1
+  Downloading tensorflow_text-2.16.1-cp310-cp310-manylinux_2_17_x86_64.manylinux2014_x86_64.whl (5.2 MB)
+[2K     [90m━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━[0m [32m5.2/5.2 MB[0m [31m17.0 MB/s[0m eta [36m0:00:00[0m
+[?25hCollecting keras-core (from keras-nlp==0.8.2)
+  Downloading keras_core-0.1.7-py3-none-any.whl (950 kB)
+[2K     [90m━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━[0m [32m950.8/950.8 kB[0m [31m1.9 MB/s[0m eta [36m0:00:00[0m
+[?25hRequirement already satisfied: absl-py in /usr/local/lib/python3.10/dist-packages (from keras-nlp==0.8.2) (1.4.0)
+Requirement already satisfied: numpy in /usr/local/lib/python3.10/dist-packages (from keras-nlp==0.8.2) (1.25.2)
+Requirement already satisfied: packaging in /usr/local/lib/python3.10/dist-packages (from keras-nlp==0.8.2) (24.0)
+Requirement already satisfied: regex in /usr/local/lib/python3.10/dist-packages (from keras-nlp==0.8.2) (2023.12.25)
+Requirement already satisfied: rich in /usr/local/lib/python3.10/dist-packages (from keras-nlp==0.8.2) (13.7.1)
+Requirement already satisfied: dm-tree in /usr/local/lib/python3.10/dist-packages (from keras-nlp==0.8.2) (0.1.8)
+Requirement already satisfied: kagglehub in /usr/local/lib/python3.10/dist-packages (from keras-nlp==0.8.2) (0.2.2)
+Requirement already satisfied: protobuf>=3.19.6 in /usr/local/lib/python3.10/dist-packages (from tensorflow-hub==0.16.1) (3.20.3)
+Requirement already satisfied: tf-keras>=2.14.1 in /usr/local/lib/python3.10/dist-packages (from tensorflow-hub==0.16.1) (2.15.1)
+Collecting namex (from keras==3.0.5)
+  Downloading namex-0.0.7-py3-none-any.whl (5.8 kB)
+Requirement already satisfied: h5py in /usr/local/lib/python3.10/dist-packages (from keras==3.0.5) (3.10.0)
+Requirement already satisfied: ml-dtypes in /usr/local/lib/python3.10/dist-packages (from keras==3.0.5) (0.2.0)
+Collecting tensorflow<2.17,>=2.16.1 (from tensorflow-text==2.16.1)
+  Downloading tensorflow-2.16.1-cp310-cp310-manylinux_2_17_x86_64.manylinux2014_x86_64.whl (589.8 MB)
+[2K     [90m━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━[0m [32m589.8/589.8 MB[0m [31m1.1 MB/s[0m eta [36m0:00:00[0m
+[?25hRequirement already satisfied: astunparse>=1.6.0 in /usr/local/lib/python3.10/dist-packages (from tensorflow-cpu~=2.16.0) (1.6.3)
+Requirement already satisfied: flatbuffers>=23.5.26 in /usr/local/lib/python3.10/dist-packages (from tensorflow-cpu~=2.16.0) (24.3.25)
+Requirement already satisfied: gast!=0.5.0,!=0.5.1,!=0.5.2,>=0.2.1 in /usr/local/lib/python3.10/dist-packages (from tensorflow-cpu~=2.16.0) (0.5.4)
+Requirement already satisfied: google-pasta>=0.1.1 in /usr/local/lib/python3.10/dist-packages (from tensorflow-cpu~=2.16.0) (0.2.0)
+Requirement already satisfied: libclang>=13.0.0 in /usr/local/lib/python3.10/dist-packages (from tensorflow-cpu~=2.16.0) (18.1.1)
+Collecting ml-dtypes (from keras==3.0.5)
+  Downloading ml_dtypes-0.3.2-cp310-cp310-manylinux_2_17_x86_64.manylinux2014_x86_64.whl (2.2 MB)
+[2K     [90m━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━[0m [32m2.2/2.2 MB[0m [31m4.0 MB/s[0m eta [36m0:00:00[0m
+[?25hRequirement already satisfied: opt-einsum>=2.3.2 in /usr/local/lib/python3.10/dist-packages (from tensorflow-cpu~=2.16.0) (3.3.0)
+Requirement already satisfied: requests<3,>=2.21.0 in /usr/local/lib/python3.10/dist-packages (from tensorflow-cpu~=2.16.0) (2.31.0)
+Requirement already satisfied: setuptools in /usr/local/lib/python3.10/dist-packages (from tensorflow-cpu~=2.16.0) (67.7.2)
+Requirement already satisfied: six>=1.12.0 in /usr/local/lib/python3.10/dist-packages (from tensorflow-cpu~=2.16.0) (1.16.0)
+Requirement already satisfied: termcolor>=1.1.0 in /usr/local/lib/python3.10/dist-packages (from tensorflow-cpu~=2.16.0) (2.4.0)
+Requirement already satisfied: typing-extensions>=3.6.6 in /usr/local/lib/python3.10/dist-packages (from tensorflow-cpu~=2.16.0) (4.11.0)
+Requirement already satisfied: wrapt>=1.11.0 in /usr/local/lib/python3.10/dist-packages (from tensorflow-cpu~=2.16.0) (1.14.1)
+Requirement already satisfied: grpcio<2.0,>=1.24.3 in /usr/local/lib/python3.10/dist-packages (from tensorflow-cpu~=2.16.0) (1.62.1)
+Collecting tensorboard<2.17,>=2.16 (from tensorflow-cpu~=2.16.0)
+  Downloading tensorboard-2.16.2-py3-none-any.whl (5.5 MB)
+[2K     [90m━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━[0m [32m5.5/5.5 MB[0m [31m3.4 MB/s[0m eta [36m0:00:00[0m
+[?25hRequirement already satisfied: tensorflow-io-gcs-filesystem>=0.23.1 in /usr/local/lib/python3.10/dist-packages (from tensorflow-cpu~=2.16.0) (0.36.0)
+Requirement already satisfied: wheel<1.0,>=0.23.0 in /usr/local/lib/python3.10/dist-packages (from astunparse>=1.6.0->tensorflow-cpu~=2.16.0) (0.43.0)
+Requirement already satisfied: charset-normalizer<4,>=2 in /usr/local/lib/python3.10/dist-packages (from requests<3,>=2.21.0->tensorflow-cpu~=2.16.0) (3.3.2)
+Requirement already satisfied: idna<4,>=2.5 in /usr/local/lib/python3.10/dist-packages (from requests<3,>=2.21.0->tensorflow-cpu~=2.16.0) (3.6)
+Requirement already satisfied: urllib3<3,>=1.21.1 in /usr/local/lib/python3.10/dist-packages (from requests<3,>=2.21.0->tensorflow-cpu~=2.16.0) (2.0.7)
+Requirement already satisfied: certifi>=2017.4.17 in /usr/local/lib/p
+
+##### CELL 10 [markdown]
+### Set up Keras JAX backend
+
+##### CELL 11 [markdown]
+Import JAX and run a sanity check on TPU. Colab offers TPUv2-8 devices which have 8 TPU cores with 8GB of high-bandwidth memory each.
+
+##### CELL 12 [code]
+import jax
+
+jax.devices()
+----- OUTPUT
+[TpuDevice(id=0, process_index=0, coords=(0,0,0), core_on_chip=0),
+ TpuDevice(id=1, process_index=0, coords=(0,0,0), core_on_chip=1),
+ TpuDevice(id=2, process_index=0, coords=(1,0,0), core_on_chip=0),
+ TpuDevice(id=3, process_index=0, coords=(1,0,0), core_on_chip=1),
+ TpuDevice(id=4, process_index=0, coords=(0,1,0), core_on_chip=0),
+ TpuDevice(id=5, process_index=0, coords=(0,1,0), core_on_chip=1),
+ TpuDevice(id=6, process_index=0, coords=(1,1,0), core_on_chip=0),
+ TpuDevice(id=7, process_index=0, coords=(1,1,0), core_on_chip=1)]
+
+##### CELL 13 [code]
+import os
+
+# The Keras 3 distribution API is only implemented for the JAX backend for now
+os.environ["KERAS_BACKEND"] = "jax"
+os.environ["XLA_PYTHON_CLIENT_PREALLOCATE"] = "false"
+
+##### CELL 14 [markdown]
+## Load model
+
+##### CELL 15 [code]
+import keras
+import keras_nlp
+
+##### CELL 16 [markdown]
+### Notes on mixed precision training on NVIDIA GPUs
+
+When training on NVIDIA GPUs, mixed precision (`keras.mixed_precision.set_global_policy('mixed_bfloat16')`) can be used to speed up training with minimal effect on training quality. In most case, it is recommended to turn on mixed precision as it saves both memory and time. However, be aware that at small batch sizes, it can inflate memory usage by 1.5x (weights will be loaded twice, at half precision and full precision).
+
+For inference, half-precision (`keras.config.set_floatx("bfloat16")`) will work and save memory while mixed-precision is not applicable.
+
+##### CELL 17 [code]
+keras.config.set_floatx("bfloat16")
+
+##### CELL 18 [markdown]
+To load the model with the weights and tensors distributed across TPUs, first create a new `DeviceMesh`. `DeviceMesh` represents a collection of hardware devices configured for distributed computation and was introduced in Keras 3 as part of the unified distribution API.
+
+The distribution API enables data and model parallelism, allowing for efficient scaling of deep learning models on multiple accelerators and hosts. It leverages the underlying framework (e.g. JAX) to distribute the program and tensors according to the sharding directives through a procedure called single program, multiple data (SPMD) expansion. Check out more details in the new [Keras 3 distribution API guide](https://keras.io/guides/distribution/).
+
+##### CELL 19 [code]
+# Create a device mesh with (1, 8) shape so that the weights are sharded across
+# all 8 TPUs.
+device_mesh = keras.distribution.DeviceMesh(
+    (1, 8),
+    ["batch", "model"],
+    devices=keras.distribution.list_devices())
+
+##### CELL 20 [markdown]
+`LayoutMap` from the distribution API specifies how the weights and tensors should be sharded or replicated, using the string keys, for example, `token_embedding/embeddings` below, which are treated like regex to match tensor paths. Matched tensors are sharded with model dimensions (8 TPUs); others will be fully replicated.
+
+##### CELL 21 [code]
+model_dim = "model"
+
+layout_map = keras.distribution.LayoutMap(device_mesh)
+
+# Weights that match 'token_embedding/embeddings' will be sharded on 8 TPUs
+layout_map["token_embedding/embeddings"] = (None, model_dim)
+
+# Regex to match against the query, key and value matrices in the decoder
+# attention layers
+layout_map["decoder_block.*attention.*(query|key|value).*kernel"] = (
+    None, model_dim, None)
+layout_map["decoder_block.*attention_output.*kernel"] = (
+    None, None, model_dim)
+layout_map["decoder_block.*ffw_gating.*kernel"] = (model_dim, None)
+layout_map["decoder_block.*ffw_linear.*kernel"] = (None, model_dim)
+
+##### CELL 22 [markdown]
+`ModelParallel` allows you to shard model weights or activation tensors across all devcies on the `DeviceMesh`. In this case, some of the Gemma 7B model weights are sharded across 8 TPU cores according to the `layout_map` defined above. Now load the model in the distributed way.
+
+##### CELL 23 [code]
+model_parallel = keras.distribution.ModelParallel(
+    device_mesh, layout_map, batch_dim_name="batch")
+
+keras.distribution.set_distribution(model_parallel)
+
+# Download the Gemma 7B model.
+gemma_lm = keras_nlp.models.GemmaCausalLM.from_preset("gemma_instruct_7b_en")
+----- OUTPUT
+Downloading from https://www.kaggle.com/api/v1/models/keras/gemma/keras/gemma_instruct_7b_en/2/download/config.json...
+100%|██████████| 552/552 [00:00<00:00, 868kB/s]
+Downloading from https://www.kaggle.com/api/v1/models/keras/gemma/keras/gemma_instruct_7b_en/2/download/model.weights.h5...
+100%|██████████| 15.9G/15.9G [02:39<00:00, 107MB/s]
+Downloading from https://www.kaggle.com/api/v1/models/keras/gemma/keras/gemma_instruct_7b_en/2/download/tokenizer.json...
+100%|██████████| 401/401 [00:00<00:00, 587kB/s]
+Downloading from https://www.kaggle.com/api/v1/models/keras/gemma/keras/gemma_instruct_7b_en/2/download/assets/tokenizer/vocabulary.spm...
+100%|██████████| 4.04M/4.04M [00:00<00:00, 16.5MB/s]
+
+
+##### CELL 24 [markdown]
+Now verify that the model has been partitioned correctly. Let's take `decoder_block_1` as an example.
+
+##### CELL 25 [code]
+decoder_block_1 = gemma_lm.backbone.get_layer('decoder_block_1')
+print(type(decoder_block_1))
+for variable in decoder_block_1.weights:
+  print(f'{variable.path:<58}  {str(variable.shape):<16}  {str(variable.value.sharding.spec)}')
+----- OUTPUT
+<class 'keras_nlp.src.models.gemma.gemma_decoder_block.GemmaDecoderBlock'>
+decoder_block_1/pre_attention_norm/scale                    (3072,)           PartitionSpec(None,)
+decoder_block_1/attention/query/kernel                      (16, 3072, 256)   PartitionSpec(None, 'model', None)
+decoder_block_1/attention/key/kernel                        (16, 3072, 256)   PartitionSpec(None, 'model', None)
+decoder_block_1/attention/value/kernel                      (16, 3072, 256)   PartitionSpec(None, 'model', None)
+decoder_block_1/attention/attention_output/kernel           (16, 256, 3072)   PartitionSpec(None, None, 'model')
+decoder_block_1/pre_ffw_norm/scale                          (3072,)           PartitionSpec(None,)
+decoder_block_1/ffw_gating/kernel                           (3072, 24576)     PartitionSpec('model', None)
+decoder_block_1/ffw_gating_2/kernel                         (3072, 24576)     PartitionSpec('model', None)
+decoder_block_1/ffw_linear/kernel                           (24576, 3072)     PartitionSpec(None, 'model')
+
+
+##### CELL 26 [markdown]
+## Inference before finetuning
+
+##### CELL 27 [code]
+gemma_lm.generate("Best comedy movies: ", max_length=64)
+----- OUTPUT
+'Best comedy movies: \n\n1. **The Hangover (2009)**\n2. **Bridesmaids (2011)**\n3. **Anchorman (2007)**\n4. **Superbad (2007)**\n5. **The Room (2'
+
+##### CELL 28 [markdown]
+The model generates a list of great comedy movies from the 90s to watch. Now we finetune the Gemma model to change the output style.
+
+##### CELL 29 [markdown]
+## Finetune with IMDB
+
+##### CELL 30 [code]
+import tensorflow_datasets as tfds
+
+imdb_train = tfds.load(
+    "imdb_reviews",
+    split="train",
+    as_supervised=True,
+    batch_size=2,
+)
+# Drop labels.
+imdb_train = imdb_train.map(lambda x, y: x)
+
+imdb_train.unbatch().take(1).get_single_element().numpy()
+----- OUTPUT
+Downloading and preparing dataset 80.23 MiB (download: 80.23 MiB, generated: Unknown size, total: 80.23 MiB) to /root/tensorflow_datasets/imdb_reviews/plain_text/1.0.0...
+
+----- OUTPUT
+Dl Completed...: 0 url [00:00, ? url/s]
+----- OUTPUT
+Dl Size...: 0 MiB [00:00, ? MiB/s]
+----- OUTPUT
+Generating splits...:   0%|          | 0/3 [00:00<?, ? splits/s]
+----- OUTPUT
+Generating train examples...:   0%|          | 0/25000 [00:00<?, ? examples/s]
+----- OUTPUT
+Shuffling /root/tensorflow_datasets/imdb_reviews/plain_text/1.0.0.incomplete3PYPCR/imdb_reviews-train.tfrecord…
+----- OUTPUT
+Generating test examples...:   0%|          | 0/25000 [00:00<?, ? examples/s]
+----- OUTPUT
+Shuffling /root/tensorflow_datasets/imdb_reviews/plain_text/1.0.0.incomplete3PYPCR/imdb_reviews-test.tfrecord*…
+----- OUTPUT
+Generating unsupervised examples...:   0%|          | 0/50000 [00:00<?, ? examples/s]
+----- OUTPUT
+Shuffling /root/tensorflow_datasets/imdb_reviews/plain_text/1.0.0.incomplete3PYPCR/imdb_reviews-unsupervised.t…
+----- OUTPUT
+Dataset imdb_reviews downloaded and prepared to /root/tensorflow_datasets/imdb_reviews/plain_text/1.0.0. Subsequent calls will reuse this data.
+
+----- OUTPUT
+b"This was an absolutely terrible movie. Don't be lured in by Christopher Walken or Michael Ironside. Both are great actors, but this must simply be their worst role in history. Even their great acting could not redeem this movie's ridiculous storyline. This movie is an early nineties US propaganda piece. The most pathetic scenes were those when the Columbian rebels were making their cases for revolutions. Maria Conchita Alonso appeared phony, and her pseudo-love affair with Walken was nothing but a pathetic emotional plug in a movie that was devoid of any real meaning. I am disappointed that there are movies like this, ruining actor's like Christopher Walken's good name. I could barely sit through it."
+
+##### CELL 31 [code]
+# Use a subset of the dataset for faster training.
+imdb_train = imdb_train.take(2000)
+
+##### CELL 32 [markdown]
+Perform finetuning using [Low Rank Adaptation](https://arxiv.org/abs/2106.09685) (LoRA). LoRA is a fine-tuning technique which greatly reduces the number of trainable parameters for downstream tasks by freezing the full weights of the model and inserting a smaller number of new trainable weights into the model. Basically LoRA reparameterizes the larger full weight matrices by 2 smaller low-rank matrices AxB to train and this technique makes training much faster and more memory-efficient.
+
+##### CELL 33 [code]
+# Enable LoRA for the model and set the LoRA rank to 4.
+gemma_lm.backbone.enable_lora(rank=4)
+
+##### CELL 34 [code]
+# Fine-tune on the IMDb movie reviews dataset.
+
+# Limit the input sequence length to 128 to control memory usage.
+gemma_lm.preprocessor.sequence_length = 128
+# Use AdamW (a common optimizer for transformer models).
+optimizer = keras.optimizers.AdamW(
+    learning_rate=5e-5,
+    weight_decay=0.01,
+)
+# Exclude layernorm and bias terms from decay.
+optimizer.exclude_from_weight_decay(var_names=["bias", "scale"])
+
+gemma_lm.compile(
+    loss=keras.losses.SparseCategoricalCrossentropy(from_logits=True),
+    optimizer=optimizer,
+    weighted_metrics=[keras.metrics.SparseCategoricalAccuracy()],
+)
+gemma_lm.summary()
+gemma_lm.fit(imdb_train, epochs=1)
+----- OUTPUT
+[1mPreprocessor: "gemma_causal_lm_preprocessor"[0m
+
+----- OUTPUT
+┏━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━┳━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━┓
+┃[1m [0m[1mTokenizer (type)                                  [0m[1m [0m┃[1m [0m[1m                                            Vocab #[0m[1m [0m┃
+┡━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━╇━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━┩
+│ gemma_tokenizer ([38;5;33mGemmaTokenizer[0m)                   │                                             [38;5;34m256,000[0m │
+└────────────────────────────────────────────────────┴─────────────────────────────────────────────────────┘
+
+----- OUTPUT
+[1mModel: "gemma_causal_lm"[0m
+
+----- OUTPUT
+┏━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━┳━━━━━━━━━━━━━━━━━━━━━━━━━━━┳━━━━━━━━━━━━━━━━━┳━━━━━━━━━━━━━━━━━━━━━━━━━━━━┓
+┃[1m [0m[1mLayer (type)                 [0m[1m [0m┃[1m [0m[1mOutput Shape             [0m[1m [0m┃[1m [0m[1m        Param #[0m[1m [0m┃[1m [0m[1mConnected to              [0m[1m [0m┃
+┡━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━╇━━━━━━━━━━━━━━━━━━━━━━━━━━━╇━━━━━━━━━━━━━━━━━╇━━━━━━━━━━━━━━━━━━━━━━━━━━━━┩
+│ padding_mask ([38;5;33mInputLayer[0m)     │ ([38;5;45mNone[0m, [38;5;45mNone[0m)              │               [38;5;34m0[0m │ -                          │
+├───────────────────────────────┼───────────────────────────┼─────────────────┼────────────────────────────┤
+│ token_ids ([38;5;33mInputLayer[0m)        │ ([38;5;45mNone[0m, [38;5;45mNone[0m)              │               [38;5;34m0[0m │ -                          │
+├───────────────────────────────┼───────────────────────────┼─────────────────┼────────────────────────────┤
+│ gemma_backbone                │ ([38;5;45mNone[0m, [38;5;45mNone[0m, [38;5;34m3072[0m)        │   [38;5;34m8,548,748,288[0m │ padding_mask[[38;5;34m0[0m][[38;5;34m0[0m],        │
+│ ([38;5;33mGemmaBackbone[0m)               │                           │                 │ token_ids[[38;5;34m0[0m][[38;5;34m0[0m]            │
+├───────────────────────────────┼───────────────────────────┼─────────────────┼────────────────────────────┤
+│ token_embedding               │ ([38;5;45mNone[0m, [38;5;45mNone[0m, [38;5;34m256000[0m)      │     [38;5;34m786,432,000[0m │ gemma_backbone[[38;5;34m0[0m][[38;5;34m0[0m]       │
+│ ([38;5;33mReversibleEmbedding[0m)         │                           │                 │                            │
+└───────────────────────────────┴───────────────────────────┴─────────────────┴────────────────────────────┘
+
+----- OUTPUT
+[1m Total params: [0m[38;5;34m8,548,748,288[0m (15.92 GB)
+
+----- OUTPUT
+[1m Trainable params: [0m[38;5;34m11,067,392[0m (21.11 MB)
+
+----- OUTPUT
+[1m Non-trainable params: [0m[38;5;34m8,537,680,896[0m (15.90 GB)
+
+----- OUTPUT
+[1m2000/2000[0m [32m━━━━━━━━━━━━━━━━━━━━[0m[37m[0m [1m326s[0m 142ms/step - loss: 14.7736 - sparse_categorical_accuracy: 0.4807
+
+----- OUTPUT
+<keras.src.callbacks.history.History at 0x7c25d831b280>
+
+##### CELL 35 [markdown]
+Note that enabling LoRA reduces the number of trainable parameters significantly, from 7 billion to only 11 million.
+
+##### CELL 36 [markdown]
+## Inference after finetuning
+
+##### CELL 37 [code]
+gemma_lm.generate("Best comedy movies: ", max_length=256)
+----- OUTPUT
+'Best comedy movies: \n\n1. **The Hangover (2009)**\n2. **Bridesmaids (2011)**\n3. **Anchorman (2007)**\n4. **Old School (2003)**\n5. **Superbad (2007)**\n6. **The Room (2003)**\n\nWhat is the common thread between the movies on this list?\n\nThey are all comedies.'
+
+##### CELL 38 [markdown]
+After finetuning, the model has learned the style of movie reviews and is now generating output in that style in the context of 90s comedy movies.
+
+##### CELL 39 [markdown]
+## What's next
+
+In this tutorial, you learned how to using KerasNLP JAX backend to finetune a Gemma model on the IMDb dataset in a distributed manner on the powerful TPUs. Here are a few suggestions for what else to learn:
+
+* Learn how to [get started with Keras Gemma](https://ai.google.dev/gemma/docs/get_started).
+* Learn how to [finetune the Gemma model on GPU](https://ai.google.dev/gemma/docs/lora_tuning).

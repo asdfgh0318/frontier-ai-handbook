@@ -13,26 +13,32 @@
 <script src="data/map-inference.js"></script>
 <script src="data/map-harness.js"></script>
 <script src="data/map-compute.js"></script>
+<script>
+  // index.html?demo shows the specimen chapter and prompts, with their own separate progress
+  if (HANDBOOK.DEMO && !/[?&]demo=\d/.test(location.search)) document.write('<script src="examples/demo-data.js"><\/script>');
+</script>
+<script src="assets/lesson.js"></script>
+<script src="assets/home.js"></script>
 <script src="assets/map.js"></script>
 </head>
 <body>
 <main class="home">
-  <section class="hero">
-    <div>
-      <h1>Frontier AI Handbook</h1>
-      <p>For a working programmer with no machine-learning background. It starts from first principles and climbs to current practice in five questions: how to train a good model, how to compress it, how to host it, how to design an efficient one, and how to build the harness around it. The map below shows every concept and what it depends on.</p>
-    </div>
-    <div class="overall">
-      <div id="overall"></div>
-      <div class="overall-actions">
-        <a href="#tracks">Track contents</a>
-        <button class="link-btn" id="reset-progress" type="button">Reset progress</button>
-      </div>
-    </div>
+  <section class="hero hero-compact">
+    <h1>Frontier AI Handbook</h1>
+    <p>From first principles to current practice, for a working programmer with no machine-learning background: how to train a good model, compress it, host it, design an efficient one, and build the harness around it.</p>
   </section>
 
-  <noscript><p class="demo-banner">The knowledge map needs JavaScript. The chapters are plain HTML under <code>chapters/</code>.</p></noscript>
+  <section class="today" id="today" aria-label="Today's session"></section>
 
+  <noscript><p class="demo-banner">The session plan, the review queue and the knowledge map need JavaScript. The chapters are plain HTML under <code>chapters/</code>.</p></noscript>
+
+  <div class="tracks-head map-head">
+    <div>
+      <h2>Knowledge map</h2>
+      <p>Every concept and what it depends on. A box fills in when you have recalled the concept after a gap of days, not when you have read about it.</p>
+    </div>
+    <div class="overall"><div id="overall"></div></div>
+  </div>
   <section class="map-app" id="map-app" aria-label="Knowledge map"></section>
 
   <div class="tracks-head">
@@ -50,8 +56,15 @@
       <li><span class="tier" data-tier="colab-h100">Colab H100</span> needs a Google Colab runtime with the H100 GPU.</li>
       <li><span class="tier" data-tier="colab-tpu-v6e">Colab TPU v6e</span> needs the Google Colab v6e TPU runtime.</li>
     </ul>
-    <p>A lab marked "Untested" has not been run end to end by anyone yet. Progress is stored only in this browser.</p>
+    <p>A lab marked "Untested" has not been run end to end by anyone yet.</p>
   </section>
+
+  <section class="tier-legend backup" id="backup">
+    <h2>Progress and backup</h2>
+    <div id="backup-ui"></div>
+  </section>
+
+  <p class="home-foot"><a href="learn.html">How to learn with this handbook</a>: why the pages ask questions, what the levels on the map mean, and what the evidence behind each choice is.</p>
 </main>
 </body>
 </html>

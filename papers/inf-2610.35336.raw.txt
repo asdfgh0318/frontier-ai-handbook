@@ -1,0 +1,561 @@
+                                           One Megakernel is Not Enough: Predicting Where
+                                                   to Cut for Streaming Inference
+                                                          Aditya Chatterjee                     Anand Joseph X M                          Sanjay Singh Chauhan
+                                                               NVIDIA                                  NVIDIA                                     NVIDIA
+                                                           Bangalore, India                       Hyderabad, India                               Pune, India
+                                                       adichatterje@nvidia.com                  anajoseph@nvidia.com                        schauhan@nvidia.com
+
+
+
+                                            Abstract—A megakernel is a large monolithic kernel that fuses     fusion boundaries a performance choice. Each cut decides
+                                         multiple kernels/operators into a single persistent kernel. We       which phases share one launch configuration, how long thread
+arXiv:2610.35336v1 [cs.PF] 26 Oct 2026
+
+
+
+
+                                         show that the best configuration is a composition of multiple        blocks stay held and how the phases share the GPU.
+                                         megakernels with no overlapping conventional graph component,
+                                         or a fully conventional graph. We present a framework that              We evaluate an upcoming autoregressive TTS model with a
+                                         selects megakernel regions in a streaming inference model from       Nemotron-H backbone [4] denoted as NH-TTS in this paper.
+                                         conventional-graph profiles and standalone kernel benchmarks,        Figure 1 shows the six representative NH-TTS layouts at
+                                         without running any candidate design end to end. Across NH-          batch size 32. For NH-TTS at batch 32, Figure 2 shows
+                                         TTS, Qwen3-TTS and Llama-1B, the best composition ranges
+                                         from zero to four megakernels at different batch sizes. We
+                                                                                                              that the three-megakernel design publishes the first audio
+                                         introduce four model categories (megakernel-stable/ receding/        4.05× sooner than the conventional TensorRT [5] pipeline and
+                                         advancing/ averse) that capture how a model’s best megakernel        21.4% sooner than a single megakernel for the whole model.
+                                         composition changes with batch size. Using NH-TTS model on           Across 13 combinations of model and batch size on three
+                                         H100 NVL GPU, we demonstrate that preserving three spe-              frameworks, the best tested design uses anywhere from zero
+                                         cialized megakernels can improve both latency and throughput
+                                         despite introducing additional kernel boundaries.
+                                                                                                              to four megakernels. Qwen3-TTS [6] needs four up to batch
+                                            Index Terms—ML inference, Megakernel, Kernel fusion, GPU          32 and none from batch 48, where the same cuts make it
+                                         performance modeling                                                 slower. Guessing is costly: for NH-TTS and Qwen3-TTS, the
+                                                                                                              next-best layout is 3 to 29% slower than the best.
+                                                               I. I NTRODUCTION
+                                            Time to First Audio (TTFA)/Time to First Token (TTFT),
+                                         Inter-Token Latency (ITL)/Inter-Chunk Latency (ICL) and
+                                         Throughput (RTFx)/Realtime Factor (RTF) are the key metrics
+                                         for real-time serving of streaming inference models. So long as
+                                         the RTFx is greater than 1, the overall latency of the response
+                                         is dictated by the TTFA / TTFT. Minimizing TTFA/TTFT is
+                                         critical in applications that support bidirectional streaming (in-
+                                         put and output). Being able to serve requests at the maximum
+                                         batch size while keeping these metrics within acceptable limits
+                                         is critical for real-time serving.
+                                            A megakernel fuses multiple operators into one persistent         Fig. 1. Six representative NH-TTS layouts from the 81-candidate design
+                                         kernel whose thread blocks stay resident on the GPU and              space. The three-megakernel design with the lowest measured first-publication
+                                                                                                              latency at batch 32 on H100 NVL is highlighted.
+                                         hand-over work to one another without returning to the host.
+                                         Large Language Models (LLMs) operate in two phases per
+                                         request - prefill (run once) and decode (run autoregressively
+                                         token by token). Existing megakernel designs usually fuse
+                                         the decode phase and leave prefill to conventional execution
+                                         or out of scope. In [1] up to 1.7× lower per-token latency
+                                         than vLLM [2] and SGLang [3] is reported for small-batch
+                                         LLM decoding. Multi-modal models like text-to-speech (TTS)
+                                         operate in multiple phases. A TTS model runs prefill once
+                                         per request, an autoregressive producer once per step, a local
+                                         transformer N times per step and an audio codec once per
+                                         chunk of frames. These phases run at different rates and prefer      Fig. 2. TTFA and RTFx for NH-TTS at batch size 32 with the selected three-
+                                         different thread-block shapes. These phase differences make          megakernel design
+   Exhaustively implementing and timing compositions is           this adds multiple advantages like memory prefetch and tile
+costly: our NH-TTS search contains 81 candidates. We address      execution across original kernel boundaries leading to better
+first-publication-aware selection among supported implemen-       GPU utilization [8].
+tations by combining compatible service measurements with            Fusion also adds costs. All operators inside a megakernel
+persistent resource lifetimes and streaming publication depen-    share one launch configuration lacking specialization and
+dencies.                                                          higher register pressure leading to register spilling [9].
+   We present a boundary planner that ranks supported com-
+positions using conventional-graph profiles, operator bench-      D. Megakernel Designs and the Boundary Selection Problem
+marks and source-declared implementation contracts. These            When a model is split into several regions, the regions can
+contracts specify geometry, storage, compiled-entry member-       share the GPU serially, each taking the whole GPU in turn;
+ship and synchronization. The planner combines their costs        side by side on a dynamic or static split of thread blocks.
+with streaming dependencies to select boundaries and sharing      A design makes three choices: a partition of the model’s
+policies without timing candidate compositions end to end.        phases into contiguous regions, a backend for each region
+   We evaluate the planner on H100 NVL GPU with three             (conventional or megakernel) and a sharing policy.
+models on three frameworks: NH-TTS (TensorRT), Qwen3-                The boundary-selection problem is to choose a supported
+TTS (vLLM [2]) and Llama (PyTorch [7]). We show that the          composition using conventional-execution profiles and op-
+planner selects the measured best design in all 13 model-batch    erator benchmarks. The planner assigns each candidate a
+cases.                                                            deterministic first-publication score and selects the candidate
+                                                                  with the lowest score. This score is a ranking proxy, rather
+                     II. BACKGROUND                               than a direct prediction of the latency distribution or its 95th
+   In codec-based autoregressive TTS, prefill initializes the     percentile. We evaluate selection quality against the measured
+request context. The acoustic-token generator (producer) emits    latency statistic defined for each model in Section VI, within
+frames of discrete acoustic codes and the neural codec decoder    that model’s implemented validation pool.
+(consumer) converts buffered frames into PCM waveform sam-
+ples. Producer and consumer denote scheduling roles relative      III. C OMPOSING M EGAKERNELS : A N EMOTRON -H BASED
+to the acoustic-code buffer. A frame denotes one codec time                         TTS C ASE S TUDY
+step; a chunk groups frames for decoding and publication.            Like a typical autoregressive TTS model, NH-TTS com-
+                                                                  prises prefill, acoustic-token generation and codec decoding.
+A. Streaming Inference and First Publication                      Each generation step executes the Nemotron-H backbone once
+   A model’s streaming schedule states when output may be         and a local transformer N times, once per codebook, to
+published. A TTS model may wait a few steps before speech         produce one acoustic-code frame. The codec decoder converts
+starts, decode its first chunk once enough frames exist and       chunks of frames into PCM samples. Under the evaluated
+publish that chunk only after one more producer step shows        streaming policy, first publication waits for both the decoded
+that the stream continues. First publication occurs when the      chunk and one further generation step.
+first audio chunk or token becomes available. The planner            The phases run at different rates, use different tensor shapes
+minimizes a deterministic first-publication score.                and thread-block sizes. Each boundary between them is a
+                                                                  natural place to cut and each cut has consequences for the
+B. Conventional Graph Execution                                   whole pipeline.
+   Inference frameworks such as TensorRT, vLLM and Py-
+Torch run a model as a sequence of kernels, typically one         A. Multiple Combinations
+per operator or small fused group. Each kernel launches a            We compare the conventional baseline of TensorRT with
+grid of thread blocks called cooperative thread arrays (CTAs)     CUDA graphs against multiple native megakernel and conven-
+which the hardware spreads over the GPU’s streaming mul-          tional graph design combinations. Each design runs at batch
+tiprocessors (SMs). H100 NVL GPU has 132 SMs. A kernel            size 32 on H100 NVL GPU. Three megakernels (Figure 3)
+boundary is a barrier: the next kernel starts only after the      with overlap publish the first audio 4.05× sooner than conven-
+previous one completes. CUDA graphs record a sequence of          tional execution and 21.4% sooner than one megakernel design
+launches and replay it with one host call which removes host      at batch size 32. The ordering holds at other batch sizes (Bn
+launch overhead. At small batch size, the kernels are short so    denotes batch size n): at B64, 47.4 ms against 61.0 ms for
+host launches, barriers and host synchronization take a large     one megakernel and 221.5 ms for conventional; at B1, 27.5
+share.                                                            ms against 32.7 and 73.0 ms respectively.
+
+C. Megakernels                                                     IV. AUTOMATED F IRST-O RDER B OUNDARY D ISCOVERY
+                                                                               FROM F IRST P RINCIPLES
+   A megakernel is a persistent kernel [1]. It is launched once
+with no more thread blocks than the GPU can hold at the same         This section presents our method for identifying which
+time and those blocks stay resident and run many operators        kernel boundaries are worth preserving. It is first-order because
+in turn from an instruction stream. At a scheduler level,         it uses only measurements of the conventional graph and of
+                                                                        megakernel backend. Before filtering by implementation sup-
+                            Monolith megakernel          Not optimal    port, n groups yield 2 · 3n−1 covers: the first group chooses
+                                                                        either backend, and each subsequent group joins the preceding
+                                                                        region or starts a new region with either backend. A candidate
+                                 Stage 0                  Stage 1
+                                                                        combines a cover with one supported execution policy.
+               Prefill
+             megakernel
+                                megakernel               megakernel        An execution policy specifies how the regions of a cover
+                                 88 CTAs                  44 CTAs
+                                                                        share the GPU:
+              x 1 time
+                                             x M times                     • Serial policy: regions run one at a time with the whole
+                                      Optimal performance                    GPU.
+                                                                           • Fixed split: producer and consumer regions are co-
+      Fig. 3. Best megakernel composition for NH-TTS at batch size 32        resident for the whole run with CTA budgets X and Y .
+                                                                           • Dynamic split: producer uses the whole GPU until the
+                                                                             consumer’s input is ready, then continues on X CTAs
+standalone operators, never of a candidate design, and it works              beside the consumer’s Y CTAs.
+from first principles because it composes those measurements               The policy is declared from launch configurations that the
+through explicit models of tiles, launches and shared GPU               implementations support and a policy is attached only to the
+capacity.                                                               cover where it applies. Overlap requires the producer groups
+   The planner selects fusion boundaries and execution policies         to form one megakernel region and the consumer to be a
+using conventional-graph profiles, standalone operator or step          megakernel. A dynamic split also requires them to be separate
+benchmarks, and source-declared implementation contracts.               launches. A candidate is a cover together with one applicable
+It first constructs a region graph (rGraph) and enumerates              policy.
+supported compositions. It then estimates implementation-                  A model’s streaming schedule determines how much pro-
+specific service costs by constructing an intermediate tile             ducer work precedes the first output. Three of its parameters
+graph (tGraph) and then, constructs an event graph (evGraph)            matter:
+for each composition. Simulating this graph yields a first-
+                                                                           • a delay of d producer steps whose output is not yet
+publication score used to rank candidates, without measuring
+candidate compositions end to end.                                           emitted;
+                                                                           • a first chunk of c1 steps;
+                                                                           • a lookahead of l steps that shows whether the stream
+A. Region graph (rGraph) and candidates
+                                                                             continues.
+   We take a model with its runtime implementation as our
+                                                                           For NH-TTS, this exposes four groups:
+input. We run the conventional graph implementation of the
+model using inference frameworks like TensorRT and capture                 • P: Prefill (admission)
+
+the following information:                                                 • B: Nemotron-H backbone (producer)
+                                                                           • L: Local transformer (producer)
+  • Execution frequency: which model region runs once,
+                                                                           • C: Codec (consumer)
+    every producer step or every audio chunk.
+  • Workload characteristics: Arithmetic intensity, supported              For NH-TTS, the four ordered groups yield 54 serial covers.
+    tile geometry, tensor sizes, memory traffic.                        Fixed splitting applies to six covers: three with producer and
+  • Dependencies: data and state updates which must finish              consumer work inside one megakernel and three with separate
+    before the current operation can proceed.                           producer and consumer launches. Dynamic splitting applies
+  • Publication: what computation must complete before the              only to the latter three. With three supported CTA-budget pairs,
+    application can receive audio.                                      these policies add 6 × 3 + 3 × 3 = 27 candidates, giving 81
+                                                                        in total.
+  This results in Region Graph (rGraph) with three group
+types:                                                                  B. Tile Graph (tGraph) and Service Table
+  • Admission group: runs once per request
+                                                                          For each group, we build a tile graph (tGraph) [10]:
+  • Producer group: run once per generated step
+  • Consumer group: run once per output chunk                             • Each supported output tile becomes a task carrying its
+                                                                            compute, weight and activation loads, output write, and
+   The region graph has one node per group with edges
+                                                                            staging storage.
+for data, state and publication dependencies. A region is a
+                                                                          • Edges record which tiles supply each tile’s inputs. The
+contiguous set of kernels executed by one backend:
+                                                                            original kernel barriers are kept as a separate edge set.
+  •    conventional execution with one kernel per operator                • Tile dependencies come from source-declared contracts,
+  •    or a megakernel that runs the region in one persistent               profiling kernels, grids and resource footprints. The plan-
+       launch.                                                              ner checks these contracts against the observed profiles
+A cover partitions a fixed ordering of the groups into con-                 and calibrates tile service times to reproduce standalone
+tiguous regions and assigns each region a conventional or                   execution. Operators without a tile decomposition remain
+     opaque tasks occupying the modeled worker pool. Their        under launch-allocation and shared-service constraints. Table I
+     reduced-budget costs use the CTA-wave approximation.         identifies the mechanisms modeled at each level.
+   We schedule a tile graph with an event-driven list scheduler
+over a fixed pool of W workers where W is the CTA budget.                                     TABLE I
+A tile starts when its dependencies are complete and a worker               F EATURE MODELING AND ALGORITHMIC CHANGES .
+with enough staging space is free. Memory transfers pass                               Modeled
+                                                                        Feature                Algorithmic change
+through a single FIFO memory queue and time advances to                                   in
+the next completion.                                                  Cross-kernel       Tile
+                                                                                               Edges: drop the barrier edges between
+                                                                                               consecutive kernels; keep the tile-to-tile
+   Two megakernel mechanisms act on this schedule:                     readiness        graph
+                                                                                               tensor edges
+   • Removing the barrier edges lets ready tiles of the next                                   Scheduling rule: one staging slot per
+     kernel fill idle workers.                                                           Tile  worker. A staged tile’s weight load is
+                                                                     Weight prefetch
+                                                                                        graph queued while its predecessors still run;
+   • Weight prefetch lets a computing worker stage the
+                                                                                               its compute still waits for them
+     weights of an upcoming tile.                                                              Node weights: remove the forwarded ten-
+                                                                        On-chip          Tile
+   The result is a service table: the estimated time of one                                    sor’s store and reload from the memory
+                                                                       forwarding       graph
+                                                                                               queue
+execution for every group for each backend and CTA budget.
+                                                                        Producer–              Edges, capacity: the first chunk depends
+   Service costs depend on the implementation contract of the                          Event
+                                                                        consumer               on step r instead of the preceding task,
+                                                                                        graph
+candidate region. We write them as S[g, β, W ; κ], indexed               overlap               and runs in its own CTA allocation
+by operation group g, backend β, CTA budget W , tensor               Fewer launches,           Nodes: a dispatch node before each
+                                                                                       Event
+                                                                         internal              launch, weighted by the per-launch cost;
+shapes, and precision, under an implementation context κ. The        synchronization
+                                                                                        graph
+                                                                                               synchronization adds to tile weights
+context captures thread counts, block geometry, call and stor-                                 Tile scheduling uses W workers. For an
+age policies, compiled-entry membership, and synchronization                                   opaque operator with a grid of g CTAs,
+                                                                      Smaller CTA      Service
+                                                                                               compute time is approximated by scaling
+requirements. Each record stores a measured or tile-simulated           budget          table
+                                                                                               with ⌈g/W ⌉/⌈g/132⌉, assuming equal-
+duration together with its provenance. Timing evidence is                                      cost CTA waves.
+reused only under its declared transfer conditions: a record is        CTAs held       Event
+                                                                                               Edges, capacity: a launch’s release node
+reused only when its key matches exactly, and any candidate                                    depends on all its tasks; a launch is
+                                                                      while waiting     graph
+                                                                                               admitted only when its CTAs are free
+without compatible evidence is excluded. Consequently, the                                     Node weights: each task’s standalone
+same group, backend, and CTA budget can incur different costs            Register
+                                                                                       Service time at the region’s register limit, which
+                                                                     pressure inside
+when the enclosing implementation changes.                                              table  is the register file divided by the resident
+                                                                     the fused entry
+                                                                                               threads per SM, at most 255
+   Each candidate uses a source-supported implementation
+                                                                      Shared thread            Node weights: pick one geometry per
+configuration. The cost model selects compatible operator                              Service
+                                                                       count & tile            region, the one minimizing its summed
+                                                                                        table
+measurements for that configuration; it does not infer arbi-              shape                task weights, and weight every task at it
+trary fused-entry compiler behavior from conventional timings           Bandwidth      Event Rates: each running task progresses at
+                                                                        contention      graph min(1, capacity ÷ total demand)
+alone. Thus, enclosing-entry context changes the service cost
+before composition scoring.
+C. Event Graph (evGraph)
+   Each candidate is lowered to an event graph extending          E. Boundary Selection
+to first publication. Admission groups occur once, producer
+                                                                     The planner exhaustively scores the supported candidate set
+groups execute through step h = d + c1 + l, and the first
+                                                                  and returns all minimum-score candidates. Candidates require
+consumer chunk becomes eligible after step r = d + c1 . Con-
+                                                                  compatible service-cost evidence; deadlocked schedules are in-
+ventional regions retain their constituent operator launches.
+                                                                  feasible. Ties are retained rather than resolved using validation
+Each megakernel launch holds its CTA allocation until all tasks
+                                                                  measurements.
+assigned to that launch finish, including periods when those
+tasks wait for dependencies. Dynamic splitting ends the full-        Algorithm 2 describes the common scoring procedure; the
+GPU producer launch at step r and continues with separate         model adapters use different representations of service costs.
+producer and consumer launches using budgets X and Y .            At NH-TTS batch 32, the planner selects P/(B + L)/C
+Dispatch nodes represent the associated launches.                 : separate megakernels for prefill, the fused Nemotron-H
+   Node durations come from the service table. Edges encode       backbone/local transformer and the codec with a dynamic
+execution dependencies and chunk readiness. Publication waits     producer/consumer split of 88/44 CTAs.
+for both the first consumer chunk and producer step h; conse-        An illustrative calculation shows the tradeoff. Suppose
+quently, Tpub = max(Fchunk1 , Fproducerh ), where F denotes       chunk readiness occurs at 20 ms. Remaining producer and
+simulated completion time.                                        codec work take 4/6 ms serially and 6/8 ms under an 88/44
+                                                                  split. With serial / overlap transition costs of 0.1 / 0.2 ms and
+D. Megakernel Impact Simulation                                   no bandwidth contention, publication scores are 20 + 4 + 6
+  The tile scheduler produces implementation-specific service     + 0.1 = 30.1ms and 20 + max(6,8) + 0.2 = 28.2ms. Overlap
+costs. Algorithm 1 uses these costs to simulate the event graph   therefore wins despite slower individual components.
+Algorithm 1 S IMULATE(G, T, L, C)                                        Algorithm 2 S ELECT C OMPOSITION(R, b, E)
+Require:                                                                 Require:
+   G = (V, E): event graph                                                  R: region graph; one node per group; edges for data, state, and
+   T [v]: service time of node v when it runs alone.                        publication dependencies.
+   launch[v]: launch contract of node v, where for a launch L:              b: batch size.
+      cta[L]: CTAs that L holds;                                            E: profiles (kernel durations, HBM traffic, launch configuration),
+      max tasks[L]: tasks of L that can run at same time;                   service records (measured or tile-simulated durations), and imple-
+      release[L]: control node that follows all tasks of L; its com-        mentation contracts (backend, launch configuration, CTA budget,
+   pletion frees cta[L];                                                    tile geometry).
+   C: shared memory bandwidth, where                                     Ensure: BEST: set of feasible candidates with minimum first-
+      Bmem : memory bandwidth of the device;                                publication score.
+      NCTA : number of CTAs in the system;
+      Q[v]: memory demand of node v.                                           State:
+Ensure: finish[v]: completion time of each node v, or D EADLOCK.                  CANDIDATES: supported candidates π = (cover, policy)
+   State:                                                                      for R at batch size b;
+      time: current simulated time; Trem [v]: time node v still needs;               Cover: split of the ordered groups into contiguous regions,
+      rate[v]: relative speed of v (1 when standalone);                        each run by one backend;
+      READY: queue of unstarted nodes whose predecessors are                         Policy: how regions share the GPU (serial, fixed split of
+   all in DONE;                                                                CTAs, or dynamic split);
+      RUNNING: nodes started but not finished;                                    κ[π]: implementation context of π (thread counts, tile geome-
+      DONE: finished nodes;                                                    try, call and storage policies);
+      ADMITTED: launches currently holding CTAs;                                  S[π]: service cost of every group of π for its backend, CTA
+      free cta: CTAs not held by an admitted launch.                           budget, and context κ[π];
+                                                                                  Tpub [π]: first-publication time of π (when the first output can
+ 1: time ← 0; Trem [v] ← T [v] for every v ∈ V                                 be returned).
+ 2: RUNNING ← ∅;       DONE ← ∅; ADMITTED ← ∅;
+    free cta ← NCTA                                                       1: CANDIDATES ← every cover of R paired with each applicable
+ 3: READY ← { v ∈ V : v has no predecessors }                                  execution policy and supported contracts in E at batch size b
+ 4: while DONE ̸= V do                                                    2: for all π ∈ CANDIDATES do
+ 5:    for all v ∈ READY do                                               3:     κ[π] ← implementation context of π, from the contracts in
+ 6:        L ← launch[v]                                                       E
+ 7:                            / ADMITTED and free cta ≥
+           if L ̸= N ONE and L ∈                                          4:     S[π] ← service costs from the records in E whose context
+    cta[L] then                                                              matches κ[π]
+ 8:              ADMITTED ← ADMITTED ∪ {L}                                5:     if some group of π has no matching record then
+ 9:              free cta ← free cta − cta[L]                             6:          Tpub [π] ← ∞; continue
+10:          end if                                                       7:     end if
+11:          if L = N ONE or (L ∈ ADMITTED and |{u ∈                      8:     (G, t, L, C) ← event graph of π: its tasks, launches, dispatch
+    RUNNING : launch[u] = L}| < max tasks[L]) then                           and release nodes, with times t from S[π], launch contracts
+12:              move v from READY to RUNNING                                L from its regions and policy, bandwidth demands C, and a
+13:          end if                                                          publication node that waits for the first consumer chunk and
+14:      end for                                                             producer step h
+15:      if RUNNING = ∅ then                                              9:     finish ← S IMULATE(G, t, L, C)
+16:          return D EADLOCK                                            10:     if finish = D EADLOCK then
+17:      end if P                                                        11:          Tpub [π] ← ∞
+18:      Qtot ← v∈RUNNING Q[v]                                           12:     else
+19:      for all v ∈ RUNNING do                                          13:          Tpub [π] ← finish[publication]
+20:          if Q[v] = 0 then                                            14:     end if
+21:              rate[v] ← 1                                             15: end for
+22:          else                                                        16: Tbest ← minπ∈CANDIDATES Tpub [π]
+23:              rate[v] ← min(1, Bmem /Qtot )                           17: return BEST ← { π ∈ CANDIDATES : Tpub [π] =
+24:          end if                                                          Tbest and Tbest < ∞ }
+25:      end for
+26:      ∆ ← minv∈RUNNING Trem [v]/rate[v]
+27:      time ← time + ∆
+28:      for all v ∈ RUNNING do                                                V. W HAT THE B OUNDARY M ODEL R EVEALS ABOUT
+29:          Trem [v] ← Trem [v] − rate[v] · ∆                                                  C OMPOSITION
+30:      end for                                                           The tile and event graphs predict and explain multiple
+31:      for all v ∈ RUNNING with Trem [v] = 0 do
+32:          finish[v] ← time                                            observations on performance of Megakernels (and kernels in
+33:          move v from RUNNING to DONE                                 general) in a model execution environment.
+34:          if v = release[L] for some launch L then
+35:              ADMITTED ← ADMITTED \ {L}                               A. Observation 1: A faster kernel can make the pipeline
+36:              free cta ← free cta + cta[L]                            slower
+37:          end if                                                         In event graph, every occurrence is bound to a launch
+38:          for all successors w of v in G whose predecessors are
+    all in DONE do                                                       contract, which holds a CTA allocation from admission until
+39:              append w to READY                                       its last task finishes. Co-running launches interact only through
+40:          end for
+41:      end for
+42: end while
+43: return finish
+the joint simulation (Algorithm 1): they compete for CTAs             On H100 NVL, Qwen3-TTS’s four-region megakernel lead
+and progress at the shared-service rate. The planner uses no       falls from 15.9 ms at B16 to 0.65 ms at B64 while its fixed
+measured co-run timings.                                           costs stay at 0.7 to 1.1 ms so conventional graph wins at B48
+   A slowdown with a faster kernel can happen due to changed       and B64.
+contract that is more CTAs held or more memory traffic                With NH-TTS, the lead with Megakernels keeps on increas-
+impacting the peer co-located kernels.                             ing with batch size so conventional execution never wins at
+   Based on experiments testing the observation, with 88 CTAs      any tested batch size.
+instead of 80, the producer megakernel in NH-TTS is 2.2%
+                                                                     VI. E VALUATION ACROSS MODELS AND FRAMEWORKS
+faster alone yet beside the conventional codec, the pair takes
+30.3% longer because the codec loses eight CTAs; beside the          Using only execution of the conventional graph baseline and
+codec megakernel, the pair gets 2.0% faster.                       kernel benchmarks, our method picks the fastest megakernel
+                                                                   composition.
+B. Observation 2: Colocation cost depends on the peer im-
+                                                                   A. Setup
+plementation
+                                                                      We evaluate the models and batch sizes shown in Table III.
+   A persistent launch retains its CTA allocation until comple-
+                                                                   Within each model, designs share weights, operator preci-
+tion. In Table II’s NH-TTS experiment, the conventional codec
+                                                                   sion, input fixtures, generation limits, deterministic decoding
+slows by 7.57× beside the producer megakernel, whereas the
+                                                                   and publication rules. The artifact records checkpoint hashes,
+codec megakernel slows by 1.23×. The tested allocation there-
+                                                                   software versions, text/context lengths and (d, c1 , l). Before
+fore exhibits substantially different interference depending on
+                                                                   timing, each design is checked against an unfused reference
+the peer implementation.
+                                                                   on separate correctness fixtures: generated token or code
+                                                                   indices and publication prerequisites must match exactly, and
+                           TABLE II
+              M EGAKERNEL VS T ENSOR RT L ATENCIES
+                                                                   floating-point outputs must have relative L2 error at most 10-
+                                                                   2. Failed designs are reported and excluded. Qualified designs
+                                         Stage 1a                  are measured in balanced randomized order within matched
+                                   Megakernel TensorRT             GPU blocks.
+                      Megakernel    0.991ms     1.290ms
+          Stage 0a
+                       TensorRT     1.216ms     9.760ms                                        TABLE III
+          a Refer Figure 3
+                                                                                  T HE THREE MODELS IN OUR EVALUATION .
+
+                                                                      Model      Conventional baseline     First publication   Batch sizes
+C. Observation 3: Serial cuts can be neutral under fixed              NH-TTS     TensorRT-LLM with         Time to First Au-   1, 32, 64
+                                                                                 CUDA graphs, plus         dio (TTFA) at en-
+contracts                                                                        TensorRT engines          gine publication
+   Excluding dispatch overhead and holding implementation             Qwen3- PyTorch with vLLM             Time to First Au-   1, 16, 32,
+                                                                      TTS        FlashAttention-3,         dio (TTFA) on       48, 64
+and resource contracts fixed, inserting a serial boundary leaves                 torch.compile and         the host
+the modeled device schedule unchanged. Under these assump-                       CUDA graphs
+                                                                      a Llama    PyTorch SDPA              Time to First To-   1, 2, 16,
+tions, all eight all-megakernel partitions of NH-TTS predict
+                                                                      3.2 1B     (FlashAttention) in one   ken (TTFT)          32, 48
+37.067 ms TTFA p95 on H100 NVL.                                                  CUDA graph
+   On H100 NVL GPU, the monolith and the two-megakernel               a 496-token prompt
+
+design differ only by the prefill cut, with the same implemen-
+tation and CTA split, and they measure within 0.5% of each            The pools contain the designs we could build and qual-
+other at every batch size, as predicted. The monolith is slower    ify, not every candidate: the planner ranks all 81 NH-TTS
+than the serial three-megakernel design for a different reason:    candidates, but only these are measured. Each design runs in
+it runs every phase with 512-thread blocks, while the three-       its own process with exclusive use of one H100 NVL GPU.
+megakernel designs run Stage 0 with 256-thread blocks. The         Each NVIDIA H100 NVL GPU has 94 GB of HBM3 memory
+specialization, not the boundary, accounts for the gap.            with 3.9 TB/s peak bandwidth [11]; we use CUDA 13.2 and
+                                                                   NVIDIA driver 595.84.
+D. Observation 4: A megakernel’s fixed cost decides when              NH-TTS reports the mean of per-batch request p95 TTFA
+conventional execution wins                                        over 36 batches in the main campaign. Qwen3-TTS computes
+   Megakernel has fixed costs such as launches, host proto-        p95 over three cohort-level first-PCM publication times per
+col and internal synchronization and cache residency across        run and averages 9 run-p95 values across 3 processes at
+operations.                                                        B1/B48/B64, or twelve across four processes at B16/B32.
+   A megakernel’s fixed cost does not shrink with the work         Llama computes p95 over 30 repetitions per process and ag-
+it saves. Its lead comes from the overhead it removes and at       gregates across three processes using the arithmetic mean. We
+large batches, conventional execution spreads that overhead        discard two warmup cohorts per process for NH-TTS, Qwen3-
+over more work. Once the lead falls below the fixed costs,         TTS and Llama, before measurement. Ratio confidence in-
+conventional execution publishes first.                            tervals use 20,000 bootstrap resamples of four matched
+GPU blocks for NH-TTS and Qwen3-TTS B16/B32, or nine               about 15% slower in the planner’s step benchmarks (316 vs
+matched process/run units for Qwen3-TTS B1/B48/B64, with           276 µs at B1).
+paired resampling across designs. Collecting the planner’s in-
+puts takes minutes: kernel benchmarks took 4.6 GPU-minutes
+for NH-TTS and 15.9 for Qwen3-TTS across four batch sizes.
+   We fixed the scoring rules and candidate-generation policy
+using a separate development set. Evaluation batch sizes
+and input fixtures were excluded from development. At each
+evaluation batch size, conventional and standalone component
+profiling supplied the permitted inputs. Candidate pools, ser-
+vice records, predicted scores and tie rules were frozen before
+candidate end-to-end timing. Validation results were not used
+to revise the model. Previously inspected cases were reported
+separately as development evidence.                                Fig. 4. Predicted selections within the implemented validation pools. Pre-
+                                                                   dicted and measured margins compare the winner with the nearest alternative
+B. Selection accuracy on held-out cases                            in the same pool.
+   The frozen planner uniquely selected the measured fastest
+design in 13/13 held-out model-batch cases. This establishes         Additive scoring sums event service and dispatch costs. The
+selection accuracy within the declared validation pools across     no-overlap ablation serializes otherwise concurrent work in
+the tested workloads on H100 NVL. It does not establish            a fixed topological order while preserving component costs
+optimality over unmeasured compositions or transfer to other       and CTA budgets. Regret is selected measured latency divided
+GPU architectures.                                                 by the measured minimum, minus one. Tied predictions do
+   The planner ranks designs; it does not calibrate absolute       not count as unique-winner matches and receive their worst-
+time. Conventional designs, scored from a measured run, land       member regret.
+within 5% of validation. NH-TTS’s one- and two-megakernel              VII. H OW FAR S HOULD K ERNEL F USION E XTEND ?
+designs share one persistent implementation and land within
+5%; its three-megakernel designs share another and are over-          Fusion can stop anywhere between two extremes: conven-
+predicted by 6 to 22% (42.52 ms predicted for the selected         tional graph execution and monolith megakernel.
+B32 design, 35.99 ms measured). Llama-1B designs are over-            Making a region persistent adds a cost F that is fixed
+predicted by up to 11%, while Qwen3-TTS’s four-megakernel          per step. Against this, the region saves S(b) relative to the
+design is under-predicted by 1.1 to 1.5 ms at B48 and B64.         conventional kernels it replaces at batch size b. Launch and
+Despite these absolute errors, the predicted winner matches the    host dispatch that a CUDA graph has not already removed are
+measured winner in each validation pool. The closest decisions     independent of b. Intermediate traffic that no longer reaches
+hold within their 95% intervals: two megakernels are 8.1%          memory grows with b. The service difference between one
+slower than four at Qwen3-TTS B1 (7.8 to 8.3%), and four           compiled schedule and individually tuned kernels can grow,
+megakernels are 4.2% (3.1 to 4.9%) and 3.2% (3.0 to 3.4%)          shrink or change sign as tiles fill and the number of waves
+slower than conventional at B48 and B64.                           changes. A region pays when S(b) > F . As F is fixed while
+   Within NH-TTS’s three-megakernel layout, the method also        S(b) can rise, fall or stay flat, the best extent of fusion moves
+ranks the resource policies correctly: giving the producer and     with batch size and in different directions for different models.
+codec 80 and 52 thread blocks is 1.0% slower than 88 and 44           This results in two observed categories of models, and two
+at batch size 32 and running the three megakernels one after       are predicted. For the two unobserved categories:
+another is 4.2% slower than overlapping them at B64.                  • Megakernel-advancing: We expect it where conventional
+
+   With identical service costs and candidate pools, the full           cost is dominated by work-proportional traffic or by
+planner matches 13/13 measured winners; additive scoring                serialized compute, memory and communication that a
+and removal of overlap each match 11/13, with maximum                   persistent schedule can overlap.
+regret of 4.50%. Both misses occur at NH-TTS B32/B64,                 • Megakernel-averse: We expect it for regions already
+
+where the simpler selectors choose serial execution. The full           compute-bound such as large-model prefill component.
+planner instead accounts for chunk readiness, CTA alloca-          A region that gains little from a megakernel in isolation
+tions and concurrent completion. These results localize the        may nevertheless benefit when colocated, as the Nemotron
+benefit of event simulation to overlap-sensitive decisions;        experiment illustrates.
+implementation-specific component costs explain selections            The answer to “how far” therefore ranges from multiple
+where execution is serial.                                         megakernels to conventional execution with thousands of
+   For Llama-1B, the two-megakernel design runs prefill and        kernels per phase. It depends on the model architecture, the
+decode as separate megakernels. It beats one combined megak-       batch size, and the objective. The boundaries worth preserving
+ernel even on first-token latency because the combined entry       are those whose crossing costs less than the specialization and
+spills registers to local memory, which makes each prefill layer   publication control they protect.
+                         TABLE IV                                         comparable accuracy in terms of compute performance? Sec-
+      F OUR MODEL CATEGORIES BY WHERE MEGAKERNELS PAY                     ond, can a software-level scheduling prevent the interference
+                                                                          between a co-located conventional graph and megakernel in
+                                           Large                          GPU?
+  Batch
+                     Pays                      Doesn’t
+                     Megakernel-stable (NH-    Megakernel-receding
+          Pays       TTS; Llama-1B for first-  (Qwen3-TTS; Llama-1B
+                                                                                                        R EFERENCES
+ Small               token latency)            for inter-token latency)    [1] X. Cheng et al., “MPK: A compiler and runtime for mega-kernelizing
+          Doesn’t Megakernel-advancinga        Megakernel-aversea              tensor programs,” in Proc. USENIX Symposium on Operating Systems
+ a Predicted, not observed.
+                                                                               Design and Implementation (OSDI), 2026.
+                                                                           [2] W. Kwon et al., “Efficient memory management for large language
+                                                                               model serving with PagedAttention,” in Proc. ACM Symposium on
+                                                                               Operating Systems Principles (SOSP), 2023.
+  A model is megakernel-stable when its stable kernels:                    [3] L. Zheng et al., “SGLang: Efficient execution of structured language
+                                                                               model programs,” in Proc. Advances in Neural Information Processing
+  • Account for most of the time on the path to the objective.                 Systems (NeurIPS), 2024.
+    For first-token latency that path is only prefill, which               [4] NVIDIA, “Nemotron-H: A family of accurate and efficient hybrid
+                                                                               Mamba-Transformer models,” NVIDIA ADLR Research Blog, 2025,
+    is why Llama-1B is stable for first-token latency but                      accessed: Oct. 19, 2026. [Online]. Available: https://research.nvidia.
+    receding for decode.                                                       com/labs/adlr/nemotronh/
+  • Form contiguous regions whose savings exceed their                     [5] ——, “TensorRT,” 2026. [Online]. Available: https://developer.nvidia.
+                                                                               com/tensorrt
+    fixed costs at every batch size. Stable kernels interleaved            [6] H. Hu et al., “Qwen3-TTS technical report,” 2026, arXiv:2601.15621.
+    one by one with others can’t pay for the cuts around them.             [7] J. Ansel et al., “PyTorch 2: Faster machine learning through dynamic
+  • Do not lose their gains to co-located conventional parts,                  Python bytecode transformation and graph compilation,” in Proc. ACM
+                                                                               International Conference on Architectural Support for Programming
+    as in Observation 2.                                                       Languages and Operating Systems (ASPLOS), 2024.
+                                                                           [8] B. Spector et al., “Look ma, no bubbles! designing a low-latency
+                     VIII. R ELATED W ORK                                      megakernel for Llama-1B,” Hazy Research blog, May 2025.
+                                                                           [9] ——, “We bought the whole GPU, so we’re damn well going to use the
+   Persistent kernels are a long-standing GPU programming                      whole GPU,” Hazy Research blog, Sep. 2025.
+style [12]. Hand-built megakernels for Llama-1B decoding and              [10] Y. Shi et al., “Welder: Scheduling deep learning memory access via
+tensor-parallel Llama-70B [9], [8], compilers such as MPK [1]                  tile-graph,” in Proc. USENIX Symposium on Operating Systems Design
+                                                                               and Implementation (OSDI), 2023.
+and Event Tensor [13] and systems such as Ada-MK [14],                    [11] NVIDIA, “NVIDIA H100 NVL GPU,” Product Brief PB-11773-
+TileRT [15] and FlashMoE [16] build fast megakernels for the                   001 v01, Mar. 2024. [Online]. Available: https://www.nvidia.com/
+regions they are given; we decide which regions those should                   content/dam/en-zz/Solutions/Data-Center/h100/PB-11773-001 v01.pdf
+                                                                          [12] K. Gupta, J. A. Stuart, and J. D. Owens, “A study of persistent threads
+be.                                                                            style GPU programming for GPGPU workloads,” in Proc. Innovative
+   Rammer [17] selects persistent-program boundaries, while                    Parallel Computing (InPar), 2012.
+                                                                          [13] H. Jin et al., “Event tensor: A unified abstraction for compiling dynamic
+VersaPipe [18] tunes pipeline stage groups, execution mod-                     megakernel,” in Proc. Conference on Machine Learning and Systems
+els and resource assignments. Our focus is first-publication-                  (MLSys), 2026.
+aware composition using conventional and operator-level                   [14] W. Dong et al., “Ada-MK: Adaptive MegaKernel optimization via auto-
+                                                                               mated DAG-based search for LLM inference,” 2026, arXiv:2605.11581.
+evidence. GPU performance forecasting models [19] and                     [15] “TileRT: Tile-based runtime for ultra-low-latency LLM inference,”
+interference-aware sharing systems [20] provide complemen-                     GitHub repository, 2026. [Online]. Available: https://github.com/tile-ai/
+tary approaches; we combine service estimates with persistent                  TileRT
+                                                                          [16] O. J. Aimuyo, B. Oh, and R. Singh, “FlashMoE: Fast distributed MoE
+resource lifetimes and streaming publication dependencies.                     in a single kernel,” in Proc. Advances in Neural Information Processing
+                                                                               Systems (NeurIPS), 2025.
+                        IX. C ONCLUSION                                   [17] L. Ma et al., “Rammer: Enabling holistic deep learning compiler
+                                                                               optimizations with rTasks,” in Proc. USENIX Symposium on Operating
+   Fusing a streaming model into megakernels is a question                     Systems Design and Implementation (OSDI), 2020.
+of where to cut, not whether to fuse. Each cut decides which              [18] Z. Zheng et al., “VersaPipe: A versatile programming framework for
+phases share a launch configuration, how long thread blocks                    pipelined computing on GPU,” in Proc. IEEE/ACM International Sym-
+                                                                               posium on Microarchitecture (MICRO), 2017.
+stay held, how the phases share the GPU and which fixed                   [19] S. Lee, A. Phanishayee, and D. Mahajan, “Forecasting GPU performance
+costs are paid and the best answer ranges from zero to                         for deep learning training and inference,” in Proc. ACM International
+four megakernels across models and batch sizes. We showed                      Conference on Architectural Support for Programming Languages and
+                                                                               Operating Systems (ASPLOS), 2025.
+that this answer can be predicted without timing candidate                [20] F. Strati, X. Ma, and A. Klimovic, “Orion: Interference-aware, fine-
+composition end to end, from the conventional baseline and                     grained GPU sharing for ML applications,” in Proc. European Confer-
+standalone benchmarks of the operators involved. It selected                   ence on Computer Systems (EuroSys), 2024.
+the measured best design in all 13 cases across three models
+and three frameworks. The design it selects for NH-TTS
+achieves a 4.05× speedup in engine-level mean batch-p95
+TTFA at batch 32 and the four rules derived from its model
+explain when fusion helps and when it does not.
+   These results open two directions. First, are megakernel-
+stable architectures universally superior to other models with
+

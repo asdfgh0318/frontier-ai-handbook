@@ -1,0 +1,1014 @@
+[0:00] There's a kind of wild paper from 2002
+[0:02] called language trees and zipping, which
+[0:04] shows how you can find structure between
+[0:06] languages just by using very general
+[0:08] file compression. For example, let's say
+[0:11] I give you a bunch of text documents in
+[0:12] many different languages, and your goal
+[0:14] is to automatically cluster them by
+[0:16] language. And actually, you can aim even
+[0:19] higher than that. Suppose you also want
+[0:21] to recover which languages are most
+[0:22] closely related to each other in a way
+[0:24] that lets you rediscover the tree of
+[0:26] shared lineage between them, and all you
+[0:29] can do is write a function that
+[0:30] processes the text in each one. There's
+[0:32] no pre-baked knowledge of linguistics.
+[0:34] Now, keep in mind, this is almost a
+[0:36] quarter century ago, so nothing like
+[0:38] modern language models is available.
+[0:40] What's crazy is how the authors showed
+[0:42] that you can do this just by using gzip.
+[0:44] Basically, the same operation that you
+[0:46] might use on your computer to make files
+[0:48] a bit smaller.
+[0:49] Here's the basic idea. Given two
+[0:51] documents, A and B, append a small
+[0:53] snippet of B to the end of A and
+[0:56] compress the result.
+[0:57] Now, compare that file size to what you
+[0:59] get just by compressing A on its own.
+[1:02] One way to think about this difference
+[1:04] is it's telling you how well a little
+[1:06] snippet of B gets compressed when the
+[1:08] compressor is mostly optimized for A.
+[1:11] You'd expect that result to be small
+[1:12] when the linguistic patterns of B are
+[1:14] similar to those in A, but larger when B
+[1:17] is more different from A.
+[1:19] The authors used this general idea to
+[1:21] define a specific metric for how far
+[1:23] away two documents are based [music]
+[1:25] exclusively on how well they compress
+[1:27] together. And then, evidently, this
+[1:29] co-compression-based
+[1:31] [music] distance was enough to recover
+[1:32] the tree of language lineage. And it
+[1:34] doesn't stop there. The same trick can
+[1:36] be used for other natural language tasks
+[1:38] like identifying who authored a given
+[1:40] document.
+[1:42] What I like about this paper is what a
+[1:44] pure example it is of when the theory
+[1:46] and the engineering behind compression
+[1:48] can be surprisingly useful to tasks
+[1:50] which would seem to fall in the domain
+[1:52] of machine learning and artificial
+[1:53] intelligence. The specific concept
+[1:56] underlying this example is something
+[1:57] known as cross-entropy. And what's
+[1:59] interesting is that cross-entropy is
+[2:01] also a very core part of how modern
+[2:03] language models are trained, which gives
+[2:05] a whisper of an unexpected connection
+[2:07] between that training and compression.
+[2:09] Most of what I want to do with this
+[2:11] video is provide a lesson that goes back
+[2:13] to the basics. We're going to spend the
+[2:14] first half on the fundamentals of what
+[2:16] cross-entropy is, how it naturally
+[2:18] arises in the study of compression, and
+[2:20] how you can visualize it. Then after
+[2:22] that, we're going to go through the
+[2:23] fundamentals on pre-training and
+[2:25] distilling language models. And what's
+[2:27] interesting is how in that second half,
+[2:29] the way the cross-entropy arises
+[2:30] initially looks completely different. It
+[2:32] seems unrelated to compression. But
+[2:34] whenever you see the same formula pop up
+[2:36] in two separate contexts, it's math's
+[2:38] way of kind of winking at you and
+[2:40] hinting at a connection. So at the end,
+[2:42] armed with an understanding of where
+[2:44] cross-entropy really comes from,
+[2:46] combined with an understanding of
+[2:47] pre-training, I want to show you how you
+[2:49] can reframe the way you think about
+[2:50] training large language models to not be
+[2:52] about next token prediction, but instead
+[2:54] to be about compression.
+[3:02] It's easiest to motivate cross-entropy
+[3:04] in the context of encoding messages into
+[3:06] sequences of bits. This is a topic we
+[3:08] began discussing in part one, where the
+[3:10] framing is that we treat messages as
+[3:12] sequences of symbols, something like
+[3:14] characters of text. And if you treat
+[3:16] each new symbol like it's being sampled
+[3:18] from some probability distribution,
+[3:20] those probabilities tell you something
+[3:22] about the fundamental limits on
+[3:23] compression. Now, the case of natural
+[3:26] language is incredibly complicated,
+[3:27] those distributions would be very
+[3:29] difficult to describe. So we centered a
+[3:31] lot of our discussion on a very
+[3:32] simplified toy example. And I want to
+[3:34] pick up from that thread here, since
+[3:36] that example also helps motivate
+[3:37] cross-entropy. The setup was that we're
+[3:39] sending sequences of four possible
+[3:41] instructions to some far away robot,
+[3:43] move up, down, left, or right. And each
+[3:46] symbol we send is sampled from a
+[3:48] distribution that gives a 50% chance to
+[3:50] sending the instruction up, a one in
+[3:52] four chance of sending down, and a one
+[3:54] in eight chance for each of the
+[3:55] remaining symbols, left and right. It's
+[3:57] as if we want the robot to do some
+[3:59] specific biased random walk.
+[4:01] One of the conclusions we came to in
+[4:03] part one was how the best possible
+[4:05] encoding here turns the symbol up into
+[4:08] just a single bit, turns that symbol
+[4:10] down into two bits, [music] and turns
+[4:12] left and right each into three bits. The
+[4:15] whole point of this toy example is that
+[4:16] it's a concrete illustration of a much
+[4:18] more general fact, which is that for an
+[4:20] optimal code, the number of bits that
+[4:22] you allocate to a given symbol looks
+[4:24] like the negative log base two of the
+[4:27] probability for that symbol showing up.
+[4:30] This negative log expression takes a
+[4:31] little getting used to. I mentioned how
+[4:33] I kind of wish that history had unfolded
+[4:35] in such a way that we call it the log
+[4:37] base one half of the probability, since
+[4:39] it's really just asking how many times
+[4:41] do you chop things in half to get down
+[4:43] to a certain amount.
+[4:44] Claude Shannon defined this expression
+[4:46] to be the information content of an
+[4:48] event. Now, of course, usually the
+[4:50] numbers aren't so clean, so this
+[4:52] information value is typically not a
+[4:53] whole number, meaning your optimal codes
+[4:56] can't look so simple as associating a
+[4:58] symbol with some specific string of
+[4:59] bits. The more general way to think
+[5:01] about it is that to encode a full
+[5:03] message, the information content of the
+[5:05] full message looks like the sum of the
+[5:07] information contents of all the
+[5:09] individual symbols, and the number of
+[5:11] bits in an optimal encoding of the
+[5:13] message is approximately that full
+[5:15] information content. So, fractional
+[5:17] information really does have a very real
+[5:19] meaning here.
+[5:20] Now, for part two, imagine your space
+[5:22] agency has decided to change the plan,
+[5:24] effectively rotating things to encourage
+[5:27] an overall more rightward journey, where
+[5:29] from now on the symbols up and down each
+[5:31] have a one in eight chance, the symbol
+[5:33] left has a one in four chance, and right
+[5:35] is sampled fully half of the time.
+[5:38] Supposing all of your encoding and
+[5:39] decoding systems are hard-coded to use
+[5:41] the previous encoding scheme optimized
+[5:44] for the old distribution, this is
+[5:46] obviously now inefficient, but how
+[5:48] inefficient exactly?
+[5:50] And this is not that hard to calculate.
+[5:52] Now, the single bit instruction for up
+[5:54] comes up only one eighth of the time.
+[5:57] The two bits for down also come up only
+[5:59] one eighth of the time, and the other
+[6:01] two instructions each require three
+[6:03] bits, which together happens 75% of the
+[6:06] time.
+[6:07] Adding this up as a weighted sum, you
+[6:09] get an average of 2.625 bits per
+[6:12] message.
+[6:13] >> [music]
+[6:13] >> You would say that this number
+[6:15] represents the cross-entropy of the
+[6:17] original distribution relative to the
+[6:19] new one. If you've optimized a
+[6:20] compression scheme around one context,
+[6:23] how does it perform in another context?
+[6:26] Even just as I've stated things so far,
+[6:28] perhaps this already rings a few bells
+[6:30] in your mind as you think back to that
+[6:32] zipping and tree example. Before
+[6:34] spelling that out, it is worth our time
+[6:36] to take a few minutes generalizing this
+[6:37] and packaging it into a couple formulas.
+[6:40] Let's label all the probabilities from
+[6:42] our new distribution with the letter P,
+[6:44] and then all of those from the original
+[6:46] distribution with the letter Q. And
+[6:48] instead of limiting ourselves to four
+[6:50] robot instructions, let's consider the
+[6:52] general case of messages that look like
+[6:54] any sequence of symbols. Those symbols
+[6:56] could be the four robot instructions,
+[6:58] they could be the characters of English
+[6:59] text, or they could be anything else you
+[7:01] dream up.
+[7:02] An encoding optimized for this first
+[7:04] distribution, Q, allocates negative log
+[7:07] base two of Q sub I bits to each symbol.
+[7:10] So, the average bits used per
+[7:12] instruction looks like this weighted
+[7:14] sum. Basically, you go through each
+[7:16] symbol, and for each one, you take the
+[7:18] proportion of times that it comes up,
+[7:20] which is its probability, multiplied by
+[7:22] the information content, the negative
+[7:24] log base two of its probability.
+[7:27] This sum was the other key term we had
+[7:29] in the last lesson, the entropy of Q,
+[7:31] and we visualized it as the area of this
+[7:34] diagram. Each bar represents one part of
+[7:36] the weighted sum. Its width is Q, and
+[7:39] its height is the negative log base two
+[7:41] of Q.
+[7:43] >> [music]
+[7:43] >> But, if the distribution that arises in
+[7:45] practice is something else, P, and we
+[7:48] keep using an encoding optimized for Q,
+[7:51] then the average number of bits used per
+[7:52] instruction would still look like a
+[7:54] weighted sum, but now the weights are
+[7:56] these new probabilities, P.
+[7:59] So, this general expression is, by
+[8:02] definition, the cross-entropy of the
+[8:04] distribution Q relative to the
+[8:06] distribution P.
+[8:08] The specific notation that you'll see
+[8:10] out in the wild is a little bit of a
+[8:11] mess. There's a lot of different
+[8:13] conventions. For you and me, we'll just
+[8:14] think about the sum itself, visualized
+[8:17] with this diagram where the width of
+[8:19] each bar is P sub I, while the height is
+[8:22] the negative log base 2 of Q sub I.
+[8:26] With any new formula, it helps to build
+[8:27] some intuition with very simple
+[8:29] examples. So, in this case, instead of
+[8:31] having distributions with many possible
+[8:33] events, consider a distribution with
+[8:35] only two events. And let's say Q is an
+[8:38] even distribution that assigns a 50%
+[8:41] chance to each event, while P is more
+[8:43] skewed, assigning 90% to one and 10% to
+[8:47] the other. This would mean from Q's
+[8:49] perspective, each event has one bit of
+[8:51] information, and an optimal code for
+[8:53] symbols following this distribution
+[8:55] would spend only one bit on each such
+[8:58] symbol. So, the total entropy of Q is
+[9:00] one bit. And what about cross entropy?
+[9:02] If this code was used when a new
+[9:04] distribution of symbols applies, what
+[9:06] would be the average number of bits per
+[9:07] symbol be in that case?
+[9:10] Well, in this example, actually, because
+[9:11] each symbol has the same amount of
+[9:13] information, one bit, the weights in the
+[9:15] weighted sum don't actually make any
+[9:17] difference. So, cross entropy is also
+[9:19] one bit. But now think about flipping
+[9:21] this around. Suppose that Q was the very
+[9:23] skewed distribution with a 90/10 split,
+[9:26] while P was an even distribution with
+[9:28] the 50/50 split. Now, from Q's
+[9:30] perspective, that one much more likely
+[9:33] event has very little information, and
+[9:35] the other one has a lot of information.
+[9:37] So, as far as Q is concerned, a perfect
+[9:39] code for symbols following this
+[9:41] distribution should spend much less than
+[9:43] one bit, again, averaged over all
+[9:45] messages, for that one common symbol,
+[9:48] trading off spending multiple bits on
+[9:50] average for that second symbol. When you
+[9:52] calculate it, the total entropy of Q is
+[9:55] now smaller than one bit.
+[9:57] But now, what about cross entropy? If a
+[9:59] code optimized for the skewed
+[10:01] distribution was faced against a new
+[10:03] reality where both events are equally
+[10:04] likely, now you really do see a
+[10:06] disadvantage. And that weighted sum is
+[10:08] around 1.74 bits. So, stepping back,
+[10:11] notice how much order matters here. When
+[10:13] we swapped the roles of P and Q, the
+[10:15] value of this cross-entropy changed,
+[10:18] which makes sense. In the formula, the
+[10:19] roles of P and Q are pretty different.
+[10:22] While we're here, by the way, just
+[10:23] showing simple distributions over only
+[10:25] two possible outcomes, we can have some
+[10:27] more fun. Notice how this distribution Q
+[10:29] depends on only one free variable,
+[10:31] little Q sub one, and the complementary
+[10:34] value has to be locked at 1 minus little
+[10:36] Q sub one. And same deal for P. It
+[10:39] really depends on just one parameter,
+[10:41] little P sub one. The reason we can have
+[10:43] some fun is that with so few free
+[10:44] parameters, we can build more intuition
+[10:46] by graphing things, which lets me
+[10:48] highlight one critical property here. I
+[10:50] want you to imagine fixing P in place,
+[10:53] and then plotting this cross-entropy
+[10:54] expression as a function of Q. What
+[10:57] you'll notice is this graph reaches a
+[10:59] very clear minimum, and more
+[11:00] specifically, the value where it
+[11:02] achieves that minimum is the one where P
+[11:05] and Q are identical.
+[11:07] And hopefully, based on how we motivated
+[11:09] it, this should make abundant sense.
+[11:11] Always remember that question
+[11:12] cross-entropy is asking: How well does a
+[11:15] code optimized for one setting, Q,
+[11:17] perform in a different setting, P?
+[11:20] That compression efficiency will
+[11:21] obviously be at its best when both
+[11:23] settings align. There's something very
+[11:25] fun we can do with this plot that helps
+[11:27] to highlight a key point. What I'm going
+[11:28] to do is move around that value P, which
+[11:31] changes the entire shape of the graph,
+[11:33] and as I do, you'll notice I'm tracing
+[11:35] out where that minimum value of the
+[11:37] graph goes. That out shape is a new
+[11:39] curve that I'm drawing in green, and let
+[11:41] me take a moment to ask you, what does
+[11:43] this new curve represent?
+[11:45] Well, that minimum value for
+[11:47] cross-entropy is the most efficient
+[11:49] possible compression when reality
+[11:51] follows the distribution P, and that's
+[11:53] exactly what the entropy of P is
+[11:55] supposed to represent. And indeed, in
+[11:57] this very simplified setting where we're
+[11:58] dealing with a distribution over only
+[12:00] two possible outcomes, this green curve
+[12:02] is what the entropy of P would look like
+[12:04] as a function of little P sub one.
+[12:08] This graph emphasizes the one key point
+[12:10] about cross-entropy that I want you to
+[12:12] remember from this video, which is that
+[12:14] if you think of P as fixed and Q as the
+[12:16] variable, it takes on its smallest
+[12:18] possible value when Q is equal to P. And
+[12:22] more specifically, that smallest value
+[12:23] is the entropy of P. It's a little
+[12:26] harder to visualize in general because
+[12:28] usually these are distributions over
+[12:29] many more than just two possible
+[12:31] outcomes, but here's one way that you
+[12:33] might hold that same fact in your head.
+[12:35] We'll take that core diagram that we
+[12:37] built up. I'm going to keep P, the width
+[12:39] of all the bars, fixed, and the
+[12:41] distribution Q is going to be variable.
+[12:43] Remember, Q is what determines the
+[12:45] height of all of these bars, those
+[12:46] negative log base two values. And again,
+[12:49] that key fact is that this value is
+[12:51] bound by a certain minimum, that it
+[12:53] achieves that minimum when Q is equal to
+[12:55] P, and that the minimal value is the
+[12:57] entropy of P.
+[12:59] Before explaining why this key property
+[13:01] makes cross entropy such a good fit for
+[13:04] training large language models, I want
+[13:06] you to take a moment to think about how
+[13:07] that opening example of zipping and
+[13:09] language trees is basically an
+[13:11] application of cross entropy. Remember
+[13:14] what the key idea there was, where if
+[13:15] you want to measure how different two
+[13:17] different text documents are, we'll call
+[13:19] them A and B, you take a little snippet
+[13:21] of B, tack it onto A, and then compress
+[13:24] the result. You then compare the size of
+[13:26] that compressed file to the size of what
+[13:28] you get just compressing A on its own.
+[13:31] Again, because the zipping in that first
+[13:32] context is mostly optimized for the
+[13:34] patterns of document A, computing this
+[13:37] difference is basically asking the same
+[13:39] question cross entropy does. How well
+[13:41] does a compression scheme optimized for
+[13:43] one context perform when faced with
+[13:45] another context? I am glossing over a
+[13:47] couple details where the specific
+[13:49] distance metric that the authors defined
+[13:51] was a little more complicated than this,
+[13:53] but the core of it really is this
+[13:54] difference that I've been showing. Now,
+[13:56] this is not exactly cross entropy for a
+[13:58] number of reasons. One, it's not
+[14:00] comparing two different probability
+[14:02] distributions. Instead, it's kind of
+[14:04] like we're treating a text document from
+[14:06] one language as a sample from some
+[14:08] distribution, and hence this difference
+[14:10] is kind of like an empirical estimate of
+[14:12] cross entropy. And even then, it can't
+[14:14] be a very good estimate because gzip is
+[14:17] not perfect compression achieving the
+[14:18] Shannon limit, very far from it. The
+[14:20] algorithm underlying it is a much more
+[14:22] straightforward way to find repetitions
+[14:24] of a given text sequence and replace
+[14:26] later instances with pointers to earlier
+[14:29] instances. But the author's idea was
+[14:31] that insofar as this approximates
+[14:33] cross-entropy, you can still get a
+[14:35] useful distance measure letting you do a
+[14:37] legitimately interesting natural
+[14:39] language processing task. This is a
+[14:41] common theme for how cross-entropy gets
+[14:43] used in practice. It comes up whenever
+[14:45] you have a feeling of wanting to
+[14:47] quantify how different the patterns in
+[14:49] one setting are from those in another.
+[14:52] Here, that means the patterns of one
+[14:53] language compared to that of another,
+[14:55] but this transitions nicely to our
+[14:56] primary application for today, which is
+[14:59] training language models. Here, what you
+[15:01] want to quantify is how different a
+[15:03] model's understanding of language is
+[15:05] from the true patterns of language, at
+[15:07] least as represented by a bunch of
+[15:08] training data. This animation I've been
+[15:11] flashing, by the way, shows the
+[15:12] underlying architecture of a
+[15:13] transformer. It's something a friend of
+[15:15] mine made. But moving forward, I'm going
+[15:17] to switch to something a little bit more
+[15:18] schematic, simply representing a black
+[15:20] box controlled by some large number of
+[15:22] tunable parameters.
+[15:24] I'm assuming most viewers will have some
+[15:26] familiarity with language models and
+[15:28] neural networks. These are topics that
+[15:30] we have hit on on the channel before.
+[15:32] But here's a very quick recap of the
+[15:33] basics for what you need to know.
+[15:35] Modern language models divide text into
+[15:37] tokens, which are typically words or
+[15:39] pieces of words. And you think of a
+[15:41] language model as a function. A function
+[15:43] that takes as an input any possible
+[15:46] piece of text, thought of as a sequence
+[15:48] of tokens, and it produces as an output
+[15:50] a probability distribution over all
+[15:53] possible tokens. And you think of that
+[15:55] output as its prediction for what might
+[15:57] come next.
+[15:58] To train one of these models, what you
+[16:00] need is a loss function, a way to
+[16:02] quantify whether the predictions that it
+[16:04] makes are generally good or generally
+[16:06] bad. A loose intuition you might imagine
+[16:09] is the graph of a loss function as
+[16:11] something like this, some surface where
+[16:13] you're hunting for the minimum. But you
+[16:15] have to to any image like this with a
+[16:17] heavy grain of salt because this is a
+[16:19] graph of a function with two inputs, the
+[16:21] variables X and Y, whereas a true loss
+[16:23] function takes as its input the many
+[16:26] billions of parameters characterizing
+[16:28] the language model. So, the real image
+[16:30] we want to look at here would have to
+[16:32] live in billions of dimensions. Still,
+[16:34] it's enough to reference the core idea,
+[16:36] which is how training looks like
+[16:38] tweaking and tuning these models in a
+[16:40] somewhat automatic way to take steps
+[16:42] down this hill, decreasing the value of
+[16:44] that loss. The automatic process for and
+[16:48] tuning comes down to gradient descent
+[16:49] and backpropagation. I have done videos
+[16:52] on these if you want the details, but
+[16:53] the point I want to emphasize is that
+[16:55] for you, the engineer trying to train a
+[16:57] model, once you define a good loss
+[16:59] function, you're essentially done. The
+[17:01] standard machinery of deep learning
+[17:03] takes it from there. The loss you define
+[17:05] is with respect to some big pile of
+[17:08] training data, which in the language
+[17:09] model context would look like many, many
+[17:11] samples of text typically drawn from the
+[17:13] internet. So, the key design question
+[17:16] for you is what mathematical function
+[17:18] can you write down describing how well
+[17:20] the model performs on all of this data
+[17:22] such that the act of minimizing that
+[17:24] function is the same thing as improving
+[17:26] model performance.
+[17:28] A very nice way to think about the loss
+[17:29] function we use in this case is that you
+[17:31] measure the average information per
+[17:33] token from the model's perspective.
+[17:36] Here's what I mean by that. For a given
+[17:38] example snippet of text in that data,
+[17:40] you would compute the probability that
+[17:42] the model gives to each new token in
+[17:44] there. That is, for every initial
+[17:47] subsequence of tokens like this one, you
+[17:49] have the model predict what would come
+[17:51] next.
+[17:52] And then you look at the true next
+[17:53] token, the one that actually showed up
+[17:55] in this training example, and you
+[17:56] consider what probability did the model
+[17:59] give to that one, that true next token.
+[18:01] That probability is what I'm
+[18:03] representing with the little pie charts
+[18:04] below each one of these tokens. And the
+[18:07] models are actually specifically
+[18:08] designed to give you all of these
+[18:10] probabilities on a single pass.
+[18:12] When I say the loss is the average
+[18:14] information from the model's
+[18:16] perspective, what I mean is we take the
+[18:18] negative log of all these probabilities.
+[18:20] And as we've discussed multiple times by
+[18:22] now, you can think of that as measuring
+[18:24] how surprising an event is. You would
+[18:26] expect a smarter model that's really
+[18:28] following what's going on to generally
+[18:30] be unsurprised by what it sees, meaning
+[18:33] it gives the true next tokens higher
+[18:34] probabilities, so all these information
+[18:36] values would be lower. While a
+[18:38] randomized or poorly trained model would
+[18:40] just be very confused. It would give
+[18:42] everything a low probability and be
+[18:44] surprised all the time.
+[18:45] Pulling up that graph of the negative
+[18:47] log that we were playing with last time,
+[18:49] this is hopefully very intuitive as a
+[18:51] choice for the loss function. It's
+[18:52] effectively telling you the model is
+[18:54] punished and punished very steeply if it
+[18:56] assigns a very low probability to the
+[18:58] true next token, whereas if that
+[19:00] probability is high, that prediction
+[19:02] would contribute only a tiny amount to
+[19:04] the total loss. But the thing is, a lot
+[19:06] of functions have this same general
+[19:08] qualitative shape. So a question that I
+[19:10] want to be hanging in your mind right
+[19:12] now is why information specifically
+[19:14] [music] would be the best choice here.
+[19:16] What is it that makes logs special among
+[19:18] all the functions with this shape?
+[19:21] One small nuance is that in machine
+[19:22] learning, you almost always use the
+[19:24] natural log instead of a log base two.
+[19:26] This doesn't really matter. The two
+[19:28] expressions differ by a constant factor,
+[19:30] so it's all getting absorbed in
+[19:31] something called the learning rate
+[19:32] anyway. The motive is just that natural
+[19:35] logs are a lot cleaner whenever you're
+[19:36] taking derivatives. And derivatives are
+[19:38] the core part of the gradient descent
+[19:40] algorithm used to concretely decrease
+[19:42] the value of this loss function.
+[19:45] And in some sense, that's it. That's
+[19:47] really all there is to pre-training. All
+[19:49] you're doing is looking through each
+[19:50] token, taking the negative log of the
+[19:53] probability the model gives to it, and
+[19:55] averaging that over every token you see.
+[19:57] And of course, it's not every token in
+[19:58] just one example, it's every token in
+[20:00] the entirety of the vast vast training
+[20:02] set which you hope represents a
+[20:04] significant sample of the language
+[20:06] you're trying to model.
+[20:08] Of course, there really is more to it.
+[20:09] I've glossed over things like batching
+[20:11] or specific optimizers, and getting this
+[20:13] to run at the mind-boggling scales used
+[20:15] in practice is a complete engineering
+[20:17] feat. But at the level of abstraction of
+[20:19] just thinking of loss functions, it
+[20:21] really is remarkably simple. It really
+[20:23] is just the average information per
+[20:25] token, assuming all the machinery of
+[20:27] deep learning can do its job to minimize
+[20:29] this loss, hopefully getting it to
+[20:31] approach something like the entropy of
+[20:32] language. What you'd be left with would
+[20:34] be a powerful general predictor.
+[20:37] You might think this loss function would
+[20:39] go by a name like information loss or
+[20:41] log loss. But in fact, people call it
+[20:44] cross entropy loss, which at first might
+[20:46] sound really strange, given that nowhere
+[20:48] in the explanation have we actually used
+[20:51] the cross entropy formula.
+[20:52] Now, there is one very unsatisfying way
+[20:54] that this is commonly described, where
+[20:56] you say, "We are calculating cross
+[20:58] entropy, but it's between the model's
+[21:00] output on a given token and a fully
+[21:03] skewed distribution with all the
+[21:05] probability mass concentrated on just
+[21:07] the one true next token."
+[21:09] If you pull up the formula we had
+[21:11] earlier, where we're taking a weighted
+[21:12] sum using all these quantities on the
+[21:14] right as weights, all of the zeros
+[21:16] cancel most of the things out, and all
+[21:17] you're left with is the negative log of
+[21:19] the probability the model gives to the
+[21:21] true next token. But if that's all there
+[21:23] was to it, this would be very lame, at
+[21:25] least in my opinion. This does nothing
+[21:27] to explain why you're using cross
+[21:29] entropy in the first place, and if it
+[21:30] all just evaporates away anyway, why not
+[21:32] just be straightforward? Why not just
+[21:34] call it log loss or information loss?
+[21:37] Let me show you what I find more
+[21:38] satisfying, which is to start by
+[21:40] explaining why the choice of logarithms
+[21:42] here is not really a choice at all. Your
+[21:44] hand is almost forced into it, and when
+[21:46] you see how, the formula for cross
+[21:48] entropy just naturally pops right out in
+[21:50] front of you.
+[21:52] So far, we've only focused on one
+[21:53] example at a time, one specific token
+[21:56] prediction from one snippet of text. And
+[21:58] in our framing, we want to turn the
+[21:59] probability that the model gives to that
+[22:01] token into some kind of loss, some value
+[22:04] telling the model how bad it should feel
+[22:06] and how aggressively it should correct
+[22:08] itself. Now, at first, it looks like the
+[22:10] only real constraint is that this should
+[22:11] be a decreasing function. You want to
+[22:13] assign high loss to low probabilities
+[22:16] [music]
+[22:16] and low loss to probabilities closer to
+[22:19] one. So, given the infinite abundance of
+[22:21] functions with this rough shape, what
+[22:23] What one of them better than the others?
+[22:25] Let's say we don't know right now, so
+[22:26] whatever choice we make we're going to
+[22:28] label it as F and see if we can find
+[22:30] some other property that we want F to
+[22:31] have, something that might force our
+[22:33] hand.
+[22:34] And for this, imagine an example like my
+[22:36] name is blank. This is a small enough
+[22:39] and common enough pattern that you would
+[22:40] be likely to see many different
+[22:42] instances of it show up in your
+[22:43] pre-training data. What you might
+[22:45] imagine is very common names show up
+[22:46] multiple times in the data, while rare
+[22:49] names show up less frequently. When you
+[22:51] feed in these tokens, my name is into
+[22:53] the model, it produces some distribution
+[22:56] over all possible next tokens, and so
+[22:58] let's label the probabilities in the
+[22:59] model's distribution of outputs with the
+[23:01] letter Q.
+[23:02] Now, let me ask you, what is the total
+[23:04] loss associated with this prediction? If
+[23:07] you were just focused on one instance
+[23:09] where this pattern shows up in the
+[23:10] training data, that loss looks like F of
+[23:12] Q for whatever your choice of the
+[23:14] function F is, whether that's a negative
+[23:16] log or something else. But the key is
+[23:18] that this is only one part of the total
+[23:20] loss associated with the example. Every
+[23:22] other instance of this name also
+[23:24] contributes that same amount, and each
+[23:26] instance of every other name also
+[23:28] contributes an analogous amount, except
+[23:30] where you input the probabilities that
+[23:32] the model gives to those other names.
+[23:34] Here, I'll use the letter P to represent
+[23:36] the proportion of times that a given
+[23:38] name shows up in the training data.
+[23:40] The average value for the loss of the
+[23:42] model's output over all of the examples
+[23:44] that have this pattern looks like a
+[23:46] weighted average, weighted by these
+[23:48] values P.
+[23:49] From here, maybe you can start to
+[23:51] anticipate the role of cross entropy. If
+[23:53] you choose to make this function F the
+[23:55] negative log of Q, then this full
+[23:57] expression for the total average loss
+[23:59] associated with the input text really is
+[24:02] exactly the definition of cross entropy.
+[24:04] Specifically, it's the cross entropy of
+[24:06] our model's output relative to the
+[24:09] statistics represented within the data.
+[24:12] And remember the one key property of
+[24:14] this formula I want you to remember.
+[24:15] It's something that takes on a minimum
+[24:17] exactly when all these P and Q values
+[24:20] are equal to each other. So, in this
+[24:21] setting, that would mean it's minimized
+[24:23] exactly when the distribution your model
+[24:25] outputs is the same as the statistical
+[24:27] distribution represented in your data.
+[24:30] But, the real key point is that this
+[24:31] implication goes the other way around.
+[24:34] If we switch back to writing this per
+[24:35] example loss with some generic function
+[24:37] F, and you say you would like it to be
+[24:40] the case that the full average loss over
+[24:42] all of the examples is minimized only
+[24:45] when the model's output matches the
+[24:47] statistics that show up in the data,
+[24:48] there's actually a really nice
+[24:50] mathematical argument for why F has to
+[24:52] be a logarithm. I'm hesitant to derail
+[24:55] us too much by delving into the details,
+[24:57] which involves something called a
+[24:58] Lagrange multiplier, since there's a
+[25:00] risk of losing the forest for the trees.
+[25:02] I know many of you are curious, so I
+[25:03] will pull up the details on the screen
+[25:05] for any multivariable calculus
+[25:06] enthusiasts interested in pausing and
+[25:08] pondering. The high-level idea really is
+[25:11] very pretty. It's that to minimize our
+[25:13] key expression subject to the condition
+[25:15] that the sum of all the Q values is
+[25:17] equal to one, you end up with a problem
+[25:19] that looks like finding values where two
+[25:21] different contours are tangent to each
+[25:23] other. You compute where that happens by
+[25:25] setting a pair of gradient values equal
+[25:27] to each other, and this, for our
+[25:29] specific expressions, will boil down to
+[25:30] the condition that the derivative of our
+[25:32] function F with respect to Q has to look
+[25:35] like some constant over Q, and only
+[25:38] logarithms have that property. Again, I
+[25:40] pull this up just for the extra curious.
+[25:42] The details are not too important. The
+[25:44] main thing I want you to know is that if
+[25:46] you want a loss function with the
+[25:47] property that it's minimized only when
+[25:49] the model matches the statistics of the
+[25:51] data, your hand is forced. You actually
+[25:53] have to use the negative log. And in
+[25:55] this case, the average loss associated
+[25:57] with any given input text looks exactly
+[26:00] like the cross-entropy formula.
+[26:02] And while I'm here throwing up notes for
+[26:04] the extra curious, here's another one
+[26:05] about overfitting and how magical it is
+[26:08] that this actually works when you stop
+[26:09] and think about the sparsity of the data
+[26:11] that we have.
+[26:13] The last topic I want to hit on in this
+[26:14] section is an interesting variant on
+[26:16] training language models where this
+[26:18] cross-entropy formula is used more
+[26:20] explicitly. [music] And it's a case
+[26:21] where each training example gives a much
+[26:23] softer tug on the model's distributions,
+[26:25] one that is not so overweighted to one
+[26:28] specific next token.
+[26:30] It's something called distillation.
+[26:32] The setup here is that you might want to
+[26:33] train a relatively small model where its
+[26:36] goal is to approximate the performance
+[26:38] of some larger, presumably much smarter,
+[26:40] model. This comes up all the time
+[26:43] because very often after getting some
+[26:44] desired performance by scaling up all of
+[26:46] your parameters, what you would love is
+[26:48] to be able to approximate that
+[26:49] performance with something much smaller
+[26:51] and much more efficient to run at
+[26:53] inference time.
+[26:54] The idea is that with a bigger model in
+[26:56] hand, you have the ability to do
+[26:58] something much much more efficient than
+[26:59] normal pre-training with that small
+[27:01] model. What you do is look through a
+[27:03] bunch of data and as before, at each new
+[27:05] token, you consider the small model's
+[27:07] prediction of what will follow, that
+[27:09] full distribution. But now, instead of
+[27:11] just comparing it to the true next token
+[27:13] in the data, you compare it to the
+[27:15] larger model's prediction, its full
+[27:17] distribution across all the tokens at
+[27:19] that same point. You define the loss at
+[27:22] this token to be the cross entropy of
+[27:24] the small model's distribution relative
+[27:26] to the big model's.
+[27:28] When you think about it, this gives you
+[27:30] something much much richer than ordinary
+[27:32] pre-training since pre-training is just
+[27:34] giving full weight to only one true next
+[27:36] token, the one that happens to be there.
+[27:38] As an analogy, it's the difference
+[27:40] between trying to learn chess just by
+[27:42] watching a game versus having someone
+[27:44] better than you talk through all the
+[27:46] possible good moves and how heavily they
+[27:48] would weight them at each new turn.
+[27:51] Looking back at that my name is blank
+[27:53] example, instead of having to see many
+[27:56] thousands or many millions of examples
+[27:57] in the data before your loss represents
+[28:00] the cross entropy against a reasonable
+[28:02] distribution of possible names, you can
+[28:04] get that same effect just on a single
+[28:05] example, comparing it against the good
+[28:07] model's prediction.
+[28:10] I think now is a good time to zoom out
+[28:12] and look over everything we've built up.
+[28:14] >> [music]
+[28:14] >> In the first half, in the context of
+[28:16] compression, cross entropy arose very
+[28:18] naturally just by asking how well a
+[28:20] compression scheme optimized for one
+[28:22] setting performs in another.
+[28:24] The mild surprise is that this idea
+[28:26] turns out to be much more generally
+[28:28] useful as a way to measure how different
+[28:30] patterns in one setting are from those
+[28:32] in another. This is what makes it such a
+[28:34] common tool for loss functions in modern
+[28:36] machine learning. All that said, as
+[28:38] stated so far, the way that the formula
+[28:40] showed up in the second half for us
+[28:42] feels pretty different from the way that
+[28:43] it showed up in the first half. It was
+[28:45] essentially unrelated to compression.
+[28:47] The logic actually came from a
+[28:48] completely different part of math,
+[28:50] constrained optimization. But, I
+[28:52] wouldn't be putting these two topics in
+[28:53] the same video if they didn't have a
+[28:55] tighter connection than that. In the
+[28:57] same way that whenever you see pi show
+[28:59] up in math, even when it seems unrelated
+[29:01] to circles, there's always going to be
+[29:02] some connection to circles hiding there.
+[29:04] I think whenever you see cross-entropy
+[29:06] pop up, there will be a way to connect
+[29:08] it to compression.
+[29:10] And in the case of language models,
+[29:11] we've already teed things up for how to
+[29:13] make that connection a little bit more
+[29:14] tight
+[29:15] >> [music]
+[29:15] >> by describing the loss function as the
+[29:17] average information per token from the
+[29:19] model's perspective.
+[29:21] The next step from here is to explain
+[29:23] how it's possible to turn a general
+[29:25] predictor into a compressor. For
+[29:27] instance, turning a language model, this
+[29:29] prediction machine, into a language
+[29:31] compressor. More specifically, one where
+[29:34] the number of bits that you use to
+[29:35] represent a piece of text will
+[29:37] approximately match the information
+[29:39] content of that text from the model's
+[29:41] perspective. It's actually very
+[29:43] surprising this is even possible.
+[29:44] There's one very visual and very
+[29:46] beautiful compression algorithm showing
+[29:48] how to do exactly this that you and I
+[29:49] are going to dig into in the next part.
+[29:51] And once you understand this, it makes
+[29:53] clear how using cross-entropy loss is
+[29:56] actually equivalent to training the
+[29:58] model to be the best possible text
+[30:00] compressor. This, in turn, gives us a
+[30:02] nice hill to stand on where we can look
+[30:04] over the landscape and assess that
+[30:06] thought-provoking phrase, "Compression
+[30:08] is intelligence," head-on.
+[30:12] I do want to add one final footnote to
+[30:13] this video because it would be a shame
+[30:15] not to at least quickly explain a
+[30:17] related concept called KL divergence,
+[30:19] which you also see all the time littered
+[30:21] throughout machine learning papers.
+[30:23] Before I jump into that, I want to make
+[30:25] a very quick plug for 3Blue1Brown Talent
+[30:27] cuz there's actually a puzzle on that
+[30:28] page that is directly related to KL
+[30:31] divergence. For context, this is
+[30:33] something like a virtual career fair
+[30:34] that I've put together this year where
+[30:36] the premise is to have a set of
+[30:37] partnered organizations that are
+[30:39] interesting places to work, who are also
+[30:41] keen to hire the kinds of people like
+[30:43] you. People who watch videos about
+[30:45] things like the relationship between
+[30:46] compression and intelligence. One of the
+[30:48] main features of that page is a set of
+[30:50] interviews that I did with the various
+[30:52] teams, which I think is just a much
+[30:54] better way to let you get to know the
+[30:55] culture of a company than trying to just
+[30:57] read a generic jobs page. But another
+[30:59] thing you'll find is that many companies
+[31:01] there have featured challenges
+[31:03] specifically for this audience, where
+[31:05] you are often invited to mention your
+[31:07] solution in an application. Now, this
+[31:09] was not at all planned, but by
+[31:10] happenstance, the challenge that one of
+[31:12] the companies, Doppl, put up there
+[31:14] happens to use the formula for KL
+[31:16] divergence. They didn't know I was
+[31:17] planning this video, so you can take
+[31:19] this as a nice bit of evidence that the
+[31:21] math I'm teaching you here really does
+[31:23] show up out in the real world. This is
+[31:25] just one example, but you can find a
+[31:26] number of other interesting places to
+[31:28] work with nice puzzles and challenges
+[31:30] for you to try out at 3 B 1 B.co/talent.
+[31:35] Okay, so what is KL divergence? Remember
+[31:37] that key property of cross entropy that
+[31:39] I want you to come away remembering, the
+[31:41] fact that it takes on a minimal value
+[31:44] when P and Q are the same, and that that
+[31:46] minimum is equal to the entropy of P.
+[31:49] This makes it very natural to want to
+[31:50] give a name to describe the difference
+[31:52] between these two values. And indeed,
+[31:55] this difference has the special name, it
+[31:56] is the Kullback-Leibler divergence,
+[31:58] commonly abbreviated to KL divergence.
+[32:01] In the language of compression, you
+[32:03] would think of it as describing how many
+[32:05] bits per symbol are you wasting by using
+[32:07] a poorly optimized code. For example, in
+[32:10] our robot case, if you take the bits per
+[32:13] symbol in the unoptimized case minus the
+[32:15] bits per symbol in the optimized case,
+[32:17] that difference gives you the KL
+[32:19] divergence between the two
+[32:20] distributions. It's specifically telling
+[32:22] you how wasteful you are.
+[32:24] In the machine learning setting, KL
+[32:26] divergence [music] acts as a kind of
+[32:27] distance measure between distributions.
+[32:29] It's zero when both of them are the
+[32:31] same, but it grows as they differ. It's
+[32:34] not exactly a difference though, because
+[32:35] it's asymmetric. The KL divergence of Q
+[32:38] relative to P is not the same as that of
+[32:41] P relative to Q. To cap off today, I
+[32:43] want to leave you with three things to
+[32:45] ponder related to this expression. The
+[32:47] first one is easy, which is how when you
+[32:48] see it in practice, it often comes up in
+[32:50] this more compact form, and I just want
+[32:52] you to convince yourself that these two
+[32:54] expressions really are the same. The
+[32:55] compact form hides the fact that it's
+[32:57] really just a difference between cross
+[32:59] entropy and entropy, but it is more
+[33:00] succinct. Secondly, I've been showing
+[33:02] this diagram, a variant on our cross
+[33:04] entropy diagram. I want to see if you
+[33:06] can take a moment to convince yourself
+[33:08] in what sense this is representing our
+[33:10] expression. And third, I mentioned that
+[33:12] when you distill a large model into a
+[33:14] smaller one, you use the cross entropy
+[33:16] between their distributions as a loss
+[33:18] function. I want you to ask yourself
+[33:20] what would happen if instead you used
+[33:21] the KL divergence.
+[33:23] >> [music]
+[33:23] >> After all, if the KL divergence is like
+[33:25] a distance measure, wouldn't this be a
+[33:26] more natural choice?
+[33:33] >> [music]
+[33:38] [music]
+[33:44] [music]

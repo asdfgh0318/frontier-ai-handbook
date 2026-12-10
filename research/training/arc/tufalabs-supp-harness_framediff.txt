@@ -1,0 +1,192 @@
+
+framediff: a frame as a short edit script | Tufa Labs ARC Prize 2026
+ Tufa Labs ARC Prize 2026
+ framediff: a frame as a short edit script
+Supplementary material for our ARC3 writeup. This material was written by AI agents and human reviewed. An overview lists all our supplementary material.
+framediff takes two 64×64 ARC3 frames and writes the difference as a short block of numpy that the model can read and the harness can run. It is the component behind the “scene decomposition” part of the ARC3 harness. This page specifies it completely. The ARC3 harness says when it is called and what the model is told.
+It holds no agent and no game: two frames in, a block of code out. It came from a larger scene-decomposition project and keeps that project’s three ideas: reconcile two frames with the cheapest edit, use bit costs as a prior, and emit code that checks itself. The sprite library was left out. There is no scene, and the vocabulary is slices of the frame.
+The approach follows the minimum description length principle: every edit has a price, and the search looks for the cheapest script. We chose code as the output format after reading our agent’s own world models. Of 466 world_model.py versions with a readable render, 62% started from a copy of the opening frame and painted on top, so g[dst] = a[src] is the model’s own idiom.
+Conventions
+ A frame is a 64×64 int8 array of colours 0–15, written row first.
+ A wildcard, −1, means “any colour”. A start frame may hold wildcards, since a model’s render uses them where it declines to predict. A wildcard stays a wildcard through every edit, costs nothing and is neither right nor wrong. The target of explain may not hold any.
+ All rectangles are half-open: row0:row1, col0:col1.
+ In a block, a is the start frame, b the target and g the board being edited. a and b can be any expression, for example history[-2].frame.grid, and g is a plain name.
+ A block may call two helpers, which the harness preloads: from_ascii_grid(text), and bresenham_line(grid, start, end, color), which sets the cells of a Bresenham line in place.
+ Search is a deterministic function of its inputs, apart from a time limit that can end it early.
+Interface
+Decomposer.decompose(a, b) returns a Transform: NoOp if the frames agree on all non-wildcard cells, otherwise a Composite.
+Decomposer.explain(sources, target, target_name, intermediate_name="g", deadline=None) takes named start frames and returns the cheapest one’s script as a block. Each Source has a name (the expression the block reads it under), a frame and a handicap. The lowest cost plus handicap wins, and the earlier source wins a tie. Only the chosen script is written as code, whatever it costs. The result carries source, transform, code, over_budget (cost above max_bits), each source’s cost, and timed_out.
+Decomposer.explain_animation(before, frames, before_name, frame_name, stride=None, max_chars=5000, list_name="anim", board_name="g", deadline=None) writes a block that rebuilds an animation (see below). frame_name contains {k} where the frame index goes.
+The search’s parameters and their shipped values:
+ Parameter | 
+ Value | 
+ Meaning | 
+ plain_shifts | 
+ 6 | 
+ Shifts shortlisted per step for the plain (unmirrored, unturned) variant | 
+ shifts_per_variant | 
+ 3 | 
+ Shifts shortlisted per step for each of the seven other variants; twice this many components also get their own shifts | 
+ hole_shifts | 
+ 3 | 
+ How many of the best fills are read as holes a sprite left | 
+ lookahead | 
+ 2 | 
+ Candidates tried one step further before choosing (1 is plain greedy) | 
+ animation_lookahead | 
+ 1 | 
+ The same inside an animation | 
+ carve_tries | 
+ 3 | 
+ Transforms tried as a way to shrink a paste | 
+ max_bits | 
+ 150 | 
+ Cost above which explain flags a script as over budget | 
+ animation_max_bits | 
+ 50 | 
+ Cost above which one animation frame is taken as it is | 
+ time_limit_s | 
+ 180 | 
+ Search time for one call. The seal sets 300 | 
+ move_distance_cost | 
+ 1/128 | 
+ Bits per cell a copy or move travels, rows plus columns | 
+ object_moves | 
+ on | 
+ Objects matched across the frames become candidates | 
+ animation_patterns | 
+ on | 
+ Runs of animation frames are written as loops | 
+The transforms
+Each transform does three things: performs itself on a frame, writes itself as numpy, and prices itself.
+ Transform | 
+ Fields | 
+ Cost | 
+ Lines it writes | 
+ SetPixel | 
+ row, col, color | 
+ 4 | 
+ g[3, 4] = 7 | 
+ FillRect | 
+ rectangle, color | 
+ 6 | 
+ g[1:3, 2:9] = 4 | 
+ AsciiGrid (paste, H×W) | 
+ row0, col0, rows | 
+ 8 + H·W | 
+ g[5:7, 6:9] = from_ascii_grid("""…""") | 
+ Recolour | 
+ rectangle, old, new | 
+ 10 | 
+ g[0:64, 0:32][g[0:64, 0:32] == 2] = 9 | 
+ BlockCopy | 
+ rectangle, src_row, src_col, rot, flip, clear | 
+ 10, or 18 if mirrored or turned | 
+ see below | 
+ MaskedMove | 
+ rectangle, src_row, src_col, colors, rot, flip, clear | 
+ 14, or 22 if mirrored or turned | 
+ see below | 
+ Line | 
+ start, end, color | 
+ 12 | 
+ bresenham_line(g, (1, 1), (6, 9), 3) | 
+ Composite | 
+ transforms | 
+ sum | 
+ each part’s lines, in order | 
+ NoOp | 
+   | 
+ 0 | 
+ the assert alone | 
+BlockCopy fills its rectangle from the block of the start frame whose top-left cell is (src_row, src_col). A copy always reads a, never the board being edited. With flip, the block goes through np.fliplr, then np.rot90(…, rot). If clear is set the copy is a move: its old place is set to that colour first. Moves and copies cost the same, because a game’s mover leaves background behind and pricing that would push the search back to worse descriptions.
+MaskedMove moves one object: only the cells of colors inside the box move. It carries an object over a floor that a plain box copy would drag along.
+A whole block for one move, one fill and one cell reads:
+g = a.copy()
+g[10:14, 10:14] = 5 # cleared behind the move below
+g[10:14, 16:20] = a[10:14, 10:14] # moved right 6
+g[0:2, 50:64] = 9
+g[60, 60] = 2
+assert (g == b).all()
+A masked move reads mask = a[10:14, 10:14] == 8 # the colour-8 shape followed by g[10:14, 16:20][mask] = 8 # moved right 6 (colors: 8). A turned copy reads g[10:14, 16:20] = np.rot90(np.fliplr(a[10:14, 10:14]), 1). Copies and moves in a block returned by explain are annotated with the colours their line actually changes, as (colors: 8).
+Wildcards in a block. If the start frame holds wildcards, a line g[a == -1] = b[a == -1] # resolve wildcards comes before the assert.
+Every block tests itself. Before a block is returned, it is executed on two probe frames: a seeded random frame, where a wrong shift, turn or mirror changes almost everything, and a banded frame (4·row + col) mod 16, where every 4×4 window holds every colour so a small recolour finds its colour. With wildcards, a third frame is the random one with 10% of its cells set to −1. The block must reach what transform reaches and must not write to its start frame.
+Why these costs. Costs are declared per kind and are not derived from an encoding. Their one job is the ordering that makes the search reach for the edit a person would name. There is no residual transform: whatever the search leaves becomes single cells at 4 each, and that fallback is what everything else is priced against. A turned copy costs 18, more than a move plus a fill. At 14, a sprite moving by its own size inside a strip was cheaper to describe as the strip turned in place. The distance cost exists for one tie: a one-colour block moved left or up by less than its size can be written as the block moving or as its trailing strip jumping across it, at the same price. Pricing distance makes the shorter move win in every direction.
+The objective
+A candidate’s gain is the cells it makes right minus the cells it makes wrong, with wildcards counting for neither. Every candidate is scored on
+score = cost − 4 · gain
+which is the change in the whole script’s length with the single-cell fallback priced in. Breakage costs exactly what repairing it costs. The search takes the lowest score each step, and stops when none is below zero. A candidate is a short list of transforms, because what a person weighs as one edit has to be scored as one. Anything still wrong at the end is set cell by cell.
+The search may only prefer a lower cost. No part of it sidesteps the cost to reach a script that reads better; if the cheapest script reads badly, the costs change, not the search.
+One step of the search
+Let wrong be the live cells where the board differs from the target, and let the working box be their bounding box. Candidates are generated in this order, which also settles ties.
+1. Shortlist the shifts. Copying at shift (sr, sc) means target[r, c] comes from variant[r − sr, c − sc]. The eight variants are the mirrored and turned versions of the whole start frame, since a turned sub-block is a sub-block of the turned frame. For all shifts at once, the number of wrong cells a shift would fix is the cross-correlation of each colour’s plane in the variant with the same colour’s plane of the wrong cells of the target, summed over colours. This is computed by FFT at size 128 so shifts from −63 to 63 do not wrap. The shortlist contains:
+ the best plain_shifts shifts for the plain variant, and the best shifts_per_variant for each other variant;
+ for each of the 2 · shifts_per_variant largest 8-connected components of wrong cells, the two plain shifts that best reproduce the component’s whole bounding box, right cells included. A small mover otherwise loses the count to larger changes.
+Duplicates are removed. A shortlist can miss a cheaper copy, but it never chooses a costlier one, because each shift is scored exactly.
+2. Build a gain map for each rectangular candidate, over the working box:
+ Candidate | 
+ Generated when | 
+ Gain per cell | 
+ Fill with colour c | 
+ c is the target colour of at least 2 wrong cells | 
+ (target == c)·live − right | 
+ Recolour old → new | 
+ that pair occurs on at least 3 wrong cells | 
+ (board == old)·live · ((target == new) − (target == old)) | 
+ Copy at a shortlisted shift | 
+ it would fix at least 3 cells (5 if mirrored or turned) | 
+ (source == target)·live − right; cells whose source is off the frame get −(64·64·4) so no rectangle can span them | 
+ Paste | 
+ 4 · (wrong cells in the box) > 8 | 
+ 4·wrong − 1 | 
+Here right marks live cells already correct. The thresholds are the smallest gain at which a transform of that cost can score below zero.
+3. Take each map’s maximum-sum subrectangle, exactly, by 2D Kadane. Each map is first cropped to the bounding box of its positive cells, which is what makes small changes cheap, and maps sharing a box are searched together. Every span of rows is summed into a strip, and Kadane’s run over the columns is vectorised over all strips. A run restarts when its sum drops to zero or below, and a better sum must be strictly better, so a rectangle never grows by zero-gain cells.
+4. Turn the rectangles into candidates.
+ A copy is offered as a move when that gains. First, a plain copy is shrunk: for each colour it writes, the bounding box of its other written cells is tried as a move leaving that colour behind, and the smallest with at least the copy’s gain replaces it. Otherwise the colour that makes most of the copy’s old place right is tried as the clear colour, and the move replaces the copy only if it gains strictly more.
+ A move of a one-colour block onto a one-colour place reads either way round. The reading that leaves the more common colour behind, by counts in the start frame, is used.
+ A paste is carved before it is proposed, because a paste’s price grows with its area and a cell inside one costs 1 where a cell alone costs 4, so a paste absorbs whatever lies beside its content. The carve_tries best non-paste candidates confined to the paste’s rectangle are each tried, followed by covering what they leave with pastes (maximum-sum rectangles of the paste map, while a paste beats single cells). The best replaces the plain paste if its score is lower. Any paste that results is carved in turn. Cells that would be left to single-cell edits stay wrong for the search to reach later, and are not counted in the gain.
+5. Look for holes. A fill’s rectangle may be the hole a sprite left. The best hole_shifts fills by score are used as a mask: the two plain shifts under which the start frame’s cells in that mask land on the most wrong cells they make right are added as extra copy candidates. This is what finds a mover on a frame whose background matches at dozens of shifts.
+6. Try lines. Each 8-connected component of at least 4 wrong cells that the target paints in one colour is tried as a line between its extreme cells (first and last in row order, and in column order), each way round, since a line and its reverse can differ by a cell on some slopes.
+7. Add object moves, when that run has them on, except inside a paste’s own rectangle. A piece is a 4-connected component of one colour touching a cell the two frames disagree on, of at most 400 cells. A start piece and a target piece match when they have one colour and one shape, the target’s turned or mirrored included. Within a group of identical pieces (up to 40), the nearest are paired first. Each match that moved proposes a MaskedMove, cleared to the colour the target shows most where the piece left. Touching pieces of several colours that moved by one offset are proposed together as one object. A proposal is only made where the colour mask picks out the object exactly, meaning the box holds no other cell of those colours. At most 48 proposals are made, nearest first, and each is scored like any candidate on the board as it stands.
+8. Rank and choose. Candidates scoring below zero are sorted by score, ties in generation order. The best lookahead candidates are each applied to a copy of the board, and the best follow-up candidate’s score is added, reusing the parent’s shift shortlist since one edit hardly moves it. The lowest two-step total wins, ties to the parent’s order.
+Complete runs
+A full decomposition is the cheapest of up to six greedy runs. Each is abandoned once its cost reaches the best script so far, so a later run must be strictly cheaper to replace it.
+ Three kinds of run, in order: plain shifts only; every mirrored and turned variant; every variant plus object moves.
+ Each is made first with the distance price and then without. Scripts from unpriced runs are re-priced before being compared.
+A turned copy that fixes two things at once wins a step and can lead a run to a costlier script than the plain moves it displaced, so taking the minimum of the runs means a script is never costlier for having more options available.
+Time. One explain or explain_animation call searches for at most time_limit_s, across every source and stride, or until a deadline the caller passes. The clock is read after every greedy step. A call that reaches it reports timed_out and keeps the best it found: a script the clock did not stop is exact, if perhaps costlier than a whole search would have found. If no source’s search came back, it returns over budget with no script.
+Over 300 transitions sampled from a recorded run, the median script cost was 16 bits from the previous frame and 50 from the level’s opening frame. Median search time was 53 ms and 199 ms respectively, and the slowest were 698 ms and 1,774 ms. The previous frame was the cheaper description for 92% of transitions.
+Animations
+An animation is one block that builds its frames into a dict keyed by frame index, a piece per frame, closed by one assert over the dict:
+anim = {}
+# Frame 0: from history[3].frame.grid
+g = history[3].frame.grid.copy()
+g[40:43, 40:43] = 5
+anim[0] = g.copy()
+# Frame 1: from frame 0
+g[40:43, 40:43] = 8
+anim[1] = g.copy()
+# Frame 2: the same as frame 0
+g = anim[0].copy()
+anim[2] = g.copy()
+# Frame 3: no concise description, taken as it is
+g = history[4].animation_frames[3].grid.copy()
+anim[3] = g.copy()
+assert all((frame == history[4].animation_frames[k].grid).all() for k, frame in anim.items())
+ Stride and length limit. A stride builds every stride-th frame from the frames built before it, and the dict keeps the frames’ own indices. Without a stride, strides 1, 2, 3, 4 and 6 are tried until the block fits max_chars (5,000). Each attempt is abandoned the moment it passes the limit, and the last one tried is written whole. With a stride given, the block is written whole and cutting it is the caller’s business.
+ The board holds the newest built frame. Every piece ends by storing a copy of the board, so a frame built from the one before needs no opening line. Any other source starts with a copy of that source. A piece reads its source under the source’s own name, never the board it is editing.
+ An exact repeat is a copy, found first. A frame that repeats an earlier built frame exactly, from any distance, is a copy of the most recent such, or of the frame before the move if it repeats only that. A copy costs nothing, so nothing is searched.
+ Otherwise the cheapest script wins, among the three built frames just before, most recent first, then the frame before the move. The order only breaks ties. A candidate’s search stops once its script so far is over budget or no cheaper than the best so far, and a candidate whose frame repeats an earlier candidate’s is not searched.
+ Budget per frame. A frame whose script exceeds animation_max_bits is taken as it is, as a copy of the frame under its own name, and later frames build on it as on any other.
+ Checked twice. Every script passes its own self-test on the probe frames, and the whole block is run under plain names against the frames it was given before it is returned.
+Runs written as loops. Once every frame has its piece, three kinds of run are looked for, and each is written as one loop if that is shorter:
+ Periodic: every frame repeats the frame some distance back, such as a blink (at least 2 frames).
+ Stepped: each frame is built from the one before by the same edit, its numbers moving by a fixed step, such as a bar growing or a slide on a plain floor. These are found in the pieces’ own text.
+ Sliding: one shape of any outline moves over a background that stays put, for at least three frames, by one offset a frame or along any path. These are found in the frames themselves, with the shape matched across two frames as object moves match objects and the background read from the frames around it.
+The runs written are those that save the most characters together, with none overlapping, so a block is never longer for having them. A stride whose pieces pass the length limit is not given up at once: its frames so far are written with their best runs, and it is abandoned only when that block passes the limit by more than the pieces of its last three frames, which a run reaching past them could still absorb. A real stepped run looks like this:
+# Frames 1-6: each from the one before it by the same edit, a step on
+for k in range(1, 7):
+ g[10:63, k + 1:k + 15] = anim[k - 1][10:63, k:k + 14] # copied right 1
+ anim[k] = g.copy()
+Ascii grids
+to_ascii_grid and from_ascii_grid convert a board to one character per cell and back. from_ascii_grid reads every layout the harness prints, with or without row numbers and tabs. The alphabet is a process-wide setting of sixteen characters. In the submission, each colour is shown as a letter, listed in the system prompt.

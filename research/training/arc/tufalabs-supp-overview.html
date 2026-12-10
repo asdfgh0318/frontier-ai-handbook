@@ -1,0 +1,139 @@
+<!DOCTYPE html>
+<html lang="en-US">
+  <head>
+    <meta charset="UTF-8">
+    <meta http-equiv="X-UA-Compatible" content="IE=edge">
+    <meta name="viewport" content="width=device-width, initial-scale=1">
+
+<!-- Begin Jekyll SEO tag v2.8.0 -->
+<title>Supplementary material | Tufa Labs ARC Prize 2026</title>
+<meta name="generator" content="Jekyll v3.10.0" />
+<meta property="og:title" content="Supplementary material" />
+<meta property="og:locale" content="en_US" />
+<meta name="description" content="Supplementary material for our ARC Prize 2026 writeups and paper" />
+<meta property="og:description" content="Supplementary material for our ARC Prize 2026 writeups and paper" />
+<link rel="canonical" href="https://tufalabs.github.io/arc-writeups/supplementary/overview.html" />
+<meta property="og:url" content="https://tufalabs.github.io/arc-writeups/supplementary/overview.html" />
+<meta property="og:site_name" content="Tufa Labs ARC Prize 2026" />
+<meta property="og:type" content="website" />
+<meta name="twitter:card" content="summary" />
+<meta property="twitter:title" content="Supplementary material" />
+<script type="application/ld+json">
+{"@context":"https://schema.org","@type":"WebPage","description":"Supplementary material for our ARC Prize 2026 writeups and paper","headline":"Supplementary material","url":"https://tufalabs.github.io/arc-writeups/supplementary/overview.html"}</script>
+<!-- End Jekyll SEO tag -->
+
+    <link rel="stylesheet" href="/arc-writeups/assets/css/style.css?v=2680c7ecd448b4b31dba1a66078fa675fa12313f">
+    <!-- start custom head snippets, customize with your own _includes/head-custom.html file -->
+
+<!-- Setup Google Analytics -->
+
+
+
+<!-- You can set your favicon here -->
+<!-- link rel="shortcut icon" type="image/x-icon" href="/arc-writeups/favicon.ico" -->
+
+<!-- end custom head snippets -->
+
+  </head>
+  <body>
+    <div class="container-lg px-3 my-5 markdown-body">
+      
+      <h1><a href="https://tufalabs.github.io/arc-writeups/">Tufa Labs ARC Prize 2026</a></h1>
+      
+
+      <h1 id="supplementary-material">Supplementary material</h1>
+
+<p>Supplementary material for our <a href="https://www.kaggle.com/competitions/arc-prize-2026-arc-agi-2/writeups/general-approaches-now-beat-domain-specific-tricks">ARC2 writeup</a>, <a href="https://www.kaggle.com/competitions/arc-prize-2026-arc-agi-3/writeups/general-approaches-now-beat-domain-specific-tricks">ARC3 writeup</a> and <a href="https://www.kaggle.com/competitions/arc-prize-2026-paper-track/writeups/general-approaches-now-beat-domain-specific-tricks">paper</a>. This material was written by AI agents and human reviewed.</p>
+
+<p>The writeups and the paper make the main arguments. These pages hold the detail behind them. The code is in <a href="https://github.com/Tufalabs/arc-prize-2026">arc-prize-2026</a>, and our vLLM fork in <a href="https://github.com/Tufalabs/arc-prize-2026-vllm">arc-prize-2026-vllm</a>.</p>
+
+<table>
+  <thead>
+    <tr>
+      <th>Page</th>
+      <th>What it covers</th>
+      <th>Supports</th>
+    </tr>
+  </thead>
+  <tbody>
+    <tr>
+      <td><a href="https://tufalabs.github.io/arc-writeups/supplementary/throughput_and_serving/throughput_and_serving.html">Throughput and serving</a></td>
+      <td>Every serving-side technique in the two submissions that raises the tokens generated within Kaggle’s time limit, and how the speculative drafter was trained</td>
+      <td>ARC2 and ARC3 writeups, paper</td>
+    </tr>
+    <tr>
+      <td><a href="https://tufalabs.github.io/arc-writeups/supplementary/arc2_ablations/arc2_ablations.html">ARC2 ablations</a></td>
+      <td>How much each part of the submitted ARC2 harness contributes to its score, from one combined sweep of simulated 12-hour Kaggle runs</td>
+      <td>ARC2 writeup, paper</td>
+    </tr>
+    <tr>
+      <td><a href="https://tufalabs.github.io/arc-writeups/supplementary/arc3_ablations/arc3_ablations.html">ARC3 ablations</a></td>
+      <td>How much each part of the submitted ARC3 harness contributes to its score, from one combined sweep of simulated 9-hour Kaggle runs</td>
+      <td>ARC3 writeup, paper</td>
+    </tr>
+    <tr>
+      <td><a href="https://tufalabs.github.io/arc-writeups/supplementary/harness_comparisons/harness_comparisons.html">Harness comparisons</a></td>
+      <td>Our harness against Qwen Code and an adaptation of ARC Prize’s Provider Adapter harness, on both ARC2 and ARC3</td>
+      <td>ARC2 and ARC3 writeups, paper</td>
+    </tr>
+    <tr>
+      <td><a href="https://tufalabs.github.io/arc-writeups/supplementary/rl_training/rl_training.html">Reinforcement learning</a></td>
+      <td>ARC2 and ARC3 RL methods, held-out evaluations, actual Kaggle submissions, continuation diagnostics, and Flash-Next comparisons</td>
+      <td>ARC2 and ARC3 writeups, paper</td>
+    </tr>
+    <tr>
+      <td><a href="https://tufalabs.github.io/arc-writeups/supplementary/arc2_example_trace/arc2_example_trace.html">A full ARC2 game</a></td>
+      <td>Everything that passed between our harness and the model while it solved one ARC2 task, including the system prompt</td>
+      <td>ARC2 writeup</td>
+    </tr>
+    <tr>
+      <td><a href="https://tufalabs.github.io/arc-writeups/supplementary/arc3_example_trace/arc3_example_trace.html">A full ARC3 game</a></td>
+      <td>Everything that passed between our harness and the model while it played one game, a simple test game of ours, including the system prompt</td>
+      <td>ARC3 writeup</td>
+    </tr>
+    <tr>
+      <td><a href="https://tufalabs.github.io/arc-writeups/supplementary/arc2_harness_in_action/arc2_harness_in_action.html">The ARC2 harness in action</a></td>
+      <td>Excerpts of the model’s reasoning on five ARC2 tasks: what it worked out, how it used the harness, and where its reasoning broke down</td>
+      <td>ARC2 writeup</td>
+    </tr>
+    <tr>
+      <td><a href="https://tufalabs.github.io/arc-writeups/supplementary/arc3_harness_in_action/arc3_harness_in_action.html">The ARC3 harness in action</a></td>
+      <td>Excerpts of the model’s reasoning on four ARC3 games: what it worked out, how it used the harness, and where its reasoning broke down</td>
+      <td>ARC3 writeup</td>
+    </tr>
+    <tr>
+      <td><a href="https://tufalabs.github.io/arc-writeups/supplementary/game_generation/game_generation.html">How we generated ARC3 games</a></td>
+      <td>How short seeds became playable games, in steps for ideas, specifications and implementation, with the prompts themselves and examples of the games</td>
+      <td>ARC3 writeup, paper</td>
+    </tr>
+    <tr>
+      <td><a href="https://tufalabs.github.io/arc-writeups/supplementary/harness_common/harness_common.html">The harness: common architecture</a></td>
+      <td>The software layers both harnesses share (TAAF, platypus, ullm) and the patterns both agents follow, such as context budgeting and compaction</td>
+      <td>ARC2 and ARC3 writeups</td>
+    </tr>
+    <tr>
+      <td><a href="https://tufalabs.github.io/arc-writeups/supplementary/harness_arc2/harness_arc2.html">The ARC2 harness</a></td>
+      <td>A full specification of our ARC2 agent: its kernel, control loop, audit turn, takes and the rest of its prompts</td>
+      <td>ARC2 writeup</td>
+    </tr>
+    <tr>
+      <td><a href="https://tufalabs.github.io/arc-writeups/supplementary/harness_arc3/harness_arc3.html">The ARC3 harness</a></td>
+      <td>A full specification of our ARC3 agent: its kernel, world model, search, frame descriptions, side turns and the rest of its prompts</td>
+      <td>ARC3 writeup</td>
+    </tr>
+    <tr>
+      <td><a href="https://tufalabs.github.io/arc-writeups/supplementary/harness_framediff/harness_framediff.html">framediff</a></td>
+      <td>The algorithm that describes one frame as a short edit script from another</td>
+      <td>ARC3 writeup</td>
+    </tr>
+  </tbody>
+</table>
+
+
+
+      
+    </div>
+    <script src="https://cdnjs.cloudflare.com/ajax/libs/anchor-js/4.1.0/anchor.min.js" integrity="sha256-lZaRhKri35AyJSypXXs4o6OPFTbTmUoltBbDCbdzegg=" crossorigin="anonymous"></script>
+    <script>anchors.add();</script>
+  </body>
+</html>

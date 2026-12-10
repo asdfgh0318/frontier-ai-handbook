@@ -1,0 +1,355 @@
+/**
+ * @license
+ * Copyright 2025 Google LLC
+ * SPDX-License-Identifier: Apache-2.0
+ */
+
+/**
+ * API types for interacting with Colab's backends.
+ *
+ * This file not only defines the entire Colab API surface area, but also tries
+ * to compartmentalize a lot of the funky intricacies:
+ *
+ * - Several name choices are due to historical reasons and are not ideal.
+ * - Inconsistent naming conventions.
+ * - Different representations for the same thing.
+ * - Overlapping API functionality.
+ * - Non-standard REST APIs.
+ *
+ * This complexity is largely due to the fact that Colab is an older product
+ * that's gone through a ton of change! The APIs were enriched greatly over
+ * time, with only a single frontend (Colab web) in mind. The team is now
+ * working on cleaning up these APIs and it's expected that over time this file
+ * will get smaller and more sensible.
+ */
+
+import { z } from 'zod';
+import { Shape, SubscriptionTier, Variant } from '../../types';
+
+enum ColabGapiSubscriptionTier {
+  UNSPECIFIED = 'SUBSCRIPTION_TIER_UNSPECIFIED',
+  NONE = 'SUBSCRIPTION_TIER_NONE',
+  PRO = 'SUBSCRIPTION_TIER_PRO',
+  PRO_PLUS = 'SUBSCRIPTION_TIER_PRO_PLUS',
+}
+
+enum ColabGapiVariant {
+  UNSPECIFIED = 'VARIANT_UNSPECIFIED',
+  GPU = 'VARIANT_GPU',
+  TPU = 'VARIANT_TPU',
+}
+
+/** Colab supported auth types. */
+export enum AuthType {
+  DFS_EPHEMERAL = 'dfs_ephemeral',
+  AUTH_USER_EPHEMERAL = 'auth_user_ephemeral',
+}
+
+/** Colab supported access token types. */
+export enum AccessTokenType {
+  DFS_EPHEMERAL = 'ACCESS_TOKEN_TYPE_DFS_EPHEMERAL',
+  AUTH_USER_EPHEMERAL = 'ACCESS_TOKEN_TYPE_AUTH_USER_EPHEMERAL',
+}
+
+/**
+ * Normalize the similar but different representations of subscription tiers
+ *
+ * @param tier - the Colab Google API subscription tier.
+ * @returns the normalized subscription tier.
+ */
+function normalizeSubTier(tier: ColabGapiSubscriptionTier): SubscriptionTier {
+  switch (tier) {
+    case ColabGapiSubscriptionTier.PRO:
+      return SubscriptionTier.PRO;
+    case ColabGapiSubscriptionTier.PRO_PLUS:
+      return SubscriptionTier.PRO_PLUS;
+    default:
+      return SubscriptionTier.NONE;
+  }
+}
+
+/**
+ * Normalize the similar but different GAPI representation for the variant.
+ *
+ * @param variant - the Colab Google API variant.
+ * @returns the normalized variant.
+ */
+function normalizeVariant(variant: ColabGapiVariant): Variant {
+  switch (variant) {
+    case ColabGapiVariant.GPU:
+      return Variant.GPU;
+    case ColabGapiVariant.TPU:
+      return Variant.TPU;
+    case ColabGapiVariant.UNSPECIFIED:
+      return Variant.DEFAULT;
+  }
+}
+
+export const Accelerator = z.object({
+  /** The variant of the assignment. */
+  variant: z.enum(ColabGapiVariant).transform(normalizeVariant),
+  /** The assigned accelerator. */
+  models: z
+    .array(z.string().toUpperCase())
+    .optional()
+    .transform((models) => models ?? []),
+});
+
+/**
+ * The schema for top level information about a user's tier, usage and
+ * availability in Colab when CCU consumption info is requested (consumption
+ * fields are required).
+ */
+export const ConsumptionUserInfoSchema = z.object({
+  /** The subscription tier. */
+  subscriptionTier: z
+    .enum(ColabGapiSubscriptionTier)
+    .transform(normalizeSubTier),
+  /** The paid Colab Compute Units balance. */
+  paidComputeUnitsBalance: z.number(),
+  /** The eligible machine accelerators. */
+  eligibleAccelerators: z.array(Accelerator),
+  /** The ineligible machine accelerators. */
+  ineligibleAccelerators: z.array(Accelerator),
+  /**
+   * The current rate of consumption of the user's CCUs (paid or free) based on
+   * all assigned VMs.
+   */
+  consumptionRateHourly: z.number(),
+  /**
+   * The number of runtimes currently assigned when the user's paid CCU balance
+   * is positive.
+   */
+  assignmentsCount: z.number(),
+  /** Free CCU quota information if applicable. */
+  freeCcuQuotaInfo: z
+    .object({
+      /**
+       * Number of tokens remaining in the "USAGE-mCCUs" quota group (remaining
+       * free usage allowance in milli-CCUs).
+       *
+       * Is only defined when there is no paid CCU balance remaining.
+       */
+      // The API is defined in Protobuf and the field is an Int64. The ProtoJSON
+      // format (https://protobuf.dev/programming-guides/json) returns Int64 as
+      // a string so the value needs to be converted to a number. It's not
+      // expected we'll ever fail the `isSafeInteger` check since in practice
+      // the value is << 2^53 - 1 (the max value a number type can safely
+      // represent).
+      remainingTokens: z
+        .string()
+        .optional()
+        .refine(
+          (val) => {
+            if (val === undefined) return true;
+            const num = Number(val);
+            return Number.isSafeInteger(num);
+          },
+          {
+            error: 'Value too large to be a safe integer for JavaScript',
+          },
+        )
+        .transform((val) => (val !== undefined ? Number(val) : undefined)),
+      /** Next free quota refill timestamp (epoch) in seconds. */
+      nextRefillTimestampSec: z.number().optional(),
+    })
+    .optional(),
+});
+/** Colab consumption user information. */
+export type ConsumptionUserInfo = z.infer<typeof ConsumptionUserInfoSchema>;
+
+/** Information about memory usage on a Colab runtime. */
+export const MemorySchema = z
+  .object({
+    /** Total memory available in bytes. */
+    totalBytes: z.number().optional(),
+    /** Free memory available in bytes. */
+    freeBytes: z.number().optional(),
+  })
+  .transform(({ totalBytes, freeBytes }) => ({
+    totalBytes: totalBytes ?? 0,
+    freeBytes: freeBytes ?? 0,
+  }));
+/** Memory usage on a Colab runtime. */
+export type Memory = z.infer<typeof MemorySchema>;
+
+/** Information about a GPU on a Colab runtime. */
+export const GpuInfoSchema = z
+  .object({
+    /** The name of the GPU. */
+    name: z.string().optional(),
+    /** Memory used in bytes. */
+    memoryUsedBytes: z.number().optional(),
+    /** Total memory in bytes. */
+    memoryTotalBytes: z.number().optional(),
+    /** GPU utilization as a percentage (0-1). */
+    gpuUtilization: z.number().optional(),
+    /** Memory utilization as a percentage (0-1). */
+    memoryUtilization: z.number().optional(),
+    /** Whether the GPU has ever been used. */
+    everUsed: z.boolean().optional(),
+  })
+  .transform(({ memoryUsedBytes, memoryTotalBytes, ...rest }) => ({
+    ...rest,
+    memoryUsedBytes: memoryUsedBytes ?? 0,
+    memoryTotalBytes: memoryTotalBytes ?? 0,
+  }));
+/** GPU information on a Colab runtime. */
+export type GpuInfo = z.infer<typeof GpuInfoSchema>;
+
+/** Information about a filesystem on a Colab runtime. */
+export const FilesystemSchema = z
+  .object({
+    /** The label of the filesystem. */
+    label: z.string().optional(),
+    /** Total space on the filesystem in bytes. */
+    totalBytes: z.number().optional(),
+    /** Used space on the filesystem in bytes. */
+    usedBytes: z.number().optional(),
+  })
+  .transform(({ totalBytes, usedBytes, ...rest }) => ({
+    ...rest,
+    totalBytes: totalBytes ?? 0,
+    usedBytes: usedBytes ?? 0,
+  }));
+
+/** Information about a disk on a Colab runtime. */
+export const DiskSchema = z.object({
+  /** The filesystem on the disk. */
+  filesystem: FilesystemSchema.optional().transform(
+    (filesystem) => filesystem ?? { totalBytes: 0, usedBytes: 0 },
+  ),
+});
+/** A disk on a Colab runtime. */
+export type Disk = z.infer<typeof DiskSchema>;
+
+/** The schema for resources (RAM, disk, etc.) on a Colab runtime. */
+export const ResourcesSchema = z.object({
+  /** Memory usage information. */
+  memory: MemorySchema.optional().transform(
+    (memory) => memory ?? { totalBytes: 0, freeBytes: 0 },
+  ),
+  /** Disk usage information. */
+  disks: z.array(DiskSchema),
+  /** GPU information. */
+  gpus: z
+    .array(GpuInfoSchema)
+    .optional()
+    .transform((val) => val ?? []),
+});
+/** Resources on a Colab runtime. */
+export type Resources = z.infer<typeof ResourcesSchema>;
+
+/** OnePlatform API error schema. */
+export const OnePlatformErrorSchema = z.object({
+  /** The error object. */
+  error: z.object({
+    /** The error status code, e.g. 400. */
+    code: z.number(),
+    /** The error message. */
+    message: z.string(),
+    /** The canonical error status, e.g. FAILED_PRECONDITION. */
+    status: z.string(),
+    /** The optional error details. */
+    details: z.array(z.record(z.string(), z.any())).optional(),
+  }),
+});
+/** OnePlatform API error type. */
+export type OnePlatformError = z.infer<typeof OnePlatformErrorSchema>;
+
+/** API error info schema. */
+export const ErrorInfoSchema = z.object({
+  /** The type URL for the error info. */
+  '@type': z.literal('type.googleapis.com/google.rpc.ErrorInfo'),
+  /** The error reason. */
+  reason: z.string(),
+  /** The error domain. */
+  domain: z.string(),
+  /** The optional error metadata. */
+  metadata: z.record(z.string(), z.string()).optional(),
+});
+/** API error info type. */
+export type ErrorInfo = z.infer<typeof ErrorInfoSchema>;
+
+/**
+ * Maps a Colab {@link Variant} to a human-friendly machine type name.
+ *
+ * @param variant - The Colab {@link Variant}.
+ * @returns The human-friendly machine type name.
+ */
+export function variantToMachineType(variant: Variant): string {
+  switch (variant) {
+    case Variant.DEFAULT:
+      return 'CPU';
+    case Variant.GPU:
+      return 'GPU';
+    case Variant.TPU:
+      return 'TPU';
+  }
+}
+/**
+ * Maps a Colab {@link Shape} to a human-friendly machine shape name.
+ *
+ * @param shape - The Colab {@link Shape}.
+ * @returns The human-friendly machine shape name.
+ */
+export function shapeToMachineShape(shape: Shape): string {
+  switch (shape) {
+    case Shape.HIGHMEM:
+      return 'High-RAM';
+    case Shape.STANDARD:
+    default:
+      return 'Standard';
+  }
+}
+
+/** The experiment flags supported by the Colab extension. */
+export enum ExperimentFlag {
+  EnableTelemetry = 'enable_vscode_telemetry',
+  ResourcePollIntervalMs = 'resource_poll_interval_ms',
+  RuntimeVersionNames = 'runtime_version_names',
+}
+
+/** The default values for each experiment flag. */
+export const EXPERIMENT_FLAG_DEFAULT_VALUES: Record<
+  ExperimentFlag,
+  ExperimentFlagValue
+> = {
+  [ExperimentFlag.EnableTelemetry]: false,
+  [ExperimentFlag.ResourcePollIntervalMs]: 10000,
+  [ExperimentFlag.RuntimeVersionNames]: [],
+};
+
+// Define the basic types allowed
+const PrimitiveExperimentFlagValueSchema = z.union([
+  z.string(),
+  z.number(),
+  z.boolean(),
+]);
+const ExperimentFlagValueSchema = z.union([
+  PrimitiveExperimentFlagValueSchema,
+  z.array(PrimitiveExperimentFlagValueSchema),
+]);
+/** The type for the value of an experiment flag. */
+export type ExperimentFlagValue = z.infer<typeof ExperimentFlagValueSchema>;
+
+/** The schema for the experiment state response. */
+export const ExperimentStateSchema = z.object({
+  /** The map of experiment flags. */
+  experiments: z
+    .record(z.string(), ExperimentFlagValueSchema.optional())
+    .transform((val) => {
+      /** Filter out entries where the value is undefined */
+      const validKeys = new Set(Object.values(ExperimentFlag) as string[]);
+      const entries = Object.entries(val).filter(([k, v]) => {
+        return v !== undefined && validKeys.has(k);
+      });
+
+      return new Map(entries) as Map<ExperimentFlag, ExperimentFlagValue>;
+    })
+    .optional(),
+  /** The selected experiment IDs. */
+  selectedIds: z.array(z.number()).optional(),
+});
+/** The experiment state response. */
+export type ExperimentState = z.infer<typeof ExperimentStateSchema>;

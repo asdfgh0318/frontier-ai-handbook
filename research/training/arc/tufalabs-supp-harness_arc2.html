@@ -1,0 +1,458 @@
+<!DOCTYPE html>
+<html lang="en-US">
+  <head>
+    <meta charset="UTF-8">
+    <meta http-equiv="X-UA-Compatible" content="IE=edge">
+    <meta name="viewport" content="width=device-width, initial-scale=1">
+
+<!-- Begin Jekyll SEO tag v2.8.0 -->
+<title>The ARC2 harness | Tufa Labs ARC Prize 2026</title>
+<meta name="generator" content="Jekyll v3.10.0" />
+<meta property="og:title" content="The ARC2 harness" />
+<meta property="og:locale" content="en_US" />
+<meta name="description" content="Supplementary material for our ARC Prize 2026 writeups and paper" />
+<meta property="og:description" content="Supplementary material for our ARC Prize 2026 writeups and paper" />
+<link rel="canonical" href="https://tufalabs.github.io/arc-writeups/supplementary/harness_arc2/harness_arc2.html" />
+<meta property="og:url" content="https://tufalabs.github.io/arc-writeups/supplementary/harness_arc2/harness_arc2.html" />
+<meta property="og:site_name" content="Tufa Labs ARC Prize 2026" />
+<meta property="og:type" content="website" />
+<meta name="twitter:card" content="summary" />
+<meta property="twitter:title" content="The ARC2 harness" />
+<script type="application/ld+json">
+{"@context":"https://schema.org","@type":"WebPage","description":"Supplementary material for our ARC Prize 2026 writeups and paper","headline":"The ARC2 harness","url":"https://tufalabs.github.io/arc-writeups/supplementary/harness_arc2/harness_arc2.html"}</script>
+<!-- End Jekyll SEO tag -->
+
+    <link rel="stylesheet" href="/arc-writeups/assets/css/style.css?v=2680c7ecd448b4b31dba1a66078fa675fa12313f">
+    <!-- start custom head snippets, customize with your own _includes/head-custom.html file -->
+
+<!-- Setup Google Analytics -->
+
+
+
+<!-- You can set your favicon here -->
+<!-- link rel="shortcut icon" type="image/x-icon" href="/arc-writeups/favicon.ico" -->
+
+<!-- end custom head snippets -->
+
+  </head>
+  <body>
+    <div class="container-lg px-3 my-5 markdown-body">
+      
+      <h1><a href="https://tufalabs.github.io/arc-writeups/">Tufa Labs ARC Prize 2026</a></h1>
+      
+
+      <h1 id="the-arc2-harness">The ARC2 harness</h1>
+
+<p>Supplementary material for our <a href="https://www.kaggle.com/competitions/arc-prize-2026-arc-agi-2/writeups/general-approaches-now-beat-domain-specific-tricks">ARC2 writeup</a>. This material was written by AI agents and human reviewed. An <a href="https://tufalabs.github.io/arc-writeups/supplementary/overview.html">overview</a> lists all our supplementary material.</p>
+
+<p>This page specifies the agent we submitted to ARC2, the <em>duck</em>, in enough detail to rebuild it. It assumes the <a href="https://tufalabs.github.io/arc-writeups/supplementary/harness_common/harness_common.html">common architecture</a>: how games are hosted, what a slot is, how the conversation and kernel are managed, and how compaction works. Serving is in <a href="https://tufalabs.github.io/arc-writeups/supplementary/throughput_and_serving/throughput_and_serving.html">Throughput and serving</a>. The system prompt is in the <a href="https://tufalabs.github.io/arc-writeups/supplementary/arc2_example_trace/arc2_example_trace.html">example trace</a>, with the rest of the prompt text in <a href="#appendix-the-rest-of-the-model-visible-text">the appendix</a>.</p>
+
+<p>The code is in <a href="https://github.com/Tufalabs/arc-prize-2026/tree/main/arc2/packages/duck"><code class="language-plaintext highlighter-rouge">arc2/packages/duck</code></a>: the submitted settings in <a href="https://github.com/Tufalabs/arc-prize-2026/blob/main/arc2/packages/duck/src/duck/presets.py"><code class="language-plaintext highlighter-rouge">presets.py</code></a>, the model-visible text in <a href="https://github.com/Tufalabs/arc-prize-2026/blob/main/arc2/packages/duck/src/duck/prompts.py"><code class="language-plaintext highlighter-rouge">prompts.py</code></a>, the control loop in <a href="https://github.com/Tufalabs/arc-prize-2026/blob/main/arc2/packages/duck/src/duck/agent.py"><code class="language-plaintext highlighter-rouge">agent.py</code></a>, the takes in <a href="https://github.com/Tufalabs/arc-prize-2026/blob/main/arc2/packages/duck/src/duck/multi_take.py"><code class="language-plaintext highlighter-rouge">multi_take.py</code></a>, and the kernel in <a href="https://github.com/Tufalabs/arc-prize-2026/blob/main/arc2/packages/duck/src/duck/python_tool.py"><code class="language-plaintext highlighter-rouge">python_tool.py</code></a> and <a href="https://github.com/Tufalabs/arc-prize-2026/blob/main/arc2/packages/duck/src/duck/kernel_code.py"><code class="language-plaintext highlighter-rouge">kernel_code.py</code></a>.</p>
+
+<h2 id="the-shape-of-a-game">The shape of a game</h2>
+
+<p>One ARC task is one game. The model is shown the puzzle as pictures, gets the same puzzle as numpy arrays in a persistent Python kernel, and answers by assigning into a variable in that kernel. A game has up to ten independent <strong>takes</strong> (the writeup and the ablations call them <em>passes</em>), each a complete fresh attempt, and the takes are combined into one answer.</p>
+
+<p>Within one take:</p>
+
+<ol>
+  <li><strong>Setup.</strong> Start a kernel, bind the task into it and send the task prompt.</li>
+  <li><strong>Work.</strong> The model reasons and makes tool calls, for as long as it wants. After <strong>every</strong> <code class="language-plaintext highlighter-rouge">python</code> call the harness reads <code class="language-plaintext highlighter-rouge">test_out</code> back and submits what stands.</li>
+  <li><strong>Stop or continue.</strong> The take continues until a reply makes no tool call and the answer is complete. A reply that ends with an incomplete answer gets a repair prompt.</li>
+  <li><strong>Audit.</strong> Where the take would stop with its answer standing, it gets one audit turn, then ends at its next stop.</li>
+</ol>
+
+<p>There is no submit tool and no terminal move: the take ends when the model stops asking for tools, and whatever stands is the answer.</p>
+
+<h2 id="the-submitted-configuration">The submitted configuration</h2>
+
+<p>The agent is <code class="language-plaintext highlighter-rouge">TieredTakeDuck.build(environment="kaggle-4xl4")</code>, unmodified. Every take has the same configuration.</p>
+
+<table>
+  <thead>
+    <tr>
+      <th>Setting</th>
+      <th>Value</th>
+    </tr>
+  </thead>
+  <tbody>
+    <tr>
+      <td>Model and effort</td>
+      <td>Qwen3.8-Flash-Next (the ARC2 REAP-307 prune), <code class="language-plaintext highlighter-rouge">xhigh</code></td>
+    </tr>
+    <tr>
+      <td>Sampling, all phases</td>
+      <td>temperature 0.8, top-p 1.0, top-k 194, no presence penalty</td>
+    </tr>
+    <tr>
+      <td>Reply cap</td>
+      <td>24,576 tokens</td>
+    </tr>
+    <tr>
+      <td>Context window</td>
+      <td>73,728 tokens</td>
+    </tr>
+    <tr>
+      <td>Prompt budget</td>
+      <td>48,640 (window − reply cap − 512)</td>
+    </tr>
+    <tr>
+      <td>Compaction</td>
+      <td><code class="language-plaintext highlighter-rouge">summarize</code>, target 4,608 tokens, no thinking, tail without reasoning</td>
+    </tr>
+    <tr>
+      <td>Takes per game</td>
+      <td>up to 10</td>
+    </tr>
+    <tr>
+      <td>Slots</td>
+      <td>64</td>
+    </tr>
+    <tr>
+      <td>Game start gap</td>
+      <td>10 s</td>
+    </tr>
+    <tr>
+      <td>Token budget per game</td>
+      <td>None on Kaggle; the clock and the ranking bound it</td>
+    </tr>
+    <tr>
+      <td>Python call time limit</td>
+      <td>90 s</td>
+    </tr>
+    <tr>
+      <td>Tool output cap</td>
+      <td>2,425 tokens, enforced as 9,700 characters</td>
+    </tr>
+    <tr>
+      <td>Kernel address-space limit</td>
+      <td>8 GiB</td>
+    </tr>
+    <tr>
+      <td>Game process memory limit</td>
+      <td>32 GiB</td>
+    </tr>
+    <tr>
+      <td>Grid presentation</td>
+      <td>Images only, <code class="language-plaintext highlighter-rouge">image_scale</code> 4, no gridlines, no colour legend, each grid separate</td>
+    </tr>
+    <tr>
+      <td>Text grids in prompts</td>
+      <td>Off</td>
+    </tr>
+    <tr>
+      <td><code class="language-plaintext highlighter-rouge">check</code></td>
+      <td>Optional (<code class="language-plaintext highlighter-rouge">ENABLED</code>), prints its report on a pass</td>
+    </tr>
+    <tr>
+      <td><code class="language-plaintext highlighter-rouge">show</code></td>
+      <td>On, at most 6 per call</td>
+    </tr>
+    <tr>
+      <td>Changed answers shown</td>
+      <td>On</td>
+    </tr>
+    <tr>
+      <td>File tools</td>
+      <td><code class="language-plaintext highlighter-rouge">view_file</code>, <code class="language-plaintext highlighter-rouge">str_replace</code>, <code class="language-plaintext highlighter-rouge">create_file</code></td>
+    </tr>
+    <tr>
+      <td>Audit turn</td>
+      <td>On, with a confidence question</td>
+    </tr>
+    <tr>
+      <td>Malformed retries, nudges</td>
+      <td>3, 1</td>
+    </tr>
+    <tr>
+      <td>Engine stall watchdog</td>
+      <td>Off</td>
+    </tr>
+  </tbody>
+</table>
+
+<h2 id="the-kernel">The kernel</h2>
+
+<p>The kernel is a real Python process, sandboxed against reaching our own source. Its prelude:</p>
+
+<ul>
+  <li>sets <code class="language-plaintext highlighter-rouge">OPENBLAS_NUM_THREADS=1</code> and <code class="language-plaintext highlighter-rouge">OMP_NUM_THREADS=1</code> before numpy loads;</li>
+  <li>installs the sandbox first, before any name the model might use exists;</li>
+  <li>imports numpy as <code class="language-plaintext highlighter-rouge">np</code> with <code class="language-plaintext highlighter-rouge">np.set_printoptions(legacy='1.25')</code>, so printed rows read <code class="language-plaintext highlighter-rouge">[5, 5, 5]</code> and not <code class="language-plaintext highlighter-rouge">[np.int8(5), …]</code>;</li>
+  <li>imports <code class="language-plaintext highlighter-rouge">collections</code>, <code class="language-plaintext highlighter-rouge">copy</code>, <code class="language-plaintext highlighter-rouge">functools</code>, <code class="language-plaintext highlighter-rouge">itertools</code>, <code class="language-plaintext highlighter-rouge">json</code>, <code class="language-plaintext highlighter-rouge">math</code>, <code class="language-plaintext highlighter-rouge">os</code>, <code class="language-plaintext highlighter-rouge">re</code>, <code class="language-plaintext highlighter-rouge">sys</code>, and <code class="language-plaintext highlighter-rouge">Counter</code>, <code class="language-plaintext highlighter-rouge">defaultdict</code>, <code class="language-plaintext highlighter-rouge">deque</code>;</li>
+  <li>puts the working directory last on <code class="language-plaintext highlighter-rouge">sys.path</code>, so a model’s file cannot shadow a module the prelude imports.</li>
+</ul>
+
+<p><strong>The task’s names.</strong></p>
+
+<div class="language-python highlighter-rouge"><div class="highlight"><pre class="highlight"><code><span class="n">train_in</span> <span class="o">=</span> <span class="p">[</span><span class="n">np</span><span class="p">.</span><span class="n">array</span><span class="p">(...,</span> <span class="n">dtype</span><span class="o">=</span><span class="n">np</span><span class="p">.</span><span class="n">int8</span><span class="p">),</span> <span class="p">...]</span>     <span class="c1"># read-only arrays
+</span><span class="n">train_out</span> <span class="o">=</span> <span class="p">[...]</span>                                  <span class="c1"># read-only arrays
+</span><span class="n">test_in</span> <span class="o">=</span> <span class="p">[...]</span>                                    <span class="c1"># read-only arrays
+</span><span class="n">test_out</span> <span class="o">=</span> <span class="p">[[</span><span class="bp">None</span><span class="p">]</span> <span class="o">*</span> <span class="mi">2</span> <span class="k">for</span> <span class="n">_</span> <span class="ow">in</span> <span class="n">test_in</span><span class="p">]</span>           <span class="c1"># the model writes here
+</span></code></pre></div></div>
+
+<p>The arrays are read-only, so a function that writes into its input raises on the line that writes instead of silently changing the task. The lists holding them are the model’s to rebind.</p>
+
+<p><strong><code class="language-plaintext highlighter-rouge">ascii_grid(arr)</code></strong> renders a 2-D array as digit rows, each prefixed with its index and a tab.</p>
+
+<p><strong><code class="language-plaintext highlighter-rouge">check(fn)</code></strong> evaluates a candidate rule over immutable private snapshots of the training pairs, so a model that mutates the public arrays cannot corrupt its oracle.</p>
+
+<ul>
+  <li>Each <code class="language-plaintext highlighter-rouge">fn</code> receives a copy of the input. Its output must be a rectangular 2-D grid of integers (floats allowed if integral), at most 30×30, values 0–9.</li>
+  <li>A pass prints the report and the reminder <code class="language-plaintext highlighter-rouge">record it: apply the function you just checked to each test_in[i], and assign its result to test_out[i][0].</code>, and returns a <code class="language-plaintext highlighter-rouge">CheckReport</code>.</li>
+  <li>A failure raises <code class="language-plaintext highlighter-rouge">CheckError</code>. <code class="language-plaintext highlighter-rouge">report.pairs</code> holds, per pair, <code class="language-plaintext highlighter-rouge">index</code>, <code class="language-plaintext highlighter-rouge">ok</code>, <code class="language-plaintext highlighter-rouge">error</code>, <code class="language-plaintext highlighter-rouge">expected_shape</code>, <code class="language-plaintext highlighter-rouge">got_shape</code>, <code class="language-plaintext highlighter-rouge">mismatch_count</code>, and the first five <code class="language-plaintext highlighter-rouge">(row, col, expected, got)</code> mismatches.</li>
+  <li>A failure also queues feedback outside the normal output cap: a text message <code class="language-plaintext highlighter-rouge">check(fn) FAILED. Your fn's output for each failed train pair is rendered below:</code>, followed for each failed pair by <code class="language-plaintext highlighter-rouge">Train pair {i} — your output:</code> with digit rows and an image of what the function produced.</li>
+  <li>Only one <code class="language-plaintext highlighter-rouge">check</code> is allowed per Python tool call. It is the final validation for that call, not a search loop.</li>
+</ul>
+
+<p><strong><code class="language-plaintext highlighter-rouge">show(grid, label="")</code></strong> queues a validated grid for rendering after the call, at most 6 per call. Labels share the output budget. Shown grids arrive as a separate user message headed <code class="language-plaintext highlighter-rouge">Rendered grids from show():</code>.</p>
+
+<p><strong>The working directory</strong> holds the model’s files. <code class="language-plaintext highlighter-rouge">import candidate</code> reaches <code class="language-plaintext highlighter-rouge">candidate.py</code>, unless Python already has a module of that name, in which case <code class="language-plaintext highlighter-rouge">create_file</code> refuses the name. A file starts with the same names a snippet starts with. The first import in a cell runs it from disk as a new module. A run that raises leaves the last good module in place. A private call before every cell restores the working directory and puts <code class="language-plaintext highlighter-rouge">check</code> back if a cell replaced it, saying so at the head of the cell’s output. <code class="language-plaintext highlighter-rouge">show</code> and <code class="language-plaintext highlighter-rouge">ascii_grid</code> are the model’s to redefine. The model is told to keep its candidate in <code class="language-plaintext highlighter-rouge">candidate.py</code>.</p>
+
+<p><strong>Tool output</strong> is capped at <code class="language-plaintext highlighter-rouge">max(256, 4 × tool_output_tokens)</code> characters. An over-long output keeps its head and tail equally, with the marker <code class="language-plaintext highlighter-rouge">... [N more characters cut to stay within the ~2425-token output budget]</code> between them.</p>
+
+<h2 id="the-answer-channel">The answer channel</h2>
+
+<p>After every <code class="language-plaintext highlighter-rouge">python</code> call, a private cell prints <code class="language-plaintext highlighter-rouge">test_out</code> as one line of JSON behind a marker. Each slot is classified on its own:</p>
+
+<ul>
+  <li><code class="language-plaintext highlighter-rouge">missing</code> for <code class="language-plaintext highlighter-rouge">None</code>;</li>
+  <li><code class="language-plaintext highlighter-rouge">bad</code> with a reason, if it is not array-like, not numeric, not 2-D, or holds non-finite or non-integer values;</li>
+  <li><code class="language-plaintext highlighter-rouge">ok</code> with its grid otherwise.</li>
+</ul>
+
+<p>If <code class="language-plaintext highlighter-rouge">test_out</code> was rebound to something that isn’t a list, the whole reading is marked unbound. The host then applies the ARC rules (sides within 30, values 0–9). If no marker line is printed, because the kernel died or timed out, that reads as “no answer this round” and is not reported as malformed.</p>
+
+<p>A <strong>complete</strong> answer has a usable first grid the model produced for each question. Completeness is what ends the game. Separately, the <strong>submission</strong> is the best answer available right now: a question answered once has its grid duplicated into both attempts, and a question not yet reached is filled with its own input grid so partial work still scores. The submission records which grids the model actually wrote (<code class="language-plaintext highlighter-rouge">produced</code>). Identical answers are not resubmitted, but a change in <code class="language-plaintext highlighter-rouge">produced</code> alone is.</p>
+
+<p>Submitting happens inside the tool, between the model’s code running and its result being returned, so the standing answer is always current when a run is cut off.</p>
+
+<p><strong>Showing changed answers.</strong> After a <code class="language-plaintext highlighter-rouge">python</code> call that changes a usable slot of <code class="language-plaintext highlighter-rouge">test_out</code>, the model gets a user message of its own: <code class="language-plaintext highlighter-rouge">You changed test_out[0][0] to this:</code>, then the test input, then the changed grids, each as an image. A slot counts as changed where it holds a usable grid other than the one shown last.</p>
+
+<h2 id="the-control-loop">The control loop</h2>
+
+<p>The take’s control flow, exactly:</p>
+
+<div class="language-text highlighter-rouge"><div class="highlight"><pre class="highlight"><code>while the answer is incomplete, or feedback is pending, or an audit is due:
+    if the answer is complete and no feedback is pending:
+        fire the audit (once per take)
+    run an analyzer entry
+
+analyzer entry:
+    prompts = audit prompt, or queued feedback, or (first entry) task prompt,
+              or (re-entry) the repair prompt
+    loop:
+        run one turn block (model and tools until it stops calling tools)
+        if feedback is pending, or the last turn made tool calls: end entry
+        if the answer is complete and the reply was not cut off: end entry
+        prompts = the follow-up nudge
+</code></pre></div></div>
+
+<p>A <strong>turn block</strong> is one user prompt and one response turn, over <a href="https://github.com/Tufalabs/arc-prize-2026/blob/main/arc3/packages/ullm/src/ullm/manager.py">ullm’s tool-call loop</a>. Before every LLM call, a <code class="language-plaintext highlighter-rouge">before_round</code> hook runs in this order: measure and compact if needed, close the conversation thread on the engine if it ended, offer the game’s slot back, then pace.</p>
+
+<p>A turn is cut short after a tool result if the call queued feedback (<code class="language-plaintext highlighter-rouge">show</code> output, a failed <code class="language-plaintext highlighter-rouge">check</code>, or a changed answer). The remaining calls in that reply get error results. The feedback goes out as the next user messages.</p>
+
+<p><strong>Three reasons a reply may be followed up</strong> rather than ending the entry:</p>
+
+<ul>
+  <li>it made no tool call and the answer isn’t complete: <code class="language-plaintext highlighter-rouge">followup_nudge</code> with what is wrong;</li>
+  <li>it made no tool call, the answer stands, but the reply was cut off by the reply cap: the same nudge, because a cut-off reply is not the model stopping;</li>
+  <li>all retries were refused as malformed: the reply is dropped and <code class="language-plaintext highlighter-rouge">malformed_nudge</code> is sent, once per game (see common page).</li>
+</ul>
+
+<h2 id="the-audit-turn">The audit turn</h2>
+
+<p>Once per take, at the point where the take would stop with its answer standing, provided the budget allows. The model gets one user message containing:</p>
+
+<ul>
+  <li>the puzzle again, in the same media as the task prompt;</li>
+  <li>each test input followed by its answer slots. A slot that copies another, is empty or is unusable is described rather than drawn;</li>
+  <li>its own last reply, quoted;</li>
+  <li>the audit questions (see appendix).</li>
+</ul>
+
+<p>The take ends at its next stop. The answer it leaves in <code class="language-plaintext highlighter-rouge">test_out</code> stands. The confidence, a number from 0 to 100 in <code class="language-plaintext highlighter-rouge">\boxed{}</code>, is read from the final reply. It is used only to break ties between candidates in the vote.</p>
+
+<p>Two things earlier in the game support the audit. The task prompt’s footer asks the model to describe the rule in full in its final reply, which is the reply the audit quotes. The summary request asks it to record doubts and inconsistencies.</p>
+
+<h2 id="compaction">Compaction</h2>
+
+<p>As specified on the common page, with these parameters: budget 48,640, summary target 4,608 tokens. The summary prompt asks for the items in the appendix. The rebuilt history is:</p>
+
+<ol>
+  <li>the task prompt (or, after the audit has fired, the audit prompt restated with the answer as it then stands);</li>
+  <li>the summary, wrapped as <code class="language-plaintext highlighter-rouge">[context compacted — the following is your own summary of your work so far; continue from where you left off]</code>;</li>
+  <li>the newest response with its tool results, reasoning removed;</li>
+  <li>a closing message listing the files and the objects the model defined in its session, with <code class="language-plaintext highlighter-rouge">candidate.py</code> shown in full if it exists and is at most 16,000 characters.</li>
+</ol>
+
+<p>A game-wide backstop of 5,120 requests, summary attempts included, ends zero-token empty-response loops that a token budget can’t advance.</p>
+
+<h2 id="takes-and-the-final-answer">Takes and the final answer</h2>
+
+<p><a href="https://github.com/Tufalabs/arc-prize-2026/blob/main/arc2/packages/duck/src/duck/multi_take.py"><code class="language-plaintext highlighter-rouge">TieredTakeDuck</code></a> plays up to ten takes inside the one game process, each from a start that knows nothing of the takes before it. Each take’s own kernel and conversation are dropped at its end, and the second and later takes have no information from the earlier ones.</p>
+
+<p><strong>The queue.</strong> A game’s slot offers carry a <em>category</em>, and <code class="language-plaintext highlighter-rouge">least_tokens</code> ranks a game behind others by 10⁹ tokens per category step, so a lower category is always served first. Before each take, the category is computed from the ended takes’ first grids:</p>
+
+<table>
+  <thead>
+    <tr>
+      <th style="text-align: right">Category</th>
+      <th>Take being queued</th>
+    </tr>
+  </thead>
+  <tbody>
+    <tr>
+      <td style="text-align: right">0</td>
+      <td>The first take</td>
+    </tr>
+    <tr>
+      <td style="text-align: right">1</td>
+      <td>The second take</td>
+    </tr>
+    <tr>
+      <td style="text-align: right">2</td>
+      <td>A further take, while some test output has no first grid that two takes produced</td>
+    </tr>
+    <tr>
+      <td style="text-align: right">3</td>
+      <td>A further take, while some test output has none that three takes produced, the first two takes agreeing on it counting as three</td>
+    </tr>
+    <tr>
+      <td style="text-align: right">4–11</td>
+      <td>From there on, one category per take: 4 for the third take, up to 11 for the tenth</td>
+    </tr>
+  </tbody>
+</table>
+
+<p>Within a category, a game ranks by its total generated tokens, plus 150,000 tokens per take before the one it is playing. An unplayed game outranks any game that has spent, so all first takes start before any second take. Any take can end by finishing, giving up or crashing, and it hands on to the next. Take boundaries are free points to swap slots, because nothing is resident there.</p>
+
+<p><strong>What counts.</strong> Takes 1 and 2 count from their first submission. A later take counts once its play is over. The same applies to everything the categories read.</p>
+
+<p><strong>Composing one or two answers</strong>, per test output, where a take’s grids are the ones it produced in slot order:</p>
+
+<ul>
+  <li>attempt 1 is take 1’s first grid;</li>
+  <li>attempt 2 is the first of (take 2’s first grid, take 1’s second grid, take 2’s second grid) that differs from attempt 1;</li>
+  <li>if take 1 has no grid, take 2’s grids take its place in order;</li>
+  <li>if no take has a grid, the question’s input grid stands in, and a missing attempt 2 copies attempt 1.</li>
+</ul>
+
+<p><strong>Voting with three or more answers.</strong> Per test output, each take’s distinct produced grids, at most two, are the candidates: a take votes once for a grid however many of its slots hold it. They are ranked by, in order:</p>
+
+<ol>
+  <li>how many takes produced it first;</li>
+  <li>how many takes produced it second;</li>
+  <li>the highest stated confidence among the takes that produced it in the position that counted (a take that stated none ranks below any that did);</li>
+  <li>take 1’s first grid, then its second;</li>
+  <li>a stable content hash.</li>
+</ol>
+
+<p>Attempt 1 is the top candidate and attempt 2 the next. With one candidate, attempt 2 copies attempt 1. With none, the question’s input grid stands in.</p>
+
+<p>Each composition that changes the grids or their provenance is resubmitted to the game immediately.</p>
+
+<h2 id="appendix-the-rest-of-the-model-visible-text">Appendix: the rest of the model-visible text</h2>
+
+<p>These are rendered from the submitted configuration. The system prompt and an ordinary task prompt are on the <a href="https://tufalabs.github.io/arc-writeups/supplementary/arc2_example_trace/arc2_example_trace.html">example trace</a>. In the text below, <code class="language-plaintext highlighter-rouge">&lt;…&gt;</code> marks a value filled in at run time.</p>
+
+<p><strong>Tool descriptions.</strong> <code class="language-plaintext highlighter-rouge">python</code>:</p>
+
+<div class="language-text highlighter-rouge"><div class="highlight"><pre class="highlight"><code>Run one Python snippet in a game-scoped kernel against the preloaded puzzle. Available globals: `train_in`, `train_out`, `test_in`, `test_out`, `np`, `ascii_grid(arr)`, and `check(fn)`. Definitions and variables persist across calls. Use `print(...)` for compact output. `show(grid, label='')` queues a grid for rendering in the next user message.
+</code></pre></div></div>
+
+<p>Its <code class="language-plaintext highlighter-rouge">code</code> parameter: <code class="language-plaintext highlighter-rouge">Python code to run. Definitions and variables persist across tool calls in this session.</code></p>
+
+<p><strong>The task prompt.</strong> A list of text and images, each grid separate and following its label:</p>
+
+<div class="language-text highlighter-rouge"><div class="highlight"><pre class="highlight"><code>Here is the puzzle.
+
+&lt;n&gt; example pairs, each input followed by its output:
+train_in[0]  (&lt;H&gt;x&lt;W&gt;)
+&lt;image&gt;
+train_out[0]  (&lt;H&gt;x&lt;W&gt;)
+&lt;image&gt;
+…
+
+&lt;n&gt; test input to answer, in test_in:
+test_in[0]  (&lt;H&gt;x&lt;W&gt;)
+&lt;image&gt;
+
+Work in the kernel. The arrays above are already there — you do not need to retype them. When you are done, describe the rule you applied in full in your final reply.
+</code></pre></div></div>
+
+<p><strong>When the answer is incomplete</strong>, on re-entry:</p>
+
+<div class="language-text highlighter-rouge"><div class="highlight"><pre class="highlight"><code>Your answer cannot be read yet:
+  - &lt;problem&gt;
+
+Fix that in the kernel and carry on.
+</code></pre></div></div>
+
+<p><strong>After a reply with no tool call:</strong></p>
+
+<div class="language-text highlighter-rouge"><div class="highlight"><pre class="highlight"><code>Your reply made no `python` call. The answer in `test_out` stands. Continue in the kernel, or reply without calling the tool if you are done.
+</code></pre></div></div>
+
+<div class="language-text highlighter-rouge"><div class="highlight"><pre class="highlight"><code>Your reply made no `python` call and the answer is not complete:
+  - &lt;problem&gt;
+
+Fix that in the kernel.
+</code></pre></div></div>
+
+<p><strong>After a discarded malformed reply:</strong></p>
+
+<div class="language-text highlighter-rouge"><div class="highlight"><pre class="highlight"><code>Your last reply was discarded: it went in circles and ended with no answer and no tool call. The answer is not complete:
+  - &lt;problem&gt;
+
+Take a different approach, and make your next step a `python` call.
+</code></pre></div></div>
+
+<p><strong>The audit prompt</strong> opens with <code class="language-plaintext highlighter-rouge">You have answered this puzzle. Here it is again, with your answer.</code>, the example pairs, then <code class="language-plaintext highlighter-rouge">The test input and your answers:</code>, the test inputs and answers as images labelled <code class="language-plaintext highlighter-rouge">test_out[0][0]  (&lt;H&gt;x&lt;W&gt;)</code>. A slot that repeats another reads <code class="language-plaintext highlighter-rouge">test_out[0][1]: the same as test_out[0][0]</code>. It ends:</p>
+
+<div class="language-text highlighter-rouge"><div class="highlight"><pre class="highlight"><code>Your last reply, which these answers rest on:
+
+&gt; &lt;last reply&gt;
+
+Audit this answer. Do the work in the kernel first, revising `test_out` as you go, then answer each question in your final reply.
+
+1. Support. How much of the training data shows each part of your rule? One pair can show a part several times, on several objects. A part shown only once, or one you doubted while deriving it, is a doubt. Colours, counts, sizes and directions often do play a special role, but a rule that gives one such a role needs extra care.
+2. What is new. What do the test inputs have that no training input has? What do all training inputs share that the test does not? For each, does your rule decide it, or did you choose?
+3. Your answer. Leave `test_out` holding what you now think: your likeliest answer in `test_out[i][0]`. If a doubt above has another reading that also fits every training pair and changes a test output, put the strongest such output in `test_out[i][1]`.
+4. Confidence. How confident are you, from 0 to 100, that your answer is right? Put the number in \boxed{}.
+</code></pre></div></div>
+
+<p><strong>The summary request.</strong> On a later summary, <code class="language-plaintext highlighter-rouge">Make sure to also take over anything that is still relevant from the previous summary.</code> is added after the first paragraph. If <code class="language-plaintext highlighter-rouge">candidate.py</code> exists and will be shown, item 2 reads <code class="language-plaintext highlighter-rouge">Your current best candidate fn: candidate.py will be shown in full after compaction, so do not restate it; say instead what it still gets wrong or leaves open.</code></p>
+
+<div class="language-text highlighter-rouge"><div class="highlight"><pre class="highlight"><code>Your context window is nearly full. Write a thorough summary of your work so far to carry forward; everything except this summary and the task presentation will be discarded; your `python` session (its variables and functions) and your files will not. Whatever you don't write in the summary is lost, so be thorough. Discuss everything you learned and the evidence behind it. In this order:
+1. Hypotheses tested and the outcome of each (include check failure/success tallies).
+2. Your current best candidate fn — include its SOURCE CODE verbatim.
+3. Key observations about the grids (exact coordinates, colors, shapes) that informed your thinking.
+4. Open questions, any doubts or inconsistencies you have noticed so far, and what has been ruled out.
+5. Your immediate next step.
+A listing of your `python` session's objects and your files will be provided after compaction, so you need not repeat it, but do explain the most important ones.
+Reply in plain text only — do NOT call any tools (any earlier instruction to make a tool call is superseded for this reply). Do not add anything else.
+</code></pre></div></div>
+
+<p><strong>After a summary.</strong> The listing reads as below, and is followed by <code class="language-plaintext highlighter-rouge">Your candidate.py:</code> and its source in a fenced block where it is shown:</p>
+
+<div class="language-text highlighter-rouge"><div class="highlight"><pre class="highlight"><code>[context compacted — your `python` session and files are intact; continue from here]
+
+Your files:
+- `candidate.py` (1.2 KB)
+- `notes.md` (300 B)
+
+Your `python` session, objects you defined:
+- `x`: ndarray
+- `solve`: function
+</code></pre></div></div>
+
+<p>If the kernel is gone by then, the first line reads <code class="language-plaintext highlighter-rouge">[context compacted — your python session was reset; continue from the summary]</code>.</p>
+
+
+      
+    </div>
+    <script src="https://cdnjs.cloudflare.com/ajax/libs/anchor-js/4.1.0/anchor.min.js" integrity="sha256-lZaRhKri35AyJSypXXs4o6OPFTbTmUoltBbDCbdzegg=" crossorigin="anonymous"></script>
+    <script>anchors.add();</script>
+  </body>
+</html>

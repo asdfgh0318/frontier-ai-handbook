@@ -16,7 +16,7 @@ Quotes are verbatim from the retrieved text. "[table]" quotes had their column l
 | S5 | GSQ repo README | https://github.com/IST-DASLab/GSQ | README | yes | research/compression-raw/readme-GSQ.md |
 | S6 | RCO repo README | https://github.com/IST-DASLab/RCO | README | yes | research/compression-raw/readme-RCO.md |
 | S7 | GSQ-RCO-eval repo README | https://github.com/IST-DASLab/GSQ-RCO-eval | README | yes | research/compression-raw/readme-GSQ-RCO-eval.md |
-| S8 | llama.cpp PR #33626 "model: qwen4" (metadata only: title/state/dates/first lines of body via GitHub API) | https://github.com/ggml-org/llama.cpp/pull/33626 | PR | yes (metadata; diff not read) | research/compression-raw/llamacpp-pr33626.json |
+| S8 | llama.cpp PR #33626 "model: qwen4" (metadata and changed-file list via GitHub API; diff text itself not read) | https://github.com/ggml-org/llama.cpp/pull/33626 | PR | yes (metadata + file list) | research/compression-raw/llamacpp-pr33626.json, pr33626-files.json |
 | S9 | llama.cpp `tools/quantize/README.md` | https://github.com/ggml-org/llama.cpp/blob/master/tools/quantize/README.md | README | yes | research/compression-raw/llamacpp-quantize-readme.md |
 | S10 | GGUF spec (`docs/gguf.md`) | https://github.com/ggml-org/ggml/blob/master/docs/gguf.md | spec | yes (naming section, type enum and metadata keys read; full binary layout not studied) | research/compression-raw/gguf-spec.md |
 | S11 | GPTQ, arXiv 2210.17323 | https://arxiv.org/abs/2210.17323 | paper | yes | papers/arxiv-2210.17323.pdf / .txt |
@@ -28,9 +28,44 @@ Quotes are verbatim from the retrieved text. "[table]" quotes had their column l
 | S17 | Hinton et al., Distilling the Knowledge in a Neural Network, arXiv 1503.02531 | https://arxiv.org/abs/1503.02531 | paper | yes (intro passage) | papers/arxiv-1503.02531.pdf / .txt |
 | S18 | Mixed Precision Training, arXiv 1710.03740 | https://arxiv.org/abs/1710.03740 | paper | yes (only the FP16 sentences below were read) | papers/arxiv-1710.03740.pdf / .txt |
 | S19 | Julia Turc, "Reverse-engineering GGUF \| Post-Training Quantization", 25:07 | https://www.youtube.com/watch?v=vW30o4U9BFE | video transcript (yt-dlp auto captions) | yes | research/transcripts/compression-vW30o4U9BFE.txt (+ .en.vtt) |
-| S20 | "LLM Quantization Explained: GPTQ, AWQ, QLoRA, GGUF and More", 30:14 | https://www.youtube.com/watch?v=WmvZwR4rKJg | video transcript | downloaded, NOT read, no claims made | research/transcripts/compression-WmvZwR4rKJg.txt |
-| S21 | "Which Quantization Method is Right for You? (GPTQ vs. GGUF vs. AWQ)", 15:51 | https://www.youtube.com/watch?v=mNE_d-C82lI | video transcript | downloaded, NOT read, no claims made | research/transcripts/compression-mNE_d-C82lI.txt |
-| S22 | Maarten Grootendorst, "A Visual Guide to Mixture of Experts (MoE) in LLMs", 19:44 | https://www.youtube.com/watch?v=sOPDGQjFcuM | video transcript | NO (HTTP 429 twice) | - (listed in MISSING.md) |
+| S20 | "LLM Quantization Explained: GPTQ, AWQ, QLoRA, GGUF and More", 30:14 | https://www.youtube.com/watch?v=WmvZwR4rKJg | video transcript | yes, read (extracts are under S28 in section 6; same video) | research/transcripts/compression-WmvZwR4rKJg.txt |
+| S21 | "Which Quantization Method is Right for You? (GPTQ vs. GGUF vs. AWQ)", 15:51 | https://www.youtube.com/watch?v=mNE_d-C82lI | video transcript | yes, read in full (S21 in section 7) | research/transcripts/compression-mNE_d-C82lI.txt |
+| S22 | Maarten Grootendorst, "A Visual Guide to Mixture of Experts (MoE) in LLMs", 19:44 | https://www.youtube.com/watch?v=sOPDGQjFcuM | video transcript (auto captions, json3) | yes, read in full (retry succeeded; S22 in section 7) | research/transcripts/compression-sOPDGQjFcuM.cues.txt (+ .txt, json3) |
+| S23 | llama.cpp `ggml/src/ggml-common.h` | https://github.com/ggml-org/llama.cpp/blob/master/ggml/src/ggml-common.h | source file | yes | research/compression-raw/ggml-common.h |
+| S24 | llama.cpp `tools/perplexity/README.md` | https://github.com/ggml-org/llama.cpp/blob/master/tools/perplexity/README.md | README | yes | research/compression-raw/perplexity-readme.md |
+| S25 | llama.cpp PR #1684 "k-quants" | https://github.com/ggml-org/llama.cpp/pull/1684 | PR body (GitHub API) | yes | research/compression-raw/pr1684.json |
+| S26 | Wikipedia "bfloat16 floating-point format" | https://en.wikipedia.org/wiki/Bfloat16_floating-point_format | encyclopedia (raw wikitext) | yes | research/compression-raw/wiki-bfloat16.txt |
+| S27 | Wikipedia "Half-precision floating-point format" | https://en.wikipedia.org/wiki/Half-precision_floating-point_format | encyclopedia (raw wikitext) | yes | research/compression-raw/wiki-half.txt |
+| S28 | Same video as S20 (Tales Of Tensors) | https://www.youtube.com/watch?v=WmvZwR4rKJg | video transcript | yes | research/transcripts/compression-WmvZwR4rKJg.txt |
+| S29 | llama.cpp PR #4773 "SOTA 2-bit quants" (IQ2_XXS) | https://github.com/ggml-org/llama.cpp/pull/4773 | PR body (GitHub API) | yes | research/compression-raw/pr4773.json |
+| S30 | llama.cpp PR #4861 "Importance Matrix calculation" | https://github.com/ggml-org/llama.cpp/pull/4861 | PR body | yes | research/compression-raw/pr4861.json |
+| S31 | llama.cpp PR #5676 "IQ3_S: a much better alternative to Q3_K" | https://github.com/ggml-org/llama.cpp/pull/5676 | PR body | yes | research/compression-raw/pr5676.json |
+| S32 | llama.cpp PR #5999 "1.5 bit: we can do even better" (IQ1_S) | https://github.com/ggml-org/llama.cpp/pull/5999 | PR body | yes | research/compression-raw/pr5999.json |
+| S33 | llama.cpp PR #15550 `--target-bpw` / `--target-size` | https://github.com/ggml-org/llama.cpp/pull/15550 | PR body | yes | research/compression-raw/pr15550.json |
+| S34 | llama.cpp `include/llama.h` (`llama_ftype` enum) | https://github.com/ggml-org/llama.cpp/blob/master/include/llama.h | source file | yes | research/compression-raw/llama.h |
+| S35 | llama.cpp `tools/imatrix/README.md` and `gguf-py/README.md` | https://github.com/ggml-org/llama.cpp/blob/master/tools/imatrix/README.md | README | yes (read; no extract beyond lab commands) | research/compression-raw/imatrix-readme.md, gguf-py-readme.md |
+| S36 | The four released GGUF files: headers only, by HTTP Range request (first 13 MB of each `-00001-of-00002.gguf`) | https://huggingface.co/ISTA-DASLab/Qwen4-35B-A3B-GSQ-RCO-GGUF/tree/main | binary header, parsed with own stdlib parser | yes (IQ2_S, Q2_K_XL, IQ3_XXS, IQ3_S) | research/compression-raw/hf/IQ3_XXS.gguf-metadata.txt, IQ3_XXS.gguf-tensors.tsv, parse_gguf_header.py.txt (header binaries kept only in scratch) |
+| S37 | `tensor-allocation/*.rco-allocation.txt` (4 files) from the GGUF repo | same repo, `tensor-allocation/` | text | yes | research/compression-raw/hf/*.rco-allocation.txt; derived table hf/alloc-by-layer.tsv |
+| S38 | `mtp-patch/patch_mtp.py` and its manifest | same repo, `mtp-patch/` | script (read, NOT run) + JSON | yes | research/compression-raw/hf/patch_mtp.py.txt, mtp-patch-20261207.json |
+| S39 | HF API file trees for the GGUF repo and the base repo; base `config.json`; base model API record | https://huggingface.co/api/models/Qwen/Qwen4-35B-A3B | JSON | yes | research/compression-raw/hf/gguf-tree.json, base-tree.json, base-config.json, base-model-api.json |
+| S40 | Hugging Face blog "Qwen4" | https://huggingface.co/blog/qwen4 | blog (text) | yes | research/compression-raw/hf/blog-qwen4.txt |
+| S41 | Vendor score image and the quant card's benchmark bar image | https://qianwen-res.oss-cn-beijing.aliyuncs.com/qwen4-35ba3b/score.png ; GGUF repo `assets/` | images (read visually) | yes | research/compression-raw/hf/base-score.png, gguf-benchmarks_bars.png |
+| S42 | ggml-org official GGUF repo card and file tree | https://huggingface.co/ggml-org/Qwen4-35B-A3B-GGUF | HF card + API tree | yes | research/compression-raw/hf/ggml-org-card.md, ggml-org-tree.json |
+| S43 | ISTA-DASLab repo discussions #10, #14, #17, #20, #22, #23, #26, #28, #30, #35, #37, #48 (and the list of all) | https://huggingface.co/ISTA-DASLab/Qwen4-35B-A3B-GSQ-RCO-GGUF/discussions | forum threads (HF API JSON) | yes (those twelve; others only by title) | research/compression-raw/hf/ista-discussions.json, hf/discussions/d*.json |
+| S44 | Sibling ISTA-DASLab cards: Qwen3.8-27B, Inkling-2-Mini, DeepSeek-V4.1-Flash-1017, Qwen3.8-Flash-Next (+ Coder), Qwen3.5-4B-GGUF-GSQ; collection and model list | https://huggingface.co/collections/ISTA-DASLab/gsq-rco-gguf | HF cards (raw README) | yes (method sections read; result tables only for Qwen3.8-27B and Qwen3.5-4B) | research/compression-raw/hf/card-*.md, collection-gsq-rco-gguf.json, ista-models.json |
+| S45 | GSQ and RCO repo file trees and selected source: `rco/manifold.py`, GSQ `gumbel_quantizer_int.py`, `configs/smoke` | https://github.com/IST-DASLab/RCO ; https://github.com/IST-DASLab/GSQ | GitHub API tree + raw files (read, NOT run) | yes (`gumbel_quantizer_2bit.py` and `config_local.yaml` downloaded, not read) | research/compression-raw/gsq-tree.json, rco-tree.json, eval-tree.json, rco-manifold.py.txt, gsq-gumbel_quantizer_int.py.txt, gsq-config_smoke.yaml |
+| S46 | Gholami et al., A Survey of Quantization Methods, arXiv 2103.13630 | https://arxiv.org/abs/2103.13630 | paper | yes (Section III passages on uniform quantization, QAT, STE, PTQ) | papers/arxiv-2103.13630.pdf / .txt |
+| S47 | Jacob et al., Quantization and Training of NNs for Efficient Integer-Arithmetic-Only Inference, arXiv 1712.05877 | https://arxiv.org/abs/1712.05877 | paper | yes (Sections 2.1, 3) | papers/arxiv-1712.05877.pdf / .txt |
+| S48 | EfficientQAT, arXiv 2407.11062v3 | https://arxiv.org/abs/2407.11062 | paper | yes (abstract only) | papers/arxiv-2407.11062.pdf / .txt |
+| S49 | Jang et al., Categorical Reparameterization with Gumbel-Softmax, arXiv 1611.01144 | https://arxiv.org/abs/1611.01144 | paper | yes (abstract, Section 2) | papers/arxiv-1611.01144.pdf / .txt |
+| S50 | Shazeer et al., Outrageously Large Neural Networks: the Sparsely-Gated MoE Layer, arXiv 1701.06538 | https://arxiv.org/abs/1701.06538 | paper | yes (abstract, Section 2.1) | papers/arxiv-1701.06538.pdf / .txt |
+| S51 | QuIP#, arXiv 2402.04396v2 | https://arxiv.org/abs/2402.04396 | paper | yes (abstract, intro) | papers/arxiv-2402.04396.pdf / .txt |
+| S52 | QTIP, arXiv 2406.11235 | https://arxiv.org/abs/2406.11235 | paper | yes (abstract) | papers/arxiv-2406.11235.pdf / .txt |
+| S53 | Han et al., Deep Compression, arXiv 1510.00149 | https://arxiv.org/abs/1510.00149 | paper | yes (abstract) | papers/arxiv-1510.00149.pdf / .txt |
+| S54 | DistilBERT, arXiv 1910.01108 | https://arxiv.org/abs/1910.01108 | paper | yes (abstract, Section 2) | papers/arxiv-1910.01108.pdf / .txt |
+| S55 | Unsloth docs "Qwen4" (third-party quantizer's guide; markdown version) | https://unsloth.ai/docs/models/qwen4.md | vendor docs | yes (hardware guidance and "Engram Table Swaps" read; rest skimmed by grep) | research/compression-raw/hf/unsloth-qwen4.md |
+
+Second-pass audit (2026-12-10): more than ten first-pass quotes were re-checked against the raw files (GGUF card re-fetched and byte-identical; S1, S2, S3, S4, S11-S17, S19, S25-S28). One number was wrong (S28-j, corrected in place) and one note used the wrong pronoun (S19-d, corrected). S4-f elides a citation and "(Eq. 6)" from the paper's sentence; the content is unchanged. Section 7 was added and sections 3, 4 and 5 were revised by this pass; section 6 was added by an earlier chapter-writing pass and is kept. Where a note in section 2 or 6 says something was "not retrieved" or "not read", section 5 governs.
 
 Notes: ffmpeg is not installed, so transcripts are `.en.vtt` plus a de-duplicated `.txt` made from them, not `.srt`. Auto-caption text contains recognition errors ("Kquans" for K-quants, "Lamo CPP", "Quen"); correct names are used in prose below only where the card or spec confirms them.
 
@@ -532,7 +567,7 @@ Establishes: type-0 = symmetric (scale only), type-1 = asymmetric (scale + zero 
 **S19-d [0:10:58-0:12:08] K-quants**
 > Kquans, the second generation of the Llama CBP quantization algorithm, reduces this overhead with a deceptively simple solution. Why not quantise the quantization constants themselves? This time we'll group eight regular blocks into one big super block. ... the scales s and offsets alpha corresponding to each block are stored as int 8. They are themselves quantized values. ... we now need an extra pair of floating point 16 constants for the entire super block. This is a two-level quantization scheme. ... In our 16 billion parameter model, the overhead is only 1 GB instead of two.
 
-Establishes: K-quant = block quantization + super-blocks (two-level scales). Speaker's caveat: "I'm not sure" about the letter K's origin (he thinks it is the author's initial, not "clustering"); the video is a third-party reverse-engineering, not official documentation (he says there is no official paper).
+Establishes: K-quant = block quantization + super-blocks (two-level scales). Speaker's caveat: "I'm not sure" about the letter K's origin (the speaker, Julia Turc, thinks it is the author's initial, not "clustering"); the video is a third-party reverse-engineering, not official documentation (the speaker says there is no official paper). The primary source for K-quants is PR #1684 (S25) and `ggml-common.h` (S23).
 
 **S19-e [0:14:00-0:15:00] I-quants**
 > This third generation of the llama CPP quantization algorithm is quite a big conceptual departure from Kquans. IQ interpret groups of weights as vectors in an n-dimensional space. ... we define a set of fixed reference vectors ... stored in a code book ... Quantizing the three weights ... means finding its nearest reference vector in the code book and then applying a scale to match its norm.
@@ -550,26 +585,26 @@ Establishes: a "Q4_K_M" file is already mixed precision; the Qwen4 release gener
 ---------------------------------------------------------------------------
 ## 3. Concept list, ordered by prerequisite
 
-For each concept: supporting extracts, then best place to learn it (only sources actually retrieved).
+For each concept: supporting extracts, then best place to learn it (only sources actually retrieved). Revised in the second pass; S-numbers above 28 and suffixes k-p are in section 7.
 
 1. **Why size matters: memory and bandwidth.** Weights x bytes. Extracts S11-b (175B = 326 GB fp16), S9-d (8B = 32.1 GB at F32), S2-g (69.06 GB BF16). Decode is memory-bound: S12-b. Learn: AWQ intro; llama.cpp table S9-e (smaller type = faster tokens/s).
-2. **Floating point and bits per weight.** FP32/FP16/BF16 as the "uncompressed" baselines (S2-g "Base (BF16) 16 bpw"; S18 FP16 has a 10-bit mantissa). BF16 layout not in any retrieved source - writer must cite a source not yet fetched (section 5). bpw as an average including per-block constants: S2-f, S11-d (group 128 ~0.15 extra bits), S9-e (measured bpw above nominal), S19-c.
-3. **Round-to-nearest (RTN), scale, zero point, uniform grid.** S19-b/c, S6-c (formula W_q = scales * (q - zeros)), S3-d (symmetric grid G2 = {-2,-1,0,1}), S11 (RTN baseline). Learn: Julia Turc video 0:05-0:10.
-4. **Block / group quantization and super-blocks.** S19-c/d, S11-d, S3-f (group 128), S14 (double quantization). Learn: S19.
-5. **Non-uniform grids and codebooks.** S14 (NF4), S19-e (IQ codebooks), S3-b (vector/trellis vs scalar). Learn: S19, S3 intro.
-6. **Outliers and importance.** S13, S12-a/c (1% salient), S19-f (imatrix). Learn: AWQ Fig. 2, LLM.int8() abstract.
-7. **Post-training quantization (PTQ) vs quantization-aware training (QAT).** S12-b (one-sentence contrast), S11-b (PTQ without retraining), S15 (QAT extreme: trained ternary), S3 related work (EfficientQAT, S3 section 2). Learn: AWQ section 1; BitNet abstract.
-8. **Calibration-based PTQ: GPTQ, AWQ.** S11-a/c/d, S12-a/c. Learn: the two papers; video S19 for GGUF's own imatrix variant.
-9. **GGUF container and quant naming.** S10-a/b/c, S19-a/d/e/g, S9-e. Learn: S10 spec and S19 video; llama.cpp quantize README.
+2. **Floating point and bits per weight.** FP32/FP16/BF16 as the "uncompressed" baselines (S2-g "Base (BF16) 16 bpw"; S18 FP16 has a 10-bit mantissa). BF16 and FP16 bit layouts: S26, S27 (Wikipedia). Real-file anchor: the base checkpoint is 56.82B BF16 parameters = 113.6 GB (S39-a). bpw as an average including per-block constants: S2-f, S11-d (group 128 ~0.15 extra bits), S9-e (measured bpw above nominal), S19-c.
+3. **Round-to-nearest (RTN), scale, zero point, uniform grid.** S19-b/c, S6-c (formula W_q = scales * (q - zeros)), S3-d (symmetric grid G2 = {-2,-1,0,1}), S11 (RTN baseline). Formal definitions: S46-a (Q(r) = Int(r/S) − Z), S47-a (r = S(q − Z)), S12 Eq. 1. Learn: Julia Turc video 0:05-0:10 (S19), then the survey S46 Section III.
+4. **Block / group quantization and super-blocks.** S19-c/d, S11-d, S3-f (group 128), S14 (double quantization). Primary sources: S25 (k-quants PR), S23 (block structs), S47-a (why one range per tensor fails: channel range mismatch and outliers). Learn: S19, then PR #1684 (S25).
+5. **Non-uniform grids and codebooks.** S14 (NF4), S19-e (IQ codebooks), S3-b (vector/trellis vs scalar). Primary sources: S29-a (IQ2_XXS bit budget, E8 lattice, sign trick), S31-a (IQ3_S vs IQ3_XXS), S32-a (IQ1_S), S23 additions (codebook tables, `kvalues_iq4nl`), S51-a (QuIP# origin), S52-a (why codebooks stop at 8 dimensions). Learn: PR #4773 text (S29) read next to S19.
+6. **Outliers and importance.** S13, S12-a/c/d (0.1%-1% salient), S19-f (imatrix), S30-a (imatrix = diagonal of activation second moments, from its author), S47-a (outliers as a PTQ failure mode). Learn: AWQ Fig. 2 and intro, PR #4861 "Details" (S30), LLM.int8() abstract.
+7. **Post-training quantization (PTQ) vs quantization-aware training (QAT).** S12-b (one-sentence contrast), S11-b (PTQ without retraining), S15 (QAT extreme: trained ternary), S46-a (definitions of QAT, STE, PTQ), S47-a (fake quantization in the forward pass), S48-a (LLM-scale QAT cost: 41 h on one A100-80GB for 2-bit Llama-2-70B). GSQ sits between the two: post-training, but it learns discrete assignments by gradient (S3-c). Learn: survey S46 Section III-B; Jacob et al. Section 3; BitNet abstract.
+8. **Calibration-based PTQ: GPTQ, AWQ, imatrix.** S11-a/c/d, S11-e (Algorithm 1), S11-f (Table 3: RTN vs GPTQ at 4 and 3 bits), S12-a/c/d/e, S30-a. Learn: the two papers; video S28 (Tales Of Tensors) as a walkthrough, but take numbers from the papers (S28-j had one wrong); video S19 and S30 for GGUF's imatrix variant; S21 only as a notebook tour.
+9. **GGUF container and quant naming.** S10-a/b/c, S10-e (binary layout), S19-a/d/e/g, S9-e, S34/S36-b (file-level `llama_ftype` label vs per-tensor `ggml_type`: the "Q2_K_XL" build has file_type MOSTLY_Q2_K and no Q2_K tensor), S36-c (13 storage types in one file), S33-a ("two different models quantized at the same Q4_K_M level can end up with very different bpw"), S42 (official quants are hand-mixed too). Learn: S10 spec and S19 video; llama.cpp quantize README; then open a real header (lab L3).
 10. **Scalar vs vector quantization; the low-bit "error wall".** S3-a/b/g. Learn: GSQ intro.
-11. **GSQ.** S3-c/d/e/f/g/j, S5-a, S2-c. Learn: GSQ paper sections 1 and 3 and the repo's "How GSQ Works".
-12. **Mixed precision allocation as a budgeted choice problem.** S19-g, S9-b (`--tensor-type`, `--target-bpw`), S4-a/b/d/f, S2-k/l. Learn: RCO paper sections 1-3 plus Algorithm 1; the README of RCO.
-13. **RCO.** S4-a to S4-f, S6-a/b. Learn: RCO README ("The budget manifold", "The optimizer").
-14. **MoE and active-parameter naming; why experts dominate the byte budget.** S1-a, S2-b, S4-g; GGUF cannot do per-expert types (S2-b) and needs equal expert counts per layer (S4-e). Learn: the card's Overview. (A general MoE explainer video was not retrieved; S22 missing.)
-15. **Quantizing the whole model: what stays high precision.** S2-d/k (embedding BF16, shared experts Q8_0, MTP Q4_K), S9-c (`--output-tensor-type`, `--token-embedding-type`).
-16. **How quality is measured after quantization.** Perplexity and KL (S9-a), zero-shot accuracy (S3-g, S11), task accuracy with repeats and noise (S2-g/h, S7), token cost of reasoning (S3-j), calibration-set bias (S3-i), recovery % (S2-g). Learn: GSQ-RCO-eval README.
-17. **Neighbours: pruning and distillation.** Pruning S16, S4-g (expert pruning), S9-b (`--prune-layers`); distillation S17 (soft targets). RCO's own teacher-student idea: S2-k ("The search's teacher is the BF16 checkpoint"), S4-f (KL objective). Learn: SparseGPT abstract, Hinton intro.
-18. **Running and speeding up the result.** llama.cpp commands S2-i, speculative decoding with MTP S2-j/S1-b, serving engines S1-e, kernel dependence S3-h. Learn: the GGUF card Usage section.
+11. **GSQ.** S3-c/d/e/f/g/j, S3-k (local shift), S3-l (runtime: 10 h for 8B on 8×H200), S3-m (limitations), S3-o (GGUF scope = K-Quant), S5-a, S2-c, S44-f (GSQ-only GGUF release), S49-a (the Gumbel-Softmax trick itself). Learn: Jang et al. Section 2 first (S49), then GSQ paper sections 1 and 3 and the repo's "How GSQ Works".
+12. **Mixed precision allocation as a budgeted choice problem.** S19-g, S9-b (`--tensor-type`, `--target-bpw`), S33-a (llama.cpp's allocator: additive per-tensor proxy + Lagrangian relaxation), S4-a/b/d/f, S4-j (knapsack benchmark: Lagrangian stuck at a 37.6% gap), S2-k/l, S36-d and S37 (the real allocation, as data). Learn: PR #15550 (S33) for the simple version, then RCO paper sections 1-3 plus Algorithm 1.
+13. **RCO.** S4-a to S4-f, S4-h (hardware and the ~159 GB RAM for cached log-probs), S4-i (defaults), S4-k (limitations: feasible, not optimal), S6-a/b, S45 (code default tolerance), S44-a (three-step pipeline), S44-e (same optimizer used for expert pruning, loss = KL). Learn: RCO README ("The budget manifold", "The optimizer").
+14. **MoE and active-parameter naming; why experts dominate the byte budget.** S1-a, S2-b, S4-g; GGUF cannot do per-expert types (S2-b) and needs equal expert counts per layer (S4-e). Counts for this model: S36-a (256 experts, 8 used), S39-b (config), S36-d (routed experts = 93.3% of counted weights), S40-a (~35B main, ~3.8B active, ~56B total). Vocabulary "sparse vs active parameters": S22-a/b; original layer: S50-a. Learn: Maarten Grootendorst's MoE video (S22), especially 10:30-13:30, then the card's Overview.
+15. **Quantizing the whole model: what stays high precision.** S2-d/k (embedding BF16, shared experts Q8_0, MTP Q4_K), S9-c (`--output-tensor-type`, `--token-embedding-type`), S36-d (measured bpw per tensor family), S42 (official rule: small non-expert tensors at Q8_0), S43-a (n-gram table: quantized under the assumption it stays BF16), S43-c (KV-cache quantization interacts with weight quantization), S30-a (imatrix not used for `output.weight` by default).
+16. **How quality is measured after quantization.** Perplexity and KL (S9-a), zero-shot accuracy (S3-g, S11), task accuracy with repeats and noise (S2-g/h, S7), token cost of reasoning (S3-j), calibration-set bias (S3-i), recovery % (S2-g). Tool mechanics: S24 (`llama-perplexity --kl-divergence`, scoreboard). Which metric can see the damage: S44-c (zero-shot average above 100% while AIME/LCB drop). Noise and protocol: S43-d (one seed), S41 (vendor vs quantizer baselines differ), S45 (scores may come from dequantized weights under vLLM), S44-f (baseline run with thinking off), S43-e (#23: no KL/top-1 published; #10: a negative user report). Learn: llama.cpp perplexity README, then GSQ-RCO-eval README.
+17. **Neighbours: pruning and distillation.** Pruning S16, S4-g (expert pruning), S9-b (`--prune-layers`); distillation S17 (soft targets). RCO's own teacher-student idea: S2-k ("The search's teacher is the BF16 checkpoint"), S4-f (KL objective). Also S44-e (expert pruning with RCO, and the vision-loss calibration failure), S53-a (pruning + quantization + coding compose), S54-a (DistilBERT: 40% smaller, 97% retained). Learn: SparseGPT abstract, Hinton intro, DistilBERT Section 2.
+18. **Running and speeding up the result.** llama.cpp commands S2-i, speculative decoding with MTP S2-j/S1-b, serving engines S1-e, kernel dependence S3-h, S31-a (codebook lookups slow on some CPUs), S43-b (`--ple`), S40-b (MTP +22% on one machine), S43-e (user speed anecdotes). Learn: the GGUF card Usage section.
 
 ---------------------------------------------------------------------------
 ## 4. Lab ideas (each tagged with a hardware tier)
@@ -586,10 +621,10 @@ python convert_hf_to_gguf.py --outfile <model>-bf16.gguf --outtype bf16 --remote
 ./build/bin/llama-quantize <model>-bf16.gguf <model>-Q4_K_M.gguf Q4_K_M
 ./llama-quantize --tensor-type attn_v=q5_k --tensor-type ffn_down=q5_k <in>.gguf <out>.gguf q4_k_m 8
 ```
-(S9-c; the README example uses `google/gemma-4-E2B-it`; choose a model small enough for 23 GB RAM. Quality measurement tooling (`llama-perplexity`) is not described in any retrieved source; the README only says quality is measured in perplexity/KL. Verify the tool's flags before writing the chapter.) Compare file sizes with S9-e.
+(S9-c; the README example uses `google/gemma-4-E2B-it`; choose a model small enough for 23 GB RAM.) Compare file sizes with S9-e. Quality measurement is lab L11.
 
 **L3. Inspect a GGUF's per-tensor types. Tier: laptop CPU.**
-Read the header of a quantized file and histogram `ggml_type` per tensor, using the enum in S10-c. The spec describes the layout; the parsing tool (python `gguf` package) was not retrieved, so write the parser from the spec or check the package before use. Then do the same on the card's `tensor-allocation/*.rco-allocation.txt` (a small text file in the HF repo; not downloaded here) to see the allocation in S2-l.
+Read the header of a quantized file and histogram `ggml_type` per tensor, using the enum in S10-c and the layout in S10-e. Done in this pass on the real release without downloading 15 GB: an HTTP Range request for the first 13 MB of each `-00001-of-00002.gguf` contains the whole header (it ends at byte 11,006,722), parsed with a stdlib-only script (`research/compression-raw/hf/parse_gguf_header.py.txt`; results S36). The lab can ship that parser, or use the official package: `pip install gguf` and `gguf/scripts/gguf_dump.py` ("Dumps a GGUF file's metadata to the console", gguf-py README, S35; not run here). Reader tasks: (a) find `general.file_type` and compare with the file name (S36-b); (b) histogram the types (S36-c); (c) compute bpw per tensor family (S36-d); (d) draw the per-layer allocation of all four builds from `hf/alloc-by-layer.tsv` (S37).
 
 **L4. Toy RCO: budget-constrained type assignment. Tier: laptop CPU.**
 Build a multiple-choice knapsack with N groups, K options, costs c_k and a synthetic non-additive loss; implement the softmax logits, the closed-form normal (S4-b Eq. 2), tangent projection, Adam step, and the binary-search retraction (S4-c), and verify C(alpha) = B to machine precision at every step. Compare with a penalty method. Grounding: S4-b/c/d (Algorithm 1) and S4 section 4.1. Not a published command; written from the paper.
@@ -597,22 +632,22 @@ Build a multiple-choice knapsack with N groups, K options, costs c_k and a synth
 **L5. Calibration matters (small PTQ experiment). Tier: Colab G4 or laptop CPU for a tiny model.**
 Quantize a small model with GPTQ via a standard library, calibrating on math/code vs general text, and evaluate on both (S3-i shows the effect on Kimi-K2.5; S12-b claims GPTQ can overfit calibration data). The library choice and commands are not in a retrieved source; decide and fetch its README before writing.
 
-**L6. Run GSQ on a small dense model. Tier: Colab H100.**
+**L6. Run the GSQ smoke test (2 layers). Tier: Colab H100 (smoke test only; a full run is out of reach).**
 ```bash
 bash scripts/setup_env.sh
 SMOKE_TEST=1 bash scripts/run.sh
 ```
-(S5-c, S5-b: tested on H100; 8B recipe needs "1× H100/A100 (80 GB)".) Set `quantization.gsq_bits` to 2 and `init_method` to `gptq` vs `rtn` for the ablation in S3-d. The README says serving/eval step needs sm>=80, so it also excludes a CPU-only laptop. Colab G4 is not covered by the README (section 5).
+(S5-c, S5-b: tested on H100; 8B recipe needs "1× H100/A100 (80 GB)".) Set `quantization.gsq_bits` to 2 and `init_method` to `gptq` vs `rtn` for the ablation in S3-d. The README says serving/eval step needs sm>=80, so it also excludes a CPU-only laptop. Colab G4 is not covered by the README (section 5). Scale check: the paper's full 8B run took 10 hours on 8×H200 (S3-l), so only `SMOKE_TEST=1` ("a 2-layer dry run", S45) is a realistic lab; present the full method as a read-along, not a run. A laptop-CPU substitute is a toy: learn 2-bit assignments for one small matrix with Gumbel-Softmax logits against RTN (written from S3-c/d and S49-a, not a published command).
 
-**L7. RCO mixed-precision search on Qwen3-8B. Tier: Colab H100 (hardware need not stated by the README).**
+**L7. RCO mixed-precision search on Qwen3-8B. Tier: Colab H100 for the GPU, but host RAM is the blocker; treat as read-along unless the runtime's RAM is confirmed.**
 ```bash
 scripts/run_quantize.sh Qwen/Qwen3-8B $RCO_DATA_ROOT/qwen3_8b_db 8
 scripts/run_search_quant.sh Qwen/Qwen3-8B $RCO_DATA_ROOT/qwen3_8b_db 2.5
 ```
-(S6-b). The paper's wall clock is 62-215 minutes (S4-f, on its own hardware: A6000 for the EvoPress comparison, "4×A100" for a timing table); a Colab session may not fit. The `torchrun --nproc-per-node=8` form in S6-b assumes 8 GPUs.
+(S6-b). The paper's wall clock is 62-215 minutes (S4-f, on its own hardware: A6000 for the EvoPress comparison, "4×A100" for a timing table); a Colab session may not fit. The `torchrun --nproc-per-node=8` form in S6-b assumes 8 GPUs. Second pass: the paper ran its ablations on one RTX 3090 (24 GB) and Table 2 on an RTX A6000 (48 GB), but caching teacher log-probabilities needs "∼159 GB for 256 samples" of RAM (S4-h). Fewer calibration samples scale that down proportionally (128 is inside the paper's "robust range", S4-i), still far above 23 GB. The laptop-sized version of this idea is L12.
 
 **L8. Run the released GSQ-RCO GGUF. Tier: Colab H100 (card's tested config is a datacenter GPU) with a disk check.**
-Commands: S2-i. Budget: IQ3_XXS needs 14.03 GB VRAM + 1.02 GB RAM + 0.49 GB MTP + a 40.96 GB BF16 n-gram file on disk (S2-d,e), so about 56 GB of disk in total, or about 37 GB with the Q8_0 table (S2-e, not benchmarked by the authors: "We have not benchmarked the Q8_0 table"). A Colab runtime with a recent llama.cpp (the Qwen4 PR merged 2026-12-03, S8) must be built from source. Whether the laptop (23 GB RAM, no GPU) can run it CPU-only is not stated anywhere; the card only shows `-ngl 99`. Treat CPU-only as an unverified experiment, not a lab step.
+Commands: S2-i. Budget: IQ3_XXS needs 14.03 GB VRAM + 1.02 GB RAM + 0.49 GB MTP + a 40.96 GB BF16 n-gram file on disk (S2-d,e), so about 56 GB of disk in total, or about 37 GB with the Q8_0 table (S2-e, not benchmarked by the authors: "We have not benchmarked the Q8_0 table"). A Colab runtime with a recent llama.cpp (the Qwen4 PR merged 2026-12-03, S8) must be built from source. Whether the laptop (23 GB RAM, no GPU) can run it CPU-only is not stated anywhere; the card only shows `-ngl 99`. Treat CPU-only as an unverified experiment, not a lab step. Second pass: loading with a separate n-gram file is `--ple <ngram.gguf>` (S43-b); the lab says the table is read from disk (S43-a), but one user with 30.6 GiB RAM and a 4 GB GPU reports collapse to 0.5-2.5 t/s when IQ2_S plus the Q8_0 table exceeded RAM (S43-e #22). The smallest reported working machines all have a GPU (4 GB RX 550 at about 11 tok/s; GTX 1070 8 GB at 20-25 tok/s; anecdotes). No CPU-only report was found. Unsloth's page states RAM guidance for its own quants (S55-b), which is the only published sizing advice near the laptop's range.
 
 **L9. Reproduce a benchmark slice on a quant. Tier: Colab H100.**
 ```bash
@@ -624,30 +659,56 @@ lighteval endpoint litellm <config>.yaml "gpqa:diamond@n=3|0" --output-dir resul
 **L10. Speculative decoding with the MTP layer. Tier: Colab H100.**
 `--spec-type draft-mtp --spec-draft-n-max 3` (S2-i). Measure tokens/s with and without; the card's own result is 0.9x-1.5x (S2-j), so the lab is about checking when it helps.
 
+**L11. Measure what quantization did: perplexity and KL divergence. Tier: laptop CPU (small model).**
+```bash
+./llama-imatrix -m ggml-model-f16.gguf -f calibration-data.txt -ngl 99
+./llama-quantize --imatrix imatrix.gguf ggml-model-f16.gguf ./ggml-model-q4_k_m.gguf q4_k_m
+```
+(imatrix README, S35; drop `-ngl 99` on a CPU-only machine.) Then the perplexity README's procedure (S24): run `llama-perplexity` on the unquantized model with `--kl-divergence-base <file>` to save its logits, and again on each quant with the same `--kl-divergence-base` plus `--kl-divergence` to get KL divergence and the top-token agreement statistics. Compare Q8_0, Q4_K_M, IQ3_XXS, IQ2_XXS with and without `--imatrix`; PR #4773 warns the IQ2 types need it (S29, S19-f). Expected shape of the result: the S24 scoreboard. Disk warning from the same README: "The logit file will be very large, 11 GiB for LLaMA 2 or 37 GiB for LLaMA 3 when using the Wikitext-2 test set", so use a short text file (size scales with tokens times vocabulary). Cost anchor: imatrix collection took about 10 minutes for 50k tokens on a 7B model on a 32-core CPU (S30-a); on 4 cores use a model of 1-2B parameters and fewer chunks (`--chunks`). No timing on the reader's laptop has been measured.
+
+**L12. Budgeted mixed precision with stock llama.cpp. Tier: laptop CPU (small model).**
+```bash
+./llama-quantize --target-bpw 4.5678 --state-file --imatrix imatrix.gguf input-model-f32.gguf output-model.gguf
+```
+(quantize README line 145, S9.) Build a 3.0 bpw file with `--target-bpw` and a uniform file of similar size, then compare them with L11 and inspect both with L3. Caveats from the PR (S33-a): 5x-10x slower than a normal quantize, needs an imatrix that contains activation statistics, and optimizes a per-tensor proxy. This is the runnable stand-in for RCO: same question (which tensor gets which type under a byte budget), simpler objective.
+
+**L13. Read a real allocation. Tier: laptop CPU (no model download).**
+Data: `research/compression-raw/hf/alloc-by-layer.tsv` and the four `*.rco-allocation.txt` (S37), plus the IQ3_XXS tensor table (S36). Questions for the reader: which layers get the lowest types; does the down projection get more bits than gate/up (S36-d: 3.250 vs 2.886 bpw in IQ3_XXS); how the allocation changes from 2.75 to 3.50 bpw; what fraction of bytes the non-expert tensors take. Pure data lab; nothing to run but a plot.
+
 ---------------------------------------------------------------------------
-## 5. Not confirmed
+## 5. Not confirmed (rewritten in the second pass, 2026-12-10)
 
-Things expected or implied by the brief that no retrieved source establishes. Do not state these as fact in chapters.
+Do not state anything in 5a as fact in chapters. 5b lists first-pass doubts that are now settled, with the extract that settles them.
 
-1. **"A3B" naming rule.** Neither card defines the suffix in words. What is supported: S1-a "35B with 3B activated", and S4-g calls Qwen3-Coder-Next "an 80B3A MoE model". The pattern "A3B = 3B active" is consistent with those, but it is an inference.
-2. **A 70 GB to 12-15 GB claim as stated in the chat.** Supported only after adjustment: BF16 "On GPU" 69.06 GB vs 11.88-15.11 GB for the quants (S2-g). The full deployment also needs 1.02 GB embedding in RAM, 0.49 GB MTP, and a 20.5B-parameter n-gram table of 21.76-40.96 GB on SSD (S2-d,e). The base checkpoint's total size (including 20B n-gram + 2B MTP) was not retrieved.
-3. **GSQ vs IQ (codebook) types.** S3 describes GSQ as scalar quantization on a "symmetric scalar grid" and its GGUF extension covers K-Quant checkpoints (Appendix E; Tables 4 and 14 use Q3_K_M and Q2_K). S19-e describes IQ types as codebook (vector-like) quantizers. The Qwen4 card (S2-k) says GSQ is applied "at every candidate GGUF quantization type" including IQ1_S...IQ3_S and Q1_0, but no retrieved source explains how GSQ's logit relaxation is applied to IQ codebooks. The paper (v3, Nov 2026) predates or does not describe this.
-4. **How RCO is applied to GGUF Qwen4.** The RCO repo README (S6) implements bitwidths 2-8 over HF checkpoints and expert pruning, not GGUF type ladders. The paper mentions GGUF only as a constraint source (S4-e). The Qwen4 search (161 choices, per-type costs) is described only in S2-k. Whether the code for the Qwen4 GGUF pipeline is public is not confirmed. The paper's experiment on Qwen3-8B uses perplexity; the card's search uses a teacher (BF16) and "calibration data generated by the model" but the loss function for that run is not stated in the card (the paper's Qwen3-8B loss is KL divergence, S4-f).
-5. **Q2_K_XL.** It is a name on the card (3.00 bpw) but is not a `ggml_type` (S10-c) and not in the llama.cpp bpw table (S9-e). Its definition as a build label was not found.
-6. **Qwen4 wrapper in GSQ.** The README lists wrappers for Llama, Qwen3, Qwen3-MoE, Qwen3.5/3.6(-MoE), Gemma-4, Kimi (S5); Qwen4 is not listed. No source says which GPU count/time the Qwen4 quantization took (the card only thanks Verda and ISTA for compute).
-7. **Colab G4 and TPU v6e suitability.** Not mentioned in any retrieved source. GSQ was tested on Hopper and L40S/Ada (S5-b). No source says what hardware a Colab "G4" runtime provides; do not assume.
-8. **CPU-only inference of the Qwen4 GGUF, and its speed.** Not stated. The only speed figure is one H200 test (S2-j). The llama.cpp S9-e throughput table does not state the hardware used.
-9. **Qwen4 benchmark numbers from the vendor.** The score table of S1 is an image and was not read. The quant card's base-model scores (S2-g) are the authors' own measurements at `xhigh`, a different protocol from any vendor table.
-10. **GSQ-RCO-eval repo mismatch.** The README is written for a model named "inkling-2-mini" (with "DSpark" speculation), not Qwen4 (S7). The card links to it as the evaluation guide for these checkpoints, but the Qwen4-specific commands are not given there.
-11. **Why `--target-bpw` in llama.cpp is chosen as it is.** S9-b says what it does; the algorithm is only a link (PR #15550), not read.
-12. **K-quant internals beyond the video.** Block size 32 weights, 8 blocks per super-block, int8 scales per S19-d are from a third-party video, not from llama.cpp documentation. The k-quants PR #1684 and the ggml source were not retrieved. The video's statement about the origin of the letter K is the speaker's belief, not a fact.
-13. **BF16 bit layout and the definition of floating point.** Not in any retrieved source (S18 gives only "IEEE half-precision" / "10 bits of mantissa" for FP16). Needs a source (for example the BF16 paper or a documentation page) before the "floating point" section is written.
-14. **QAT of mainstream models.** No retrieved source covers QAT in practice beyond S12-b's one-sentence contrast, S15 (ternary from scratch) and the S3 related-work mention of EfficientQAT. The Qwen team's own QAT/low-precision release plans are not covered.
-15. **Distillation of LLMs.** Only the original Hinton idea (S17) was read; nothing about LLM-scale distillation recipes.
-16. **imatrix mechanics for the Qwen4 build.** The card does not say whether an imatrix was used; it says calibration data was model-generated (S2-k).
-17. **Allocation text files and `mtp-patch` contents.** The HF repo files `tensor-allocation/*.txt` and `mtp-patch/patch_mtp.py` were not downloaded or inspected (only mentioned by the card).
-18. **Other videos.** S20 and S21 were downloaded but not read, S22 failed; no claim is drawn from them. A MoE explainer video and a GPTQ/AWQ walkthrough are therefore still missing.
-19. **Quality caveat.** All Qwen4 quality figures are from the quantizers' own evaluation (ISTA-DASLab), reported with one seed on two of five benchmarks (S2-h); no independent replication was found.
+### 5a. Still not confirmed
+
+1. **"A3B" naming rule.** No retrieved source defines the suffix in words. Supported: S1-a "35B with 3B activated"; S42 "35B MoE (3B active)"; S4-g "an 80B3A MoE model"; S22-a/b for the general terms sparse vs active parameters. Unresolved discrepancy: the HF blog says "~3.8B active parameters per token" (S40-a) for a model named A3B. Say "the name advertises about 3B active; the blog counts about 3.8B" and do not explain the gap.
+2. **How GSQ is applied to IQ (codebook) types.** The paper's GGUF extension covers K-Quant checkpoints only (S3-o, Appendix E); IQ types are E8-lattice codebook quantizers (S29-a, S31-a). The Qwen4 card says each tensor is quantized "at every candidate GGUF quantization type" with GSQ, and the ladder is mostly IQ types (S2-k). No paper, README, card, discussion or repo file read explains how Gumbel-Softmax assignment learning works over a codebook index. Both public repo trees contain no GGUF code (S45). A chapter may say that it is done, not how.
+3. **The Qwen4 pipeline code and its cost.** Not public as of the fetched trees: no Qwen4 wrapper in GSQ, no GGUF database/assembly code in either repo (S45). The loss used for the Qwen4 search is not stated on its card; the paper's quantization experiments use KL to the full-precision model (S4-f, Eq. 6) and a sibling card states KL for expert pruning (S44-e). GPU count, hours and RAM for the Qwen4 run are not stated anywhere (the card only thanks its compute donors). The calibration set is named only as a file name in metadata (`calib_qwen4-35b-a3b.tokids`, S36-a) and described as model-generated (S2-k); its contents and the imatrix file are not published (S43-e #26 unanswered).
+4. **What "Q2_K_XL" means as a name.** Now known: it is a build label; the file is tagged `LLAMA_FTYPE_MOSTLY_Q2_K` and has no Q2_K tensor (S36-b); the same lab uses "UD-Q2_K_XL" as the name of an Unsloth build (S44-f). Not found: any definition of the "_XL" suffix. Unsloth's Qwen4 page (S55) uses names like `UD-Q4_K_XL` and links "Dynamic v3.1 GGUFs" (https://unsloth.ai/docs/basics/dynamic-3.0-ggufs.md), which was not fetched; do not define "UD" or "_XL" from the names alone.
+5. **Colab G4, H100 and TPU v6e fit for these labs.** No source in this track says what those runtimes provide (GPU memory, host RAM, disk, session length). Tier tags in section 4 rest on the method's stated needs (S3-l, S4-h, S5-b), not on a checked Colab spec. A TPU is not mentioned by any tool in this track (llama.cpp, GSQ, RCO, vLLM); assume none of these labs use it.
+6. **CPU-only inference of the Qwen4 GGUF on the reader's laptop.** No source reports it. All speed figures are GPU or GPU-assisted: one H200 test on the card (S2-j), +22% MTP on an Apple M5 (S40-b), and user anecdotes (S43-e). Whether 23 GB of RAM suffices for IQ2_S (13.4 GB) with the n-gram table on disk is untested; one user report suggests RAM pressure is the failure mode (S43-e #22).
+7. **Independent replication of the quality numbers.** None found. All Qwen4 figures come from the quantizers (S2-g/h), with one seed on the agentic benchmarks and the authors calling them "pretty noisy" (S43-d). No KL or top-1 agreement numbers are published (S43-e #23). User reports go both ways (S43-e). The evaluation guide is written for another model (S7) and may evaluate dequantized BF16 weights under vLLM rather than the GGUF under llama.cpp (S45); which path produced the Qwen4 table is not stated.
+8. **Effect of quantizing the n-gram table and the KV cache.** Only statements without numbers: the lab recommends BF16 and says "We have not benchmarked the Q8_0 table" (S2-e) and reports "noticeable degradation" with a Q4 KV cache (S43-c). Unsloth's own page gives KLD numbers for table swaps (S55-a: Q8_0 vs IQ4_NL table changes mean KLD by about 6% on one 4-bit build; BF16 no better than Q8_0), measured on Unsloth's quants, not on the GSQ-RCO files; the lab member disputes that KLD is the right test ("if you’re willing to go beyond KLD and run more serious evaluations", discussion #14). No task-level measurement of the table's precision exists in any retrieved source.
+9. **LLM-scale distillation recipes.** Only Hinton (S17) and DistilBERT (S54) were read. Nothing retrieved on distilling current LLMs.
+10. **QAT in shipped LLMs.** Definitions and one cost figure are covered (S46-S48, abstract only for S48); no retrieved source says whether Qwen4 or any current release was trained quantization-aware. A forum user's claim that Qwen4 was trained for a 4-bit KV cache is unsourced (the lab member only says "There are some reports", S43-c).
+11. **The Qwen4 llama.cpp diff.** Only metadata and the file list of PR #33626 were read (9 files; `conversion/qwen4exp.py` +30 −4, `src/models/qwen4exp.cpp` +19 −2), which shows the `qwen4exp` architecture already existed before that PR. The earlier PR that introduced it was not identified.
+12. **Throughput table hardware.** The llama.cpp quantize README speed columns (S9-e) do not state the machine.
+13. **Images.** S41-a numbers were read by eye from a PNG; re-check against the image before printing any of them.
+14. **Unread downloads.** `gsq-gumbel_quantizer_2bit.py.txt` and `gsq-config_local.yaml` are on disk and were not read; the GSQ quantizer source that was read is not quoted, so no claim rests on it.
+
+### 5b. Settled since the first pass
+
+- Base checkpoint size: 56.82B BF16 parameters, 113.6 GB (S39-a). "70 GB to 12-15 GB" is the GPU-resident part only (S2-g).
+- imatrix for the Qwen4 build: recorded in the GGUF metadata (S36-a).
+- Allocation files and the MTP patch script: read (S37, S38).
+- `--target-bpw` algorithm: S33-a.
+- K-quant and IQ internals from primary sources: S25, S23, S29-S32 (the third-party video S19 is no longer the only source; its guess about the letter K stays a guess).
+- BF16 and FP16 layouts: S26, S27.
+- `llama-perplexity` / KL tooling: S24.
+- Vendor score table: S41-a (by eye).
+- Videos: S20/S28, S21 and S22 all read.
+- GSQ-RCO-eval mismatch: confirmed and explained by S44 (the guide was written for the sibling Inkling-2-Mini release).
 
 ---------------------------------------------------------------------------
 ## 6. Additional extracts (added while writing the chapters, 2026-12-10)
@@ -798,7 +859,7 @@ Note: the PR text says 2.5625 bpw for Q2_K, the current header (S23-c) says "Eff
 
 **S28-i [10:13-11:08] QAT vs PTQ** "Quantization-aware training, or QAT, inserts fake quantization nodes directly into the training loop. ... It uses the straight-through estimator to approximate gradients through the non-differentiable rounding operation. The upside is the best possible accuracy. The downside is that you need to retrain the model." "Post-training quantization, or PTQ, works on an already trained model. You take a small calibration data set, typically 128 to 512 samples, and use it to determine quantization parameters. No gradient updates, no retraining."
 
-**S28-j [12:08-12:35] RTN vs GPTQ** "OPT 1.3B at FP16 has a perplexity of 14.63 ... Naive rounding at 4-bit gives 48.24 ... At 3-bit, it jumps to over 13,000 ... GPTQ at 4-bit. 15.47." (video's numbers; the GPTQ paper's Table of OPT results is in papers/arxiv-2210.17323.txt, not re-checked against this video's figures)
+**S28-j [12:08-12:35] RTN vs GPTQ** "OPT 1.3B at FP16 has a perplexity of 14.63 ... Naive rounding at 4-bit gives 48.24 ... At 3-bit, it jumps to over 13,000 ... GPTQ at 4-bit. 15.47." CORRECTION (second pass, checked against the paper): the GPTQ paper's Table 3 gives RTN 4-bit OPT-1.3B = **48.17**, not 48.24; the other three numbers match the paper (full 14.63, GPTQ 4-bit 15.47, RTN 3-bit 1.3e4; the paper also gives GPTQ 3-bit 20.97). See S11-f in section 7. Use the paper's numbers, never the video's.
 
 **S28-k [12:52-13:48] GPTQ mechanism** "Find a quantized weight matrix W hat that produces the same layer outputs as the original W, measured across calibration inputs X. The Hessian, H = 2XX transpose, captures how sensitive the output is to each weight. ... GPTQ quantizes column by column, left to right. ... instead of accepting that error, GPTQ uses the inverse Hessian to compute exactly how to adjust all remaining weights to compensate."
 
@@ -839,3 +900,416 @@ Note: the PR text says 2.5625 bpw for Q2_K, the current header (S23-c) says "Eff
 > A string in GGUF. struct gguf_string_t { uint64_t len; char string[len]; }
 The lower enum values 0-8 (uint8, int8, uint16, int16, uint32, int32, float32, bool, string) are in the same spec section; see gguf-spec.md lines ~200-230 (the lab `labs/compression/gguf-inspect.py` uses them and checks the layout by writing then re-reading its own file; it is not validated against llama.cpp).
 Also, `ggml_type` is stored as a uint32 enum (the numeric values are S10-c).
+
+---------------------------------------------------------------------------
+## 7. Second-pass extracts (audit of 2026-12-10)
+
+Everything here was read from a file on disk in this pass. Lines marked "Computed" are my own arithmetic on retrieved data, not a quotation; they say what they were computed from. Community forum posts (S43) are anecdotes from unverified users and are labelled as such.
+
+### S36. The released GGUF files, read directly (header via HTTP Range; own parser `research/compression-raw/hf/parse_gguf_header.py.txt`)
+
+**S36-a, metadata of `Qwen4-35B-A3B-GSQ-RCO-IQ3_XXS-00001-of-00002.gguf` (`hf/IQ3_XXS.gguf-metadata.txt`)**
+> general.architecture = qwen4exp
+> general.size_label = 256x23B
+> qwen4exp.expert_count = 256
+> qwen4exp.expert_used_count = 8
+> qwen4exp.block_count = 41
+> quantize.imatrix.file = imatrix.gguf
+> quantize.imatrix.dataset = calib_qwen4-35b-a3b.tokids
+> quantize.imatrix.entries_count = 632
+> quantize.imatrix.chunks_count = 1000
+> general.file_type = 23
+
+Establishes: the file records that an importance matrix was used (file name, a token-id calibration set, 1000 chunks). 256 experts, 8 used per token, 41 blocks (40 layers plus the MTP block). The header is GGUF version 3 with 911 tensors and 68 key-value pairs (parsed; same in all four builds). The imatrix file itself is not in the repo: a user asks for it in discussion #26 ("would you mind to ptovide the imatrix.gguf which was used to make these quants?") and there is no reply as of 2026-12-10.
+
+**S36-b, `general.file_type` in the four builds vs `llama.h` (S34)**
+Parsed values: IQ2_S build = 28, Q2_K_XL build = 10, IQ3_XXS build = 23, IQ3_S build = 26. `llama.h`:
+> LLAMA_FTYPE_MOSTLY_Q2_K          = 10, // except 1d tensors
+> LLAMA_FTYPE_MOSTLY_IQ3_XXS       = 23, // except 1d tensors
+> LLAMA_FTYPE_MOSTLY_IQ3_S         = 26, // except 1d tensors
+> LLAMA_FTYPE_MOSTLY_IQ2_S         = 28, // except 1d tensors
+> LLAMA_FTYPE_MOSTLY_Q1_0          = 40, // except 1d tensors
+
+Establishes: the build name is the file-level `llama_ftype` label, not the type of the tensors. The "Q2_K_XL" build is labelled MOSTLY_Q2_K and, by my parse of its header, contains no tensor of `ggml_type` Q2_K at all. No build contains a Q1_0 tensor although Q1_0 is on the card's ladder (S2-k). This is the cleanest worked example of "the name on the file is a label, the truth is in the tensor table".
+
+**S36-c, per-tensor type histogram, IQ3_XXS build. Computed from the tensor table (`hf/IQ3_XXS.gguf-tensors.tsv`); matches the histogram in the release's own allocation file (S37).**
+F32 335, Q8_0 280, BF16 78, IQ3_S 66, Q5_K 37, Q4_K 31, IQ2_S 22, IQ4_XS 20, IQ2_XXS 11, Q6_K 10, IQ3_XXS 10, IQ2_XS 9, IQ1_M 2 (total 911).
+Establishes: a "3.25 bpw IQ3_XXS" file holds only 10 tensors of type IQ3_XXS; thirteen different storage types coexist.
+
+**S36-d, where the bytes go, IQ3_XXS build. Computed from the same table.**
+- Counted weights (everything except `token_embd` and the MTP block `blk.40`): 34,529,047,680 weights in 14,022,996,480 bytes = 3.249 bpw (the allocation file says "3.25 (measured: 3.2490)").
+- Routed experts: 32,212,254,720 weights, i.e. 93.3% of the counted weights (three matrices of 10,737,418,240 per kind; shapes 2048x512x256 for gate and up, 512x2048x256 for down).
+- Average bpw by tensor family: `ffn_down_exps` 3.250; `ffn_gate_exps` and `ffn_up_exps` 2.886 each; `attn_qkv_gate` 4.883; `attn_q` 4.650; `attn_output` 5.312; `ssm_out` 5.481; `output.weight` 6.5625 (Q6_K); shared experts and hyper-connection tensors 8.5 (Q8_0); router `ffn_gate_inp` F32.
+- MTP block: 30 tensors, 858,624,768 weights, 486,792,192 bytes (4.536 bpw), which is exactly the size of `mtp-patch` binary in the repo tree (S39).
+- Measured bytes-per-weight by storage type in this file: IQ1_M 1.75, IQ2_XXS 2.0625, IQ2_XS 2.3125, IQ2_S 2.5625, IQ3_XXS 3.0625, IQ3_S 3.4375, IQ4_XS 4.25, Q4_K 4.5, Q5_K 5.5, Q6_K 6.5625, Q8_0 8.5. These equal the struct comments in S23 and the PR texts (S29, S31).
+- In every layer the gate and up expert matrices carry the same type (checked for all four builds), consistent with the card's "one for the gate and up projections" (S2-k).
+Establishes: the expert matrices are 93% of the weights, so the average bpw is decided almost entirely by 80 choices; the non-expert tensors can stay at 4.6 to 8.5 bpw at almost no cost.
+
+### S37. `tensor-allocation/*.rco-allocation.txt`
+**S37-a, header lines of the four files**
+> # Target bpw (all tensors except token_embd, the n-gram table and the MTP layer): 2.75 (measured: 2.7505)
+> # Target bpw (all tensors except token_embd, the n-gram table and the MTP layer): 3.00 (measured: 2.9999)
+> # Target bpw (all tensors except token_embd, the n-gram table and the MTP layer): 3.25 (measured: 3.2490)
+> # Target bpw (all tensors except token_embd, the n-gram table and the MTP layer): 3.50 (measured: 3.4983)
+
+(in order IQ2_S, Q2_K_XL, IQ3_XXS, IQ3_S). Establishes: what the budget counts and how tightly the search hits it. `hf/alloc-by-layer.tsv` (derived by me from these four files) has one row per layer 0-39 with the gate/up type, down type and attention in/out types per build; last row `output.weight` (Q5_K in IQ2_S, Q6_K in the other three). It is ready-made data for a heat-map widget.
+
+### S38. `mtp-patch/patch_mtp.py` (read, not run)
+A stdlib-only script that overwrites the 30 `blk.40` tensors of an already-downloaded GGUF in place, by offset, and checks SHA-256 before and after against a JSON manifest. Establishes (as a description of the file read, no quote needed): the MTP block can be replaced without re-downloading the model because GGUF tensor data sits at fixed offsets. Context: discussion #27 title, "Qwen has just updated the MTP weights for Qwen4 35B; will there be an update here as well?".
+
+### S39. HF API records
+**S39-a, base model API record (`hf/base-model-api.json`)**
+> "safetensors":{"parameters":{"BF16":56823261808,"I64":35},"total":56823261843}
+
+Establishes: the base checkpoint holds 56.82B parameters stored as BF16. Computed: at 2 bytes each that is 113.65 GB, and the 33 safetensors shards in `hf/base-tree.json` sum to 113,646,722,552 bytes. So the honest "before" size is about 113.6 GB for the whole checkpoint, against 69.06 GB for the 34.53B weights the card counts as "On GPU" (S2-g).
+
+**S39-b, base `config.json` (`hf/base-config.json`, key = value)**
+> text_config.dtype = bfloat16; text_config.num_experts = 256; text_config.num_experts_per_tok = 8; text_config.moe_intermediate_size = 512; text_config.hidden_size = 2048; text_config.num_hidden_layers = 40; text_config.full_attention_interval = 4; text_config.ngram_size = 3; text_config.ngram_vocab_size_base = 10000000; text_config.heads_per_ngram = 8; text_config.split_ngram_parts = 128; text_config.mamba_ssm_dtype = float32; text_config.mtp.num_hidden_layers = 1; model_type = qwen4_moe; transformers_version = 5.26.0.dev0
+
+Establishes: 8 of 256 experts per token; expert hidden width 512 on a 2048-wide model; every 4th layer is full attention (hence the card's 30 linear-attention + 10 attention layers, S2-k).
+
+**S39-c, file sizes in the GGUF repo (`hf/gguf-tree.json`), bytes**
+IQ2_S 13,386,391,840; Q2_K_XL 14,462,927,136; IQ3_XXS 15,537,914,144; IQ3_S 16,613,949,728; n-gram BF16 40,960,917,696; n-gram Q8_0 21,760,487,616; mmproj 902,822,048; MTP patch binary 486,792,192.
+
+### S40. Hugging Face blog "Qwen4" (`hf/blog-qwen4.txt`)
+**S40-a (line 71)**
+> It is a natively multimodal Mixture-of-Experts (MoE) model with ~35B main parameters and ~3.8B active parameters per token and ~20.5B Per-Layer N-gram Embedding (PLE) parameters (~56B total).
+
+Establishes: three different counts for one model: ~35B "main", ~3.8B active per token, ~56B total. Discrepancy to keep visible: the model name and both cards say 3B active (S1-a; S42 "35B MoE (3B active)"), the blog says ~3.8B.
+
+**S40-b (lines 203-209)**
+> Qwen4-35B-A3B comes with day-0 llama.cpp and Llama App support. We ship 3 quantized versions to the Hub, specifically Q4_K_M 4-bit, Q6_K 6-bit and Q8_0 8-bit.
+> MTP speculative decoding is supported out of the box. You simply need to enable it using the --spec-type and --spec-draft-n-max options. We got great results using 3 draft tokens: generation speed increased 22% on an Apple Silicon M5 with the Q4 quant.
+> llama serve -hf ggml-org/Qwen4-35B-A3B-GGUF:Q4_K_M --spec-type draft-mtp --spec-draft-n-max 3
+
+Establishes: the stock quant set and a second, vendor-side speed figure for MTP (+22%, one machine).
+
+### S41. Images (read visually; numbers transcribed by eye, re-check before printing)
+**S41-a, vendor score image `hf/base-score.png`, Qwen4-35B-A3B bars:** DeepSWE v1.1 61.8; Terminal Bench 4.1 21.2; FrontierCode-AA 2.0 16.1; NL2Repo 51.7; Work360 42.9; APEX Agents v1.1 59.0; AA-Briefcase v1.1 Elo 1486; AutomationBench-AA 57.9; HealthBench Professional 47.4; GPQA 86.9; Chartography 27.8; VideoIndex 52.9. Compared in the image with Qwen3.8-Flash-Next, Qwen3.8-27B and Inkling2 Mini.
+Establishes: the vendor's numbers differ from the quantizers' own base-model measurements (S2-g: DeepSWE 1.1 62.8, GPQA-D 88.72), so a "recovery %" is only meaningful against a baseline run under the same protocol.
+
+**S41-b, `hf/gguf-benchmarks_bars.png` footer**
+> How we ran it: reasoning effort xhigh · AIME25 avg@10 · GPQA-D, LCB v6: 3 samples · TB 2.1, DeepSWE 1.1: 1 seed
+> GB = GPU weights, without the optional MTP
+
+### S42. ggml-org official GGUF card (`hf/ggml-org-card.md`), Notes section
+> - 35B MoE (3B active) with 256 routed + 1 shared expert per layer, and 1 MTP layer.
+> - `Q8_0` and `Q4_K_M`, without an imatrix; the 20B PLE n-gram table is at IQ4_NL.
+> - `Q2_K`: the routed gate/up experts are at Q2_K, the routed down experts stay at Q4_K.
+> - The gate/up expert tensors of `Q2_K` are calibrated with the imatrix from https://huggingface.co/pcuenq/qwen4-imatrix
+> - Small non-expert tensors (embeddings, attention, shared experts, PLE) are kept at Q8_0, the hyper-connections at BF16.
+> - The PLE n-gram table is lazy-loaded from disk under the default `--lazy-mode auto`, so it is not resident in RAM.
+
+Establishes: even the "plain" official quants are mixed-precision by hand-written rule (experts low, everything small at Q8_0), which is the baseline RCO replaces with a search. File tree (`hf/ggml-org-tree.json`, bytes): Q2_K shards 10,948,256 + 23,459,811,904 + 4,393,913,760; Q4_K_M 10,948,032 + 27,989,660,224 + 4,897,230,240; Q8_0 10,948,032 + 42,619,392,576 + 6,373,625,248. Note: the blog (S40-b) says Q4_K_M, Q6_K, Q8_0 are shipped; the tree fetched 2026-12-10 has Q2_K, Q4_K, Q4_K_M, Q8_0 and no Q6_K.
+
+### S43. Repo discussions (HF API; `hf/discussions/`). Lab member = account `anm2211`, flagged as organisation member by the API.
+**S43-a, #14 "Clarification on N-gram Quantization and Recommended Usage" (anm2211, 2026-12-06)**
+> The N-gram lives on disk, so using higher quants only comes at the cost of increased disk usage, with no additional VRAM or RAM usage.
+> For this reason, we recommend using the BF16 N-gram, which you can find in the `ngram` folder. Also, keep in mind that these models were quantized under the assumption that the N-gram is in BF16.
+> The other thing is that in our method, we need to choose which ngram table we’re going with during the quantization process. Had we chosen Q8 instead of BF16, the models we released would have been different.
+
+Establishes: quantization here is conditional on the rest of the model (the n-gram table was part of the teacher/student setup); swapping it afterwards changes the conditions the weights were optimized under.
+
+**S43-b, same thread, the two ways to load**
+> llama-server -m Qwen4-35B-A3B-GSQ-RCO-IQ3_XXS-00001-of-00002.gguf --ple Qwen4-35B-A3B-ngram-BF16.gguf -ngl 99 \
+>   --spec-type draft-mtp --spec-draft-n-max 3
+> You can simply rename the N-gram file to act as the second shard of the model.
+
+**S43-c, #35 "KV-cache Quantization" (anm2211, 2026-12-08)**
+> In our tests with llama.cpp, we've seen noticeable degradation when using our models with a Q4 KV-cache, so we definitely don't recommend that. Q8 is the safest option here if you really need to expand your context length
+> Also, more aggressively quantized models tend to be more sensitive to KV-cache quantization.
+
+Establishes: weight quantization and KV-cache quantization are separate knobs that interact (lab's own statement, no numbers given).
+
+**S43-d, #17 "Agentic Benchmarks" (anm2211)**
+> Running these benchmarks takes so much time and we couldn't afford to run them with more than one seed, so the results are pretty noisy but should give you a rough idea of what each model is capable of.
+> Since we didn’t quantize the model for any specific reasoning effort, we expect its performance to remain close to that of the base model at other reasoning levels as well. However, we haven’t benchmarked those settings.
+> Even with much larger quants, people are reporting the same looping issues (both tool-call and reasoning loops), so it seems to be an issue with the base model itself.
+
+Establishes: the authors themselves call the agentic numbers noisy (one seed) and untested outside `xhigh`.
+
+**S43-e, community reports (anecdotes; unverified users; quote only as "one user reports")**
+- #23 title: "Could you please provide the test results for Top-1 agreement and KL divergence?" (no reply). The release publishes task scores but no KL/top-1 figures.
+- #10 (MasterYoba): "On an RTX-3060, peak speed went from 48 tps to 70 ... UD-Q4_K_M NEVER made critical errors in medium-difficulty game parodies in html ... IQ3_S failed to render Tanki Online on both tries". A negative user report: a 3.5 bpw build compared with a larger Q4_K_M build.
+- #22 (deivilsan), AMD RX 550 4 GB, Ryzen 7 5700G, 30.6 GiB RAM, IQ2_S: "experts | 9.39 GiB | DDR4, streamed per token (`-ncmoe 40`)", "dense / attention / shared | 1.67 GiB | GPU", "11.19 / 11.24 / 11.41" tok/s, and "IQ2_S is 13.4 GB, but the `--ple` ngram table at Q8_0 is **21.8 GB** → 35.2 GB total, and this machine has 30.6 GiB. With the pair resident, generation collapsed to 0.5–2.5 t/s from page I/O." The closest thing to a low-end data point; it is still a GPU-assisted run, and this user reports the n-gram table competing for RAM on that setup, whereas S43-a and S42 say it stays on disk.
+- #48 (gademanyak), GTX 1070 8 GB + 16 GB RAM + i7-8750H, IQ3_XXS: "Averaging  20-25 tkn/s and prefill is around 250-300 tkn/s."
+- #20 (jackhe1975): "The IQ1_M has no optimized ops in prefill path on llama.cpp, but IQ1_S does." (unverified claim about kernels; shows why a storage type's speed depends on which kernels exist, cf. S3-h.)
+No discussion read reports a CPU-only run.
+
+### S44. Sibling ISTA-DASLab releases (cards in `hf/card-*.md`)
+**S44-a, Qwen3.8-27B-GSQ-RCO-GGUF card, "Quantization procedure"**
+> 1. **Per-tensor database.** Each weight tensor is quantized at every candidate GGUF quantization type with GSQ, yielding a searchable database of quantized tensor variants.
+> 2. **RCO search.** The budget-constrained Riemannian search assigns one quantization type per tensor such that the whole-file average bit-width meets the target.
+> 3. **Assembly.** The selected per-tensor variants are stitched into a single standard GGUF file.
+
+Establishes: the three-step pipeline in the authors' words (database, search, assembly). This is the clearest pipeline statement retrieved.
+
+**S44-b, same card, artifacts table**
+> | `imatrix-qwen3.8-27b.gguf` | The importance matrix used during quantization (1000 chunks of 4096 tokens). |
+
+Establishes: for the dense sibling the imatrix is published and sized (1000 chunks of 4096 tokens); the Qwen4 file's metadata records the same chunk count (S36-a).
+
+**S44-c, same card, results on a dense 27B model [table rows]**
+> | BF16 | 16.00 | 53.8 | 7.05 | 11.45 | 8.14 | 74.34 | 100.0% | 100.00 | 89.90 | 85.71 |
+> | **GSQ-RCO IQ2_XS** | 2.50 | 8.4 | 7.69 | 12.98 | 9.19 | 74.54 | 100.3% | 96.67 | 84.85 | 76.57 |
+> | **GSQ-RCO IQ3_S** | 3.50 | 11.8 | **7.07** | 11.76 | 8.34 | 74.47 | 100.2% | **100.00** | 89.39 | **85.71** |
+> | UD-IQ2_S | 2.49 | 8.4 | 8.02 | 12.78 | 9.08 | 73.80 | 99.3% | 86.67 | 76.26 | 72.00 |
+> | UD-IQ3_S | 3.52 | 12.0 | 7.16 | 11.75 | 8.34 | 75.49 | 101.5% | 96.67 | **89.90** | 84.00 |
+
+(columns: Variant, bpw, GB, wiki ppl, c4 ppl, fineweb ppl, zero-shot avg, recovery, AIME25, GPQA-D, LCB v6.) Establishes: perplexity moves monotonically with bpw while zero-shot "recovery" is above 100% for all four GSQ-RCO builds (and 99.3% for the weakest baseline), i.e. the easy zero-shot average cannot rank these quants; the hard tasks (AIME25, LCB) can. Good teaching example for "which metric can see the damage".
+
+**S44-d, Inkling-2-Mini card**
+> the `ffn_down_exps` matrices between Q2_0 and IQ4_NL, the only low-bit types that fit their rows of 1152 weights.
+> The search's teacher is the released checkpoint itself, and its calibration data was generated by the model.
+
+Establishes: GGUF block types constrain which tensors they fit (row length must suit the block size); the ladder is chosen per tensor family for format reasons, not only quality.
+
+**S44-e, Qwen3.8-Flash-Next-GSQ-RCO-Coder card (expert pruning + quantization)**
+> Expert pruning removes entire experts from the model. It is therefore distinct from quantization, which retains every parameter and reduces the precision at which it is stored.
+> The two techniques are complementary and are combined here: 50% of experts are removed, and the remaining weights are quantized to 3.5 bpw.
+> Selection was done with **RCO** ..., optimizing the KL divergence between the pruned and unpruned model on calibration data, rather than ranking experts by a heuristic importance score.
+> The GGUF format constrains the problem in a particular way. It stores **a single expert count for the entire model**, so every layer must retain the same number of experts.
+> An initial search used code and agentic calibration data only. It removed the experts on which the vision pathway depends, and image capability degraded substantially while coding scores were unaffected.
+
+Establishes: pruning vs quantization in one paragraph; the search loss for that release is stated as KL divergence; and a concrete calibration-bias failure (vision lost when calibration had no images).
+
+**S44-f, Qwen3.5-4B-GGUF-GSQ card (GSQ alone, K-quant format)**
+> **Pipeline:** Unsloth GGUF init → GSQ Gumbel-Softmax refinement → re-pack into the same format
+> This file is **bit-for-bit standard GGUF Q2_K**. GSQ only changes the *values* of the quantized weights by relearning the discrete grid assignments inside each K-Quant block.
+> | Unsloth `UD-Q2_K_XL` | 26.67 | 56.06 | 76.14 | 79.61 | 66.78
+> | GSQ-refined `Q2_K_XL` | **60.00** | **67.17** | **82.97** | **88.48** | **70.87**
+> The Unsloth `UD-Q2_K_XL` model was evaluated with **thinking disabled** on all tasks, because its thinking mode was found to be broken and produced worse results.
+
+(columns AIME 25, GPQA Diamond, IFEval, GSM8K, MMLU-Pro.) Establishes: "Q2_K_XL" is used by this lab as the name of an Unsloth-style build label ("UD-Q2_K_XL"), stored as standard Q2_K blocks; and that the comparison is not like-for-like (baseline run with thinking off).
+
+### S45. Repos: trees and code (read, not run)
+- `gsq-tree.json`: model wrappers are `src/models/{llama,qwen3,qwen3_moe,qwen35,qwen35_moe,gemma4,kimi_k2,kimi_k25}.py` plus `_dist` variants. No Qwen4 wrapper. The only path containing "gguf" is `assets/qwen3_8b_gguf.png`. `rco-tree.json`: no path containing "gguf".
+Establishes: as of the trees fetched 2026-12-10, neither public repo contains the GGUF per-type database or assembly code, nor Qwen4 support. The Qwen4 pipeline cannot be reproduced from public code.
+- `rco-manifold.py.txt` lines 68-73:
+> def retraction(alpha: torch.Tensor, costs: torch.Tensor, target: float, weights: Optional[torch.Tensor] = None, max_iter: int = 60, tol: float = 0.05) -> float:
+
+(signature joined onto one line.) Establishes: the released code's default retraction tolerance is 0.05 with at most 60 bisection steps, looser than the 1e-8 feasibility the paper reports for the knapsack benchmark (S4 section 4.1); a toy lab should set its own tolerance and say so.
+- GSQ README line 104:
+> GSQ has only been **tested on NVIDIA Hopper (H100, sm_90)**. Training itself should work on any reasonably modern CUDA GPU (we've also run training on L40S/Ada), but the **vLLM serving / lm-eval step requires Hopper or Ampere** (sm ≥ 80).
+
+and hardware column: Llama-3.1-8B "1× H100/A100 (80 GB)"; Llama-3.1-70B "4× H100 (80 GB)"; Kimi-K2.5 "**8× H100/H200 (full node), typically 1–2 nodes**"; `SMOKE_TEST=1` is "a 2-layer dry run".
+- GSQ-RCO-eval README line 24:
+> For faster evaluation, we usually dequantize the GGUF weights and save them as a Hugging Face BF16 checkpoint with the model's tokenizer and chat template.
+
+Establishes: the published scores may come from dequantized weights served by vLLM, not from llama.cpp kernels; numerically the weights are the same values, but it is a different inference stack from the one a reader runs.
+
+### S3 additions (GSQ paper, `papers/arxiv-2604.18556.txt`; line numbers of the .txt)
+**S3-k, Section 3, local shift (l. 340-344)**
+> To address this, for b > 2, we use a local shift-based formulation ... The key observation is that, each coordinate typically remains close to its initialized quantized value, and large jumps across the quantization grid rarely happen (see Appendix L.3). Instead of assigning a logit to every value in Gb , we only learn a small relative shifts.
+
+**S3-l, Appendix G.4 runtime (l. 1236-1240)**
+> Table 11 summarizes the end-to-end runtime of GSQ across different models using 8×H200 GPUs. As expected, the total runtime increases with model size. The 8B model completes in 10 hours, while Llama-3.1-70B-Instruct requires 68 hours. Interestingly, although Kimi-K2.5 is substantially larger than Llama-3.1-70B-Instruct, it completes in only 24 hours. This is mainly due to two factors. First, we do not quantize the attention layers for Kimi-K2.5, which decreases its computational cost.
+
+Establishes: GSQ is a multi-GPU, many-hour method even for an 8B model. Not a laptop or single-Colab-session lab beyond the smoke test.
+
+**S3-m, Appendix F Limitations (l. 1160-1170)**
+> First, the method introduces auxiliary logits during optimization, with memory overhead proportional to the number of candidate grid values considered per weight. Although this overhead is temporary and does not affect the final deployed model, it makes full-model end-to-end optimization impractical for large LLMs and motivates our block-wise, expert-wise, and local-shift training procedures.
+> Second, GSQ depends on a good initialization. In our experiments we warm-start from GPTQ or from an existing GGUF checkpoint, and the local-shift formulation assumes that most useful assignment changes remain near the initialized grid point.
+
+**S3-n, Appendix K (l. 1345-1348)**
+> Limitations. Furthermore, we want to highlight that many issues occurred while evaluating GGUF models, making it infeasible to run more challenging evaluations with them. Templating often failed, and evaluating Kimi-K2.5 became extremely slow and impractical for evaluation purposes.
+
+**S3-o, scope of the GGUF extension (abstract l. 38-40; Section 1 l. 87-88; l. 126-129)**
+> starting from publicly released GGUF models, GSQ improves accuracy while projecting the result back into the same deployment format.
+> GSQ starts from a GGUF model, optimizes its assignments, and projects the result back into the same K-Quant format
+> The gains are especially large in the aggressive Q2_K setting, where the average score across AIME25, GPQA Diamond, and MMLU-Pro improves from 50.03 to 56.28.
+
+Establishes: the paper's GGUF claim is about K-Quant checkpoints only. The word "codebook" in the IQ sense does not appear as a GSQ target anywhere in the paper; see section 5 item 3.
+
+**S3-p, table caption (l. 442)** "Bit/param excludes non-quantized tensors." Establishes: paper bit counts are not whole-file bpw.
+
+### S4 additions (RCO paper, `papers/arxiv-2605.00649.txt`)
+**S4-h, hardware (l. 464-466, 1784-1785, 1962-1964)**
+> Wall-clock comparisons against EvoPress (quantization) use matched hardware (RTX A6000)
+> Hardware. All ablation sweeps use an RTX 3090 (24 GB). The baseline comparison (Table 2) reports wall times from an RTX A6000 (48 GB).
+> More calibration sequences produce a less noisy KL objective but require proportionally more RAM for cached reference log-probabilities (∼159 GB for 256 samples).
+
+Establishes: the search itself runs on one 24-48 GB GPU, but the default calibration size needs about 159 GB of host RAM for cached teacher log-probabilities. That RAM figure, not the GPU, is what rules out a default-settings run on the laptop or an ordinary Colab runtime.
+
+**S4-i, Table 24, recommended defaults (Appendix F.11)**
+> Gumbel samples (g)        16–32            4–64           More is better; diminishing returns
+> Steps (T )               50–200           50–400          Non-monotonic; fewer is fine with more samples
+> τmin                       0.01         0.005–0.05        Too low: premature decisions
+> Learning rate               0.1          0.05–0.2         Robust due to manifold projection
+> Calibration                256           128–512          Not the bottleneck
+
+**S4-j, knapsack benchmark (l. 526-528)**
+> the DP optimum in 594 steps; vanilla Lagrangian plateaus at a 37.6% gap from step ∼500 onward and never improves; augmented Lagrangian narrows the gap monotonically but does not reach 1% within 5000 steps (Table 26, Appendix H).
+
+Establishes: the toy comparison a lab can reproduce (manifold method vs Lagrangian penalty on a multiple-choice knapsack). Relevant contrast: llama.cpp's own `--target-bpw` uses Lagrangian relaxation on an additive per-tensor proxy (S33).
+
+**S4-k, Limitations (l. 726-730)**
+> RCO is a heuristic for the discrete problem: it guarantees feasibility (exact for the expected cost, up to the solver’s cost grid once decoded; Section 3.1) but not optimality, with quality resting on the Gumbel-STE gradient’s uncharacterized tangential bias. Preserved capabilities follow the calibration domain (Table 1)
+
+### S11-f. GPTQ Table 3, OPT perplexity on WikiText2 (`papers/arxiv-2210.17323.txt` l. 466-473) [table]
+> OPT        Bits      125M       350M        1.3B      2.7B        6.7B      13B          30B        66B         175B
+> full        16       27.65      22.00       14.63     12.47      10.86      10.13        9.56       9.34        8.34
+> RTN          4       37.28      25.94       48.17     16.92      12.10      11.32        10.98      110         10.54
+> GPTQ         4       31.12      24.24       15.47     12.87      11.39      10.31         9.63      9.55         8.37
+> RTN          3       1.3e3      64.57       1.3e4     1.6e4      5.8e3      3.4e3        1.6e3     6.1e3        7.3e3
+> GPTQ         3       53.85      33.79       20.97     16.88      14.86      11.61        10.27     14.16        8.68
+
+Establishes: the 4-bit to 3-bit cliff for RTN and how much error compensation recovers. Also that damage is not monotone in model size for RTN (1.3B and 66B are outliers at 4 bits), a good "read the table" exercise. Corrects S28-j.
+
+### S12 additions (AWQ, reading-order text of `papers/arxiv-2306.00978.pdf`)
+**S12-d, Introduction**
+> There is a small fraction (0.1%-1%) of salient weights; skipping the quantization of these salient weights will significantly reduce the quantization loss (Table 1). To find the salient weight channels, the insight is that we should refer to the activation distribution instead of the weight distribution, despite we are doing weightonly quantization: weight channels corresponding to larger activation magnitudes are more salient since they process more important features. To avoid the hardware-inefficient mixed-precision implementation, we analyze the error from weight quantization and derive that scaling up the salient channels can reduce their relative quantization error (Equation 2).
+
+**S12-e, Section 3.2, after Eq. 5 (`α∗ = arg min L(sX α)`)**
+> sX is the average magnitude of activation (per-channel), and we use a single hyper-parameter α to balance between the protection of salient and non-salient channels. We can find the best α by a fast grid search over the interval of [0, 1] (0 means we do not scale; 1 corresponds to the most aggressive scaling in our search space). We further apply weight clipping to minimize the MSE error of quantization.
+
+Establishes: AWQ in two sentences: importance comes from activations, protection is done by per-channel scaling with one searched exponent, no backpropagation.
+
+### S25/S29-S33. llama.cpp pull requests (primary sources for GGUF quant types; all by GitHub API body)
+**S29-a, PR #4773 "SOTA 2-bit quants" (ikawrakow, merged 2024-01-08): IQ2_XXS**
+> This PR adds new "true" 2-bit quantization (but due to being implemented within the block-wise quantization approach of `ggml/llama.cpp` we end up using 2.0625 bpw, see below for more details). The approach achieves perplexities similar to QuIP#
+> They force an even number of positive (or negative) quant signs in a group of 8 quants. This allows to use 7 bits for 8 quants to record their sign.
+> They use the `E8` lattice ... to encode the magnitude of the quants in a group of 8. For 3 allowed quant values `(1/2, 3/2, 5/2)` there are `3^8 = 6561` grid points. After taking into account the `E8` requirement that the sum of the grid point coordinates is even, one is left with 3281 possible choices.
+> Recall that we have spent 7 bits to record the signs and 8 bits to record the grid point index ("codebook") for a group of 8 quants, so we have one spare bit, which gives 4 spare bits in a block of 32. I use this for a 4-bit scale, ending up with exactly 64 bits per block of 32, so a "true" 2-bit quantization.
+> As with k-quants, there are super-blocks of 256 weights, and each such super-block has one `fp16` super-block scale, so this adds `16/256 = 0.0625` bits per weight
+> I have not used any of the "fancy" QuiP# stuff (incoherent processing, Hadamard transforms, and such).
+
+Establishes: the full bit budget of IQ2_XXS from its author: per 8 weights 8 bits codebook index (256 chosen points of the E8 lattice) + 7 bits signs + 1 spare; 4-bit scale per 32; fp16 per 256; total 2.0625 bpw. IQ types are vector (codebook) quantizers borrowed from QuIP# (S51), unlike the scalar K-quants.
+
+**S30-a, PR #4861 "Importance Matrix calculation" (ikawrakow, merged 2024-01-12)**
+> To minimize the impact of the quantization we want to minimize, e.g., `F = [Sum_j (q_j - w_j) a_j]^2`.
+> Hence, we can greatly simplify things by computing just the diagonal elements `<a_i^2>`, which we can store consecutively in an array of size given by the hidden dimension of the tensor. We can then use these `<a_i^2>` as importances (weights) in a weighted RMSE minimization when quantizing the tensor.
+> On my 32-core Ryzen-5975WX CPU one needs ~10 minutes to gather data for 50k tokens (the typical number of training tokens I have been using) for a 7B model, and about one hour for LLaMA-v2-70B.
+> My experience is that it is better to not utilize the importance matrix when quantizing `output.weight`, so this is set to `false` by default.
+
+Establishes: the imatrix is the diagonal of the activation second-moment matrix, one number per input column, used as weights in a weighted rounding error. It is the cheap cousin of GPTQ's Hessian (S11) and AWQ's activation magnitudes (S12-d). The timing gives a CPU cost anchor (32 cores; the laptop has 4 cores/8 threads, so expect much longer; no measured figure for it).
+
+**S31-a, PR #5676 "IQ3_S" (merged 2024-02-24)**
+> This PR adds `IQ3_S`, a 3.4375 bpw quantization (i.e., the exact same size as `Q3_K`)
+> The `IQ` series of quants use "codebooks" to encode groups of 4 or 8 weights. For `IQ3_S` this requires 4 memory loads from a lookup table of 2048 bytes to setup one 128-bit SIMD register.
+> Using a "codebook" with 512 entries for `IQ3_S` instead of 256 for `IQ3_XXS`. This adds 1 bit per 4 weights, so 0.25 bpw.
+> Not enforcing an even number of signs in a group of 8 weights. This adds 1 bit per 8 quants, so 0.125 bpw.
+> Performance on the M2 Max CPU with ARM_NEON intrinsics is pathetic - only about 10 t/s for a 7B model compared to 22.5 t/s for `Q3_K_S`.
+
+Establishes: the 0.375 bpw between IQ3_XXS (3.0625) and IQ3_S (3.4375) itemized; and that codebook types cost table lookups at inference, so equal bpw does not mean equal speed.
+
+**S32-a, PR #5999 "1.5 bit: we can do even better" (merged 2024-03-11): IQ1_S**
+> instead of the quants being `{-1, 0, 1}`, use `{-1+delta, delta, 1+delta}`, where `delta` is `± some_value`, and we use the spare bit to encode the sign. It turns out that this improves PPL quite a bit with `some_value = 0.125`.
+> | LLaMA-v2-7B  | 13.51  | 11.86 | 1.875e-5 |
+> | LLaMA-v2-70B | 5.343 | 5.211 | 3e-5 |
+
+Establishes: IQ1_S is ternary with a per-block shift (`ggml-common.h` puts the comment `// 1.5625 bpw` above `block_iq1_s` and `// 1.75 bpw` above `block_iq1_m`); perplexity at 1.5625 bpw is far worse on a 7B than on a 70B model (11.86 vs 5.211), the "bigger models tolerate lower bits" pattern.
+
+**S33-a, PR #15550 `--target-bpw` (EAddario, merged 2026-11-23)**
+> The function solves a constrained optimization problem to minimize quantization error, subject to a global size budget.
+> 1.  **Error estimation via Monte Carlo sampling:** For every applicable tensor, the function computes the quantization error, dequantizing a subset of rows weighted by an importance matrix (imatrix).
+> 2.  **Pareto Frontier analysis:** For each tensor, it identifies the Pareto frontier discarding types that increase size without sufficiently decreasing error.
+> 3.  **Lagrangian optimization:** It uses Lagrangian relaxation to find an optimal distribution of bits across the entire model.
+> An evaluation of 34 models across 238 tests shows that `target_bpw_type()` optimization matched or exceeded the quality of standard quantization in **93%** of cases, as indicated by lower KLD metrics
+> This approach can take 5x-10x longer as it quantizes a sample of most tensors into 15 different formats, dequantizes them back, computes error diffs, and selects the best size/error option
+> The process minimizes a per-tensor estimated error computed from sampled rows, not actual perplexity or divergence of output distributions. Since errors interact nonlinearly across layers, there are no guarantees it will select the best possible mix subject to the file/bpw size constraint.
+> Standard quantization uses hardcoded rules like: *"use Q4_K_M, except bump some tensors up/down, except fall back if incompatible, except keep some tensors unquantized..."* and consquently, two different models quantized at the same Q4_K_M level can end up with very different bpw (e.g. 4.75 and 4.30).
+> The algorithm requires an imatrix generated by `llama-imatrix` commit 0504396 or newer
+
+Establishes: stock llama.cpp now has a CPU-runnable mixed-precision allocator. It differs from RCO in exactly one teachable way: it minimizes a sum of independent per-tensor errors (additive proxy, Lagrangian), while RCO optimizes the end-to-end KL of the whole model (non-additive, S4-f). This is the laptop-sized stand-in for the RCO idea.
+
+**S23 additions, `ggml-common.h`**
+> #define QK1_0 128
+> static_assert(sizeof(block_q1_0) == sizeof(ggml_half) + QK1_0 / 8, "wrong q1_0 block size/padding");
+> static_assert(sizeof(block_iq4_xs) == sizeof(ggml_half) + sizeof(uint16_t) + QK_K/64 + QK_K/2, "wrong iq4_xs block size/padding");
+
+Computed: Q1_0 = (2 + 16) bytes per 128 weights = 1.125 bpw; IQ4_XS = (2 + 2 + 4 + 128) bytes per 256 weights = 4.25 bpw (matches S36-d). The file also declares the codebook tables `iq2xxs_grid` (256 entries), `iq2xs_grid` (512), `iq2s_grid` (1024), `iq3xxs_grid` (256), `iq3s_grid` (512) and `kvalues_iq4nl` (16 non-linear levels).
+
+### S46-S48. QAT sources
+**S46-a, Gholami et al. survey, Section III (two-column PDF; sentences re-joined across the column break, words unchanged)**
+> One popular approach is to use Quantization-Aware Training (QAT), in which the usual forward and backward pass are performed on the quantized model in floating point, but the model parameters are quantized after each gradient update (similar to projected gradient descent).
+> Performing the backward pass with floating point is important, as accumulating the gradients in quantized precision can result in zerogradient or gradients that have high error, especially in low-precision
+> Without any approximation, the gradient of this operator is zero almost everywhere, since the rounding operation in Eq. 2 is a piece-wise flat operator.
+> An alternative to the expensive QAT method is Post-Training Quantization (PTQ) which performs the quantization and the adjustments of the weights, without any fine-tuning ... As such, the overhead of PTQ is very low and often negligible. Unlike QAT, which requires a sufficient amount of training data for retraining, PTQ has an additional advantage that it can be applied in situations where data is limited or unlabeled. However, this often comes at the cost of lower accuracy as compared to QAT, especially for low-precision quantization.
+> Q(r) = Int r/S − Z, (2) where Q is the quantization operator, r is a real valued input (activation or weight), S is a real valued scaling factor, and Z is an integer zero point.
+
+(The equation is typeset with large brackets that pdftotext drops: read it as Int(r/S) − Z.) Establishes: textbook definitions of QAT, the straight-through-estimator problem (rounding has zero gradient almost everywhere), PTQ, and the uniform quantizer with scale and zero point.
+
+**S47-a, Jacob et al., Sections 2.1 and 3**
+> r = S(q − Z) (1) for some constants S and Z. Equation (1) is our quantization scheme and the constants S and Z are our quantization parameters.
+> We propose an approach that simulates quantization effects in the forward pass of training. Backpropagation still happens as usual, and all weights and biases are stored in floating point so that they can be easily nudged by small amounts.
+> Common failure modes for simple posttraining quantization include: 1) large differences (more than 100×) in ranges of weights for different output channels ... and 2) outlier weight values that make all remaining weights less precise after quantization.
+
+Establishes: the origin of "fake quantization" QAT and the two classic PTQ failure modes (range mismatch across channels, outliers), which are what per-group scales (S11-d) and AWQ scaling (S12-e) address.
+
+**S48-a, EfficientQAT abstract**
+> Although quantization-aware training (QAT) offers a solution by reducing memory consumption through low-bit representations with minimal accuracy loss, it is impractical due to substantial training resources.
+> EfficientQAT involves two consecutive phases: Block-wise training of all parameters (Block-AP) and end-to-end training of quantization parameters (E2E-QP).
+> For instance, EfficientQAT obtains a 2-bit Llama-2-70B model on a single A100-80GB GPU in 41 hours, with less than 3 points accuracy degradation compared to the full precision (69.48 vs. 72.41).
+
+Establishes: what LLM-scale QAT costs in practice (one 80 GB GPU, 41 hours for 70B at 2 bits). Only the abstract was read.
+
+### S49-S54. Background papers (short anchors)
+**S49-a, Gumbel-Softmax (Jang et al.), abstract and Section 2**
+> we present an efficient gradient estimator that replaces the non-differentiable sample from a categorical distribution with a differentiable sample from a novel Gumbel-Softmax distribution. This distribution has the essential property that it can be smoothly annealed into a categorical distribution.
+> As the softmax temperature τ approaches 0, samples from the GumbelSoftmax distribution become one-hot
+> we discretize y using arg max but use our continuous approximation in the backward pass by approximating ∇θ z ≈ ∇θ y. We call this the Straight-Through (ST) Gumbel Estimator
+
+Establishes: the trick both GSQ (choice of grid value per weight) and RCO (choice of type per tensor) are built on, and why both anneal a temperature (S3-f tau 2 to 0.05; S4 tau 1.0 to 0.01).
+
+**S50-a, Shazeer et al. (sparsely-gated MoE)**
+> We introduce a Sparsely-Gated Mixture-of-Experts layer (MoE), consisting of up to thousands of feed-forward sub-networks. A trainable gating network determines a sparse combination of these experts to use for each example.
+> Before taking the softmax function, we add tunable Gaussian noise, then keep only the top k values, setting the rest to −∞ (which causes the corresponding gate values to equal 0).
+
+**S51-a, QuIP#**
+> we introduce a set of hardware-efficient codebooks based on the highly symmetric E8 lattice, which achieves the optimal 8-dimension unit ball packing.
+> For example, Llama 2 70B only requires < 20GB of memory when quantized to 2 bits.
+
+Establishes: the academic origin of the E8 codebook that llama.cpp's IQ2 types adapted (S29-a).
+
+**S52-a, QTIP**
+> Recent state-of-the-art PTQ approaches use vector quantization (VQ) to quantize multiple weights at once, which improves information utilization through better shaping. However, VQ requires a codebook with size exponential in the dimension.
+
+**S53-a, Deep Compression (Han et al.)**
+> a three stage pipeline: pruning, trained quantization and Huffman coding, that work together to reduce the storage requirement of neural networks by 35× to 49× without affecting their accuracy.
+> Quantization then reduces the number of bits that represent each connection from 32 to 5.
+
+Establishes: the historical statement that pruning, quantization and entropy coding compose.
+
+**S54-a, DistilBERT**
+> it is possible to reduce the size of a BERT model by 40%, while retaining 97% of its language understanding capabilities and being 60% faster.
+> The student is trained with a distillation loss over the soft target probabilities of the teacher
+
+Establishes: one concrete language-model distillation result with numbers (pre-LLM scale).
+
+### S21. Maarten Grootendorst, "Which Quantization Method is Right for You?" (transcript, auto captions)
+**S21-a [10:31-10:46]**
+> to use a pre- quantized model is through gdf which was formerly known as ggl ... the focus here is on CPU and although a GPU is much more faster than using a CPU these models are becoming smaller and smaller easier to use
+
+**S21-b [11:22-11:37]**
+> GPU layers and what that means is that we can upload some of the initial model to the GP so we can do a mix of CPU and GPU so although this ggf format is focused on the CPU we can still leverage a GPU
+
+(captions mis-hear "GGUF" as "gdf"/"ggf" and "GGML" as "ggl".) Establishes: a notebook tour (bitsandbytes 4-bit, GPTQ, GGUF, AWQ on a 7B model). Practical pointer only; it explains no algorithm and predates IQ quants. Do not use for definitions.
+
+### S22. Maarten Grootendorst, "A Visual Guide to Mixture of Experts (MoE) in LLMs" (transcript with 30 s cues)
+**S22-a [10:30-11:02]**
+> since only a subset of experts are used at a given time we have access to more parameters than we're actually using although a given Mo has more parameters to load which we call the sparse parameters fewer are activated since we only use some experts during inference and we call these the active parameters in other words we still need to load the entire model onto your device these are the sparse parameters but when we run inference we only need to use a subset
+
+**S22-b [12:00-13:01], worked example Mixtral 8x7B**
+> the router has a set number of parameters per expert and it's actually quite small with only 32,000 parameters ... each expert bir actually has 5.6 billion parameters and not the suggested 7 billion ... the total parameters of all experts is 45 billion but since the model only activates two experts at a time the active parameters are only 11 billion ... we can see that the model has 47 billion parameters when loaded during inference it only needs to activate roughly 13 billion parameters
+
+Establishes: the vocabulary "sparse parameters" (all loaded) vs "active parameters" (used per token) with a full worked count. This is the best retrieved explanation of what a "35B-A3B" style name is counting; it predates Qwen4 and does not define the "A3B" suffix itself. Earlier parts of the video cover experts as feed-forward networks, the router, KeepTopK with noise and load balancing (same content as S50-a).
+
+### S55. Unsloth docs "Qwen4" (`hf/unsloth-qwen4.md`; a competing quantizer's guide, its own measurements)
+**S55-a, "Engram Table Swaps" (l. 384-397) [table]**
+> | `Qwen4-35B-A3B-engram-BF16.gguf_file`   | BF16       | 40.96 GB |                     0 |                     0.0352 | lossless |
+> | `Qwen4-35B-A3B-engram-Q8_0.gguf_file`   | Q8\_0      | 21.76 GB |                0.0053 |                     0.0352 | same table as in UD-Q6\_K, UD-Q6\_K\_XL, UD-Q8\_K\_XL |
+> | `Qwen4-35B-A3B-engram-IQ4_NL.gguf_file` | IQ4\_NL    | 11.52 GB |                0.0758 |                     0.0375 | same table as in UD-IQ1\_S up to UD-Q4\_K\_XL |
+> A Q8\_0 table reduced mean KLD by about 6% on `UD-Q4_K_XL` and BF16 showed no improvement vs Q8\_0. Dropping `UD-Q8_K_XL` to IQ4\_NL raised mean KLD by 33%.
+
+(columns: File, Table type, Size, Relative RMSE vs BF16, Mean KLD with UD-Q4_K_XL, Notes.) Establishes: one published measurement of n-gram table precision, in KL divergence, on Unsloth's builds. It disagrees in emphasis with the ISTA lab's advice (S43-a); the two were measured differently and on different files. A good "two sources disagree, here is what each measured" box.
+
+**S55-b, hardware guidance (l. 11, 37, 45, 69, 256, 276)**
+> 3-bit GGUFs run on **18GB RAM**, with 20GB engram on SSD.
+> For **18 GB** total memory, try **3-bit** `UD-IQ3_XXS` with a short context.
+> For 12GB RAM+VRAM devices, use UD-IQ2\_XXS.
+> When using smaller quants like UD-IQ1\_S, UD-IQ1\_M and UD-IQ2\_XXS, set `min_p=0.01` and use a `presence_penalty=1.5` - Unsloth auto does this. We found smaller quants to sometimes loop.
+> Use `-DGGML_CUDA=OFF` for CPU only or Apple Mac / Metal devices
+> `--load-mode mmap --lazy-mode on -ot per_layer_token_embd=CPU` reads the engram from SSD on demand.
+
+Establishes: a vendor claim that a 3-bit build fits "18 GB total memory" with the table on SSD, and that a CPU-only build is supported; no CPU-only speed is given. Applies to Unsloth's files; it makes a CPU-only attempt on a 23 GB laptop plausible but still unmeasured (section 5a item 6).

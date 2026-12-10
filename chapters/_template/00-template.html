@@ -1,5 +1,6 @@
 <!doctype html>
-<html lang="en">
+<!-- TEMPLATE ONLY: a real chapter starts with <html lang="en">, without data-demo. -->
+<html lang="en" data-demo>
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
@@ -13,117 +14,254 @@
 <script src="../../data/map-harness.js"></script>
 <script src="../../data/map-compute.js"></script>
 <script src="../../assets/viz.js"></script>
+<script src="../../assets/lesson.js"></script>
 <script src="../../assets/chapter.js"></script>
-<!-- TEMPLATE ONLY: delete this block in a real chapter. A real chapter is registered in data/map-<track>.js.
-     It registers this page and two specimen nodes so that the template renders with a sidebar. -->
-<script>
-HANDBOOK.register({
-  track: 'foundations',
-  chapters: [{ path: 'chapters/_template/00-template.html', title: 'Chapter template' }],
-  nodes: [
-    { id: 'foundations.template-first', title: 'Specimen concept one', track: 'foundations',
-      summary: 'A specimen node, registered only inside the template page.', prereqs: [],
-      chapter: 'chapters/_template/00-template.html', videos: [], repos: [] },
-    { id: 'foundations.template-second', title: 'Specimen concept two', track: 'foundations',
-      summary: 'A second specimen node. It depends on the first and on an id that is not on the map yet.',
-      prereqs: ['foundations.template-first', 'foundations.vectors'],
-      chapter: 'chapters/_template/00-template.html#second', videos: [], repos: [] }
-  ]
-});
-</script>
+<!-- TEMPLATE ONLY: delete this line in a real chapter. A real chapter is registered in data/map-<track>.js.
+     The file registers this page, two specimen nodes and four specimen prompts (read it: it is the
+     reference for the shape of a registration). -->
+<script src="../../examples/demo-data.js"></script>
 <!-- END TEMPLATE ONLY -->
 </head>
 <body>
 <article class="chapter">
 
+  <!-- 1. HEADER. One h1, one lede saying what the reader will be able to do. Reading time, the
+       prerequisites strip and the warm-up prompts are added for you. -->
   <header>
-    <h1>Chapter template</h1>
-    <p class="lede">One or two sentences that say what the reader will be able to do after this chapter. This page is a specimen of every component; it is not handbook content.</p>
+    <h1>Chapter template: one step downhill</h1>
+    <p class="lede">After this page you can compute one step of gradient descent by hand and say when a step makes things worse. It is a specimen: a real, very small lesson that uses every component in the order a chapter uses them.</p>
   </header>
 
-  <section id="first">
-    <h2>A section heading says what the section shows</h2>
-    <p>Body text is written for a programmer with no ML background. Introduce a <span class="term">term</span> with the <code>term</code> class at the point where it is defined, and define it in the same sentence. Refer to a concept on the map with a node link, such as <a class="node" data-node="foundations.template-first"></a>; the title and the target are filled in for you.</p>
+  <!-- 2. THE OPENING QUESTION. A concrete case the chapter will resolve. The reader commits to a
+       guess (free text: there is no right answer yet). The chapter MUST come back to it: see the
+       <span class="echo"> in section 4. -->
+  <section id="question">
+    <h2>What could go wrong with walking downhill?</h2>
+    <p>A model is trained by repeating one move: measure how wrong it is, then change its numbers a little in the direction that makes it less wrong. Picture standing on a hillside in fog and stepping wherever the ground slopes down.</p>
 
-    <p>A sourced claim carries a citation right after it.<a class="cite" href="#src-repo">repo</a> Inline maths is plain HTML: <span class="math">y = w·x + b</span>, with subscripts as <span class="math">x<sub>i</sub></span> and powers as <span class="math">x<sup>2</sup></span>. A displayed formula:</p>
+    <div class="predict" id="open">
+      <p class="ask">You take every step in the downhill direction. Can you still end up higher than you started? Say how, in a few words.</p>
+      <div class="reveal">
+        <p>Keep that answer. Section 3 puts numbers on it, and the last practice problem there settles it.</p>
+      </div>
+    </div>
+  </section>
 
-    <p class="math-block">L(<b>w</b>) = <span class="frac"><span>1</span><span>n</span></span> ∑<sub>i=1</sub><sup>n</sup> (ŷ<sub>i</sub> − y<sub>i</sub>)<sup>2</sup></p>
+  <!-- 3. SEGMENTS. Three to six sections, one idea each, about two phone screens.
+       Each has the same beats: names first, the idea with its figure, a worked example if it
+       teaches a procedure, and one recall prompt on its main point. -->
+  <section id="loss">
+    <h2>How wrong is one prediction?</h2>
 
-    <p>A static matrix: <span class="math"><b>A</b> =</span> <span class="mat" data-cols="2"><span>1</span><span>0.5</span><span>0</span><span>2</span></span></p>
+    <!-- names first: the one or two new terms, defined before anything uses them -->
+    <p>Two names. A <span class="term">loss</span> is one number that says how wrong a prediction is: 0 means perfect, larger means worse. The <span class="term">squared error</span> is the most common loss for predicting a number: take the difference between the prediction and the target, and square it.</p>
 
-    <pre data-lang="python"><code>import math
+    <!-- concrete example BEFORE the formal statement -->
+    <p>Say the model predicts 3 and the right answer is 5. It is off by 2, so its squared error is 4. Had it predicted 7 it would also be off by 2, in the other direction, and the squared error would again be 4. Off by 4 gives 16: twice the miss, four times the loss.</p>
 
-def loss(w, xs, ys):
-    <span class="c"># mean squared error of the line y = w * x</span>
-    return sum((w * x - y) ** 2 for x, y in zip(xs, ys)) / len(xs)
+    <p>The same thing as a formula, with <span class="math">ŷ</span> for the prediction and <span class="math">y</span> for the target, and as code:</p>
+    <p class="math-block">L = (ŷ − y)<sup>2</sup></p>
 
-print(loss(2.0, [1, 2, 3], [2, 4, 6]))
-<span class="o">0.0</span></code></pre>
+    <pre data-lang="python"><code>def squared_error(prediction, target):
+    return (prediction - target) ** 2
+
+print(squared_error(3, 5), squared_error(7, 5), squared_error(9, 5))
+<span class="o">4 4 16</span></code></pre>
 
     <aside class="callout key">
       <strong>Key idea</strong>
-      <p>One sentence the reader should still remember next week.</p>
+      <p>A loss turns "how wrong" into one number, so that "less wrong" becomes "a smaller number".</p>
     </aside>
+
+    <!-- recall prompt: directly after the idea it tests. The text lives in the data file. -->
+    <div class="recall" data-prompt="foundations.template-loss.why-square"></div>
+
+    <p>A reference to a concept on the map is a node link, such as <a class="node" data-node="foundations.template-loss"></a>; the title, the target and the reader's memory state are filled in. A sourced claim carries a citation right after it.<a class="cite" href="#src-repo">repo</a></p>
+
+    <div class="recall" data-prompt="foundations.template-loss.zero"></div>
+  </section>
+
+  <section id="step">
+    <h2>One step against the slope</h2>
+
+    <p>Two more names. A <span class="term">parameter</span> is a number inside the model that training is allowed to change; call it <span class="math">w</span>. The <span class="term">learning rate</span>, written <span class="math">η</span> (eta), is a small positive number you choose: it sets how big a step is.</p>
+
+    <p>Take the simplest loss with a bottom: <span class="math">L(w) = w<sup>2</sup></span>, lowest at <span class="math">w = 0</span> (illustrative: no real model has this loss). Its slope at any point is <span class="math">2w</span>. The rule for one step is: <em>move against the slope, by the learning rate times the slope</em>.</p>
+
+    <!-- predict before reveal, tied to a figure: the figure stays closed until the reader commits -->
+    <div class="predict" id="predict-step" data-for="fig-step"
+         data-answer="0.5" data-tolerance="0.05" data-min="-1" data-max="1.5" data-step="0.05">
+      <p class="ask">You are at <span class="math">w = 1</span>, where the slope is 2. The learning rate is 0.25. Where is <span class="math">w</span> after one step?</p>
+      <div class="reveal">
+        <p>The step is 0.25 × 2 = 0.5, taken against the slope, so <span class="math">w</span> goes from 1 to 0.5. Your prediction is the hollow marker in the figure. Now press Step a few times, then raise the learning rate.</p>
+      </div>
+    </div>
+
+    <figure id="fig-step" data-caption="The curve is the loss L(w) = w². The dot is the current w; the arrow is the next step, minus the learning rate times the slope. Press Step, or drag the learning rate."></figure>
+    <script>
+    (function () {
+      var s = Viz.state({ w: 1, lr: 0.25, n: 0, guess: null });
+      var f = Viz.figure('#fig-step', { title: 'One parameter, one loss' });
+      var c = Viz.canvas(f.stage, { height: 280, label: 'A parabola with the current value of w and the next gradient-descent step' });
+      var p = Viz.plot(c, { x: [-2.6, 2.6], y: [-0.6, 6.8] });
+      function L(w) { return w * w; }
+      c.draw = function () {
+        var t = Viz.theme();
+        p.grid().axes({ xLabel: 'w', yLabel: 'loss' });
+        p.fn(L, { color: t.series[0], width: 2.5 });
+        var next = s.w - s.lr * 2 * s.w;
+        if (s.guess != null) p.dot(s.guess, L(s.guess), { r: 7, hollow: true, label: 'your prediction' });
+        p.arrow(s.w, L(s.w), next, L(s.w), { color: t.ink, width: 2 });
+        p.dot(s.w, L(s.w), { r: 7, color: t.series[1] });
+        f.readout.textContent = 'step ' + s.n + '   w = ' + Viz.fmt(s.w, 3) + '   slope = ' + Viz.fmt(2 * s.w, 3) + '   loss = ' + Viz.fmt(L(s.w), 3);
+      };
+      s.$on(c.redraw);
+      Viz.button(f.controls, 'Step', function () { if (Math.abs(s.w) < 40) s.$set({ w: s.w - s.lr * 2 * s.w, n: s.n + 1 }); }).classList.add('viz-btn-primary');
+      Viz.button(f.controls, 'Reset', function () { s.$set({ w: 1, n: 0 }); });
+      Viz.slider(f.controls, { label: 'Learning rate η', min: 0.05, max: 1.2, step: 0.05, state: s, key: 'lr' });
+      // the reader's prediction arrives as an event on the predict block (also when restored on a later visit)
+      document.getElementById('predict-step').addEventListener('handbook:predict', function (e) {
+        if (!e.detail.skipped) s.guess = e.detail.value;
+      });
+    })();
+    </script>
+
+    <!-- worked example: every step with its reason, revealed one at a time -->
+    <h3>Worked example: one step, slowly</h3>
+    <p>Start at <span class="math">w = 3</span> with learning rate 0.1.</p>
+    <ol class="worked">
+      <li><p>Find the slope where you stand: <span class="math">2w = 2 × 3 = 6</span>.</p>
+        <p class="why">The slope says how fast the loss changes if <span class="math">w</span> grows. It is positive, so the loss rises to the right.</p></li>
+      <li><p>Scale it by the learning rate: <span class="math">0.1 × 6 = 0.6</span>.</p>
+        <p class="why">The slope gives a direction and a steepness, not a distance. The learning rate turns it into a step of a size you chose.</p></li>
+      <li><p>Subtract: <span class="math">w = 3 − 0.6 = 2.4</span>.</p>
+        <p class="why">The loss rises to the right, so lower loss is to the left: move against the slope.</p></li>
+      <li><p>Check: the loss went from <span class="math">3<sup>2</sup> = 9</span> to <span class="math">2.4<sup>2</sup> = 5.76</span>.</p>
+        <p class="why">A step is only good if the loss went down. Always look.</p></li>
+    </ol>
+
+    <p>As a formula and as code:</p>
+    <p class="math-block">w ← w − η · <span class="frac"><span>dL</span><span>dw</span></span></p>
+    <pre data-lang="python"><code>w, lr = 3.0, 0.1
+slope = 2 * w          <span class="c"># the slope of w**2</span>
+w = w - lr * slope
+print(w)
+<span class="o">2.4</span></code></pre>
+
+    <div class="recall" data-prompt="foundations.template-step.direction"></div>
+
+    <!-- faded practice: the same shape with the last step blank, then more steps blank, then a bare problem -->
+    <div class="practice" id="practice-step">
+      <div class="problem" data-answer="1.5" data-tolerance="0.001">
+        <p>Start at <span class="math">w = 2</span> with learning rate 0.125. Where is <span class="math">w</span> after one step?</p>
+        <ol class="steps">
+          <li>Slope: 2 × 2 = 4.</li>
+          <li>Step size: 0.125 × 4 = 0.5.</li>
+          <li class="blank">Subtract: 2 − 0.5 = 1.5.</li>
+        </ol>
+        <div class="solution"><p>w = 2 − 0.5 = <strong>1.5</strong>. The loss fell from 4 to 2.25.</p></div>
+      </div>
+      <div class="problem" data-answer="-1" data-tolerance="0.001">
+        <p>Start at <span class="math">w = −2</span> with learning rate 0.25. Where is <span class="math">w</span> after one step?</p>
+        <ol class="steps">
+          <li>Slope: 2 × (−2) = −4.</li>
+          <li class="blank">Step size: 0.25 × (−4) = −1.</li>
+          <li class="blank">Subtract: −2 − (−1) = −1.</li>
+        </ol>
+        <div class="solution"><p>w = −2 − (−1) = <strong>−1</strong>. The slope was negative, so subtracting it moved <span class="math">w</span> to the right, towards the bottom.</p></div>
+      </div>
+      <div class="problem">
+        <p>Start at <span class="math">w = 1</span> with learning rate 1.1 and take one step. What happened to the loss?</p>
+        <ul class="options">
+          <li data-why="Compute the new w first: 1 − 1.1 × 2.">It fell, because the step was against the slope</li>
+          <li data-why="The step is 2.2 long, more than twice the distance to the bottom.">It stayed the same</li>
+          <li data-correct>It rose, although the step was against the slope</li>
+        </ul>
+        <div class="solution"><p>Slope 2, step 1.1 × 2 = 2.2, new <span class="math">w = 1 − 2.2 = −1.2</span>. The loss went from 1 to 1.44. The direction was right; the step was so long that it crossed the bottom and climbed further up the other side. Every further step does the same, each time further out.</p></div>
+      </div>
+    </div>
+
+    <!-- the chapter comes back to the reader's own opening answer -->
+    <p>That last problem is the answer to the opening question. Your answer there was: <span class="echo" data-from="open"></span>. A step can point downhill and still land higher, when it is longer than the valley is wide. The direction comes from the slope; the length is your choice, and it can be wrong.</p>
 
     <aside class="callout warn">
       <strong>Common mistake</strong>
-      <p>A trap, and how to notice you are in it.</p>
+      <p>Reading a rising loss as "the direction is wrong". Check the step size first: lower the learning rate and see whether the loss starts to fall.</p>
     </aside>
+
+    <!-- self-explanation: free text, not graded, then a model answer to compare. One or two per chapter. -->
+    <div class="explain" id="explain-minus">
+      <p class="ask">The update is <span class="math">w − η · slope</span>. Why minus, for both a positive and a negative slope?</p>
+      <div class="model">
+        <p>The slope is the direction in which the loss <em>increases</em> as <span class="math">w</span> grows. If it is positive, the loss rises to the right, so you want to go left: subtracting a positive number does that. If it is negative, the loss rises to the left, so you want to go right: subtracting a negative number does that. One rule covers both cases because the sign of the slope already carries the direction.</p>
+      </div>
+    </div>
+
+    <div class="recall" data-prompt="foundations.template-step.diverge"></div>
+  </section>
+
+  <section id="lab">
+    <h2>Run it</h2>
+    <p>A lab card says where it runs, how long it takes and whether anyone has run it. Inside the card: a prediction before the command, and one question about the output after it.</p>
+
+    <section class="lab" data-tier="laptop-cpu" data-time="2 min" data-tested="no" data-script="labs/foundations/example.py">
+      <h3>Lab: watch the loss for three learning rates</h3>
+      <p>This card is a specimen: the script it names does not exist. A real card says what the script does, what it downloads, and what to look for.</p>
+      <div class="predict" id="predict-lab">
+        <p class="ask">Before you run it: with learning rate 1.0 on <span class="math">L(w) = w<sup>2</sup></span>, starting at 1, what will the loss do over ten steps?</p>
+        <ul class="options">
+          <li>Fall to zero</li>
+          <li data-correct>Stay exactly where it is</li>
+          <li>Grow without bound</li>
+        </ul>
+        <div class="reveal"><p>Each step multiplies <span class="math">w</span> by 1 − 2η = −1: it jumps between 1 and −1 for ever, and the loss stays at 1.</p></div>
+      </div>
+      <pre data-lang="shell"><code>python3 labs/foundations/example.py</code></pre>
+      <div class="practice" id="practice-lab">
+        <div class="problem" data-answer="0.25" data-tolerance="0.005">
+          <p>After you ran it: what loss did it print after the first step with learning rate 0.25?</p>
+          <div class="solution"><p>0.25: <span class="math">w</span> went from 1 to 0.5, and 0.5<sup>2</sup> = 0.25.</p></div>
+        </div>
+      </div>
+    </section>
+  </section>
+
+  <section id="practice-today">
+    <h2>Where this sits in current practice</h2>
+    <p>End the body by connecting the idea to what is done today, with dates and citations. Every other component is shown here once.</p>
 
     <aside class="callout frontier">
       <strong>Frontier, as of 2026-12</strong>
       <p>A statement about current practice. It always carries a date and a citation.<a class="cite" href="#src-repo">repo</a></p>
     </aside>
 
-    <details class="deeper">
-      <summary>Going deeper: an optional derivation</summary>
-      <p>Material that can be skipped without losing the thread.</p>
-    </details>
-  </section>
-
-  <section id="second">
-    <h2>An interactive figure</h2>
-    <p>Say what to try before the figure, and what it shows in the caption.</p>
-
-    <figure id="fig-line" data-caption="Drag the slider: the line y = w·x pivots around the origin. The caption says what the reader is looking at."></figure>
-    <script>
-    (function () {
-      var s = Viz.state({ w: 1 });
-      var f = Viz.figure('#fig-line', { title: 'The line y = w·x' });
-      var c = Viz.canvas(f.stage, { height: 260, label: 'A line through the origin with slope w' });
-      var p = Viz.plot(c, { x: [-4, 4], y: [-3, 3], equal: true });
-      c.draw = function () {
-        p.grid().axes({ xLabel: 'x', yLabel: 'y' });
-        p.fn(function (x) { return s.w * x; });
-        f.readout.textContent = 'w = ' + Viz.fmt(s.w);
-      };
-      s.$on(c.redraw);
-      Viz.slider(f.controls, { label: 'w', min: -3, max: 3, step: 0.1, state: s, key: 'w' });
-    })();
-    </script>
-
-    <h3>A table</h3>
     <div class="table-wrap">
       <table>
-        <thead><tr><th>Setting</th><th class="num">Value</th><th>Note</th></tr></thead>
+        <thead><tr><th>Learning rate</th><th class="num">w after one step from 1</th><th>What happens next</th></tr></thead>
         <tbody>
-          <tr><td>Numbers are right-aligned</td><td class="num">12.5</td><td>Use the <code>num</code> class</td></tr>
-          <tr><td>Every number from a source</td><td class="num">3</td><td>has a citation<a class="cite" href="#src-repo">repo</a></td></tr>
+          <tr><td>0.25</td><td class="num">0.5</td><td>Halves every step</td></tr>
+          <tr><td>0.5</td><td class="num">0</td><td>Lands on the bottom at once</td></tr>
+          <tr><td>1.1</td><td class="num">−1.2</td><td>Grows by a fifth every step</td></tr>
         </tbody>
       </table>
     </div>
+
+    <p>A static matrix: <span class="math"><b>A</b> =</span> <span class="mat" data-cols="2"><span>1</span><span>0.5</span><span>0</span><span>2</span></span></p>
 
     <blockquote>
       <p>A verbatim quotation from a source goes in a blockquote.</p>
       <footer>Author, title, section <a class="cite" href="#src-repo">repo</a></footer>
     </blockquote>
 
-    <section class="lab" data-tier="laptop-cpu" data-time="2 min" data-tested="no" data-script="labs/foundations/example.py">
-      <h3>Lab: what the reader will see happen</h3>
-      <p>One or two sentences: what to run and what to look for in the output.</p>
-      <pre data-lang="shell"><code>python3 labs/foundations/example.py</code></pre>
-    </section>
+    <details class="deeper">
+      <summary>Going deeper: why the factor is 1 − 2η</summary>
+      <p>One step maps <span class="math">w</span> to <span class="math">w − η · 2w = (1 − 2η) · w</span>. The loss shrinks when that factor is between −1 and 1, which is when η is between 0 and 1. Material like this can be skipped without losing the thread, so it sits behind a tap.</p>
+    </details>
   </section>
+
+  <!-- The end matter is built for you, in this order: "What you should now know" (the reader names
+       the chapter's ideas before the list is shown), the mixed check (this chapter's prompts mixed
+       with earlier chapters'), and when the first review falls due. Then the sources. -->
 
   <section class="sources" id="sources">
     <h2>Sources</h2>

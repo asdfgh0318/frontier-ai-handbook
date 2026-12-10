@@ -1,0 +1,912 @@
+                                         Hidden in Plain Sight: an Empirical Study about The
+                                                Instruction Stacks of Coding Agents
+                                                 Felipe de Sant’Anna Paixão, Dhyego Tavares, Eduardo Almeida                              Iftekhar Ahmed
+                                                                        Federal University of Bahia                               University of California at Irvine
+                                                          {felipe.paixao, dhyegocruz, eduardo.almeida}@ufba.br                            iftekha@uci.edu
+
+
+
+                                            Abstract—Coding agents send their models more than the user’s  component of the stack. Our analysis examines the stack in
+                                         prompt: they add instructions, tool definitions, and environmentalthe first request to the main model under a fixed experimental
+                                         context that form an instruction stack. This stack guides execution
+                                                                                                           configuration, excluding the user prompt and API configuration
+arXiv:2610.37332v1 [cs.SE] 27 Oct 2026
+
+
+
+
+                                         and changes across releases, yet remains largely unexposed to
+                                         users and insufficiently characterized in research. We present a  parameters. We extracted the instruction stack from widely
+                                         longitudinal, cross-agent study of the instruction stacks capturedadopted agents in a fresh, sandboxed environment, allowing us
+                                         in the first model requests of 1,886 releases of Claude Code,     to isolate the agent’s contribution to the stack. This stack guides
+                                         Codex, Gemini CLI, Qwen Code, and OpenCode. Under controlled      how the model interacts with users, modifies code, requests
+                                         conditions, we analyze their composition and evolution and        permission, and uses tools. Although parts may be available
+                                         trace changes in the four open-source agents to documented
+                                         motivations. Our findings show why examining the system prompt    in source code, the assembled stack is generally not exposed
+                                         or reporting the model alone provides an incomplete account       in the user interface and can change between releases.
+                                         of agent inputs. Tool definitions dominate three agents’ latest      These changes in the instruction stack matter because
+                                         requests, while occasional concentrated revisions alter instructions
+                                                                                                           instructions can influence model behavior and resource use.
+                                         governing tool use, attribution, and coding style. Such revisions can
+                                                                                                           Rewording or reformatting prompts can shift accuracy [6],
+                                         complicate how researchers identify agent-authored contributions
+                                         and interpret generated code. We also found that only 48%         [7], while increasing instruction count or input length can
+                                         of examined change units directly explain the motivation for      reduce instruction-following reliability [8]–[10]. Even changing
+                                         stack revisions. Across agents, shared capabilities emerge despitea tool’s description can alter its invocation frequency [11].
+                                         increasingly distinct wording. These findings expose an evolving, More broadly, a study of 35 Qwen Code releases using a
+                                         incompletely documented layer of agent design. The findings       fixed model found that token expenditure per task increased
+                                         motivate documenting captured instruction stacks alongside agent
+                                         releases, models, and user prompts, and preserving the rationale  by approximately 70% [12]. Although that finding concerns
+                                         behind their revisions. Our replication package is available at   the harness as a whole, it illustrates why model identity alone
+                                         [1].                                                              cannot characterize an agent’s behavior or cost.
+                                            Index Terms—coding agents, system prompts, prompt evolution,      The instruction stack also provides the context in which
+                                         software evolution, mining software repositories                  developer-written guidance operates. Files such as AGENTS.md
+                                                                                                           and CLAUDE.md supply repository-specific instructions [13],
+                                                                1. I NTRODUCTION                           and recent studies examine their content and evolution [14]–
+                                            Coding agents such as Claude Code [2], Codex [3], and [17]. Evidence of their effectiveness is mixed [18], [19], with
+                                         Gemini CLI [4] extend LLM-based software development agent-specific behavior proposed as one explanation [20]. These
+                                         from generating code suggestions to executing multistep tasks. files may repeat or contradict vendor instructions, which can
+                                         They inspect repositories, edit files, and run commands on themselves conflict [21]. Understanding the surrounding stack
+                                         a user’s behalf. However, the user’s request is only one is therefore necessary to characterize the conditions under
+                                         part of the input that guides this work. Before calling a which such guidance is evaluated. More generally, researchers
+                                         Large Language Model (LLM), an agent supplements the who report only the model and user prompt leave an evolving
+                                         request with instructions, tool definitions, and context. For input to agent behavior unspecified.
+                                         example, SWE-agent supplies instructions, documentation, and         Prior work provides only a partial view of this input. Prompt-
+                                         demonstrations of the commands the model may execute [5]. mining studies examine strings and templates embedded in
+                                         Fig. 1 illustrates this additional material in Claude Code application source code [22]–[24], whereas coding agents
+                                         alongside the user’s prompt; the request contains agent-authored assemble requests at runtime from multiple instruction sources,
+                                         instructions, definitions of available tools, and facts collected tool definitions, and environmental information. Source inspec-
+                                         at runtime, such as the current date and working directory.       tion alone may therefore miss what reaches the model and
+                                            We call this agent-supplied material the instruction stack. It is unavailable for closed-source agents such as Claude Code.
+                                         comprises instruction text—behavioral directives, contextual Harness studies describe implementations at one or two points
+                                         facts, and structural text supplied through top-level fields or in time [13], [25]; the closest longitudinal study evaluates one
+                                         messages—and tool definitions, including descriptions and agent’s releases for cost and quality [12]. To our knowledge, no
+                                         argument schemas. The system prompt is therefore only one prior study systematically captures and compares the assembled
+    Claude Code 2.1.243 first request to the model, 74,078 characters
+    system field                                                                                 9,517 characters
+    identity You are a Claude agent, built on Anthropic’s Claude Agent SDK.
+    engineering guidance Write code that reads like the surrounding code: match its comment density, . . .
+    execution policy Before deleting or overwriting, look at the target.
+    context facts . . . Primary working directory: /workspace                                                                Instruction text
+    context facts OS Version: Linux 7.1.5-arch1-2
+    ...
+    User message                                                                                   327 characters
+    context management <system-reminder> . . . Today’s date is 2026-09-01. . . .
+                                                                                                                             User prompt
+     I AM THE USER PROMPT.                                                                                                   0.03% of the request
+    System message                                                                                       5,935 characters
+    capability catalog Available agent types for the Agent tool: - claude: Catch-all for any task . . .
+                                                                                                                             Instruction text
+    capability catalog - run: Launch and drive this project’s app to see a change working.
+    ...
+    tools field, 20 tool definitions                                                                    57,346 characters
+    WebSearch: “Search the web. . . . ” Arguments: query, allowed_domains, blocked_domains.                                  Tool definitions
+    Other tools: Agent, Bash, Edit, Read, . . . , Write.
+
+Fig. 1. The first request that Claude Code 2.1.243 sent to its model in our capture, abridged. The user typed one sentence, which is 0.03% of the request.
+Most of the rest is the instruction stack that the agent adds: instruction text, in the system field and in messages, and tool definitions. Colored tags show how
+our annotation labels the instruction text (Table II). Underlined values come from the environment where the agent is running: the working directory, the kernel
+version of the host, and the date.
+
+
+instruction stacks of multiple production coding agents across                      RQ3. What documented motivations underlie changes to
+their release histories.                                                                    instruction stacks?
+   These observations motivate a longitudinal, cross-agent anal-                    RQ4. What content is shared across agents, what is agent-
+ysis. Following release histories reveals which directives persist,                         specific, and how do these patterns evolve?
+change, or disappear and, where development records provide                         This paper makes four contributions:
+evidence, why maintainers revise them. Comparing agents                             1) A capture infrastructure that records initial model requests
+distinguishes shared practices from agent-specific choices about                        from isolated agent releases and normalizes four API
+tool use, verification, autonomy, and user interaction. Together,                       protocols.
+these analyses characterize the evolution of an often unobserved                    2) A longitudinal dataset of 1,886 captured requests from
+instruction stack and help characterize the design space in                             five production coding agents, with capture provenance.
+which these agents operate.                                                         3) A functional characterization of instruction stacks that
+   We study Claude Code, Codex, Gemini CLI, Qwen Code,                                  distinguishes behavioral directives, contextual informa-
+and OpenCode. We attempted to run all 1,911 stable npm                                  tion, and structural text.
+releases published before 25 August 2026, each in a fresh                           4) A longitudinal, cross-agent analysis of stack changes,
+sandbox with the same user prompt and a fixed configuration                             shared practices, and agent-specific choices, including
+per agent. A local server intercepted the first request to the main                     documented motivations for the four open-source agents.
+model for 1,886 releases. We focus on this request because                          The rest of the paper is structured as follows. Section 2
+it exposes the initial instruction stack before responses from                    defines the terms we use and discusses related work. Section 4
+the main model and subsequent tool results cause execution                        describes how we built the dataset and how we answer each
+paths to diverge. Later requests combine instructions with task-                  question, and Section 5 reports the results. Section 6 discusses
+dependent histories, making differences harder to attribute to                    implications and threats to validity, and Section 8 concludes.
+release changes. The first request thus provides a controlled
+starting point for tracing release-level changes, while excluding                                            2. BACKGROUND
+instructions loaded later or the full context of interactive
+                                                                                     A coding agent is a program that pairs an LLM with tools
+sessions. We normalized four API protocols into a common
+                                                                                  for reading, editing, and running code [5], [26]–[28]. It works
+representation, segmented the instruction text into sentences,
+                                                                                  in a loop of turns. In each turn, it sends a request to a model
+and classified each segment using a functional codebook.
+                                                                                  provider, the company that serves the model’s API, and the
+For the four open-source agents, we also traced changes to
+                                                                                  model answers with text or with calls to tools. The agent then
+development records to identify documented motivations. We
+                                                                                  runs the tools, appends their results to the conversation, and
+answer four research questions:
+                                                                                  starts the next turn. Recent work calls this program around the
+   RQ1. How are agents’ instruction stacks structured?                            model the agent’s harness [12], [25]. Some agents also invoke
+   RQ2. How do instruction stacks evolve across releases, and                     helper models, for example, to route a task or to write a title
+        what is added or removed?                                                 for the session. We distinguish these from the main model,
+which handles the user’s task, and analyze the first request sent     the instruction text does more than instruct: it also states
+to that model.                                                        facts and marks the structure of the conversation.
+   Like every other request, this first request is a JSON
+                                                                                      3. R ELATED WORK
+object whose shape depends on the provider’s API proto-
+col. The agents in this study use four protocols: Anthropic         Researchers have studied prompts as software artifacts,
+Messages [29], Gemini Generate Content [30], OpenAI Re-          examining their content, evolution, and maintenance. PromptSet
+sponses [31], and OpenAI Chat Completions [32]. The field        extracted over 61,000 prompts from open-source Python
+names differ, yet the four protocols carry text in the same      programs [22], while Tafreshipour et al. found that only 21.9%
+three kinds of places. First, three have a top-level instruction of prompt-changing commits mention the change [23]. Other
+field, system, systemInstruction, or instructions; Chat          studies classify prompt components [24], [37], investigate
+Completions has none. The content of this field is commonly      prompt management and technical debt [38], [39], and propose
+called the system prompt [33].                                   engineering support for prompts as programs [40]–[42]. These
+   Second, all four protocols carry an ordered list of messages, efforts, however, treat prompts as discrete, user-authored
+in a field called messages, contents, or input. Each             artifacts and do not examine the layered, agent-assembled
+message has a role that says whom it speaks for. System          instruction stacks that govern autonomous coding agents at
+and developer messages carry instructions from the application,  runtime.
+user messages carry what the user typed, and assistant messages     As coding agents take on multi-step development tasks, atten-
+are the model’s own earlier replies [34], [35]; Gemini calls thistion has turned to the harnesses that construct model inputs and
+last role model. Third, all four protocols carry a list of tool  manage execution. Harness design—tool-result presentation,
+definitions. A tool definition gives a tool’s name, a descriptionplanning strategies, and context management—demonstrably
+in natural language, and a JSON Schema for its arguments.        affects agent performance independently of the underlying
+Some protocols also offer built-in tools that a request declares model [5], [26], [43]–[45]. Architectural studies characterize
+by type only, such as web search.                                harness implementations in the wild [13], [46]. Barbaste et
+                                                                 al. compare two snapshots of eleven harnesses and report a
+   Beyond tools, recent agents can extend themselves at run
+                                                                 shift in behavioral policy from prompt prose to structured
+time. A skill is a packaged set of instructions that the agent
+                                                                 configuration [25]. Ben Sghaier et al. analyze 35 consecutive
+loads when a task needs it [36], and subagents, separate model
+                                                                 Qwen Code releases and find rising token expenditure without
+sessions to which work can be delegated. Agents announce
+                                                                 commensurate improvement in resolve rates [12]. These studies
+both to the model as named lists with descriptions, and each
+                                                                 examine harness architecture and outcomes, whereas we
+agent chooses where to put these lists. For instance, in Fig. 1,
+                                                                 investigate the composition and evolution of the instruction
+Claude Code lists its skills in a system message that follows
+                                                                 stacks that harnesses send to models.
+the user prompt. Consequently, an agent’s text is spread across
+                                                                    While the harness implements request construction, tool
+several fields and messages, and its layout differs from one
+                                                                 orchestration, and execution logic, the system prompt pro-
+agent to another.
+                                                                 vides model-facing behavioral instructions. Research examines
+   We use the following terms to describe these structures
+                                                                 these instructions alongside additional guidance supplied by
+consistently, illustrated in the request in Fig. 1.
+                                                                 developers. Prompt-extraction studies show that hidden system
+  • The request is the complete JSON body that the agent         prompts can often be recovered [47]–[50], including from
+    sends to the provider.                                       coding agents [51]. Neumann et al. identify seven topics in
+  • The user prompt is the text supplied by the user. Our        1,309 system prompts [33], while Mason analyzes conflicting
+    captures use the fixed prompt I AM THE USER PROMPT. instructions in snapshots from Claude Code, Codex, and Gemini
+  • A role says whom a piece of text speaks for. Besides         CLI [21]. Studies of developer-written guidance examine
+    the four message roles, system, developer, user, and CLAUDE.md and AGENTS.md files [14], [15], [52], Cursor
+    assistant, we treat the top-level instruction field as its rules [16], [53], skills [54], [55], and other configuration
+    own role, separate from system messages. The request mechanisms [56]. They report limited attention to security
+    in Fig. 1 uses three roles: the top-level instruction, user, and performance [14], infrequent instruction removal [17],
+    and system. Tool definitions have no role, because their and mixed evidence of effectiveness [18]–[20]. These studies
+    text sits inside structured definitions. We analyze them illuminate system-prompt content and developer customization,
+    separately and do not segment them.                          but do not trace the surrounding agent-supplied stack across
+  • The instruction stack comprises instruction text and tool    release histories.
+    definitions. The instruction text is the text of all roles      Our contribution combines direct request capture with
+    except the user prompt, including the text that the agent longitudinal analysis of 1,886 releases across five coding agents.
+    places in user messages. The tool definitions are the Examining instruction text and tool definitions together reveals
+    structured list of tools. Hence, the system prompt is only what reaches the model under our capture conditions, how
+    one part of the instruction text. The remaining fields of a it changes, and which practices agents share. For the four
+    request, such as the model name, generation settings, and open-source agents, we also trace revisions to documented
+    JSON syntax, are not part of the stack. Despite its name, motivations. We capture the first request to the main model to
+compare initial stacks before model responses and subsequent            Request mapping. To analyze every captured request with
+tool results introduce divergent execution histories. This scope     one procedure, we map each request to the common terms of
+provides a common basis for release comparisons while                Section 2. The mapping renames the protocol fields listed there.
+excluding instructions loaded later. The resulting evidence          Thus, system, systemInstruction, and instructions
+exposes a source of variation that model identifiers and user        become the top-level instruction, messages, contents, and
+prompts alone cannot describe, helping researchers account           input become the ordered messages, and each protocol’s tool
+for release-specific directives when constructing datasets and       list becomes the tool definitions. Gemini’s model role also
+interpreting agent-generated code.                                   becomes assistant. We derived these correspondences from
+                                                                     each protocol’s API reference [29]–[32]. The mapping copies
+                      4. M ETHODOLOGY                                every value unchanged, so it never edits, merges, or reorders
+  We first capture the request that each release of five agents      text. Moreover, it recognized every role, content type, and tool
+sends to its model (Section 4.1). Then, each research question       definition in 1,886 captured requests.
+builds on the results of the one before it (Sections 4.2 to 4.5).
+Fig. 2 gives an overview of the study.                               4.2 RQ1: How are agents’ instruction stacks structured?
+4.1 Dataset construction                                                To answer RQ1, we characterize instruction stacks along
+   Agent selection. We selected widely adopted coding agents         three dimensions: Placement, the distribution of instruction text
+that were actively maintained during the study, provided             across roles (Section 2); tools, the declared tool definitions;
+downloadable version histories through a package manager,            and function, the purpose of the instruction text. We first count
+and supported non-interactive command-line execution. Our            the number of characters inside the requests while grouping
+sample comprises five agents/harnesses from different vendors:       by role (e.g., system messages, developer messages). Tools are
+Claude Code (Anthropic) [2], Codex CLI (OpenAI) [3], Gemini          also an explicit field in the requests these agents make, so we
+CLI (Google) [4], Qwen Code (Alibaba) [57], and OpenCode             extract tool definitions from their structured fields. However,
+(Anomaly) [58]. All except Claude Code are open source.              determining each component’s function in the prompt requires
+These agents also appear in recent coding-agent studies [12],        reading the text. Hence, we divide the text into segments and
+[56], [59]–[61].                                                     code each one following a codebook.
+   Release census. We enumerated releases from each agent’s             Segmentation. We use sentence-level segments because
+official npm package. Releases were eligible if published            sentences typically express individual directives or facts. We
+before 25 August 2026, versioned as MAJOR.MINOR.PATCH,               first divide each role’s text into structural blocks, including
+and packaged with the agent’s executable. This yielded 1,911         headings, list items, and paragraphs, then split paragraphs and
+eligible releases shown in Table I.                                  list items into sentences. Headings and line breaks remain
+   Controlled capture. We ran each release once in a fresh           attached to neighboring segments, ensuring that each character
+linux/amd64 container with fixed runtime versions, a new             belongs to exactly one segment. This procedure yielded 349,404
+home directory, and an empty working directory. A runner             segments.
+installed the exact release, redirected its provider endpoint to a      Codebook. We built the twelve-code codebook from 25
+local HTTP server, and submitted the fixed prompt I AM THE           releases, five per agent. Because agents add and drop parts
+USER PROMPT. This marker identified the user prompt within           of their stacks over time, we chose each agent’s first and last
+captured requests. We retained the first request to the main         releases and the releases at the quartiles of its release order. This
+model containing the marker.                                         purposive sample favors diversity over representativeness [62]
+   Three agents required additional handling because they may        and is small enough to read in full. We grouped the text of these
+first send the prompt to a helper model and, as a result, helper-    releases into codes by function, and two authors calibrated
+model requests could also contain the marker. For example,           the codebook by discussing examples. The codes fall into
+OpenCode and some Claude Code releases ask a model for               three families: directive text specifies behavior, information
+a session title. Our implementation classified these requests        text states facts, and scaffolding text marks conversational
+as session-title requests, main-model requests, or unknown. It       structure. Table II details the codebook.
+returned the fixed response title “Controlled capture session”          To apply the codebook, we drew a random sample (with
+and rejected unknown requests. The server stored the selected        a fixed seed), stratified by agent and sized for a margin of
+request’s complete JSON body and hashes of both the body             error of 10 percentage points at 90% confidence [62], [63].
+and the bytes received over HTTP.                                    Prior studies that validated automated output against human
+   We retained default settings except for endpoint redirection      judgment used the same parameters [64], [65]. The sample
+and model selection, where the agent has none by default.            contains 66 requests comprising 12,862 segments. Two authors
+Claude Code and Gemini CLI used their default models;                coded it independently and reached a Cohen’s κ [66] of 0.75
+Codex used its default o4-mini through release 0.19.0 and            before adjudication, above our minimum threshold of 0.7 [67].
+gpt-5 thereafter. OpenCode used gpt-5, and Qwen Code used            A third author then resolved their disagreements to produce
+qwen3-coder-plus. If a release fails to send its request, we         the reference labels. Our supplementary materials hold the full
+report it in Section 5.                                              codebook instructions with 25 worked examples [1].
+    Dataset construction          Segmentation              Segment coding                     Transitions                             Tracing                   Motivation coding
+      1,886 requests of         349,404 segments,         12 codes in 3 families          1,867 pairs of releases                 changes to commits            496 units, 9 categories
+     1,911 npm releases          mostly sentences         LLM, checked by two humans      edit size and changes, masked           LLM agent, 282 transitions    LLM, checked by two humans
+
+
+    Dataset (Section 4.1)                RQ1: Structure (Section 4.2)                  RQ2: Evolution (Section 4.3)                          RQ3: Motivations (Section 4.4)
+
+                                                                RQ4: Commonality, comparing the agents on all outputs (Section 4.5)
+
+       Fig. 2. Overview of the methodology. Each step builds on the one before it, and brackets mark the steps that answer each research question.
+
+                                                                   TABLE I
+                T HE FIVE AGENTS AND THEIR RELEASE CENSUS . P ERIOD : MONTH AND YEAR OF THE FIRST AND LAST ELIGIBLE RELEASE .
+
+                 Agent           npm package                               API protocol                            Releases           Captures          Period (MM/YY)
+                 Claude Code     @anthropic-ai/claude-code                 Anthropic Messages                              494               493        02/25–08/26
+                 Codex           @openai/codex                             OpenAI Responses                                175               174        04/25–08/26
+                 Gemini CLI      @google/gemini-cli                        Gemini Generate Content                         192               192        06/25–08/26
+                 OpenCode        opencode-ai                               OpenAI Responses                                930               907        06/25–08/26
+                 Qwen Code       @qwen-code/qwen-code                      OpenAI Chat Completions                         120               120        07/25–08/26
+                 Total                                                                                                    1,911           1,886
+
+
+
+                            TABLE II                                                    4.3 RQ2: How do instruction stacks evolve across releases,
+ T HE RQ1 CODEBOOK , WITH TWELVE CODES IN THREE FAMILIES AND                            and what is added or removed?
+ unresolved, IN SHORT. T HE SUPPLEMENTARY MATERIALS HOLD THE
+                       FULL DEFINITIONS .                                                  To answer RQ2, we compare consecutive eligible releases in
+                                                                                        npm publication order. Each pair forms a transition, identified
+Code                           The segment states or requires. . .                      by its later release, for example, transition 2.1.69 goes from
+Scaffolding family: structure of the conversation                                       2.1.68 to 2.1.69. A transition is measurable when both requests
+user input                   the fixed user prompt, not instruction text
+scaffolding                  bookkeeping, such as the agent’s version
+                                                                                        were captured, yielding 1,867 measurable transitions out of
+                                                                                        1,906. We track changes to segments coded in RQ1 and tool
+Directive family: what the model must do, avoid, prefer, or may do
+context management          how to weigh content in the conversation                    definitions and compare each agent’s first and latest release.
+memory                      how to use memory across sessions                              Edit size. To measure how much a transition changes
+execution policy            permissions and hard-to-reverse operations                  the request, we represent each request using its top-level
+tool guidance               when and how to invoke a tool or subagent
+communication guidance      what the user reads, and in which form                      instruction text, messages, and tool definitions, with struc-
+engineering guidance        how to analyze, change, and verify code                     tured content serialized as canonical JSON. For a transition
+role and scope              which tasks to do, and how autonomously                     between strings A and B, the edit size is their character-
+Information family: what the model is told                                              level Levenshtein distance d(A, B) [68]. The relative edit size,
+capability catalog         named lists of skills, subagents, or tools
+identity                   the agent’s name, product, maker, or model
+                                                                                        100 · d(A, B)/ max(|A|, |B|), normalizes this distance by the
+context facts              facts on the environment or the session                      longer string’s length. Summing edit sizes across measurable
+unresolved                 a function that the text does not reveal                     transitions yields an agent’s cumulative character edits.
+                                                                                           Segment changes. Following approaches for tracking source-
+                                                                                        code lines across versions [69], [70], we diff the segments of
+                                                                                        the two requests, matching segments with the same role and
+   LLM annotation. We used GLM 5.3 Flash1 to assign one                                 text, ignoring whitespace. A segment that is only present in
+code to each segment. Its input included the codebook, the                              the later request is added, and one only present in the earlier
+target segment, and up to 15 preceding and following segments                           request is removed. Yet, this diff would report a moved or edited
+for context. A JSON schema constrained responses to one                                 segment as one removal and one addition, so we pair them in
+valid code. Before annotating the full dataset, we validated                            two cases. First, we pair removals and additions with identical
+the LLM against the adjudicated reference produced through                              text as moves, including across roles. Second, a removed and
+independent annotation by two human reviewers. The LLM                                  an added segment at the same place, between the same two
+matched the reference on 93.4% of segments (κ = 0.92), with                             matched segments of a role, form one modified segment if
+every code achieving κ ≥ 0.79. These results met the standard                           their relative edit size is at most 50%, a threshold also used
+threshold used in practice [67], hence, we use the LLM for                              by git diff [71]; otherwise, it remains a removal and an
+annotating the full dataset.                                                            addition. We match tools by name, classifying them as added
+                                                                                        or removed when present in only one request, and modified
+                                                                                        when their definitions differ.
+   1 Model z-ai/glm-5.3-flash, accessed through OpenRouter with low
+                                                                                           Masking. An exact comparison of the textual contents of
+reasoning effort, the provider’s default temperature, and a maximum of 8,192            the requests would also count values that change while the
+output tokens.                                                                          instructions do not, namely run-dependent values, such as
+the current date shown in Fig. 1, and release stamps, which                                                TABLE III
+state the agent’s version. Hence, before computing changes,                       T HE MOTIVATION CODEBOOK . F OR EACH UNIT, THE CODER ANSWERS
+                                                                                WHETHER THE EVIDENCE SAYS WHY THE STACK CHANGED AND RECORDS
+we analyzed these repeating patterns from the requests and                       EVERY MOTIVATION THAT IT STATES , EACH WITH A QUOTE FROM THE
+replaced five such values with placeholders: (1) the current date,                                        EVIDENCE .
+(2) the temporary directory of the run, (3) the folder where the
+agent is installed, (4) the host’s kernel version, and (5) Claude               Code              Meaning
+Code’s release version, which is included in its requests. We                   Does the evidence say why the stack changed?
+                                                                                yes             it gives a reason for the stack change itself, such as unclear
+then report edit size with and without this masking.                                            text, a misbehavior, or the needs of a model
+                                                                                indirectly      it gives a reason only for the code change that the stack
+4.4 RQ3: What documented motivations underlie changes to                                        change comes with, such as a new feature or a refactoring
+instruction stacks?                                                             no              it gives no reason
+    The changes of RQ2 show what developers edit, but not the
+                                                                          Motivation behind the change. . .
+motivation behind the change. Since developers often explain model                            fixes a misbehavior seen in use or in evals, or steers the
+an edit in a commit message, we trace each change to the behavior                             model toward the behavior that developers want
+commits that made it and codify the motivations that developers context and                   saves tokens, turns, or money, keeps the context or the tool
+wrote in the commit message. Tracing needs the source history, cost                           list small, or keeps the prompt cache valid
+so RQ3 covers the four open-source agents, with the exception             safety and          protects the user, their system, or their data, such as against
+                                                                          security            prompt injection or destructive actions
+of Claude Code, which is closed-source.
+                                                                          new capability      supports a new or extended feature, tool, skill, mode, or
+    Tracing. We attempt to link each captured release to the                                  integration of the agent
+commit that its npm package records. Of the four agents’ model                                adapts the request to a specific model or provider, such as
+1,393 captured releases, 1,345 could be linked to a commit, adaptation                        a new model or a provider’s API
+so RQ3 traces only transitions whose two releases are both inconsistency                      makes the text true to how the agent, its tools, or its
+linked. A change of a transition comes from the commits that with the code environment work, as the evidence says that it was false or
+                                                                                              outdated
+only one of its two releases contains. Still, these commits
+                                                                          maintenance         comes with work that keeps the program in shape without
+often do not contain the exact changed text in the instruction                                a new capability, such as a refactoring, a bug fix outside
+stack. For example, a commit can edit a single line of code to                                the model’s behavior, or a build change
+send a model another prompt file, which replaces the model’s text quality                     fixes typos, grammar, or formatting, or makes the text
+instructions without editing either file. Likewise, the text can                              clearer or more consistent, without a misbehavior or a false
+                                                                                              text
+come from a dependency, and a feature flag or a default setting
+                                                                          other               has a stated reason that fits no category above
+can decide whether it is sent at all. Line-based techniques
+such as SZZ [72], which follow the changed lines back to the
+commits that last edited them, would thus miss these commits.
+Instead, we used an LLM-based agent to explore the code that excluded because its repository is private, so its commit history
+builds the request and, for each change, name the commits cannot be traced. The pilot served only to build the codebook.
+that made it. This tracing agent is mini-swe-agent [5] with As in RQ1, two reviewers then independently coded a separate
+Gemini 4 Argon2 . We chose mini-swe-agent for its minimal, sample, and a judge adjudicated their disagreements.
+model-agnostic design. It has also been widely used in recent                For each unit, a coder records two things. First, whether the
+studies which found it competitive with vendor harnesses such             evidence    says why the stack changed: yes if it gives a reason
+as Claude Code and Codex [73]–[75]. The agent works in an                 for  the stack    change itself, indirectly if it gives a reason only
+offline sandbox with the two requests, their changes, and the             for  the  code    change      that the stack change comes with, such
+Git history up to both releases, and a program checks that                as  a  new   feature,     and    no if it gives no reason. Second, the
+every commit it names is between the two releases.                        motivations      that   the  evidence    states.
+    Units. Developers also explain these commits not only in                 Coding      a   unit.   We    coded    each unit once with Gemini 4
+their messages but also in the pull requests that merged them             Argon,    using    the   same    settings   as the tracing agent. Its input
+[76], [77]. Hence, we group the traced commits by pull request            lists  the unit’s      changes,     followed     by the evidence: commit
+into units, and a commit that no pull request merged forms                messages,     the   pull  request’s   title  and   description, linked issues,
+a unit of its own. The evidence of a unit is then its commit              and   review    threads.    The   model     answers    whether the evidence
+messages, its pull request’s title, description, and review threads,      says   why   the   stack   changed,     names     the first  source that states
+and its linked issues.                                                    the  reason,   and    quotes   every   stated  motivation.     A program then
+    Initial codebook. To analyze the reasons behind these units,          checks   each     quote    against   the  evidence.
+two reviewers built the codebook in Table III from a pilot of                Validation. Before applying the tracing and coding pipeline
+20 of the 282 transitions, drawn at random, five for each of the          to  the full dataset, we validated both steps on 55 non-pilot
+four agents whose repositories are public. Claude Code was                transitions    drawn at random from the 282 (margin of error
+                                                                          of 10 percentage points at 90% confidence). Two reviewers
+   2 Model google/gemini-4-argon, called through OpenRouter, with high    independently assessed the traced change–unit links and coded
+reasoning effort and the provider’s default temperature and output limit. the motivations without seeing the LLM’s codes. Of the 798
+traced links, 795 were correct (99.6%), and the agent identified                                         Median over the releases                   Latest release
+                                                                                                        Claude     Gemini Open- Qwen        Claude     Gemini Open- Qwen
+at least one correct unit for all but two sampled changes. For                                           Code Codex CLI Code Code            Code Codex CLI Code Code
+                                                                                          Directive      91.4   89.2   93.8   91.5   96.1    53.7   84.7   86.5   87.2   84.3
+motivation coding, every category reached κ ≥ 0.88 between                    context management         4.7    1.9    2.1    1.6    1.0     5.1    1.9    9.1           2.3
+reviewers and κ ≥ 0.82 between the LLM and the reference,                                  memory        1.5           3.3           3.4     10.9          10.6          12.7
+                                                                                   execution policy      2.1    2.0    3.8    5.7    6.0     2.2    1.9    2.6    7.4    12.2
+above our minimum threshold of 0.7 [67]. These results support                       tool guidance       26.7   23.7   17.9   17.8   19.8    3.5    19.8   27.7   8.1    19.6
+applying the pipeline to the full dataset and reporting every              communication guidance        25.8   34.5   21.2   40.0   30.7    13.8   39.1   6.5    38.0   23.3
+                                                                              engineering guidance       12.0   17.3   30.2   15.1   21.5    1.1    13.3   19.7   21.8   9.0
+category separately.                                                                                     11.6   8.8    6.1    12.0   4.5     17.0   8.6    10.3   12.0   5.2
+                                                                                    role and scope
+                                                                                      Information        8.5    10.8   5.7    8.5    3.0     45.2   15.3   13.4   12.8   15.2
+4.5 RQ4: What content is shared across agents, what is agent-                     capability catalog                   0.6           0.5     37.4   9.6    9.8    5.4    12.2
+specific, and how do these patterns evolve?                                                  identity    2.3    1.2    0.6    1.2    0.6     4.4    1.3    0.8    2.8    0.5
+                                                                                      context facts      4.1    3.7    2.8    4.6    1.9     3.4    4.4    2.7    4.6    2.4
+   We compare findings from RQ1 through RQ3 across agents                       Scaffolding             0.4       0.5     1.1       0.1  <0.1  0.5
+using each agent’s latest captured release at each month-end.               Tool definitions 79.6 12.1 35.0 60.9 52.5    77.4 40.5 18.9 63.2 72.3
+                                                                             (% of request)
+This aligns observations despite different release frequencies.
+We track cross-agent variation to assess whether the captured Fig. 3. Composition of the instruction text (LLM codes), as each code’s share
+stacks become more similar over time.                              of its characters: the median over the agent’s captured releases (left) and the
+   Shared text. For each ordered pair of agents (A, B), we share in its latest release (right), on one shading scale. Gray cells contain no
+calculate the proportion of segments in A whose text also occurs code     text. Bold rows give the family’s share. In the latest release, the codes
+                                                                   of a family add up to the family row; the medians are computed row by row
+as a segment in B. As a sensitivity analysis, we also count near- and need not add up. Unresolved text is left out, since its median and latest
+duplicates. To detect them, we use an edit-similarity threshold shares round to 0.0% in every agent. The bottom row, below the horizontal
+                                                                   line, is instead the share of the request’s characters taken by tool definitions,
+of 0.8 [78]: a segment of A also counts as shared when its which            are not coded.
+closest segment in B has a relative edit size (Section 4.3) of at
+most 20%. This threshold tolerates light edits, such as a product
+name replaced in an otherwise copied sentence. Shared text thus 40.5% of Codex’s and 18.9% of Gemini CLI’s (Fig. 3, bottom
+measures overlap in wording, complementing the functional row, right). In Claude Code’s request, for instance, the 20 tool
+comparisons below.                                                 definitions account for 57,346 of 74,078 characters (Fig. 1).
+   Shared tools and functions. We group tools by function, Natural-language descriptions constitute most tool-definition
+such as file editing or subagent delegation, to compare content in the first three agents and also convey behavioral
+capabilities despite different names. We record the first captured instructions. For example, Claude Code’s Workflow tool has a
+appearance of each tool category and code identified in RQ1 19,290-character description, longer than its entire instruction
+in each agent, identifying shared and agent-specific functions text, which limits invocation to explicit user requests for
+and their emergence over time. We also compare the stated multi-agent orchestration. The captured request includes the
+motivations identified in RQ3 across the four open-source description despite our prompt not requesting this capability.
+agents.                                                            Overall, Claude Code’s tool descriptions are 2.6 times as long
+                                                                   as its instruction text, while its system prompt takes only 9,517
+                           5. R ESULTS                             characters, 13% of the request (Fig. 1). Hence, system-prompt
+   We captured requests from 1,886 of 1,911 eligible releases analysis alone misses substantial instructional content.
+(Table I). The remaining 25 failed before sending a request:          The user prompt accounts for less than 0.1% of each
+15 OpenCode releases could not initialize the model provider agent’s latest captured request. The latest requests (i.e.,
+under our configuration, and seven releases across three agents requests from the latest versions of the agents) range from
+contained broken packages or binaries [1].                         29,387 characters in OpenCode to 124,873 in Qwen Code,
+                                                                   so our 21-character test prompt (Fig. 1) is 0.02% to 0.07%
+5.1 RQ1: Structure                                                 of them. Thus, in our experiment, almost all content in these
+   Directive text dominates, primarily addressing commu- requests is supplied by the agent.
+nication, engineering, and tool use. Across each agent’s              Message roles do not reliably identify authorship. Besides
+releases, the median directive share ranges from 89% to 96% the system prompt, the agent writes messages, each with a role
+of instruction text (Fig. 3, left). Together, communication that says whom it speaks for, such as the user or the model
+guidance, engineering guidance, and tool guidance account (Section 2). Although agents place most instruction text in top-
+for median shares of 73% to 78%. Communication guidance level instruction fields or system/developer messages, Gemini
+exceeds engineering guidance in four agents and reaches 40% CLI and Qwen Code also populate user-role messages. These
+in OpenCode. By comparison, execution policy, covering messages contain 60% of Gemini CLI’s context facts and 48%
+permissions and risky operations, accounts for 2% to 6%. These of Qwen Code’s; they account for 14% of Qwen Code’s latest
+proportions describe textual allocation, not the importance or instruction text. Both agents also sometimes insert the assistant
+effectiveness of the instructions.                                 message “Got it. Thanks for the context!”, although the model
+   Tool definitions dominate three agents’ latest captured did not generate it. Consequently, a study or tool that reads
+requests. They take 77.4% of Claude Code’s request, 72.3% user messages by looking at messages with the user role might
+of Qwen Code’s, and 63.2% of OpenCode’s, compared with credit the agent’s text to the user.
+  Observation 1                                                     496 units (Section 4.4), namely 440 pull requests and 56
+  Tool definitions and directive text dominate the captured in-     commits outside any pull request. Of these, 444 (90%) state
+  struction stacks, and the total stack size can exceed +120, 000   a reason (Fig. 6, top). Yet only 236 (48%) give a reason for
+  characters, excluding the user prompt.                            the stack change itself, whereas 208 (42%) explain only the
+                                                                    accompanying code change, such as a new feature. Moreover,
+5.2 RQ2: Evolution                                                  units without a pull request explain the least: 21 of the 56
+   Request size grew in four agents but shrank in OpenCode.         commit-only units (38%) state no reason, against 31 of the
+Between the earliest and latest captured releases, request sizes    440 pull-request units (7%).
+increased by factors of 7.8 in Codex, 4.5 in Qwen Code, 2.3 in         Stated motivations center on model behavior, capabilities,
+Claude Code, and 1.4 in Gemini CLI; OpenCode’s decreased            and maintenance. Among the 444 units stating a reason, 150
+by almost a quarter (Fig. 4, top). Tool definitions drove the       (34%) cite model behavior, 127 (29%) new capability, and
+largest component growth in Claude Code and Qwen Code,              102 (23%) maintenance (Fig. 6, bottom). Yet these motivations
+increasing from 21,005 to 57,346 and from 9,317 to 90,317           differ in how directly the units explain them. Nearly all units
+characters, respectively.                                           citing model behavior (146 of 150) say directly why the stack
+   Changes are infrequent and come in bursts. After masking         changed; in fact, they make up 62% of the 236 units that
+run-dependent values and release stamps (see Section 4.3), 544      do, as in Gemini CLI pull request #17608: “Fix issue where
+of 1,867 transitions (29%) change a segment or tool (Fig. 5).       Gemini CLI can make changes when simply asked a question”.
+Among changing transitions, median relative edit sizes range        Conversely, most units citing new capability (114 of 127)
+from 0.6% to 2.0% across agents (Fig. 4, bottom). Only 5 to 10      and maintenance (83 of 102) explain only the accompanying
+transitions account for half of each agent’s cumulative character   code change. Hence, developers explain the stack change itself
+edits. These changes mostly add or remove whole segments:           mainly when they steer the model, and otherwise the stack
+the transitions added 3,108 segments and removed 2,751, but         changes along with the surrounding software.
+modified only 537. As a result, the agents rewrote far more            Safety is rarely an explicit motivation, including for
+text than their growth shows, adding 306,176 characters of          execution-policy changes. Only 13 units cite safety and
+segments and removing 263,685, for a net gain of only 42,491.       security. Execution policy text, which governs permissions
+   Large transitions reconfigure tool availability. Claude          and hard-to-reverse operations, did not shrink between any
+Code 2.1.69 replaced 18 tool definitions with a single              agent’s earliest and latest captured releases and grew by 3,400
+ToolSearch tool for on-demand discovery, reducing its request       characters in Qwen Code. Of the 24 units that modify this text
+from 77,601 to 20,380 characters. Release 2.1.70 restored the       and state a reason, two cite safety, and 13 cite model behavior.
+definitions a day later. Qwen Code 0.21.2 instead added 65,282      Safety is therefore infrequently documented as a motivation,
+characters of tool definitions, approximately twice the length      even when changes concern potentially risky operations.
+of its instruction text.
+                                                                      Observation 3
+   Attribution and commenting directives vary across
+releases. In 492 of 493 Claude Code captures, the Bash                Fewer than half of change units explain the stack revision itself;
+description instructs the model to append a Co-Authored-By:           direct explanations primarily concern model behavior, while safety
+                                                                      is rarely an explicit motivation.
+Claude trailer to commit messages, the marker AIDev uses to
+identify Claude Code pull requests [28]. OpenCode includes a
+                                                                    5.4 RQ4: Commonality
+similar directive in 312 of 907 captures, removing it in release
+0.4.20 in August 2025. No captured stack from the other                Shared wording is limited and transient. Six of ten agent
+three agents specifies an attribution marker. Claude Code’s         pairs never share an identical segment of at least 30 characters
+comment policy also changed five times. Its strictest form,         (Fig. 7, top). Overlap in the remaining pairs reflects adaptation
+“DO NOT ADD ***ANY*** COMMENTS unless asked”,                       or reuse. Qwen Code originated from Gemini CLI and later
+appears in 186 of 493 captures, spanning releases 0.2.49 to         incorporated Claude Code’s todo-list and memory guidance,
+1.0.128. From release 2.1.154, the policy instead asks the          accounting for 31% of Qwen Code’s segments in April 2026.
+model to “match its comment density”. Such revisions change         In OpenCode, 87% of segments matched Claude Code in June
+the directives governing attribution and coding style without       2025, while up to 90% matched Codex between September and
+necessarily changing the user’s task.                               December 2025. These overlaps subsequently disappeared as
+                                                                    the agents revised their stacks, including changes in the source
+  Observation 2                                                     agents. By August 2026, at least 95% of each agent’s segments
+  Instruction stacks evolve through occasional concentrated revi-   appeared in no other agent. Wording therefore became largely
+  sions, with additions and removals revealing substantially more   agent-specific despite earlier reuse.
+  change than net size alone captures.                                 Capability catalogs and subagent delegation became
+                                                                    common across all five agents. Between the earliest and
+5.3 RQ3: Motivations                                                latest captures, capability catalog text grew in every agent by
+  Most units document a reason, but fewer than half                 up to 5,600 characters. Early catalogs listed user-invoked slash
+explain the stack change itself. The changes come from              commands such as /help; skill or subagent catalogs appeared
+                                                                                              instruction text               tool definitions            relative edit size                  model change
+
+                                                                  Claude Code                                Codex                         Gemini CLI                         OpenCode                               Qwen Code
+                                               120k
+
+
+
+
+                                  Characters
+                                                                                                      TS | Rust
+                                                80k
+
+
+                                                40k
+
+
+                                                    0
+
+
+                                                100
+                                                                                                             0.20.0
+                                                    75                   2.1.69
+                              Relative edit
+
+
+
+
+                                                                                                                                                                                   0.2.0
+                               size (%)
+
+
+
+
+                                                                                                                                                0.29.0
+                                                                                                                                                                                                                              0.21.2
+                                                    50
+
+                                                    25
+
+                                                    0
+                                                                   Jul     Jan       Jul              Jul         Jan        Jul          Jul      Jan       Jul             Jul         Jan           Jul           Jul    Jan    Jul
+                                                                  2025    2026      2026             2025        2026       2026         2025     2026      2026            2025        2026          2026          2025   2026   2026
+
+
+
+Fig. 4. Evolution of each agent’s request over npm publication time. Top: characters of instruction text and, stacked on it, of tool definitions in each captured
+release, which together make up at least 93% of the request; missing captures break the areas. Bottom: relative edit size of each measurable transition, the edit
+distance between the textual contents of the two requests as a percentage of the longer one. Each bar is one transition, and triangles mark transitions whose
+request names a different model. Labels name the transition with the largest relative edit size. In Codex, the vertical line marks the switch from the TypeScript
+to the Rust implementation.
+
+
+                         segment or tool changes                           other edits           identical    transitions                                                     Does the evidence say why the stack changed? (% of units)
+      Claude Code                                                   52                   24                           491                                                           Yes               Indirectly      No
+                                                     37       1                                                       172                                                                                                                          Units
+            Codex
+                                               29                        29                                           191                                          Codex                    33                                           19         106
+       Gemini CLI
+        OpenCode         12   1                                                                                       894                                    Gemini CLI                                   62                                   6    119
+       Qwen Code                                                     55                                               119                                    OpenCode                            45                                      18         133
+        All agents                             29        10                                                        1,867                                    Qwen Code                                49                                             138
+                     0                     25             50               75                                100                                                                                     48                                       10    496
+                                                                                                                                                              All agents
+                                          Share of the agent's transitions (%)
+                                                                                                                                                                              Motivations stated by the 444 Yes and Indirectly units
+
+Fig. 5. Measurable transitions of each agent by what they change. Blue: the                                                                              model behavior                                              146                           150
+transition changes a segment or a tool once run-dependent values and release                                                                              new capability       13                                                        127
+stamps are masked. Gray: it edits the request but changes no segment or tool.                                                                              maintenance             19                                             102
+Light gray: the two requests are identical. Labels give the share of the blue                                                                        context and cost                      41                  51
+and gray parts.
+                                                                                                                                                             text quality                                      50
+                                                                                                                                         inconsistency with the code                             28
+                                                                                                                                                    model adaptation               19           23
+                                                                                                                                                   safety and security                  13
+                                                                                                                                                                    other      1
+between December 2025 (Codex 0.76.0 and Gemini CLI 0.22.0)
+and June 2026 (Qwen Code 0.18.0). In Claude Code, these                                                                                 Fig. 6. Units and their motivations (LLM codes). Top: share of each agent’s
+catalogs account for 37% of the latest instruction text. Subagent                                                                       units by whether their evidence says why the stack changed (Table III). Bottom:
+delegation appeared in Claude Code’s first capture and in the                                                                           number of units that state each motivation, among the 444 units that answer
+                                                                                                                                        yes or indirectly, split by that answer. A unit can state several motivations, so
+other four agents between June 2025 and March 2026. These                                                                               the bars add up to 545.
+capabilities became shared features despite limited overlap in
+wording.
+                                                                                                                                           Observation 4
+   Agents share functional categories, while directive shares
+                                                                                                                                           Agents share core functions and capabilities despite using increas-
+converge in four agents. Eight of the eleven RQ1 codes                                                                                     ingly distinct wording.
+(Table II) appear in every agent’s latest stack, generally from
+early releases onward. Agents differ in their allocation of
+                                                                                                                                                                                        6. D ISCUSSION
+text across these functions and their inclusion of less-common
+categories (Fig. 3). The directive shares of the four open-source                                                                         Instruction stacks need maintenance rationale, not just
+agents narrowed from 88% to 97% in July 2025 to 84% to 87%                                                                              version histories. Substantial additions and removals reveal
+in August 2026 (Fig. 7, bottom). Claude Code diverged: its                                                                              ongoing revision, yet only 48% of change units explain the
+directive share fell from 85% in April 2026 to 54% following                                                                            change itself. Without this rationale, maintainers may struggle
+release 2.1.154 (Section 5.2). Thus, four agents became more                                                                            to distinguish enduring requirements from workarounds for
+similar in directive share despite increasingly distinct wording,                                                                       earlier models or failures. Retaining obsolete instructions or
+while Claude Code moved away from this pattern (Fig. 7).                                                                                removing necessary ones could accumulate instruction-related
+                              Shared segments (%)                                                                     7. T HREATS TO VALIDITY
+ OpenCode ← Claude Code        87                               3   1
+                                                                                                     Construct validity. RQ3 captures developers’ stated motiva-
+  Qwen Code ← Gemini CLI            100 84 62 48 42 38 38           8   8   4    4   3   4    4
+                                                                                                  tions, which may omit or misrepresent their actual reasons [77],
+       OpenCode ← Codex                    80 90 90 88          9   9
+                                                                                                  [82]. We examine linked pull requests, reviews, and issues
+Qwen Code ← Claude Code                     11   11   11   11   11 <1 <1 31
+                                                                                                  alongside commit messages and do not infer motivations from
+                              Directive share of the instruction text (%)                         code changes alone. Our findings therefore describe stated
+                       100
+                                                                                                  motivations, not verified intent.
+                                     other four agents (range)                                       Internal validity. Human judgment and LLM-assisted
+                        50
+                                                                                                  annotation may introduce labeling errors. We followed es-
+                                                                                Claude Code
+                                                                                                  tablished evaluation practices, including independent labeling,
+                                                                                                  adjudication, and validation against human references using
+                          0                                                                       predefined acceptance criteria [83], [84]. We also restricted
+                                                                                                  commit tracing to eligible candidates and checked supporting
+                                     5
+
+                                  Au l
+                                     g
+
+
+
+                                    ov
+                                n ec
+                                    26
+                                     b
+
+
+
+
+                                  Au l
+                                     ct
+
+
+
+
+                                    ar
+
+                                  M r
+                                    ay
+                                     n
+
+
+                                     g
+                                     p
+                                   Ju
+
+
+
+
+                                   Ju
+                                  Ap
+                              2
+
+
+
+
+                                  Fe
+
+
+
+
+                                  Ju
+                                  Se
+                                  O
+
+
+
+
+                                  M
+                                  N
+                              Ja D
+                           20
+
+
+
+
+                                 20
+                                                                                                  quotations. These steps reduce annotation errors but cannot
+                          n
+                        Ju
+
+
+
+
+                                                                                                  eliminate shared biases or guarantee accuracy beyond the
+Fig. 7. Commonality over time. Each column is one month and compares                              validation samples.
+the agents’ latest captured releases at its end. Top: for the four pairs of agents
+that ever share a segment, A ← B is the share of A’s segments that B sends                           External validity. We study five command-line agents under
+verbatim, where B sent the text first. Segments shorter than 30 characters, the                   a controlled configuration, capturing only the first request to
+user prompt, and its delimiters are left out. Bottom: share of directive text in                  the main model in an empty working directory without user
+the instruction text, across the four agents and Claude Code’s line, from July
+2025, when all five agents were released.                                                         interaction. This supports release-level comparison but does not
+                                                                                                  capture variation from user customization, alternative model
+                                                                                                  choices, or later interactions. Other agents and configurations
+                                                                                                  may produce different stacks, and shared content across the
+technical debt. Work treating prompts as programs [40], [41]                                      five agents does not establish broader generality. Our findings
+could address this risk by linking revisions to their intended                                    cover captured releases published before 25 August 2026 and
+behavior, applicable models, and regression evaluations.                                          may not extend to subsequent releases.
+   Shared practices suggest emerging engineering conven-
+                                                                                                                           8. C ONCLUSION
+tions. Capability catalogs and subagent delegation became
+common across all five agents despite increasingly distinct                                          We analyzed the initial instruction stacks of 1,886 releases
+wording. These patterns suggest recurring approaches to expos-                                    across five coding agents. The study shows that agent releases
+ing capabilities and coordinating work, rather than convergence                                   revise model-facing instructions beyond the system prompt, of-
+on a common prompt. They offer a basis for reusable tooling                                       ten without documenting the reasons, while shared capabilities
+and comparable evaluations, although shared functions alone                                       emerge despite increasingly distinct wording. These changes
+establish neither interoperability nor effectiveness.                                             introduce a source of variation that model identifiers and user
+                                                                                                  prompts alone cannot capture. Researchers should therefore
+   The agent release should be part of the experimental
+                                                                                                  document the agent release and captured stack when reporting
+configuration. A coding agent interprets the user’s task
+                                                                                                  experiments, and maintainers should preserve the rationale for
+alongside substantial agent-supplied content, including tool
+                                                                                                  instruction changes.
+descriptions and messages beyond the system prompt. Because
+                                                                                                     Our analysis characterizes these changes; however, establish-
+this content changes across releases, model identity and the
+                                                                                                  ing their effects requires controlled experiments. Future work
+user prompt alone do not fully specify experimental conditions.
+                                                                                                  should vary captured stacks while holding models, tasks, and
+Differences attributed to model capabilities may also reflect
+                                                                                                  execution conditions fixed to measure changes in correctness,
+changes in harness-supplied instructions. Our study exposes
+                                                                                                  tool use, latency, and cost. Ablations could test whether partic-
+this source of variation without establishing its causal effects
+                                                                                                  ular instructions improve outcomes or introduce redundancy
+on performance or cost.
+                                                                                                  and conflicts. Capturing later turns would extend this analysis
+   Reporting recommendations for LLM-based studies [79]–                                          to repository guidance, dynamically loaded capabilities, and
+[81] should therefore extend to the exact agent release, model                                    execution history. Our replication package is available at [1].
+configuration, repository guidance, and enabled capabilities.
+Where feasible, researchers should also archive captured                                                                      R EFERENCES
+instruction stacks with their capture conditions. Release-level                                    [1] Anonymous authors, “Replication package of this study,” anonymous
+information matters for repository mining as well: attribution                                         replication package. [Online]. Available: https://anonymous.4open.
+                                                                                                       science/r/InstructionStacksStudyReplication-C58B/
+directives can affect which contributions marker-based searches                                    [2] Anthropic, “Claude Code overview: Claude Code documentation,” https:
+retrieve [28], while commenting policies offer an alternative                                          //code.claude.com/docs/en/overview, accessed 19 October 2026.
+explanation for differences in generated code. Accounting for                                      [3] OpenAI, “Codex CLI: GitHub repository,” https://github.com/openai/
+                                                                                                       codex, accessed 19 October 2026.
+agent releases is thus necessary even when the researcher-                                         [4] Google, “Gemini CLI: GitHub repository,” https://github.com/
+written prompt and selected model remain unchanged.                                                    google-gemini/gemini-cli, accessed 19 October 2026.
+ [5] J. Yang, C. E. Jimenez, A. Wettig, K. Lieret, S. Yao, K. Narasimhan,         [27] J. Liu, K. Wang, Y. Chen et al., “Large language model-based agents
+     and O. Press, “SWE-agent: Agent-computer interfaces enable automated              for software engineering: A survey,” ACM Transactions on Software
+     software engineering,” in Advances in Neural Information Processing               Engineering and Methodology, 2026.
+     Systems (NeurIPS), vol. 37, 2024.                                            [28] H. Li, H. Zhang, and A. E. Hassan, “The rise of AI teammates in
+ [6] M. Sclar, Y. Choi, Y. Tsvetkov, and A. Suhr, “Quantifying language                software engineering (SE) 3.0: How autonomous coding agents are
+     models’ sensitivity to spurious features in prompt design or: How I               reshaping software engineering,” arXiv:2507.15003, 2025, preprint.
+     learned to start worrying about prompt formatting,” in International         [29] Anthropic, “Create a message: Claude API reference,” https://platform.
+     Conference on Learning Representations (ICLR), 2024. [Online].                    claude.com/docs/en/api/messages/create, accessed 23 September 2026.
+     Available: https://arxiv.org/abs/2310.11324                                  [30] Google, “Generating content: Gemini API reference,” https://ai.google.
+ [7] M. Mizrahi, G. Kaplan, D. Malkin et al., “State of what art? A call               dev/api/generate-content, accessed 23 September 2026.
+     for multi-prompt LLM evaluation,” Transactions of the Association for        [31] OpenAI, “Migrate to the Responses API,” https://developers.openai.com/
+     Computational Linguistics, vol. 12, pp. 933–949, 2024.                            api/docs/guides/migrate-to-responses, accessed 23 September 2026.
+ [8] D. Jaroslawicz, B. Whiting, P. Shah, and K. Maamari, “How many               [32] ——, “Create chat completion: OpenAI API reference,”
+     instructions can LLMs follow at once?” arXiv:2507.11538, 2025, preprint.          https://developers.openai.com/api/reference/resources/chat/subresources/
+ [9] M. Levy, A. Jacoby, and Y. Goldberg, “Same task, more tokens: the impact          completions/methods/create, accessed 13 October 2026.
+     of input length on the reasoning performance of large language models,”      [33] A. Neumann, Y. Pi, and J. Singh, “Who controls the conversation? User
+     in Annual Meeting of the Association for Computational Linguistics                perspectives on generative AI (LLM) system prompts,” in Proceedings
+     (ACL), 2024, pp. 15 339–15 353.                                                   of the CHI Conference on Human Factors in Computing Systems (CHI),
+[10] Y. Du, M. Tian, S. Ronanki et al., “Context length alone hurts LLM                2026.
+     performance despite perfect retrieval,” in Findings of the Association for   [34] OpenAI, “Text generation: OpenAI API guide,” https://developers.openai.
+     Computational Linguistics: EMNLP, 2025, pp. 23 281–23 298.                        com/api/docs/guides/text, accessed 13 October 2026.
+[11] K. Faghih, W. Wang, Y. Cheng et al., “Tool preferences in agentic LLMs       [35] Anthropic, “Using the Messages API: Claude API guide,” https://platform.
+     are unreliable,” in Proceedings of the Conference on Empirical Methods            claude.com/docs/en/build-with-claude/working-with-messages, accessed
+     in Natural Language Processing (EMNLP), 2025, pp. 20 954–20 969.                  13 October 2026.
+[12] O. Ben Sghaier, H. Li, B. Adams, and A. E. Hassan, “Don’t blame the          [36] S. Wang, J. He, Y. Zhao et al., “MalSkills: Detecting malicious skills in
+     large language model: How agent harness evolution shapes coding agent             the agentic supply chain via neuro-symbolic reasoning,” in Proceedings
+     quality,” arXiv:2607.03691, 2026, preprint.                                       of the IEEE/ACM International Conference on Automated Software
+[13] J. Liu, X. Zhao, X. Shang, and Z. Shen, “Dive into Claude Code: The               Engineering (ASE), 2026, pp. 562–574.
+     design space of today’s and future AI agent systems,” arXiv:2604.14228,      [37] V. Basmov, Y. Goldberg, and R. Tsarfaty, “Prompts in the wild: A
+     2026, preprint.                                                                   large analyzed collection of transactional prompts in code,” in Linguistic
+[14] W. Chatlatanagulchai, H. Li, Y. Kashiwa et al., “Agent READMEs: An                Annotation Workshop (LAW XX), 2026, pp. 257–308.
+     empirical study of context files for agentic coding,” ACM Transactions       [38] H. Li, H. Masri, F. R. Cogo et al., “Understanding prompt management
+     on Software Engineering and Methodology, 2026.                                    in GitHub repositories: A call for best practices,” IEEE Software, vol. 43,
+                                                                                       no. 2, pp. 85–93, 2026.
+[15] S. Mohsenimofidi, M. Galster, C. Treude, and S. Baltes, “Context
+     engineering for AI agents in open-source software,” in Proceedings           [39] A. Aljohani and H. Do, “PromptDebt: A comprehensive study of technical
+     of the International Conference on Mining Software Repositories (MSR),            debt across LLM projects,” in International Conference on Evaluation
+                                                                                       and Assessment in Software Engineering (EASE), 2025, pp. 371–382.
+     2026, pp. 194–198.
+                                                                                  [40] J. T. Liang, M. Lin, N. Rao, and B. A. Myers, “Prompts are programs
+[16] S. Jiang and D. Nam, “Beyond the prompt: An empirical study of
+                                                                                       too! Understanding how developers build software containing prompts,”
+     Cursor rules,” in Proceedings of the International Conference on Mining
+                                                                                       Proceedings of the ACM on Software Engineering, vol. 2, no. FSE, pp.
+     Software Repositories (MSR), 2026, pp. 397–409.
+                                                                                       1591–1614, 2025.
+[17] K. Chakrabarti, “Why does CLAUDE.md keep growing? Catastrophic               [41] Z. Chen, C. Wang, W. Sun et al., “Promptware engineering: Software
+     remembering in agentic coding,” arXiv:2608.11095, 2026, preprint.                 engineering for prompt-enabled systems,” ACM Transactions on Software
+[18] T. Gloaguen, N. Mündler, M. N. Müller et al., “Evaluating                       Engineering and Methodology, 2026.
+     AGENTS.md: Are repository-level context files helpful for coding             [42] H. Villamizar, J. Fischbach, A. Korn et al., “Prompts as software
+     agents?” in ICLR Workshop MemAgents, 2026. [Online]. Available:                   engineering artifacts: A research agenda and preliminary findings,” in
+     https://openreview.net/forum?id=pLi3A8bscP                                        Product-Focused Software Process Improvement (PROFES), 2025, pp.
+[19] J. L. Lulla, S. Mohsenimofidi, M. Galster et al., “On the                         470–478.
+     impact of AGENTS.md files on the efficiency of AI coding                     [43] C. S. Xia, Y. Deng, S. Dunn, and L. Zhang, “Demystifying LLM-based
+     agents,” in JAWs Workshop at ICSE, 2026. [Online]. Available:                     software engineering agents,” Proceedings of the ACM on Software
+     https://arxiv.org/abs/2601.20404                                                  Engineering, vol. 2, no. FSE, 2025.
+[20] P. Khatri, “Do context files help coding agents? A two-agent ablation        [44] S. Lewis, “Same model, different harness: Different coding-agent results,”
+     study on real repositories,” arXiv:2607.27250, 2026, preprint.                    arXiv:2608.26218, 2026, preprint.
+[21] T. Mason, “Arbiter: Detecting interference in LLM agent system prompts,”     [45] R.-Z. Fan, Z. Zhang, S. Ma et al., “An empirical study of harness design
+     arXiv:2603.08993, 2026, preprint.                                                 for coding agents,” arXiv:2609.20804, 2026, preprint.
+[22] K. Pister, D. J. Paul, I. Joshi, and P. Brophy, “PromptSet: A programmer’s   [46] B. Rombaut, “Inside the scaffold: A source-code taxonomy of coding
+     prompting dataset,” in International Workshop on Large Language Models            agent architectures,” arXiv:2604.03515, 2026, preprint.
+     for Code (LLM4Code), 2024, pp. 62–69.                                        [47] Y. Zhang, N. Carlini, and D. Ippolito, “Effective prompt extraction from
+[23] M. Tafreshipour, A. Imani, E. Huang et al., “Prompting in the wild:               language models,” in Conference on Language Modeling (COLM), 2024.
+     An empirical study of prompt evolution in software repositories,”                 [Online]. Available: https://openreview.net/forum?id=0o95CVdNuz
+     in Proceedings of the International Conference on Mining Software            [48] B. Hui, H. Yuan, N. Gong et al., “PLeak: Prompt leaking attacks against
+     Repositories (MSR), 2025, pp. 686–698.                                            large language model applications,” in Proceedings of the ACM SIGSAC
+[24] Y. Mao, J. He, and C. Chen, “From prompts to templates: A systematic              Conference on Computer and Communications Security (CCS), 2024, pp.
+     prompt template analysis for real-world LLMapps,” in Companion                    3600–3614.
+     Proceedings of the ACM International Conference on the Foundations           [49] J. Yu, Y. Wu, D. Shu et al., “Assessing prompt injection risks
+     of Software Engineering (FSE Companion), 2025, pp. 75–86.                         in 200+ custom GPTs,” in ICLR Workshop on Secure and
+[25] P. Barbaste, T. Darrigol, G. Vu, and T. Wiltberger, “Harness engineering:         Trustworthy Large Language Models, 2024. [Online]. Available:
+     Anatomy, architecture, and evolution of coding agents. A source-code              https://arxiv.org/abs/2311.11538
+     study of eleven systems,” arXiv:2609.00006, 2026, preprint.                  [50] Z. Sha and Y. Zhang, “Prompt stealing attacks against large language
+[26] X. Wang, B. Li, Y. Song et al., “OpenHands: An open platform                      models,” arXiv:2402.12959, 2024, preprint.
+     for AI software developers as generalist agents,” in International           [51] Y. Xie, M. Luo, Z. Liu et al., “Red-teaming coding agents from
+     Conference on Learning Representations (ICLR), 2025. [Online].                    a tool-invocation perspective: An empirical security assessment,”
+     Available: https://arxiv.org/abs/2407.16741                                       arXiv:2509.05755, 2025, preprint.
+[52] W. Chatlatanagulchai, K. Thonglek, B. Reid et al., “On the use of agentic          in Proceedings of the International Conference on Mining Software
+     coding manifests: An empirical study of Claude Code,” in Product-                  Repositories (MSR), 2020.
+     Focused Software Process Improvement (PROFES), 2025, pp. 543–551.             [78] K. Lee, D. Ippolito, A. Nystrom et al., “Deduplicating training data makes
+[53] S. Sun, J. Akhoundali, A. Kudriavtseva et al., “A study of cursorrules             language models better,” in Proceedings of the Annual Meeting of the
+     files in GitHub open source projects,” arXiv:2608.10622, 2026, preprint,           Association for Computational Linguistics (ACL), 2022, pp. 8424–8445.
+     listed for ICSOFT 2026.                                                       [79] J. Sallou, T. Durieux, and A. Panichella, “Breaking the silence: the threats
+[54] D. B. Hong, A. Imani, and I. Ahmed, “From anatomy to smells: An                    of using LLMs in software engineering,” in International Conference on
+     empirical study of SKILL.md in agent skills,” arXiv:2607.01456, 2026,              Software Engineering: New Ideas and Emerging Results (ICSE-NIER),
+     preprint.                                                                          2024, pp. 102–106.
+[55] H. Gao, J. L. Lulla, H. Y. Lin et al., “From registry to repository: How      [80] S. Baltes, F. Angermeir, C. Arora et al., “Guidelines for empirical
+     AI agent skills are written, adapted, and maintained,” arXiv:2607.00911,           studies in software engineering involving large language models,”
+     2026, preprint.                                                                    arXiv:2508.15503, 2025, accepted in Empirical Software Engineering.
+[56] M. Galster, S. Mohsenimofidi, J. L. Lulla et al., “Configuring agentic AI     [81] A. Korn, L. Zaruchas, C. Arora et al., “Reporting LLM prompting in
+     coding tools: An exploratory study,” in ACM International Conference               automated software engineering: A guideline based on current practices
+     on AI-Powered Software (AIware), 2026, pp. 11–20.                                  and expectations,” arXiv:2601.01954, 2026, preprint, to appear at FORGE
+[57] Qwen Team, “Qwen Code: GitHub repository,” https://github.com/                     2026.
+     QwenLM/qwen-code, accessed 19 October 2026.                                   [82] G. Cai, R. Li, P. Liang et al., “Rule taxonomy and evolution in AI IDEs:
+[58] Anomaly, “OpenCode: GitHub repository,” https://github.com/anomalyco/              A mining and survey study,” arXiv:2606.12231, 2026, preprint.
+     opencode, accessed 19 October 2026.                                           [83] P. Ralph, N. bin Ali, S. Baltes et al., “Empirical standards for software
+[59] B. P. Vangala, A. Gehani, and T. Malik, “AI-generated code is not                  engineering research,” arXiv:2010.03525, 2021, version 0.2.0.
+     reproducible (Yet): An empirical study of execution reliability in LLM-       [84] T. Ahmed, P. Devanbu, C. Treude, and M. Pradel, “Can LLMs replace
+     based coding agents,” in Proceedings of the ACM Conference on                      manual annotation of software engineering artifacts?” in Proceedings of
+     Reproducibility and Replicability (ACM REP), 2026, pp. 33–46.                      the International Conference on Mining Software Repositories (MSR),
+[60] R. Zhang, W. Dai, H. V. Pham et al., “Engineering pitfalls in AI coding            2025, pp. 526–538.
+     tools: An empirical study of bugs in Claude Code, Codex, and Gemini
+     CLI,” in Companion Proceedings of the ACM International Conference
+     on the Foundations of Software Engineering (FSE Companion), 2026,
+     pp. 393–403.
+[61] N. Nashid, D. Ding, K. Gallaba et al., “Beyond accuracy: Behavioral dy-
+     namics of agentic multi-hunk repair,” arXiv:2511.11012, 2025, accepted
+     in ACM Transactions on Software Engineering and Methodology.
+[62] S. Baltes and P. Ralph, “Sampling in software engineering research: A
+     critical review and guidelines,” Empirical Software Engineering, vol. 27,
+     no. 4, 2022.
+[63] W. G. Cochran, Sampling Techniques, 3rd ed. John Wiley & Sons,
+     1977.
+[64] T. H. M. Le, X. Du, and M. A. Babar, “Are latent vulnerabilities
+     hidden gems for software vulnerability prediction? An empirical study,”
+     in Proceedings of the International Conference on Mining Software
+     Repositories (MSR), 2024, pp. 716–727.
+[65] S. W. Thomas, B. Adams, A. E. Hassan, and D. Blostein, “Studying soft-
+     ware evolution using topic models,” Science of Computer Programming,
+     vol. 80, pp. 457–479, 2014.
+[66] J. Cohen, “A coefficient of agreement for nominal scales,” Educational
+     and Psychological Measurement, vol. 20, no. 1, pp. 37–46, 1960.
+[67] J. R. Landis and G. G. Koch, “The measurement of observer agreement
+     for categorical data,” Biometrics, vol. 33, no. 1, pp. 159–174, 1977.
+[68] V. I. Levenshtein, “Binary codes capable of correcting deletions,
+     insertions, and reversals,” Soviet Physics Doklady, vol. 10, no. 8, pp.
+     707–710, 1966.
+[69] T. Zimmermann, S. Kim, A. Zeller, and E. J. Whitehead, “Mining
+     version archives for co-changed lines,” in Proceedings of the International
+     Workshop on Mining Software Repositories (MSR), 2006, pp. 72–75.
+[70] S. P. Reiss, “Tracking source locations,” in International Conference on
+     Software Engineering (ICSE), 2008, pp. 11–20.
+[71] Git Project, “git-diff documentation,” https://git-scm.com/docs/git-diff,
+     accessed 22 October 2026.
+[72] J. Śliwerski, T. Zimmermann, and A. Zeller, “When do changes induce
+     fixes?” ACM sigsoft software engineering notes, vol. 30, no. 4, pp. 1–5,
+     2005.
+[73] W. Huang, C. Lee, L. Tng, and S. Ge, “DeepSWE: Measuring frontier cod-
+     ing agents on original, long-horizon engineering tasks,” arXiv:2607.07946,
+     2026, preprint.
+[74] J. Williams, D. Farris, J. Farris, and J. Jiao, “SWE-Serve: Benchmarking
+     agentic engineering for production inference serving,” arXiv:2609.26777,
+     2026, preprint.
+[75] M. Raghavendra, S. Dan, M. Romero Calvo et al., “SWE Atlas:
+     Benchmarking coding agents beyond issue resolution,” arXiv:2605.08366,
+     2026, preprint.
+[76] J. Pantiuchina, F. Zampetti, S. Scalabrino et al., “Why developers refactor
+     source code: A mining-based study,” ACM Transactions on Software
+     Engineering and Methodology, vol. 29, no. 4, 2020.
+[77] M. Paixão, A. Uchôa, A. C. Bibiano et al., “Behind the intents: An
+     in-depth empirical study on software refactoring in modern code review,”
+

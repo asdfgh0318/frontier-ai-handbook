@@ -1,0 +1,234 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>How to learn with this handbook · Frontier AI Handbook</title>
+<meta name="description" content="Why the Frontier AI Handbook asks questions, brings them back after days, and shows memory levels instead of a progress bar: the evidence behind each choice and how strong it is.">
+<link rel="stylesheet" href="assets/style.css">
+<script src="assets/core.js"></script>
+<script src="data/map-foundations.js"></script>
+<script src="data/map-training.js"></script>
+<script src="data/map-compression.js"></script>
+<script src="data/map-inference.js"></script>
+<script src="data/map-harness.js"></script>
+<script src="data/map-compute.js"></script>
+<script src="assets/lesson.js"></script>
+</head>
+<body>
+<main class="chapter-main">
+<article class="prose">
+  <header>
+    <p class="eyebrow">Read this once</p>
+    <h1>How to learn with this handbook</h1>
+    <p class="lede">The pages keep stopping to ask you things, and the same questions come back days later. This page says what to do, why each device is there, how strong the evidence for it is, and what was left out on purpose.</p>
+  </header>
+
+  <aside class="callout">
+    <strong>Which text is authoritative</strong>
+    <p>This page is a summary written from <code>research/learning-science.md</code> in the repository. That file holds the verbatim passages from each paper, the depth to which each was read, and the list of papers that could not be retrieved. Where this page and that file disagree, the file governs; where the file and a paper disagree, the paper governs.</p>
+  </aside>
+
+  <section id="do">
+    <h2>What to do</h2>
+    <ol>
+      <li><strong>Review first.</strong> If the Review button in the top bar shows a number, start there. A block is at most 12 prompts and takes a few minutes.</li>
+      <li><strong>Then read one section.</strong> When a page asks a question, answer it in your head or out loud <em>before</em> you tap to see the answer. Then grade yourself honestly: Forgot or Remembered.</li>
+      <li><strong>Then stop.</strong> Ten minutes that you finish is the intended session. The home screen shows when the next review falls due.</li>
+      <li><strong>Go by the levels on the map, not by how well you feel it went.</strong> The reason is below, and it is the most consistent finding on this page.</li>
+      <li><strong>Do the labs at a computer.</strong> Recalling an idea and being able to use it are different things; the labs and the practice problems are for the second.</li>
+    </ol>
+    <p>The deal has a cost, and the authors of the essay this design borrows from say so plainly: by answering a prompt you are committing to future review.<a class="cite" href="#src-qc">qc</a></p>
+  </section>
+
+  <section id="try">
+    <h2>Try it on yourself first</h2>
+    <p>An experiment with undergraduates and prose passages. One group had four study periods with the passage. The other had one study period and then three tests in which they recalled as much of it as they could, with no feedback on what they got right.</p>
+
+    <div class="predict" id="predict-rk06">
+      <p class="ask">One week later, which group recalled more of the passage?</p>
+      <ul class="options">
+        <li>The group that studied it four times</li>
+        <li>About the same</li>
+        <li data-correct>The group that studied once and recalled three times</li>
+      </ul>
+      <div class="reveal">
+        <p>The recall group: 61% against 40%, although they had read the passage 3.4 times and the study group 14.2 times.<a class="cite" href="#src-rk06">rk06</a> Two details matter as much as the result. On a test five minutes after the session the order was the other way round: the group that kept studying was ahead.<a class="cite" href="#src-rk06">rk06</a> And repeated studying raised students' confidence in their ability to remember the material.<a class="cite" href="#src-rk06">rk06</a> Rereading feels better, tests better straight away, and loses by a week.</p>
+      </div>
+    </div>
+    <p>You have just used the first device of this handbook: a prediction you commit to before the answer is shown.</p>
+  </section>
+
+  <section id="questions">
+    <h2>Why the pages ask you questions</h2>
+    <p>Trying to recall something strengthens the memory of it more than reading it again. This is the best-supported result here. A meta-analysis of laboratory studies puts the advantage of testing over restudying at g = 0.50,<a class="cite" href="#src-row">row</a> and a meta-analysis of 222 classroom studies with 48,478 students puts it at g = 0.499.<a class="cite" href="#src-yang">yang</a> (g is a standardised difference between two groups; the authors of the classroom analysis describe theirs as medium.) Published studies overstate it: in the laboratory meta-analysis the unpublished ones averaged 0.25, still above zero.<a class="cite" href="#src-row">row</a></p>
+    <p>So every chapter has <strong>recall prompts</strong> placed directly after the idea they test. The answer is always shown after your attempt. One meta-analysis found a larger effect when feedback followed the test (0.73 against 0.39),<a class="cite" href="#src-row">row</a> another found no difference;<a class="cite" href="#src-ade">ade</a> none of the sources read found a cost. A wrong attempt is not wasted either: unsuccessful attempts helped later learning in the experiments that tested it, with the authors' stipulation that feedback is critical.<a class="cite" href="#src-khb">khb</a></p>
+    <p>What the handbook does not offer is a highlighter or a "reread this chapter" reminder. A review of ten study techniques rated rereading and highlighting as low utility, and noted that they are the two that students most often endorse.<a class="cite" href="#src-dun">dun</a></p>
+    <aside class="callout warn">
+      <strong>The limit of this</strong>
+      <p>The evidence is strongest for remembering facts. A later meta-analysis of the same ten techniques warns that most of its studies measured surface or factual outcomes and that caution is needed for deeper ones.<a class="cite" href="#src-dh">dh</a> The author of the prompt-writing guide this handbook follows puts it this way: "Just because you can answer a factual question about an idea, that doesn't mean the idea will spontaneously occur to you when it's useful."<a class="cite" href="#src-prompts">prompts</a> The review queue is necessary and it is not sufficient. The labs, the practice problems and the mixed checks are there for the rest, and their evidence is weaker.</p>
+    </aside>
+  </section>
+
+  <section id="spacing">
+    <h2>Why they come back, and when</h2>
+    <p>Spreading practice over time beats doing it all at once. In one large study, people learned facts in two sessions separated by a gap, and were tested up to a year later. For a fixed amount of study time, the best gap gave 64% more recall than no gap. To remember for 350 days, the best gap among those tested was 21 days. And a gap that is too long cost much less than one that is too short.<a class="cite" href="#src-cep08">cep08</a></p>
+    <p>The handbook therefore uses long gaps on a fixed ladder:</p>
+    <div class="table-wrap">
+      <table>
+        <thead><tr><th>Memory level</th><th>What it means</th><th class="num">Next review after</th></tr></thead>
+        <tbody>
+          <tr><td>0</td><td>Answered in the text, not yet reviewed</td><td class="num">5 days</td></tr>
+          <tr><td>1</td><td>Recalled after 5 days or more</td><td class="num">14 days</td></tr>
+          <tr><td>2</td><td>Recalled after 14 days or more</td><td class="num">30 days</td></tr>
+          <tr><td>3</td><td>Recalled after 30 days or more</td><td class="num">60 days</td></tr>
+          <tr><td>4</td><td>Recalled after 60 days or more</td><td class="num">120 days</td></tr>
+          <tr><td>5</td><td>Recalled after 120 days or more</td><td class="num">120 days again</td></tr>
+        </tbody>
+      </table>
+    </div>
+    <ul>
+      <li><strong>Remembered:</strong> the prompt moves up one level.</li>
+      <li><strong>Forgot:</strong> it moves down one level, and it is asked again before the session ends, until you get it.</li>
+      <li><strong>Late:</strong> nothing is marked down for being late. After a long break the queue shows the 12 oldest prompts and leaves the rest for another day.</li>
+      <li><strong>Early:</strong> answering a prompt again before it is due does not move it up. The gap is what does the work.</li>
+      <li><strong>Never finished:</strong> a prompt at the top level keeps coming back every 120 days.</li>
+    </ul>
+    <p>The ladder is the published schedule of the essay "Quantum Country": in-text, five days, two weeks, a month, and four months after five successful reviews, with a drop of one level on a miss.<a class="cite" href="#src-ttft">ttft</a> The 60-day rung is the research file's reading of the gap between "a month" and "four months". Whether gaps should grow or stay equal is unsettled: one study of repeated retrieval found no relative schedule (expanding, equal or contracting) inherently better than another.<a class="cite" href="#src-kba11">kba11</a> What mattered was that the gaps were long. The size of a block (12) is a design choice, not a finding.</p>
+    <p>Why a prompt is never retired after you get it right once: in an experiment with word pairs, students who kept being tested on pairs they had already recalled remembered about 80% a week later; those whose pairs were dropped from testing after the first success remembered 36% and 33%.<a class="cite" href="#src-kr08">kr08</a></p>
+    <p>What it costs: the same authors report that for their essay of 112 embedded questions, which takes about four hours to read, six rounds of review took about 95 minutes in total and reached an average of 54 days of demonstrated retention. They call these results "small-but-promising", and the evidence is informal: it comes from readers who chose to keep reviewing.<a class="cite" href="#src-ttft">ttft</a> A chapter here registers three to eight prompts.</p>
+  </section>
+
+  <section id="feel">
+    <h2>Why you cannot go by feel</h2>
+    <p>Learners misjudge all of the above, in the same direction every time: the method that works better feels worse.</p>
+    <ul>
+      <li>In an experiment on spaced against massed study, 78% of participants did better with spacing, and 78% said massing was as good or better.<a class="cite" href="#src-kob08">kob08</a></li>
+      <li>In a university physics course: "Compared with students in traditional lectures, students in active classes perceived that they learned less, while in reality they learned more."<a class="cite" href="#src-desl">desl</a></li>
+      <li>In the word-pair experiment above, students' predictions of their performance were uncorrelated with their actual performance.<a class="cite" href="#src-kr08">kr08</a></li>
+      <li>Judging "do I know this?" while the answer is in front of you inflates the judgment.<a class="cite" href="#src-kor05">kor05</a> That is why answers stay hidden until you commit.</li>
+    </ul>
+    <p>So this handbook has no "percent read" bar and no "mark as learned" button. Progress is what you have recalled after a gap:</p>
+    <div class="table-wrap">
+      <table>
+        <thead><tr><th>On the map</th><th>Means</th></tr></thead>
+        <tbody>
+          <tr><td><span class="mem" data-status="next">●</span> ready</td><td>Not started; its prerequisites have been read</td></tr>
+          <tr><td><span class="mem" data-status="read">0/5</span> read</td><td>You answered every prompt of the concept once, in the text. Nothing is proven yet.</td></tr>
+          <tr><td><span class="mem" data-status="recalled">2/5</span> recalled after a gap</td><td>The lowest memory level among the concept's prompts. It rises with each successful review and falls with a miss.</td></tr>
+          <tr><td><span class="mem" data-status="known">(✓)</span> said known</td><td>You ticked "I already know this". It is drawn dashed because nothing has tested it. Evidence from review replaces it as soon as there is any.</td></tr>
+        </tbody>
+      </table>
+    </div>
+    <p>A level going down is the system working, not you failing. The display to avoid is one that tops out after a single pass: that is the reported failure of one product's progress screen, which left readers feeling they were done.<a class="cite" href="#src-ep">ep</a></p>
+  </section>
+
+  <section id="lesson">
+    <h2>What a lesson is made of, and how sure each part is</h2>
+    <p>The strength column is the grade given in the research file, for the claim that the device improves learning. "Strong" means several meta-analyses agree, including classroom data. "Moderate" means a meta-analysis or several independent experiments, with known limits or contested points. "Weak" means a few experiments, a single laboratory, or laboratory evidence only.</p>
+    <div class="table-wrap">
+      <table>
+        <thead><tr><th>Device</th><th>What you do</th><th>Strength</th></tr></thead>
+        <tbody>
+          <tr><td>Recall prompt, spaced review</td><td>Answer from memory, see the answer, grade yourself; meet it again after days</td><td>Strong for remembering what is asked; weaker for understanding and for use</td></tr>
+          <tr><td>Predict first</td><td>Commit to a value or a choice before a figure opens</td><td>Moderate for prediction in general; weak for interactive figures specifically</td></tr>
+          <tr><td>Opening question</td><td>Guess at the chapter's central puzzle before it is explained; the chapter returns to your guess</td><td>Weak to moderate</td></tr>
+          <tr><td>Worked example, then fading</td><td>Read every step of one example, then finish examples with more and more steps left to you</td><td>Moderate</td></tr>
+          <tr><td>Explain why</td><td>Write two or three sentences, then compare with a model explanation</td><td>Moderate to strong</td></tr>
+          <tr><td>Mixed check</td><td>Answer this chapter's questions mixed with earlier chapters', with the chapter folded away</td><td>Moderate, and only where similar things must be told apart</td></tr>
+          <tr><td>One section at a time</td><td>Read in short segments that you advance yourself</td><td>Moderate</td></tr>
+          <tr><td>Short session, calendar of days studied</td><td>Finish something small; see which days you studied</td><td>Weak, and the outcome measured is engagement, not learning</td></tr>
+        </tbody>
+      </table>
+    </div>
+
+    <h3>Predictions and figures</h3>
+    <p>The figures are the distinctive part of this handbook and the least proven. An article that reviews interactive articles states: "There is limited empirical evaluation of the effectiveness of interactive articles."<a class="cite" href="#src-distill">distill</a> One framework for engagement separates manipulating something (dragging a slider) from generating something that was not in the material (a prediction, an explanation), and predicts more learning from the second.<a class="cite" href="#src-icap">icap</a> A failed attempt before being taught beat extra study time in five experiments on one text.<a class="cite" href="#src-rich">rich</a> So each main figure asks for a prediction before it opens, its default view makes the point without any dragging, and you may always skip the prediction.</p>
+    <p>An opening puzzle only helps if the teaching afterwards builds on your attempt: an analysis of "productive failure" studies attributes the failures to designs that did not.<a class="cite" href="#src-sk19">sk19</a> That is why a chapter quotes your opening guess back to you. And it is kept short, because for novices minimally guided instruction is less effective than guided instruction.<a class="cite" href="#src-ksc">ksc</a></p>
+
+    <h3>Worked examples that fade</h3>
+    <p>In the algebra studies that the founding review of this line of work reports, studying worked examples improved the ability to solve new problems more than conventional problem solving did.<a class="cite" href="#src-swe">swe</a> The fading sequence used in the practice boxes is the one from the experiments on it: a complete example, the last step left out, the last two left out, then the whole problem. Fading beat plain example-problem pairs on problems like the ones practised, not on far transfer, in two small studies.<a class="cite" href="#src-ren">ren</a> The advantage of this scaffolding reverses as you gain knowledge: what helps a novice gets in the way later.<a class="cite" href="#src-kal">kal</a> Use "Show all steps" and, on a second visit, the "Questions only" switch at the top of a chapter.</p>
+
+    <h3>Explaining why</h3>
+    <p>Being prompted to explain has a pooled effect of g = .55 in a meta-analysis, which also found that producing an explanation worked while picking one from options showed no detectable effect.<a class="cite" href="#src-bis">bis</a> It costs time,<a class="cite" href="#src-dun">dun</a> so a chapter has one or two such boxes, at the steps where the reasoning is least obvious. They are not graded.</p>
+
+    <h3>The mixed check</h3>
+    <p>In an experiment on geometry formulas, students who practised one type of problem at a time scored 89% during practice, against 60% for those whose problems were mixed; a week later the scores were 20% and 63%.<a class="cite" href="#src-rt07">rt07</a> Mixing looks worse while you do it. It is not a general rule: a meta-analysis found a moderate overall benefit (g = 0.42), an advantage for <em>blocking</em> with word lists (g = −0.39), and ambiguous results for expository text.<a class="cite" href="#src-brun">brun</a> So the handbook mixes questions, in the check and in the review queue, and never shuffles the order of the explanation itself.</p>
+
+    <h3>One section at a time</h3>
+    <p>On a phone a chapter shows one section at a time with a Next button; on a wide screen it scrolls, and the switch is at the top of every chapter. Breaking a presentation into segments that the learner advances had a large effect (1.36) in the one experiment its authors ran; all of that group's multimedia principles rest on few experiments each, from one research group.<a class="cite" href="#src-mm">mm</a></p>
+  </section>
+
+  <section id="left-out">
+    <h2>What was left out on purpose</h2>
+    <ul>
+      <li><strong>Streak alarms.</strong> The company best known for them says the mechanism is loss aversion and that a broken streak can feel quite demotivating;<a class="cite" href="#src-duohabit">duohabit</a> a set of seven studies found that highlighting a broken streak lowers later engagement compared with an intact one.<a class="cite" href="#src-sb23">sb23</a> The calendar here records the days you studied. Gaps are just empty days.</li>
+      <li><strong>Points, levels as rewards, leagues.</strong> In the one gamification meta-analysis retrieved, the pooled effect is large, and for higher-education users it is g = 0.014 across 8 effects, with an interval spanning zero.<a class="cite" href="#src-li23">li23</a> Adults are the relevant group.</li>
+      <li><strong>Locked chapters.</strong> The famous "two sigma" claim for mastery learning and tutoring does not survive a re-reading: a meta-analysis of tutoring from the same period reported about 0.33 standard deviations,<a class="cite" href="#src-vonh">vonh</a> and a review found essentially no evidence that group-based mastery learning raises standardised achievement.<a class="cite" href="#src-slav">slav</a> A chapter warns you when its prerequisites are unread or due for review. It never locks.</li>
+      <li><strong>Tuning difficulty to "85% correct".</strong> That figure is a derivation for gradient-descent learning algorithms on classification tasks, not a measurement of people learning concepts.<a class="cite" href="#src-w85">w85</a></li>
+      <li><strong>A scheduler that adapts to you.</strong> The open scheduler of that kind, FSRS, uses 34 parameters in its latest version, fitted to the user's review history.<a class="cite" href="#src-fsrs">fsrs</a> That is out of proportion for a few hundred prompts, and nothing retrieved shows the shape of the schedule mattering once gaps are long.</li>
+      <li><strong>Machine grading of typed answers.</strong> One product that tried strict grading had to soften it because of false negatives.<a class="cite" href="#src-ep">ep</a> You grade your own recall; the machine only checks numbers within a tolerance, and choices.</li>
+    </ul>
+  </section>
+
+  <section id="sure">
+    <h2>How sure is any of this</h2>
+    <p>Less sure than a page like this usually sounds. Almost all of the experiments were run on school pupils and undergraduates, in laboratories or classrooms, with a teacher or an experimenter setting the pace. None of it was measured on one adult programmer reading at his own pace on a phone. Every choice above is an extrapolation in that respect.</p>
+    <p>Several points are contested between the sources (whether feedback adds to testing, whether one practice test or several is better, whether gaps should expand), and several papers that could change the grades were not retrieved: among them the main favourable meta-analysis of mastery learning, the stricter meta-analysis of gamification, and the meta-analysis of expanding against equal intervals. The research file lists each one with its DOI, in its sections 1.3 and 7, and makes no claim from any of them. If one is supplied later, this page is stale until it has been checked against the updated file.</p>
+  </section>
+
+  <section id="device">
+    <h2>Your progress and other devices</h2>
+    <p>The schedule, your predictions and explanations, and the days you studied are stored in this browser only, on this device. Clearing site data loses them. To move to another phone or to keep a copy, use <a href="index.html#backup">Progress and backup</a> on the home screen: it saves a file or copies a code, and importing merges, keeping for each prompt whichever copy was reviewed last.</p>
+  </section>
+
+  <section class="sources" id="sources">
+    <h2>Sources</h2>
+    <ol>
+      <li id="src-qc"><a href="https://quantum.country/qcvc">Matuschak and Nielsen, "Quantum computing for the very curious"</a>. <span class="where">Introduction. Retrieved 2026-12-10.</span> <span class="extract">research/learning-science.md § 2.11 [QC-3]</span></li>
+      <li id="src-rk06"><a href="https://doi.org/10.1111/j.1467-9280.2006.01693.x">Roediger and Karpicke 2006, "Test-Enhanced Learning", Psychological Science 17(3)</a>. <span class="where">Abstract and Experiment 2 (PDF pp. 1, 5). Retrieved 2026-12-10.</span> <span class="extract">research/learning-science.md § 2.1 [RK06-1, RK06-4, RK06-5]</span></li>
+      <li id="src-row"><a href="https://doi.org/10.1037/a0037559">Rowland 2014, "The Effect of Testing Versus Restudy on Retention: A Meta-Analytic Review of the Testing Effect", Psychological Bulletin 140(6)</a>. <span class="where">PDF pp. 14, 17. Retrieved 2026-12-10.</span> <span class="extract">research/learning-science.md § 2.1 [ROW-1, ROW-2, ROW-3]</span></li>
+      <li id="src-yang"><a href="https://doi.org/10.1037/bul0000309">Yang, Luo, Vadillo, Yu and Shanks 2021, "Testing (Quizzing) Boosts Classroom Learning", Psychological Bulletin 147(4)</a>. <span class="where">Abstract. Retrieved 2026-12-10.</span> <span class="extract">research/learning-science.md § 2.1 [YANG-1, YANG-2]</span></li>
+      <li id="src-ade"><a href="https://doi.org/10.3102/0034654316689306">Adesope, Trevisan and Sundararajan 2017, "Rethinking the Use of Tests: A Meta-Analysis of Practice Testing", Review of Educational Research 87(3)</a>. <span class="where">PDF p. 15. Retrieved 2026-12-10.</span> <span class="extract">research/learning-science.md § 2.1 [ADE-1]</span></li>
+      <li id="src-khb"><a href="https://doi.org/10.1037/a0015729">Kornell, Hays and Bjork 2009, "Unsuccessful Retrieval Attempts Enhance Subsequent Learning", JEP: Learning, Memory, and Cognition 35(4)</a>. <span class="where">Abstract; PDF p. 9. Retrieved 2026-12-10.</span> <span class="extract">research/learning-science.md § 2.8 [KHB-1, KHB-2]</span></li>
+      <li id="src-dun"><a href="https://doi.org/10.1177/1529100612453266">Dunlosky, Rawson, Marsh, Nathan and Willingham 2013, "Improving Students' Learning With Effective Learning Techniques", Psychological Science in the Public Interest 14(1)</a>. <span class="where">Summary (PDF p. 2); self-explanation (p. 11); closing remarks (p. 43). Retrieved 2026-12-10.</span> <span class="extract">research/learning-science.md § 2.1 [DUN-3, DUN-4, DUN-7]</span></li>
+      <li id="src-dh"><a href="https://doi.org/10.3389/feduc.2021.581216">Donoghue and Hattie 2021, "A Meta-Analysis of Ten Learning Techniques", Frontiers in Education</a>. <span class="where">Abstract. Retrieved 2026-12-10.</span> <span class="extract">research/learning-science.md § 2.1 [DH-3]</span></li>
+      <li id="src-prompts"><a href="https://andymatuschak.org/prompts/">Matuschak, "How to write good prompts: using spaced repetition to create understanding"</a>. <span class="where">Retrieved 2026-12-10.</span> <span class="extract">research/learning-science.md § 2.11 [PROMPTS-8]</span></li>
+      <li id="src-cep08"><a href="https://doi.org/10.1111/j.1467-9280.2008.02209.x">Cepeda, Vul, Rohrer, Wixted and Pashler 2008, "Spacing Effects in Learning: A Temporal Ridgeline of Optimal Retention", Psychological Science 19(11)</a>. <span class="where">In-press manuscript, PDF pp. 5, 7. Retrieved 2026-12-10.</span> <span class="extract">research/learning-science.md § 2.2 [CEP08-2, CEP08-3, CEP08-4]</span></li>
+      <li id="src-ttft"><a href="https://numinous.productions/ttft/">Matuschak and Nielsen 2019, "How can we develop transformative tools for thought?"</a>. <span class="where">Sections "Introducing the mnemonic medium" and "The early impact of the prototype mnemonic medium". Retrieved 2026-12-10.</span> <span class="extract">research/learning-science.md § 2.11 [TTFT-1, TTFT-3, TTFT-5, TTFT-6]</span></li>
+      <li id="src-kba11"><a href="https://doi.org/10.1037/a0023436">Karpicke and Bauernschmidt 2011, "Spaced Retrieval: Absolute Spacing Enhances Learning Regardless of Relative Spacing", JEP: Learning, Memory, and Cognition 37(5)</a>. <span class="where">Abstract. Retrieved 2026-12-10.</span> <span class="extract">research/learning-science.md § 2.2 [KBA11-1, KBA11-2]</span></li>
+      <li id="src-kr08"><a href="https://doi.org/10.1126/science.1152408">Karpicke and Roediger 2008, "The Critical Importance of Retrieval for Learning", Science 319</a>. <span class="where">PDF pp. 2 to 3. Retrieved 2026-12-10.</span> <span class="extract">research/learning-science.md § 2.1 [KR08-1, KR08-2, KR08-3]</span></li>
+      <li id="src-kob08"><a href="https://doi.org/10.1111/j.1467-9280.2008.02127.x">Kornell and Bjork 2008, "Learning Concepts and Categories: Is Spacing the 'Enemy of Induction'?", Psychological Science 19(6)</a>. <span class="where">PDF p. 4. Retrieved 2026-12-10.</span> <span class="extract">research/learning-science.md § 2.4 [KOB08-2]</span></li>
+      <li id="src-desl"><a href="https://doi.org/10.1073/pnas.1821936116">Deslauriers, McCarty, Miller, Callaghan and Kestin 2019, "Measuring actual learning versus feeling of learning in response to being actively engaged in the classroom", PNAS 116(39)</a>. <span class="where">Abstract (full-text XML, PMC6765278). Retrieved 2026-12-10.</span> <span class="extract">research/learning-science.md § 2.4 [DESL-1]</span></li>
+      <li id="src-kor05"><a href="https://doi.org/10.1037/0278-7393.31.2.187">Koriat and Bjork 2005, "Illusions of Competence in Monitoring One's Knowledge During Study", JEP: Learning, Memory, and Cognition 31(2)</a>. <span class="where">PDF p. 7. Retrieved 2026-12-10.</span> <span class="extract">research/learning-science.md § 2.4 [KOR05-1]</span></li>
+      <li id="src-ep"><a href="https://notes.andymatuschak.org/Execute_Program">Matuschak, working notes on Execute Program (2020)</a>. <span class="where">A secondary source: the product's own pages could not be retrieved. Retrieved 2026-12-10.</span> <span class="extract">research/learning-science.md § 2.13 [EPSTATE-1, EPSTATE-2, EPMISS-1]</span></li>
+      <li id="src-distill"><a href="https://distill.pub/2020/communicating-with-interactive-articles/">Hohman, Conlen, Heer and Chau 2020, "Communicating with Interactive Articles", Distill</a>. <span class="where">Section "Challenges". Retrieved 2026-12-10.</span> <span class="extract">research/learning-science.md § 2.16 [DISTILL-1]</span></li>
+      <li id="src-icap"><a href="https://doi.org/10.1080/00461520.2014.965823">Chi and Wylie 2014, "The ICAP Framework: Linking Cognitive Engagement to Active Learning Outcomes", Educational Psychologist 49(4)</a>. <span class="where">PDF pp. 2, 4, 5. Retrieved 2026-12-10.</span> <span class="extract">research/learning-science.md § 2.7 [ICAP-1, ICAP-2, ICAP-3]</span></li>
+      <li id="src-rich"><a href="https://doi.org/10.1037/a0016496">Richland, Kornell and Kao 2009, "The Pretesting Effect: Do Unsuccessful Retrieval Attempts Enhance Learning?", JEP: Applied 15(3)</a>. <span class="where">Abstract. Retrieved 2026-12-10.</span> <span class="extract">research/learning-science.md § 2.8 [RICH-1]</span></li>
+      <li id="src-sk19"><a href="https://escholarship.org/uc/item/89k7p1wr">Sinha and Kapur 2019, "When Productive Failure Fails", Proceedings of CogSci 41</a>. <span class="where">Abstract; PDF p. 3. Retrieved 2026-12-10.</span> <span class="extract">research/learning-science.md § 2.8 [SK19-2, SK19-3]</span></li>
+      <li id="src-ksc"><a href="https://doi.org/10.1207/s15326985ep4102_1">Kirschner, Sweller and Clark 2006, "Why Minimal Guidance During Instruction Does Not Work", Educational Psychologist 41(2)</a>. <span class="where">Abstract. A position paper, not a meta-analysis. Retrieved 2026-12-10.</span> <span class="extract">research/learning-science.md § 2.5 [KSC-1, KSC-2]</span></li>
+      <li id="src-swe"><a href="https://www.jstor.org/stable/23359412">Sweller, van Merrienboer and Paas 1998, "Cognitive Architecture and Instructional Design", Educational Psychology Review 10(3)</a>. <span class="where">PDF p. 25, reporting Sweller and Cooper 1985 and Cooper and Sweller 1987, which were not retrieved. Retrieved 2026-12-10.</span> <span class="extract">research/learning-science.md § 2.5 [SWE-2]</span></li>
+      <li id="src-ren"><a href="https://escholarship.org/uc/item/81b9j9hs">Renkl, Atkinson and Maier 2000, "From Studying Examples to Solving Problems: Fading Worked-Out Solution Steps Helps Learning", Proceedings of CogSci 22</a>. <span class="where">PDF pp. 2, 4, 6. Retrieved 2026-12-10.</span> <span class="extract">research/learning-science.md § 2.5 [REN-1, REN-2, REN-3]</span></li>
+      <li id="src-kal"><a href="https://doi.org/10.1007/s10648-007-9054-3">Kalyuga 2007, "Expertise Reversal Effect and Its Implications for Learner-Tailored Instruction", Educational Psychology Review 19</a>. <span class="where">PDF pp. 2, 11. Retrieved 2026-12-10.</span> <span class="extract">research/learning-science.md § 2.5 [KAL-1, KAL-2]</span></li>
+      <li id="src-bis"><a href="https://doi.org/10.1007/s10648-018-9434-x">Bisra, Liu, Nesbit, Salimi and Winne 2018, "Inducing Self-Explanation: a Meta-Analysis", Educational Psychology Review</a>. <span class="where">Abstract; PDF p. 10. Retrieved 2026-12-10.</span> <span class="extract">research/learning-science.md § 2.7 [BIS-1, BIS-2]</span></li>
+      <li id="src-rt07"><a href="https://doi.org/10.1007/s11251-007-9015-8">Rohrer and Taylor 2007, "The shuffling of mathematics problems improves learning", Instructional Science 35</a>. <span class="where">Experiment 2, PDF p. 12 (a small experiment). Retrieved 2026-12-10.</span> <span class="extract">research/learning-science.md § 2.3 [RT07-2, RT07-3]</span></li>
+      <li id="src-brun"><a href="https://doi.org/10.1037/bul0000209">Brunmair and Richter 2019, "Similarity Matters: A Meta-Analysis of Interleaved Learning and Its Moderators", Psychological Bulletin 145(11)</a>. <span class="where">Abstract, authors' in-press version. Retrieved 2026-12-10.</span> <span class="extract">research/learning-science.md § 2.3 [BRUN-1, BRUN-2, BRUN-3]</span></li>
+      <li id="src-mm"><a href="https://doi.org/10.1207/S15326985EP3801_6">Mayer and Moreno 2003, "Nine Ways to Reduce Cognitive Load in Multimedia Learning", Educational Psychologist 38(1)</a>. <span class="where">PDF p. 5. Retrieved 2026-12-10.</span> <span class="extract">research/learning-science.md § 2.6 [MM-1, MM-2]</span></li>
+      <li id="src-duohabit"><a href="https://blog.duolingo.com/how-duolingo-streak-builds-habit">Duolingo blog, "How Duolingo streak builds habit"</a>. <span class="where">The company's own account. Retrieved 2026-12-10.</span> <span class="extract">research/learning-science.md § 2.14 [DUOHABIT-1, DUOHABIT-2]</span></li>
+      <li id="src-sb23"><a href="https://doi.org/10.1093/jcr/ucac029">Silverman and Barasch 2023, "On or Off Track: How (Broken) Streaks Affect Consumer Decisions", Journal of Consumer Research</a>. <span class="where">Abstract, accepted manuscript. The outcome is engagement, not learning. Retrieved 2026-12-10.</span> <span class="extract">research/learning-science.md § 2.10 [SB23-1]</span></li>
+      <li id="src-li23"><a href="https://doi.org/10.3389/fpsyg.2023.1253549">Li, Ma and Shi 2023, "Examining the effectiveness of gamification as a tool promoting teaching and learning in educational settings: a meta-analysis", Frontiers in Psychology 14</a>. <span class="where">Abstract; moderator table, PDF p. 10. Retrieved 2026-12-10.</span> <span class="extract">research/learning-science.md § 2.10 [LI23-1, LI23-2]</span></li>
+      <li id="src-vonh"><a href="https://www.educationnext.org/two-sigma-tutoring-separating-science-fiction-from-science-fact/">von Hippel 2024, "Two-Sigma Tutoring: Separating Science Fiction from Science Fact", Education Next</a>. <span class="where">A magazine article by a researcher, not peer-reviewed. Retrieved 2026-12-10.</span> <span class="extract">research/learning-science.md § 2.9 [VONH-1]</span></li>
+      <li id="src-slav"><a href="https://eric.ed.gov/?id=ED294891">Slavin 1987, "Mastery Learning Reconsidered" (report version, ERIC ED294891)</a>. <span class="where">Abstract. Scope: group-based mastery learning in schools. Retrieved 2026-12-10.</span> <span class="extract">research/learning-science.md § 2.9 [SLAV-1]</span></li>
+      <li id="src-w85"><a href="https://doi.org/10.1038/s41467-019-12552-4">Wilson, Shenhav, Straccia and Cohen 2019, "The Eighty Five Percent Rule for optimal learning", Nature Communications 10:4646</a>. <span class="where">Abstract; PDF p. 2. Retrieved 2026-12-10.</span> <span class="extract">research/learning-science.md § 2.8 [W85-1, W85-2]</span></li>
+      <li id="src-fsrs"><a href="https://github.com/open-spaced-repetition/awesome-fsrs/wiki/ABC-of-FSRS">open-spaced-repetition, "ABC of FSRS" (wiki)</a>. <span class="where">The paper behind it was not retrieved. Retrieved 2026-12-10.</span> <span class="extract">research/learning-science.md § 2.15 [FSRS-2]</span></li>
+    </ol>
+  </section>
+</article>
+<footer class="page-foot"><p>Where this page and <code>research/learning-science.md</code> disagree, the research file governs. <a href="index.html">Home and map</a></p></footer>
+</main>
+<script>
+  HANDBOOK.topbar({ page: 'learn' });
+  HANDBOOK.enhance(document);
+</script>
+</body>
+</html>

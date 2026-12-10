@@ -1,0 +1,3085 @@
+{
+  "wireMagic": "pb3",
+  "pens": [ {
+  
+  } ],
+  "wsWinStyles": [ {
+  
+  } ],
+  "wpWinPositions": [ {
+  
+  } ],
+  "events": [ {
+    "tStartMs": 0,
+    "dDurationMs": 4590,
+    "segs": [ {
+      "utf8": "[Submit subtitle corrections at criblate.com]\nWhen you encode text into binary, it's often nice to use as little data as possible,"
+    } ]
+  }, {
+    "tStartMs": 4590,
+    "dDurationMs": 3552,
+    "segs": [ {
+      "utf8": "so you might naturally wonder, is there some kind of fundamental"
+    } ]
+  }, {
+    "tStartMs": 8142,
+    "dDurationMs": 2678,
+    "segs": [ {
+      "utf8": "limit on how efficiently text can be compressed?"
+    } ]
+  }, {
+    "tStartMs": 11500,
+    "dDurationMs": 2860,
+    "segs": [ {
+      "utf8": "The default encoding with ASCII is pretty inefficient."
+    } ]
+  }, {
+    "tStartMs": 14620,
+    "dDurationMs": 2380,
+    "segs": [ {
+      "utf8": "Each character is represented with eight full bits."
+    } ]
+  }, {
+    "tStartMs": 17320,
+    "dDurationMs": 3577,
+    "segs": [ {
+      "utf8": "If you apply a little cleverness associating more common characters with"
+    } ]
+  }, {
+    "tStartMs": 20897,
+    "dDurationMs": 3578,
+    "segs": [ {
+      "utf8": "smaller bit strings, you can get this down to an average of around four"
+    } ]
+  }, {
+    "tStartMs": 24475,
+    "dDurationMs": 3030,
+    "segs": [ {
+      "utf8": "bits per character, and then much smarter methods than that,"
+    } ]
+  }, {
+    "tStartMs": 27505,
+    "dDurationMs": 3975,
+    "segs": [ {
+      "utf8": "that leverage patterns among long sequences of text, can get even better still."
+    } ]
+  }, {
+    "tStartMs": 32060,
+    "dDurationMs": 1260,
+    "segs": [ {
+      "utf8": "But again, what's the limit?"
+    } ]
+  }, {
+    "tStartMs": 34220,
+    "dDurationMs": 2993,
+    "segs": [ {
+      "utf8": "I'm guessing many of you might have heard an estimate here,"
+    } ]
+  }, {
+    "tStartMs": 37213,
+    "dDurationMs": 3247,
+    "segs": [ {
+      "utf8": "I will share one at the end, but much more interesting than any"
+    } ]
+  }, {
+    "tStartMs": 40460,
+    "dDurationMs": 3500,
+    "segs": [ {
+      "utf8": "single numerical answer is how you would even approach answering it."
+    } ]
+  }, {
+    "tStartMs": 44300,
+    "dDurationMs": 2310,
+    "segs": [ {
+      "utf8": "This question dates back at least to the 1940s,"
+    } ]
+  }, {
+    "tStartMs": 46610,
+    "dDurationMs": 3490,
+    "segs": [ {
+      "utf8": "with Claude Shannon's seminal work that kicked off information theory."
+    } ]
+  }, {
+    "tStartMs": 50100,
+    "dDurationMs": 4447,
+    "segs": [ {
+      "utf8": "Now what's very interesting is how the math that he developed to answer questions"
+    } ]
+  }, {
+    "tStartMs": 54547,
+    "dDurationMs": 4393,
+    "segs": [ {
+      "utf8": "like this has turned out to be surprisingly useful for modern machine learning."
+    } ]
+  }, {
+    "tStartMs": 59343,
+    "dDurationMs": 4000,
+    "segs": [ {
+      "utf8": "In fact, some people have gone so far as to say, compression is intelligence."
+    } ]
+  }, {
+    "tStartMs": 64523,
+    "dDurationMs": 2931,
+    "segs": [ {
+      "utf8": "Now, as stated, that's a hard claim to judge rigorously,"
+    } ]
+  }, {
+    "tStartMs": 67454,
+    "dDurationMs": 3089,
+    "segs": [ {
+      "utf8": "since intelligence is such a squishy and ill-defined term."
+    } ]
+  }, {
+    "tStartMs": 70543,
+    "dDurationMs": 3237,
+    "segs": [ {
+      "utf8": "The safer claim would be that the mathematical theory of"
+    } ]
+  }, {
+    "tStartMs": 73780,
+    "dDurationMs": 3583,
+    "segs": [ {
+      "utf8": "compression is bizarrely relevant to artificial intelligence."
+    } ]
+  }, {
+    "tStartMs": 78003,
+    "dDurationMs": 3268,
+    "segs": [ {
+      "utf8": "Still, the pithy phrase is thought-provoking, so this is the"
+    } ]
+  }, {
+    "tStartMs": 81271,
+    "dDurationMs": 3649,
+    "segs": [ {
+      "utf8": "first in a trilogy of videos aimed at laying down the mathematical"
+    } ]
+  }, {
+    "tStartMs": 84920,
+    "dDurationMs": 3323,
+    "segs": [ {
+      "utf8": "fundamentals to assess what this claim is really getting at."
+    } ]
+  }, {
+    "tStartMs": 88763,
+    "dDurationMs": 3608,
+    "segs": [ {
+      "utf8": "For the next 30 minutes or so, you and I will be focused on understanding"
+    } ]
+  }, {
+    "tStartMs": 92371,
+    "dDurationMs": 3608,
+    "segs": [ {
+      "utf8": "the limits of compression, and seeing if we can get you to feel like you"
+    } ]
+  }, {
+    "tStartMs": 95979,
+    "dDurationMs": 4004,
+    "segs": [ {
+      "utf8": "could have rediscovered the core idea behind Shannon's noiseless coding theorem."
+    } ]
+  }, {
+    "tStartMs": 99983,
+    "dDurationMs": 3251,
+    "segs": [ {
+      "utf8": "Doing so involves rediscovering a few key definitions,"
+    } ]
+  }, {
+    "tStartMs": 103234,
+    "dDurationMs": 2469,
+    "segs": [ {
+      "utf8": "namely those of information and entropy."
+    } ]
+  }, {
+    "tStartMs": 106243,
+    "dDurationMs": 4039,
+    "segs": [ {
+      "utf8": "And it might sound a little weird for me to describe definitions as something to be"
+    } ]
+  }, {
+    "tStartMs": 110282,
+    "dDurationMs": 3941,
+    "segs": [ {
+      "utf8": "discovered, but great definitions are often the residue of some kind of insight."
+    } ]
+  }, {
+    "tStartMs": 114843,
+    "dDurationMs": 3658,
+    "segs": [ {
+      "utf8": "See, these two specific terms are really not hard to define in the sense of"
+    } ]
+  }, {
+    "tStartMs": 118501,
+    "dDurationMs": 3902,
+    "segs": [ {
+      "utf8": "laying down a formula for you, but doing so too early would spoil a good story."
+    } ]
+  }, {
+    "tStartMs": 122743,
+    "dDurationMs": 3319,
+    "segs": [ {
+      "utf8": "It is much more fun to see how you are inexorably drawn to"
+    } ]
+  }, {
+    "tStartMs": 126062,
+    "dDurationMs": 3261,
+    "segs": [ {
+      "utf8": "them by asking about the limits of compressing language."
+    } ]
+  }, {
+    "tStartMs": 129323,
+    "dDurationMs": 3420,
+    "segs": [ {
+      "utf8": "And what I want you to notice by the end here is how we can't"
+    } ]
+  }, {
+    "tStartMs": 132743,
+    "dDurationMs": 3308,
+    "segs": [ {
+      "utf8": "really answer this question, or at least Shannon couldn't,"
+    } ]
+  }, {
+    "tStartMs": 136051,
+    "dDurationMs": 3532,
+    "segs": [ {
+      "utf8": "without necessarily engaging with some notion of intelligence."
+    } ]
+  }, {
+    "tStartMs": 142843,
+    "dDurationMs": 3629,
+    "segs": [ {
+      "utf8": "We will get to modelling language, which is wonderfully complicated,"
+    } ]
+  }, {
+    "tStartMs": 146472,
+    "dDurationMs": 3309,
+    "segs": [ {
+      "utf8": "but it helps to warm up with a simpler example containing the"
+    } ]
+  }, {
+    "tStartMs": 149781,
+    "dDurationMs": 3042,
+    "segs": [ {
+      "utf8": "same essential ideas needed for our path of rediscovery."
+    } ]
+  }, {
+    "tStartMs": 153583,
+    "dDurationMs": 3093,
+    "segs": [ {
+      "utf8": "Imagine you have a robot that we have sent to a faraway moon,"
+    } ]
+  }, {
+    "tStartMs": 156676,
+    "dDurationMs": 2687,
+    "segs": [ {
+      "utf8": "whose job is to wander the surface and collect data."
+    } ]
+  }, {
+    "tStartMs": 159863,
+    "dDurationMs": 2657,
+    "segs": [ {
+      "utf8": "From here on Earth, we send it instructions for how to move"
+    } ]
+  }, {
+    "tStartMs": 162520,
+    "dDurationMs": 2883,
+    "segs": [ {
+      "utf8": "that are going to be limited to four very simple possibilities."
+    } ]
+  }, {
+    "tStartMs": 166023,
+    "dDurationMs": 4120,
+    "segs": [ {
+      "utf8": "Move up, down, left, or right, each one with a fixed step size."
+    } ]
+  }, {
+    "tStartMs": 171263,
+    "dDurationMs": 3800,
+    "segs": [ {
+      "utf8": "The nuance will be that these instructions are not uniformly distributed."
+    } ]
+  }, {
+    "tStartMs": 175803,
+    "dDurationMs": 4487,
+    "segs": [ {
+      "utf8": "Half of everything we send is up, one fourth of the instructions are down,"
+    } ]
+  }, {
+    "tStartMs": 180290,
+    "dDurationMs": 3213,
+    "segs": [ {
+      "utf8": "one eighth are left, and the other eighth are right."
+    } ]
+  }, {
+    "tStartMs": 183983,
+    "dDurationMs": 2850,
+    "segs": [ {
+      "utf8": "It's a little contrived, it's meant to be a simple example,"
+    } ]
+  }, {
+    "tStartMs": 186833,
+    "dDurationMs": 4057,
+    "segs": [ {
+      "utf8": "and in that spirit of simplicity, we're also going to assume that every instruction"
+    } ]
+  }, {
+    "tStartMs": 190890,
+    "dDurationMs": 773,
+    "segs": [ {
+      "utf8": "is independent."
+    } ]
+  }, {
+    "tStartMs": 192103,
+    "dDurationMs": 3640,
+    "segs": [ {
+      "utf8": "They are sampled from this distribution regardless of the preceding context."
+    } ]
+  }, {
+    "tStartMs": 196543,
+    "dDurationMs": 4053,
+    "segs": [ {
+      "utf8": "When we send data to this bot far away, we're doing it as a stream of bits,"
+    } ]
+  }, {
+    "tStartMs": 200596,
+    "dDurationMs": 4485,
+    "segs": [ {
+      "utf8": "ones and zeros, and it's very slow and costly to do that, so the natural question,"
+    } ]
+  }, {
+    "tStartMs": 205081,
+    "dDurationMs": 3837,
+    "segs": [ {
+      "utf8": "the warm-up puzzle for you today, is to ask what is the most efficient"
+    } ]
+  }, {
+    "tStartMs": 208918,
+    "dDurationMs": 3405,
+    "segs": [ {
+      "utf8": "possible way to encode these instructions as a stream of bits."
+    } ]
+  }, {
+    "tStartMs": 213003,
+    "dDurationMs": 3898,
+    "segs": [ {
+      "utf8": "And here, we might imagine three students who each attempt an answer,"
+    } ]
+  }, {
+    "tStartMs": 216901,
+    "dDurationMs": 4462,
+    "segs": [ {
+      "utf8": "one who's straightforward, one who is clever, and one who is very theoretical."
+    } ]
+  }, {
+    "tStartMs": 221983,
+    "dDurationMs": 3107,
+    "segs": [ {
+      "utf8": "The straightforward student immediately raises their hand and says,"
+    } ]
+  }, {
+    "tStartMs": 225090,
+    "dDurationMs": 3293,
+    "segs": [ {
+      "utf8": "well, for each of these four instructions, we could just use two bits."
+    } ]
+  }, {
+    "tStartMs": 228843,
+    "dDurationMs": 7140,
+    "segs": [ {
+      "utf8": "Maybe 00 encodes up, 01 encodes down, 10 encodes left, and 11 encodes right."
+    } ]
+  }, {
+    "tStartMs": 236483,
+    "dDurationMs": 3300,
+    "segs": [ {
+      "utf8": "On the receiving end, this makes it very easy for the robot to decode."
+    } ]
+  }, {
+    "tStartMs": 239783,
+    "dDurationMs": 2739,
+    "segs": [ {
+      "utf8": "It simply breaks up the bitstream into chunks of two,"
+    } ]
+  }, {
+    "tStartMs": 242522,
+    "dDurationMs": 3101,
+    "segs": [ {
+      "utf8": "and translates each chunk into the appropriate instruction."
+    } ]
+  }, {
+    "tStartMs": 246623,
+    "dDurationMs": 3839,
+    "segs": [ {
+      "utf8": "Now, the clever student points out, well, that does nothing to take advantage"
+    } ]
+  }, {
+    "tStartMs": 250462,
+    "dDurationMs": 3441,
+    "segs": [ {
+      "utf8": "of the fact that up comes up way more frequently than left or right."
+    } ]
+  }, {
+    "tStartMs": 254383,
+    "dDurationMs": 4200,
+    "segs": [ {
+      "utf8": "They propose a method where we use a different number of bits for each instruction."
+    } ]
+  }, {
+    "tStartMs": 258803,
+    "dDurationMs": 3470,
+    "segs": [ {
+      "utf8": "I'll explain it in just a second, but I do want to call out the fact that"
+    } ]
+  }, {
+    "tStartMs": 262273,
+    "dDurationMs": 3470,
+    "segs": [ {
+      "utf8": "as soon as you let different instructions get different numbers of bits,"
+    } ]
+  }, {
+    "tStartMs": 265743,
+    "dDurationMs": 3660,
+    "segs": [ {
+      "utf8": "it's certainly not obvious that the robot is going to know how to decode it."
+    } ]
+  }, {
+    "tStartMs": 269403,
+    "dDurationMs": 4160,
+    "segs": [ {
+      "utf8": "After all, it needs to somehow know where to draw the dividing lines."
+    } ]
+  }, {
+    "tStartMs": 274503,
+    "dDurationMs": 3118,
+    "segs": [ {
+      "utf8": "Now, being very clever, the second student has thought that through,"
+    } ]
+  }, {
+    "tStartMs": 277621,
+    "dDurationMs": 2842,
+    "segs": [ {
+      "utf8": "but it's easiest to explain if I just kind of lay it all out."
+    } ]
+  }, {
+    "tStartMs": 281023,
+    "dDurationMs": 4160,
+    "segs": [ {
+      "utf8": "What they suggest is letting the single bit 0 represent up,"
+    } ]
+  }, {
+    "tStartMs": 285183,
+    "dDurationMs": 5500,
+    "segs": [ {
+      "utf8": "letting the two bits 10 represent down, using 110 for left and 111 for right."
+    } ]
+  }, {
+    "tStartMs": 291543,
+    "dDurationMs": 2882,
+    "segs": [ {
+      "utf8": "You can calculate the average number of bits per instruction"
+    } ]
+  }, {
+    "tStartMs": 294425,
+    "dDurationMs": 2498,
+    "segs": [ {
+      "utf8": "that this would require with a simple weighted sum."
+    } ]
+  }, {
+    "tStartMs": 296923,
+    "dDurationMs": 3297,
+    "segs": [ {
+      "utf8": "Half the time, only one bit is used, a quarter of the time,"
+    } ]
+  }, {
+    "tStartMs": 300220,
+    "dDurationMs": 3743,
+    "segs": [ {
+      "utf8": "two bits are needed, and the remaining times, you need three bits."
+    } ]
+  }, {
+    "tStartMs": 304623,
+    "dDurationMs": 4134,
+    "segs": [ {
+      "utf8": "When you add this all up, as a weighted sum, you get 1.75 bits per instruction,"
+    } ]
+  }, {
+    "tStartMs": 308757,
+    "dDurationMs": 4606,
+    "segs": [ {
+      "utf8": "which is indeed better than the more naive approach of a flat two bits per instruction."
+    } ]
+  }, {
+    "tStartMs": 313943,
+    "dDurationMs": 3489,
+    "segs": [ {
+      "utf8": "The second student is spending more bits on those last two instructions,"
+    } ]
+  }, {
+    "tStartMs": 317432,
+    "dDurationMs": 2423,
+    "segs": [ {
+      "utf8": "but because they come up so much less frequently,"
+    } ]
+  }, {
+    "tStartMs": 319855,
+    "dDurationMs": 4168,
+    "segs": [ {
+      "utf8": "this is more than made up for by using only one bit for that most common instruction."
+    } ]
+  }, {
+    "tStartMs": 324023,
+    "dDurationMs": 3520,
+    "segs": [ {
+      "utf8": "And you can see this efficiency bear out empirically too."
+    } ]
+  }, {
+    "tStartMs": 327903,
+    "dDurationMs": 3600,
+    "segs": [ {
+      "utf8": "This right here is a set of instructions sampled from that distribution."
+    } ]
+  }, {
+    "tStartMs": 332023,
+    "dDurationMs": 5160,
+    "segs": [ {
+      "utf8": "You'll notice lots of ups, about half as many downs, and even fewer lefts and rights."
+    } ]
+  }, {
+    "tStartMs": 337883,
+    "dDurationMs": 4120,
+    "segs": [ {
+      "utf8": "When you turn each symbol into the appropriate bit string following this encoding,"
+    } ]
+  }, {
+    "tStartMs": 342003,
+    "dDurationMs": 4120,
+    "segs": [ {
+      "utf8": "the resulting sequence of bits is indeed shorter than what the naive method gave."
+    } ]
+  }, {
+    "tStartMs": 347103,
+    "dDurationMs": 3860,
+    "segs": [ {
+      "utf8": "But I hear some of you asking, how does the robot know how to decode this?"
+    } ]
+  }, {
+    "tStartMs": 350963,
+    "dDurationMs": 3840,
+    "segs": [ {
+      "utf8": "Can we be sure that there's an unambiguous way to draw the dividing lines?"
+    } ]
+  }, {
+    "tStartMs": 355323,
+    "dDurationMs": 2657,
+    "segs": [ {
+      "utf8": "In the lingo of encodings, each of these four bit strings"
+    } ]
+  }, {
+    "tStartMs": 357980,
+    "dDurationMs": 2563,
+    "segs": [ {
+      "utf8": "used to encode the instructions is called a code word."
+    } ]
+  }, {
+    "tStartMs": 360943,
+    "dDurationMs": 3577,
+    "segs": [ {
+      "utf8": "And as we step through things here, see if you can figure out what rule the clever"
+    } ]
+  }, {
+    "tStartMs": 364520,
+    "dDurationMs": 3883,
+    "segs": [ {
+      "utf8": "student was following to make sure that their code words don't conflict with each other."
+    } ]
+  }, {
+    "tStartMs": 369363,
+    "dDurationMs": 2396,
+    "segs": [ {
+      "utf8": "And really, you just need to look at an example bit"
+    } ]
+  }, {
+    "tStartMs": 371759,
+    "dDurationMs": 2724,
+    "segs": [ {
+      "utf8": "stream from the robot's perspective and think it through."
+    } ]
+  }, {
+    "tStartMs": 375183,
+    "dDurationMs": 2580,
+    "segs": [ {
+      "utf8": "Let's say that that very first bit that it receives is a 1."
+    } ]
+  }, {
+    "tStartMs": 377763,
+    "dDurationMs": 5060,
+    "segs": [ {
+      "utf8": "So far, this could be encoding any of the last three instructions, down, left, or right."
+    } ]
+  }, {
+    "tStartMs": 383323,
+    "dDurationMs": 3680,
+    "segs": [ {
+      "utf8": "If what follows is a 0, then it can only be down."
+    } ]
+  }, {
+    "tStartMs": 387263,
+    "dDurationMs": 1260,
+    "segs": [ {
+      "utf8": "There is no other possibility."
+    } ]
+  }, {
+    "tStartMs": 388843,
+    "dDurationMs": 2500,
+    "segs": [ {
+      "utf8": "So the robot can register that as a complete instruction."
+    } ]
+  }, {
+    "tStartMs": 391943,
+    "dDurationMs": 2818,
+    "segs": [ {
+      "utf8": "From there, starting fresh, if what follows is a 0,"
+    } ]
+  }, {
+    "tStartMs": 394761,
+    "dDurationMs": 3482,
+    "segs": [ {
+      "utf8": "that must be encoding up, since there is no other possibility."
+    } ]
+  }, {
+    "tStartMs": 398503,
+    "dDurationMs": 1340,
+    "segs": [ {
+      "utf8": "Nothing else starts with a 0."
+    } ]
+  }, {
+    "tStartMs": 400443,
+    "dDurationMs": 2690,
+    "segs": [ {
+      "utf8": "After that, if they see a 1, this is so far ambiguous,"
+    } ]
+  }, {
+    "tStartMs": 403133,
+    "dDurationMs": 2690,
+    "segs": [ {
+      "utf8": "it's the prefix for any of the last three code words."
+    } ]
+  }, {
+    "tStartMs": 405823,
+    "dDurationMs": 5060,
+    "segs": [ {
+      "utf8": "If the next bit is another 1, it remains ambiguous, it's the prefix of the last two."
+    } ]
+  }, {
+    "tStartMs": 411243,
+    "dDurationMs": 4700,
+    "segs": [ {
+      "utf8": "But that following 0 then makes clear these three bits must have been encoding left."
+    } ]
+  }, {
+    "tStartMs": 416783,
+    "dDurationMs": 3140,
+    "segs": [ {
+      "utf8": "In short, all the robot has to do is read in the next sequence"
+    } ]
+  }, {
+    "tStartMs": 419923,
+    "dDurationMs": 3090,
+    "segs": [ {
+      "utf8": "of bits until the moment that it forms a complete code word,"
+    } ]
+  }, {
+    "tStartMs": 423013,
+    "dDurationMs": 3090,
+    "segs": [ {
+      "utf8": "at which point it can register it as a complete instruction."
+    } ]
+  }, {
+    "tStartMs": 427803,
+    "dDurationMs": 3661,
+    "segs": [ {
+      "utf8": "If you step back and think about it, the key constraint for this"
+    } ]
+  }, {
+    "tStartMs": 431464,
+    "dDurationMs": 3719,
+    "segs": [ {
+      "utf8": "all to work is that no code word can be a prefix of another one."
+    } ]
+  }, {
+    "tStartMs": 435183,
+    "dDurationMs": 2812,
+    "segs": [ {
+      "utf8": "For example, let's say you tried to introduce some"
+    } ]
+  }, {
+    "tStartMs": 437995,
+    "dDurationMs": 2588,
+    "segs": [ {
+      "utf8": "fifth instruction that had the code word 100."
+    } ]
+  }, {
+    "tStartMs": 441403,
+    "dDurationMs": 2690,
+    "segs": [ {
+      "utf8": "That would cause conflicts, because after reading 10,"
+    } ]
+  }, {
+    "tStartMs": 444093,
+    "dDurationMs": 2589,
+    "segs": [ {
+      "utf8": "it's not clear whether that's supposed to be down,"
+    } ]
+  }, {
+    "tStartMs": 446682,
+    "dDurationMs": 3401,
+    "segs": [ {
+      "utf8": "or if it's supposed to be the start of this new fifth instruction."
+    } ]
+  }, {
+    "tStartMs": 450943,
+    "dDurationMs": 4160,
+    "segs": [ {
+      "utf8": "When you avoid this kind of conflict, an encoding method like this has a special name."
+    } ]
+  }, {
+    "tStartMs": 455363,
+    "dDurationMs": 4570,
+    "segs": [ {
+      "utf8": "It's known in the business as a prefix-free code, or what is confusingly synonymous,"
+    } ]
+  }, {
+    "tStartMs": 459933,
+    "dDurationMs": 2829,
+    "segs": [ {
+      "utf8": "it's actually more commonly known as a prefix code."
+    } ]
+  }, {
+    "tStartMs": 462762,
+    "dDurationMs": 3941,
+    "segs": [ {
+      "utf8": "And there's a really nice way to visualize choosing prefix-free codes"
+    } ]
+  }, {
+    "tStartMs": 466703,
+    "dDurationMs": 3940,
+    "segs": [ {
+      "utf8": "with a certain diagram that represents every possible binary string."
+    } ]
+  }, {
+    "tStartMs": 471343,
+    "dDurationMs": 2356,
+    "segs": [ {
+      "utf8": "This diagram also has some helpful parallels with"
+    } ]
+  }, {
+    "tStartMs": 473699,
+    "dDurationMs": 2404,
+    "segs": [ {
+      "utf8": "how I want to show entropy in just a few minutes."
+    } ]
+  }, {
+    "tStartMs": 476583,
+    "dDurationMs": 2806,
+    "segs": [ {
+      "utf8": "It's probably decently intuitive what's going on if you just pause"
+    } ]
+  }, {
+    "tStartMs": 479389,
+    "dDurationMs": 2934,
+    "segs": [ {
+      "utf8": "and stare at it for a bit, but I'll call out the important features."
+    } ]
+  }, {
+    "tStartMs": 483323,
+    "dDurationMs": 2977,
+    "segs": [ {
+      "utf8": "Each layer shows every bit string of a given length,"
+    } ]
+  }, {
+    "tStartMs": 486300,
+    "dDurationMs": 4179,
+    "segs": [ {
+      "utf8": "and you'll notice everything that starts with a 0 lives on the left half"
+    } ]
+  }, {
+    "tStartMs": 490479,
+    "dDurationMs": 4122,
+    "segs": [ {
+      "utf8": "of this diagram, and everything that starts with a 1 lives on the right"
+    } ]
+  }, {
+    "tStartMs": 494601,
+    "dDurationMs": 1202,
+    "segs": [ {
+      "utf8": "half of the diagram."
+    } ]
+  }, {
+    "tStartMs": 496343,
+    "dDurationMs": 3280,
+    "segs": [ {
+      "utf8": "And that same idea continues recursively as you go up."
+    } ]
+  }, {
+    "tStartMs": 500023,
+    "dDurationMs": 4108,
+    "segs": [ {
+      "utf8": "So everything starting with 00 is above this quarter of the diagram,"
+    } ]
+  }, {
+    "tStartMs": 504131,
+    "dDurationMs": 4652,
+    "segs": [ {
+      "utf8": "everything starting with 01 is above this quarter of the diagram, and so on."
+    } ]
+  }, {
+    "tStartMs": 509343,
+    "dDurationMs": 3730,
+    "segs": [ {
+      "utf8": "In particular, the key property is that every binary string in"
+    } ]
+  }, {
+    "tStartMs": 513073,
+    "dDurationMs": 3610,
+    "segs": [ {
+      "utf8": "this diagram is a prefix for everything that sits above it."
+    } ]
+  }, {
+    "tStartMs": 516683,
+    "dDurationMs": 3894,
+    "segs": [ {
+      "utf8": "So when our clever student chose to allocate a single bit 0 to"
+    } ]
+  }, {
+    "tStartMs": 520577,
+    "dDurationMs": 4208,
+    "segs": [ {
+      "utf8": "represent the instruction up, they were effectively consuming half"
+    } ]
+  }, {
+    "tStartMs": 524785,
+    "dDurationMs": 3328,
+    "segs": [ {
+      "utf8": "of the space of all possible code words by doing so,"
+    } ]
+  }, {
+    "tStartMs": 528113,
+    "dDurationMs": 5590,
+    "segs": [ {
+      "utf8": "since everything starting with a 0 is now prohibited based on this prefix-free property."
+    } ]
+  }, {
+    "tStartMs": 534523,
+    "dDurationMs": 4198,
+    "segs": [ {
+      "utf8": "Similarly, allocating one 0 to down eats up another fourth of this space,"
+    } ]
+  }, {
+    "tStartMs": 538721,
+    "dDurationMs": 4082,
+    "segs": [ {
+      "utf8": "and the remaining two instructions each eat up an eighth of the space."
+    } ]
+  }, {
+    "tStartMs": 543143,
+    "dDurationMs": 1940,
+    "segs": [ {
+      "utf8": "You can just see how nothing is left over."
+    } ]
+  }, {
+    "tStartMs": 545863,
+    "dDurationMs": 5111,
+    "segs": [ {
+      "utf8": "And at this point, I'm guessing that there's some bell kind of resonating in your mind,"
+    } ]
+  }, {
+    "tStartMs": 550974,
+    "dDurationMs": 3584,
+    "segs": [ {
+      "utf8": "given that these proportions are all exactly the same as the"
+    } ]
+  }, {
+    "tStartMs": 554558,
+    "dDurationMs": 2585,
+    "segs": [ {
+      "utf8": "probability for each instruction coming up."
+    } ]
+  }, {
+    "tStartMs": 557583,
+    "dDurationMs": 4300,
+    "segs": [ {
+      "utf8": "And in fact, that tickling sensation of a relationship between data size"
+    } ]
+  }, {
+    "tStartMs": 561883,
+    "dDurationMs": 4420,
+    "segs": [ {
+      "utf8": "and probabilities is exactly the founding insight for information theory."
+    } ]
+  }, {
+    "tStartMs": 567003,
+    "dDurationMs": 3850,
+    "segs": [ {
+      "utf8": "When you stare at this pleasing alignment, it might suggest that the"
+    } ]
+  }, {
+    "tStartMs": 570853,
+    "dDurationMs": 4190,
+    "segs": [ {
+      "utf8": "clever student's solution is not just better, maybe it's somehow perfect."
+    } ]
+  }, {
+    "tStartMs": 575983,
+    "dDurationMs": 2180,
+    "segs": [ {
+      "utf8": "But at the moment, that feels like a bold claim to make."
+    } ]
+  }, {
+    "tStartMs": 578463,
+    "dDurationMs": 3467,
+    "segs": [ {
+      "utf8": "How could you know that there's not some ultra-clever method that does"
+    } ]
+  }, {
+    "tStartMs": 581930,
+    "dDurationMs": 3567,
+    "segs": [ {
+      "utf8": "something fancy with really long sequences of instructions that somehow"
+    } ]
+  }, {
+    "tStartMs": 585497,
+    "dDurationMs": 3566,
+    "segs": [ {
+      "utf8": "makes it so the average bits per instruction gets even lower than this?"
+    } ]
+  }, {
+    "tStartMs": 590003,
+    "dDurationMs": 2617,
+    "segs": [ {
+      "utf8": "This takes us to the third student, Head in the Clouds,"
+    } ]
+  }, {
+    "tStartMs": 592620,
+    "dDurationMs": 3663,
+    "segs": [ {
+      "utf8": "who has not really been thinking about actual codes that they can implement."
+    } ]
+  }, {
+    "tStartMs": 596283,
+    "dDurationMs": 5460,
+    "segs": [ {
+      "utf8": "They have been pondering what properties a perfect, optimally efficient code would have."
+    } ]
+  }, {
+    "tStartMs": 602543,
+    "dDurationMs": 3736,
+    "segs": [ {
+      "utf8": "They have this really clever idea, which is to argue that random noise"
+    } ]
+  }, {
+    "tStartMs": 606279,
+    "dDurationMs": 3895,
+    "segs": [ {
+      "utf8": "should be incompressible, and therefore, a perfect compression algorithm"
+    } ]
+  }, {
+    "tStartMs": 610174,
+    "dDurationMs": 3789,
+    "segs": [ {
+      "utf8": "should produce a bitstream that's indistinguishable from random noise."
+    } ]
+  }, {
+    "tStartMs": 614563,
+    "dDurationMs": 2540,
+    "segs": [ {
+      "utf8": "What's neat is, even though that sounds kind of simple,"
+    } ]
+  }, {
+    "tStartMs": 617103,
+    "dDurationMs": 3280,
+    "segs": [ {
+      "utf8": "this can actually lead you to reinventing the idea of Shannon entropy."
+    } ]
+  }, {
+    "tStartMs": 621283,
+    "dDurationMs": 3950,
+    "segs": [ {
+      "utf8": "Now when I say random noise, what I mean is that each bit is a 1 or a 0,"
+    } ]
+  }, {
+    "tStartMs": 625233,
+    "dDurationMs": 4170,
+    "segs": [ {
+      "utf8": "with 50% probability, and all of the bits act independent from one another."
+    } ]
+  }, {
+    "tStartMs": 629903,
+    "dDurationMs": 2203,
+    "segs": [ {
+      "utf8": "It's not hard to show that our second student's"
+    } ]
+  }, {
+    "tStartMs": 632106,
+    "dDurationMs": 2437,
+    "segs": [ {
+      "utf8": "encoding for the robot genuinely follows this rule."
+    } ]
+  }, {
+    "tStartMs": 635083,
+    "dDurationMs": 4466,
+    "segs": [ {
+      "utf8": "If you think about it, there's a 50% chance that the message starts with the"
+    } ]
+  }, {
+    "tStartMs": 639549,
+    "dDurationMs": 4994,
+    "segs": [ {
+      "utf8": "instruction up, so that first bit has a 50% chance of being a 0, otherwise it's a 1."
+    } ]
+  }, {
+    "tStartMs": 644863,
+    "dDurationMs": 4331,
+    "segs": [ {
+      "utf8": "And then if it is a 1, there's a 50% chance that the instruction is down,"
+    } ]
+  }, {
+    "tStartMs": 649194,
+    "dDurationMs": 2789,
+    "segs": [ {
+      "utf8": "meaning the next bit is 0, otherwise it's a 1."
+    } ]
+  }, {
+    "tStartMs": 651983,
+    "dDurationMs": 1500,
+    "segs": [ {
+      "utf8": "And so on."
+    } ]
+  }, {
+    "tStartMs": 653743,
+    "dDurationMs": 4345,
+    "segs": [ {
+      "utf8": "Each new bit really does act like an independent coin flip, so to the receiver,"
+    } ]
+  }, {
+    "tStartMs": 658088,
+    "dDurationMs": 4015,
+    "segs": [ {
+      "utf8": "that compressed bitstream really is indistinguishable from random noise."
+    } ]
+  }, {
+    "tStartMs": 663183,
+    "dDurationMs": 2600,
+    "segs": [ {
+      "utf8": "But why am I saying that random noise is incompressible?"
+    } ]
+  }, {
+    "tStartMs": 666503,
+    "dDurationMs": 3020,
+    "segs": [ {
+      "utf8": "Well, for that, let's really focus on things from the receiver's perspective."
+    } ]
+  }, {
+    "tStartMs": 670103,
+    "dDurationMs": 2822,
+    "segs": [ {
+      "utf8": "And here, instead of thinking instruction by instruction,"
+    } ]
+  }, {
+    "tStartMs": 672925,
+    "dDurationMs": 2871,
+    "segs": [ {
+      "utf8": "it helps to zoom out and frame our discussion in terms of"
+    } ]
+  }, {
+    "tStartMs": 675796,
+    "dDurationMs": 3367,
+    "segs": [ {
+      "utf8": "entire messages and what the encoding for full messages looks like."
+    } ]
+  }, {
+    "tStartMs": 679163,
+    "dDurationMs": 4574,
+    "segs": [ {
+      "utf8": "When that receiver sees a string of n bits representing some compressed message,"
+    } ]
+  }, {
+    "tStartMs": 683737,
+    "dDurationMs": 3373,
+    "segs": [ {
+      "utf8": "this is one out of 2 to the n possible messages they could"
+    } ]
+  }, {
+    "tStartMs": 687110,
+    "dDurationMs": 2573,
+    "segs": [ {
+      "utf8": "have received that would have the same size."
+    } ]
+  }, {
+    "tStartMs": 690043,
+    "dDurationMs": 3504,
+    "segs": [ {
+      "utf8": "And then critically, because we're assuming this looks like random noise,"
+    } ]
+  }, {
+    "tStartMs": 693547,
+    "dDurationMs": 2736,
+    "segs": [ {
+      "utf8": "all 2 to the n of those messages must be equally likely."
+    } ]
+  }, {
+    "tStartMs": 696903,
+    "dDurationMs": 3120,
+    "segs": [ {
+      "utf8": "Now to be clear, we're not just talking about the robot example anymore."
+    } ]
+  }, {
+    "tStartMs": 700483,
+    "dDurationMs": 3981,
+    "segs": [ {
+      "utf8": "Our theoretical head-in-the-cloud student really wants to make an argument for"
+    } ]
+  }, {
+    "tStartMs": 704464,
+    "dDurationMs": 2806,
+    "segs": [ {
+      "utf8": "what perfect compression looks like for any data type,"
+    } ]
+  }, {
+    "tStartMs": 707270,
+    "dDurationMs": 3113,
+    "segs": [ {
+      "utf8": "like maybe we're compressing language or compressing images,"
+    } ]
+  }, {
+    "tStartMs": 710383,
+    "dDurationMs": 4083,
+    "segs": [ {
+      "utf8": "and they want an argument that works regardless of the details of what specific"
+    } ]
+  }, {
+    "tStartMs": 714466,
+    "dDurationMs": 1837,
+    "segs": [ {
+      "utf8": "compression algorithm you're using."
+    } ]
+  }, {
+    "tStartMs": 716903,
+    "dDurationMs": 3885,
+    "segs": [ {
+      "utf8": "A loose intuition in your head is that maybe among all of the messages that"
+    } ]
+  }, {
+    "tStartMs": 720788,
+    "dDurationMs": 4610,
+    "segs": [ {
+      "utf8": "compress down to n bits, some of them would contain a larger amount of predictable data,"
+    } ]
+  }, {
+    "tStartMs": 725398,
+    "dDurationMs": 3885,
+    "segs": [ {
+      "utf8": "while others would have started as a smaller amount of unpredictable data."
+    } ]
+  }, {
+    "tStartMs": 729663,
+    "dDurationMs": 4906,
+    "segs": [ {
+      "utf8": "But the key point is that if the compressed bitstream really does look like random noise,"
+    } ]
+  }, {
+    "tStartMs": 734569,
+    "dDurationMs": 3308,
+    "segs": [ {
+      "utf8": "meaning all of the bitstrings of size n are equally likely,"
+    } ]
+  }, {
+    "tStartMs": 737877,
+    "dDurationMs": 4135,
+    "segs": [ {
+      "utf8": "it must be the case that all the underlying messages being compressed were"
+    } ]
+  }, {
+    "tStartMs": 742012,
+    "dDurationMs": 4851,
+    "segs": [ {
+      "utf8": "equally likely to arise, and even more specifically with probability 1 over 2 to the n."
+    } ]
+  }, {
+    "tStartMs": 747463,
+    "dDurationMs": 2760,
+    "segs": [ {
+      "utf8": "So again, why am I claiming that this is incompressible?"
+    } ]
+  }, {
+    "tStartMs": 751363,
+    "dDurationMs": 2643,
+    "segs": [ {
+      "utf8": "Well, let's pull up that same diagram, representing"
+    } ]
+  }, {
+    "tStartMs": 754006,
+    "dDurationMs": 2177,
+    "segs": [ {
+      "utf8": "the space of all possible binary strings."
+    } ]
+  }, {
+    "tStartMs": 756863,
+    "dDurationMs": 4512,
+    "segs": [ {
+      "utf8": "In this case, we can think of all the encodings for our 2 to the n equally"
+    } ]
+  }, {
+    "tStartMs": 761375,
+    "dDurationMs": 4268,
+    "segs": [ {
+      "utf8": "likely messages as being the bitstrings on one layer of this diagram."
+    } ]
+  }, {
+    "tStartMs": 766463,
+    "dDurationMs": 3993,
+    "segs": [ {
+      "utf8": "If you tried to define an alternate scheme, where you tried to become more"
+    } ]
+  }, {
+    "tStartMs": 770456,
+    "dDurationMs": 3130,
+    "segs": [ {
+      "utf8": "efficient by making one of these messages use fewer bits,"
+    } ]
+  }, {
+    "tStartMs": 773586,
+    "dDurationMs": 4047,
+    "segs": [ {
+      "utf8": "it would move lower on the diagram, which means it then overlaps with some"
+    } ]
+  }, {
+    "tStartMs": 777633,
+    "dDurationMs": 3993,
+    "segs": [ {
+      "utf8": "other message, so you would have to put that other message somewhere else"
+    } ]
+  }, {
+    "tStartMs": 781626,
+    "dDurationMs": 917,
+    "segs": [ {
+      "utf8": "in this diagram."
+    } ]
+  }, {
+    "tStartMs": 783063,
+    "dDurationMs": 3531,
+    "segs": [ {
+      "utf8": "At minimum, that means it's sharing a space with yet a third message,"
+    } ]
+  }, {
+    "tStartMs": 786594,
+    "dDurationMs": 3070,
+    "segs": [ {
+      "utf8": "and those last two have to kind of get bumped up one layer,"
+    } ]
+  }, {
+    "tStartMs": 789664,
+    "dDurationMs": 3019,
+    "segs": [ {
+      "utf8": "requiring that extra bit for each of them to disambiguate."
+    } ]
+  }, {
+    "tStartMs": 793283,
+    "dDurationMs": 3580,
+    "segs": [ {
+      "utf8": "So saving one bit over here costs you two bits elsewhere."
+    } ]
+  }, {
+    "tStartMs": 797263,
+    "dDurationMs": 2184,
+    "segs": [ {
+      "utf8": "You're basically pushing down a bump on the rug,"
+    } ]
+  }, {
+    "tStartMs": 799447,
+    "dDurationMs": 2276,
+    "segs": [ {
+      "utf8": "only to see it pop up even worse in another spot."
+    } ]
+  }, {
+    "tStartMs": 802763,
+    "dDurationMs": 4667,
+    "segs": [ {
+      "utf8": "In general, any message encoded with a string lower on this diagram is going to be eating"
+    } ]
+  }, {
+    "tStartMs": 807430,
+    "dDurationMs": 4668,
+    "segs": [ {
+      "utf8": "up more than its fair share of the space, which forces multiple other messages to occupy"
+    } ]
+  }, {
+    "tStartMs": 812098,
+    "dDurationMs": 4405,
+    "segs": [ {
+      "utf8": "a smaller region, bumping them higher up, meaning they're encoded less efficiently."
+    } ]
+  }, {
+    "tStartMs": 816503,
+    "dDurationMs": 3467,
+    "segs": [ {
+      "utf8": "I'm going to guess that it's decently intuitive for everyone watching that"
+    } ]
+  }, {
+    "tStartMs": 819970,
+    "dDurationMs": 3514,
+    "segs": [ {
+      "utf8": "the most efficient scheme here for equally likely messages is to give them"
+    } ]
+  }, {
+    "tStartMs": 823484,
+    "dDurationMs": 3232,
+    "segs": [ {
+      "utf8": "all the same number of bits, but I do think the diagram gives a more"
+    } ]
+  }, {
+    "tStartMs": 826716,
+    "dDurationMs": 3467,
+    "segs": [ {
+      "utf8": "concrete way to see why you end up with unfavorable trade-offs otherwise."
+    } ]
+  }, {
+    "tStartMs": 831183,
+    "dDurationMs": 3412,
+    "segs": [ {
+      "utf8": "Once you have this idea that perfect compression looks like random noise,"
+    } ]
+  }, {
+    "tStartMs": 834595,
+    "dDurationMs": 3085,
+    "segs": [ {
+      "utf8": "this is exactly the kind of thing I was referencing in the intro,"
+    } ]
+  }, {
+    "tStartMs": 837680,
+    "dDurationMs": 2243,
+    "segs": [ {
+      "utf8": "about how insights can lead you to definitions."
+    } ]
+  }, {
+    "tStartMs": 840743,
+    "dDurationMs": 4795,
+    "segs": [ {
+      "utf8": "Notice how what we're basically saying is that a message that uses n bits in a"
+    } ]
+  }, {
+    "tStartMs": 845538,
+    "dDurationMs": 5225,
+    "segs": [ {
+      "utf8": "perfect scheme must have a probability of 1 over 2 to the n, or 2 to the negative n."
+    } ]
+  }, {
+    "tStartMs": 851483,
+    "dDurationMs": 3440,
+    "segs": [ {
+      "utf8": "If you take the log base 2 of both sides here and then negate,"
+    } ]
+  }, {
+    "tStartMs": 854923,
+    "dDurationMs": 4272,
+    "segs": [ {
+      "utf8": "this is equivalent to saying that the number of bits allocated to a message,"
+    } ]
+  }, {
+    "tStartMs": 859195,
+    "dDurationMs": 3273,
+    "segs": [ {
+      "utf8": "assuming perfect compression, is negative log base 2 of p,"
+    } ]
+  }, {
+    "tStartMs": 862468,
+    "dDurationMs": 2275,
+    "segs": [ {
+      "utf8": "where p is the probability of occurring."
+    } ]
+  }, {
+    "tStartMs": 866063,
+    "dDurationMs": 5240,
+    "segs": [ {
+      "utf8": "This negative log expression is the fundamental formula for all of information theory."
+    } ]
+  }, {
+    "tStartMs": 871743,
+    "dDurationMs": 3589,
+    "segs": [ {
+      "utf8": "Everything up to this point is me trying to make this value feel like"
+    } ]
+  }, {
+    "tStartMs": 875332,
+    "dDurationMs": 3902,
+    "segs": [ {
+      "utf8": "something you are inevitably drawn to by asking about perfect compression,"
+    } ]
+  }, {
+    "tStartMs": 879234,
+    "dDurationMs": 3849,
+    "segs": [ {
+      "utf8": "rather than it feeling like some arbitrary definition that we start with."
+    } ]
+  }, {
+    "tStartMs": 883543,
+    "dDurationMs": 3260,
+    "segs": [ {
+      "utf8": "Some students do find this negative log takes a little getting used to."
+    } ]
+  }, {
+    "tStartMs": 887083,
+    "dDurationMs": 4038,
+    "segs": [ {
+      "utf8": "You know, it looks like it should be a negative value before you think about the fraction"
+    } ]
+  }, {
+    "tStartMs": 891121,
+    "dDurationMs": 3811,
+    "segs": [ {
+      "utf8": "in the middle, but really the intuitive way to read it is that it's asking how many"
+    } ]
+  }, {
+    "tStartMs": 894932,
+    "dDurationMs": 3811,
+    "segs": [ {
+      "utf8": "times do you chop your space of possibilities in half to get to a certain quantity."
+    } ]
+  }, {
+    "tStartMs": 899323,
+    "dDurationMs": 3840,
+    "segs": [ {
+      "utf8": "Here, let me pull up some axes and show you the graph of negative log of p."
+    } ]
+  }, {
+    "tStartMs": 903803,
+    "dDurationMs": 4179,
+    "segs": [ {
+      "utf8": "I've also seen some authors default to writing this as the log of 1 over p,"
+    } ]
+  }, {
+    "tStartMs": 907982,
+    "dDurationMs": 2061,
+    "segs": [ {
+      "utf8": "which maybe you find more intuitive."
+    } ]
+  }, {
+    "tStartMs": 910563,
+    "dDurationMs": 2463,
+    "segs": [ {
+      "utf8": "You could also think of it as the log base 1 half of p,"
+    } ]
+  }, {
+    "tStartMs": 913026,
+    "dDurationMs": 2106,
+    "segs": [ {
+      "utf8": "which I've never really seen anyone lean into,"
+    } ]
+  }, {
+    "tStartMs": 915132,
+    "dDurationMs": 2911,
+    "segs": [ {
+      "utf8": "but personally I would be quite partial to that as a convention."
+    } ]
+  }, {
+    "tStartMs": 918763,
+    "dDurationMs": 3841,
+    "segs": [ {
+      "utf8": "Now, however you write it, what Shannon realized is that this is a very"
+    } ]
+  }, {
+    "tStartMs": 922604,
+    "dDurationMs": 3841,
+    "segs": [ {
+      "utf8": "useful way to think about the information that a message contains even"
+    } ]
+  }, {
+    "tStartMs": 926445,
+    "dDurationMs": 4761,
+    "segs": [ {
+      "utf8": "when literal perfect compression is not possible and p is no longer a clean power of 2,"
+    } ]
+  }, {
+    "tStartMs": 931206,
+    "dDurationMs": 3517,
+    "segs": [ {
+      "utf8": "which would mean that the output here is some fractional amount."
+    } ]
+  }, {
+    "tStartMs": 935163,
+    "dDurationMs": 4100,
+    "segs": [ {
+      "utf8": "In fact, he defined this expression to be the information of an event."
+    } ]
+  }, {
+    "tStartMs": 940083,
+    "dDurationMs": 4265,
+    "segs": [ {
+      "utf8": "The image I sometimes have in my head is to picture the probability of an event"
+    } ]
+  }, {
+    "tStartMs": 944348,
+    "dDurationMs": 4104,
+    "segs": [ {
+      "utf8": "with a little pie chart, and the information is this bar above it that gets"
+    } ]
+  }, {
+    "tStartMs": 948452,
+    "dDurationMs": 4211,
+    "segs": [ {
+      "utf8": "kind of pumped up to be taller as the probability is squeezed closer to zero."
+    } ]
+  }, {
+    "tStartMs": 953003,
+    "dDurationMs": 3515,
+    "segs": [ {
+      "utf8": "That is, unlikely messages contain a lot of information,"
+    } ]
+  }, {
+    "tStartMs": 956518,
+    "dDurationMs": 4645,
+    "segs": [ {
+      "utf8": "and the bar is relaxed to get shorter as the probability approaches 100%."
+    } ]
+  }, {
+    "tStartMs": 961763,
+    "dDurationMs": 3500,
+    "segs": [ {
+      "utf8": "Highly expected messages contain very low information."
+    } ]
+  }, {
+    "tStartMs": 965743,
+    "dDurationMs": 2900,
+    "segs": [ {
+      "utf8": "I want to be clear that there is content to this definition."
+    } ]
+  }, {
+    "tStartMs": 968962,
+    "dDurationMs": 4541,
+    "segs": [ {
+      "utf8": "It's more than just rescaling probabilities, as if converting to an alternate unit system."
+    } ]
+  }, {
+    "tStartMs": 974143,
+    "dDurationMs": 1380,
+    "segs": [ {
+      "utf8": "You've already seen the core idea."
+    } ]
+  }, {
+    "tStartMs": 975843,
+    "dDurationMs": 3530,
+    "segs": [ {
+      "utf8": "In a perfect compression scheme, the number of bits allocated"
+    } ]
+  }, {
+    "tStartMs": 979373,
+    "dDurationMs": 3530,
+    "segs": [ {
+      "utf8": "to a full message precisely equals this information content."
+    } ]
+  }, {
+    "tStartMs": 983383,
+    "dDurationMs": 2520,
+    "segs": [ {
+      "utf8": "Now, of course, perfect compression is not always possible."
+    } ]
+  }, {
+    "tStartMs": 985903,
+    "dDurationMs": 3539,
+    "segs": [ {
+      "utf8": "Your probability's messages are likely not perfect powers of 2."
+    } ]
+  }, {
+    "tStartMs": 989922,
+    "dDurationMs": 2983,
+    "segs": [ {
+      "utf8": "So the more general way you would frame this is to say that the"
+    } ]
+  }, {
+    "tStartMs": 992905,
+    "dDurationMs": 3929,
+    "segs": [ {
+      "utf8": "information of a message gives you a lower bound on how much it can be compressed,"
+    } ]
+  }, {
+    "tStartMs": 996834,
+    "dDurationMs": 2509,
+    "segs": [ {
+      "utf8": "at least when you average overall possible messages."
+    } ]
+  }, {
+    "tStartMs": 999683,
+    "dDurationMs": 3880,
+    "segs": [ {
+      "utf8": "It's perfectly possible to overfit a compression algorithm to one specific case."
+    } ]
+  }, {
+    "tStartMs": 1004483,
+    "dDurationMs": 3090,
+    "segs": [ {
+      "utf8": "And to really wrap your mind around information and fractional bits,"
+    } ]
+  }, {
+    "tStartMs": 1007573,
+    "dDurationMs": 2590,
+    "segs": [ {
+      "utf8": "we need to step up our game beyond that warm-up example."
+    } ]
+  }, {
+    "tStartMs": 1010823,
+    "dDurationMs": 2760,
+    "segs": [ {
+      "utf8": "See, with the robot, the probabilities were overly clean."
+    } ]
+  }, {
+    "tStartMs": 1013583,
+    "dDurationMs": 2824,
+    "segs": [ {
+      "utf8": "They were all perfect powers of 2, so that the information"
+    } ]
+  }, {
+    "tStartMs": 1016407,
+    "dDurationMs": 2776,
+    "segs": [ {
+      "utf8": "per symbol could precisely match a whole number of bits."
+    } ]
+  }, {
+    "tStartMs": 1019623,
+    "dDurationMs": 3972,
+    "segs": [ {
+      "utf8": "But Shannon was very interested in this question of limits on compression"
+    } ]
+  }, {
+    "tStartMs": 1023595,
+    "dDurationMs": 3808,
+    "segs": [ {
+      "utf8": "for much more realistic and complicated cases, like natural language."
+    } ]
+  }, {
+    "tStartMs": 1027903,
+    "dDurationMs": 4010,
+    "segs": [ {
+      "utf8": "For example, here I'll pull up the probabilities for each new letter in an"
+    } ]
+  }, {
+    "tStartMs": 1031913,
+    "dDurationMs": 4390,
+    "segs": [ {
+      "utf8": "example phrase, at least as determined by a little GPT that I'm running locally."
+    } ]
+  }, {
+    "tStartMs": 1036963,
+    "dDurationMs": 3864,
+    "segs": [ {
+      "utf8": "And, by the way, if the probabilities provided by a model feel like those might be"
+    } ]
+  }, {
+    "tStartMs": 1040827,
+    "dDurationMs": 2451,
+    "segs": [ {
+      "utf8": "distinct from the probabilities of actual language,"
+    } ]
+  }, {
+    "tStartMs": 1043278,
+    "dDurationMs": 1885,
+    "segs": [ {
+      "utf8": "you would be right to raise an eyebrow."
+    } ]
+  }, {
+    "tStartMs": 1045583,
+    "dDurationMs": 780,
+    "segs": [ {
+      "utf8": "Hold on to that thought."
+    } ]
+  }, {
+    "tStartMs": 1046623,
+    "dDurationMs": 1300,
+    "segs": [ {
+      "utf8": "It becomes very relevant later."
+    } ]
+  }, {
+    "tStartMs": 1048783,
+    "dDurationMs": 4300,
+    "segs": [ {
+      "utf8": "One key difference with language is how heavily dependent on context everything is."
+    } ]
+  }, {
+    "tStartMs": 1053743,
+    "dDurationMs": 3629,
+    "segs": [ {
+      "utf8": "The probability distribution for each new letter you see is highly,"
+    } ]
+  }, {
+    "tStartMs": 1057372,
+    "dDurationMs": 2871,
+    "segs": [ {
+      "utf8": "highly contingent on everything that came before it."
+    } ]
+  }, {
+    "tStartMs": 1060563,
+    "dDurationMs": 2743,
+    "segs": [ {
+      "utf8": "The other big difference is that all of these probabilities"
+    } ]
+  }, {
+    "tStartMs": 1063306,
+    "dDurationMs": 2697,
+    "segs": [ {
+      "utf8": "are obviously not going to be clean, perfect powers of 2."
+    } ]
+  }, {
+    "tStartMs": 1066003,
+    "dDurationMs": 3381,
+    "segs": [ {
+      "utf8": "So if you compute the Shannon information of each one of these,"
+    } ]
+  }, {
+    "tStartMs": 1069384,
+    "dDurationMs": 4026,
+    "segs": [ {
+      "utf8": "meaning you take the negative log base 2, all the numbers that you see are"
+    } ]
+  }, {
+    "tStartMs": 1073410,
+    "dDurationMs": 1073,
+    "segs": [ {
+      "utf8": "fractional amounts."
+    } ]
+  }, {
+    "tStartMs": 1075063,
+    "dDurationMs": 3980,
+    "segs": [ {
+      "utf8": "And again, giving a vague interpretation of what these mean is really not hard."
+    } ]
+  }, {
+    "tStartMs": 1079363,
+    "dDurationMs": 3283,
+    "segs": [ {
+      "utf8": "Information content is low for very predictable letters,"
+    } ]
+  }, {
+    "tStartMs": 1082646,
+    "dDurationMs": 2697,
+    "segs": [ {
+      "utf8": "and it's high for very unpredictable letters."
+    } ]
+  }, {
+    "tStartMs": 1085683,
+    "dDurationMs": 4448,
+    "segs": [ {
+      "utf8": "But all of you watching this are smart enough to demand a more exact interpretation,"
+    } ]
+  }, {
+    "tStartMs": 1090131,
+    "dDurationMs": 3972,
+    "segs": [ {
+      "utf8": "one that justifies why these values deserve to be given the units of bits."
+    } ]
+  }, {
+    "tStartMs": 1094103,
+    "dDurationMs": 4550,
+    "segs": [ {
+      "utf8": "I mean, it's not like there's going to be some perfect encoding where this"
+    } ]
+  }, {
+    "tStartMs": 1098653,
+    "dDurationMs": 3197,
+    "segs": [ {
+      "utf8": "letter i has a code word that is somehow 4.19 bits,"
+    } ]
+  }, {
+    "tStartMs": 1101850,
+    "dDurationMs": 5533,
+    "segs": [ {
+      "utf8": "or where this highly predictable o is somehow encoded with just a narrow sliver of a bit."
+    } ]
+  }, {
+    "tStartMs": 1107883,
+    "dDurationMs": 2983,
+    "segs": [ {
+      "utf8": "The real meaning is related to encoding entire messages"
+    } ]
+  }, {
+    "tStartMs": 1110866,
+    "dDurationMs": 2657,
+    "segs": [ {
+      "utf8": "and coming up with a bound on their compression."
+    } ]
+  }, {
+    "tStartMs": 1114323,
+    "dDurationMs": 3470,
+    "segs": [ {
+      "utf8": "The probability for a full phrase, like the one I'm showing here,"
+    } ]
+  }, {
+    "tStartMs": 1117793,
+    "dDurationMs": 4591,
+    "segs": [ {
+      "utf8": "looks like multiplying the probabilities for each successive new letter, where again,"
+    } ]
+  }, {
+    "tStartMs": 1122384,
+    "dDurationMs": 4485,
+    "segs": [ {
+      "utf8": "I'll emphasize that these successive letters' probabilities are conditioned on what"
+    } ]
+  }, {
+    "tStartMs": 1126869,
+    "dDurationMs": 694,
+    "segs": [ {
+      "utf8": "came before."
+    } ]
+  }, {
+    "tStartMs": 1128083,
+    "dDurationMs": 2220,
+    "segs": [ {
+      "utf8": "This is essentially the chain rule from probability."
+    } ]
+  }, {
+    "tStartMs": 1130863,
+    "dDurationMs": 3040,
+    "segs": [ {
+      "utf8": "I want you to notice how nicely this plays with a logarithm."
+    } ]
+  }, {
+    "tStartMs": 1134283,
+    "dDurationMs": 5092,
+    "segs": [ {
+      "utf8": "If you ask for the information of that full message, taking this negative log expression,"
+    } ]
+  }, {
+    "tStartMs": 1139375,
+    "dDurationMs": 3090,
+    "segs": [ {
+      "utf8": "because logarithms turn multiplication into addition,"
+    } ]
+  }, {
+    "tStartMs": 1142465,
+    "dDurationMs": 4978,
+    "segs": [ {
+      "utf8": "this breaks up really nicely as the sum of the information for each individual letter."
+    } ]
+  }, {
+    "tStartMs": 1147843,
+    "dDurationMs": 2622,
+    "segs": [ {
+      "utf8": "In the final part of this trilogy, I'm going to walk you"
+    } ]
+  }, {
+    "tStartMs": 1150465,
+    "dDurationMs": 2668,
+    "segs": [ {
+      "utf8": "through a very specific compression algorithm that would"
+    } ]
+  }, {
+    "tStartMs": 1153133,
+    "dDurationMs": 3230,
+    "segs": [ {
+      "utf8": "actually compress this text to within one or two bits of this value."
+    } ]
+  }, {
+    "tStartMs": 1156883,
+    "dDurationMs": 4175,
+    "segs": [ {
+      "utf8": "It's no longer as simple as mapping each character to a predefined code word,"
+    } ]
+  }, {
+    "tStartMs": 1161058,
+    "dDurationMs": 4338,
+    "segs": [ {
+      "utf8": "but you nevertheless get this very direct sense of thinking about adding up the"
+    } ]
+  }, {
+    "tStartMs": 1165396,
+    "dDurationMs": 4500,
+    "segs": [ {
+      "utf8": "fractional information content of each letter to determine the length of the final"
+    } ]
+  }, {
+    "tStartMs": 1169896,
+    "dDurationMs": 1247,
+    "segs": [ {
+      "utf8": "encoding that you use."
+    } ]
+  }, {
+    "tStartMs": 1171823,
+    "dDurationMs": 880,
+    "segs": [ {
+      "utf8": "So that's the key idea."
+    } ]
+  }, {
+    "tStartMs": 1172963,
+    "dDurationMs": 3383,
+    "segs": [ {
+      "utf8": "Even if, by the time you need to relate this to actual data sizes,"
+    } ]
+  }, {
+    "tStartMs": 1176346,
+    "dDurationMs": 2921,
+    "segs": [ {
+      "utf8": "things will get rounded off to the nearest whole number,"
+    } ]
+  }, {
+    "tStartMs": 1179267,
+    "dDurationMs": 4049,
+    "segs": [ {
+      "utf8": "what Shannon realized is just how useful it is to work at this higher layer of"
+    } ]
+  }, {
+    "tStartMs": 1183316,
+    "dDurationMs": 4049,
+    "segs": [ {
+      "utf8": "abstraction, where all your information is allowed to freely be continuous and"
+    } ]
+  }, {
+    "tStartMs": 1187365,
+    "dDurationMs": 3178,
+    "segs": [ {
+      "utf8": "information of successive events really nicely adds together."
+    } ]
+  }, {
+    "tStartMs": 1191883,
+    "dDurationMs": 3545,
+    "segs": [ {
+      "utf8": "Still, if you step back and imagine yourself very seriously assessing"
+    } ]
+  }, {
+    "tStartMs": 1195428,
+    "dDurationMs": 3647,
+    "segs": [ {
+      "utf8": "the fundamental compressibility of language, all of this hinges on the"
+    } ]
+  }, {
+    "tStartMs": 1199075,
+    "dDurationMs": 3648,
+    "segs": [ {
+      "utf8": "question of how you know the probabilities for each successive letter."
+    } ]
+  }, {
+    "tStartMs": 1203323,
+    "dDurationMs": 4140,
+    "segs": [ {
+      "utf8": "Here, for all these animations, I've been illustrating things using a language model,"
+    } ]
+  }, {
+    "tStartMs": 1207463,
+    "dDurationMs": 3409,
+    "segs": [ {
+      "utf8": "but for one thing, that doesn't necessarily feel the same as the true"
+    } ]
+  }, {
+    "tStartMs": 1210872,
+    "dDurationMs": 2532,
+    "segs": [ {
+      "utf8": "probabilities underlying language, and for another,"
+    } ]
+  }, {
+    "tStartMs": 1213404,
+    "dDurationMs": 3799,
+    "segs": [ {
+      "utf8": "it's not even clear what we would mean by the true probabilities of language."
+    } ]
+  }, {
+    "tStartMs": 1218063,
+    "dDurationMs": 3126,
+    "segs": [ {
+      "utf8": "So here, I actually think it's most enlightening to take a step"
+    } ]
+  }, {
+    "tStartMs": 1221189,
+    "dDurationMs": 3076,
+    "segs": [ {
+      "utf8": "back in time and see how Shannon himself thought about all of"
+    } ]
+  }, {
+    "tStartMs": 1224265,
+    "dDurationMs": 2878,
+    "segs": [ {
+      "utf8": "this long before language models or modern data analysis."
+    } ]
+  }, {
+    "tStartMs": 1227723,
+    "dDurationMs": 3734,
+    "segs": [ {
+      "utf8": "Some of his earliest experiments on the information of language involved"
+    } ]
+  }, {
+    "tStartMs": 1231457,
+    "dDurationMs": 2645,
+    "segs": [ {
+      "utf8": "looking at specific short sequences of characters,"
+    } ]
+  }, {
+    "tStartMs": 1234102,
+    "dDurationMs": 3993,
+    "segs": [ {
+      "utf8": "what you often hear referred to as n-grams, and then tracking the statistics"
+    } ]
+  }, {
+    "tStartMs": 1238095,
+    "dDurationMs": 1348,
+    "segs": [ {
+      "utf8": "of what tended to follow."
+    } ]
+  }, {
+    "tStartMs": 1240023,
+    "dDurationMs": 2308,
+    "segs": [ {
+      "utf8": "So, for example, if you scan through a few books,"
+    } ]
+  }, {
+    "tStartMs": 1242331,
+    "dDurationMs": 3202,
+    "segs": [ {
+      "utf8": "and you notice every single time the two letters th come up and you"
+    } ]
+  }, {
+    "tStartMs": 1245533,
+    "dDurationMs": 3109,
+    "segs": [ {
+      "utf8": "record what letters tend to follow, you could build up a table of"
+    } ]
+  }, {
+    "tStartMs": 1248642,
+    "dDurationMs": 3108,
+    "segs": [ {
+      "utf8": "those letters and let those statistics represent a sample for the"
+    } ]
+  }, {
+    "tStartMs": 1251750,
+    "dDurationMs": 1413,
+    "segs": [ {
+      "utf8": "probabilities you care about."
+    } ]
+  }, {
+    "tStartMs": 1253763,
+    "dDurationMs": 4065,
+    "segs": [ {
+      "utf8": "Now, the problem is that this just completely breaks down for longer strings of letters,"
+    } ]
+  }, {
+    "tStartMs": 1257828,
+    "dDurationMs": 2772,
+    "segs": [ {
+      "utf8": "most notably, any string of text that never shows up in all"
+    } ]
+  }, {
+    "tStartMs": 1260600,
+    "dDurationMs": 1663,
+    "segs": [ {
+      "utf8": "of the books that you're analyzing."
+    } ]
+  }, {
+    "tStartMs": 1262263,
+    "dDurationMs": 2643,
+    "segs": [ {
+      "utf8": "Nevertheless, it's perfectly reasonable to talk"
+    } ]
+  }, {
+    "tStartMs": 1264906,
+    "dDurationMs": 3037,
+    "segs": [ {
+      "utf8": "about what's expected to follow such a longer string."
+    } ]
+  }, {
+    "tStartMs": 1268483,
+    "dDurationMs": 3301,
+    "segs": [ {
+      "utf8": "In fact, if anything, it's more important to talk about those cases,"
+    } ]
+  }, {
+    "tStartMs": 1271784,
+    "dDurationMs": 3690,
+    "segs": [ {
+      "utf8": "since longer context windows are when things are at their most predictable,"
+    } ]
+  }, {
+    "tStartMs": 1275474,
+    "dDurationMs": 4029,
+    "segs": [ {
+      "utf8": "and that's where you stand to get the most compression due to that predictability."
+    } ]
+  }, {
+    "tStartMs": 1280403,
+    "dDurationMs": 3025,
+    "segs": [ {
+      "utf8": "So instead of using raw statistics, a little bit later,"
+    } ]
+  }, {
+    "tStartMs": 1283428,
+    "dDurationMs": 4895,
+    "segs": [ {
+      "utf8": "Shannon analyzed a different model of the English language that he had available to him,"
+    } ]
+  }, {
+    "tStartMs": 1288323,
+    "dDurationMs": 880,
+    "segs": [ {
+      "utf8": "his wife Betty."
+    } ]
+  }, {
+    "tStartMs": 1289203,
+    "dDurationMs": 2890,
+    "segs": [ {
+      "utf8": "As the story goes, Shannon pulled out a book and"
+    } ]
+  }, {
+    "tStartMs": 1292093,
+    "dDurationMs": 2770,
+    "segs": [ {
+      "utf8": "began asking Betty to guess each next letter."
+    } ]
+  }, {
+    "tStartMs": 1295403,
+    "dDurationMs": 2360,
+    "segs": [ {
+      "utf8": "Shannon would then transcribe her guesses letter by letter."
+    } ]
+  }, {
+    "tStartMs": 1298323,
+    "dDurationMs": 3609,
+    "segs": [ {
+      "utf8": "Every time she guessed incorrectly, he wrote down the correct letter,"
+    } ]
+  }, {
+    "tStartMs": 1301932,
+    "dDurationMs": 4131,
+    "segs": [ {
+      "utf8": "and then whenever she guessed correctly, he would just replace it with a dash."
+    } ]
+  }, {
+    "tStartMs": 1306843,
+    "dDurationMs": 3464,
+    "segs": [ {
+      "utf8": "The idea was that this transcribed version he was creating has fewer"
+    } ]
+  }, {
+    "tStartMs": 1310307,
+    "dDurationMs": 3565,
+    "segs": [ {
+      "utf8": "actual letters than the original, but his point was that it contained"
+    } ]
+  }, {
+    "tStartMs": 1313872,
+    "dDurationMs": 3311,
+    "segs": [ {
+      "utf8": "the same amount of information, at least in the following sense."
+    } ]
+  }, {
+    "tStartMs": 1317183,
+    "dDurationMs": 4022,
+    "segs": [ {
+      "utf8": "If he could somehow obtain an exact replica of his wife and conduct the"
+    } ]
+  }, {
+    "tStartMs": 1321205,
+    "dDurationMs": 4418,
+    "segs": [ {
+      "utf8": "guessing game again, he would only need to supply her with this reduced text."
+    } ]
+  }, {
+    "tStartMs": 1326063,
+    "dDurationMs": 3343,
+    "segs": [ {
+      "utf8": "These letters by themselves would provide just the right prompting"
+    } ]
+  }, {
+    "tStartMs": 1329406,
+    "dDurationMs": 2937,
+    "segs": [ {
+      "utf8": "for his duplicate wife to exactly reproduce the original."
+    } ]
+  }, {
+    "tStartMs": 1332943,
+    "dDurationMs": 4208,
+    "segs": [ {
+      "utf8": "Of course, in practice, a person wouldn't necessarily guess the same way twice,"
+    } ]
+  }, {
+    "tStartMs": 1337151,
+    "dDurationMs": 3942,
+    "segs": [ {
+      "utf8": "and while this qualitatively conveyed the idea of predictability allowing"
+    } ]
+  }, {
+    "tStartMs": 1341093,
+    "dDurationMs": 3250,
+    "segs": [ {
+      "utf8": "for compression, it wasn't yet a measurement of information."
+    } ]
+  }, {
+    "tStartMs": 1344343,
+    "dDurationMs": 4471,
+    "segs": [ {
+      "utf8": "A bit later still, in his 1950 paper, Prediction and Entropy of Printed English,"
+    } ]
+  }, {
+    "tStartMs": 1348814,
+    "dDurationMs": 4136,
+    "segs": [ {
+      "utf8": "Shannon updated the experimental design to get a more robust read on this"
+    } ]
+  }, {
+    "tStartMs": 1352950,
+    "dDurationMs": 3633,
+    "segs": [ {
+      "utf8": "slippery question of the average information content in English."
+    } ]
+  }, {
+    "tStartMs": 1357143,
+    "dDurationMs": 3389,
+    "segs": [ {
+      "utf8": "This time interviewing more people, instead of just logging whether"
+    } ]
+  }, {
+    "tStartMs": 1360532,
+    "dDurationMs": 3540,
+    "segs": [ {
+      "utf8": "each guess was right or wrong, Shannon recorded how many guesses were"
+    } ]
+  }, {
+    "tStartMs": 1364072,
+    "dDurationMs": 3591,
+    "segs": [ {
+      "utf8": "necessary for a human guesser to come up with the correct next letter."
+    } ]
+  }, {
+    "tStartMs": 1368543,
+    "dDurationMs": 3116,
+    "segs": [ {
+      "utf8": "And then separately, he had this whole method for associating"
+    } ]
+  }, {
+    "tStartMs": 1371659,
+    "dDurationMs": 3064,
+    "segs": [ {
+      "utf8": "the number of guesses required with an implicit probability"
+    } ]
+  }, {
+    "tStartMs": 1374723,
+    "dDurationMs": 3320,
+    "segs": [ {
+      "utf8": "that a person would have been assigning to the true next letter."
+    } ]
+  }, {
+    "tStartMs": 1378563,
+    "dDurationMs": 2470,
+    "segs": [ {
+      "utf8": "The details of that are a little bit in the weeds,"
+    } ]
+  }, {
+    "tStartMs": 1381033,
+    "dDurationMs": 3358,
+    "segs": [ {
+      "utf8": "but the broader point I want to make is how, in analyzing language,"
+    } ]
+  }, {
+    "tStartMs": 1384391,
+    "dDurationMs": 3112,
+    "segs": [ {
+      "utf8": "he wasn't just doing pure data analysis looking through books."
+    } ]
+  }, {
+    "tStartMs": 1387903,
+    "dDurationMs": 5520,
+    "segs": [ {
+      "utf8": "He was trying to probe at an underlying model of language, namely the interviewee's brain."
+    } ]
+  }, {
+    "tStartMs": 1394163,
+    "dDurationMs": 4183,
+    "segs": [ {
+      "utf8": "These brains that he could talk to were effectively treated as black boxes,"
+    } ]
+  }, {
+    "tStartMs": 1398346,
+    "dDurationMs": 3625,
+    "segs": [ {
+      "utf8": "ones with a sophisticated and yet indescribable understanding of"
+    } ]
+  }, {
+    "tStartMs": 1401971,
+    "dDurationMs": 3792,
+    "segs": [ {
+      "utf8": "language and an ability to predict characters based on the context."
+    } ]
+  }, {
+    "tStartMs": 1406523,
+    "dDurationMs": 2838,
+    "segs": [ {
+      "utf8": "Now these days, in the 2020s, we have gone from merely"
+    } ]
+  }, {
+    "tStartMs": 1409361,
+    "dDurationMs": 3522,
+    "segs": [ {
+      "utf8": "interrogating black boxes that process language to designing them."
+    } ]
+  }, {
+    "tStartMs": 1413703,
+    "dDurationMs": 4184,
+    "segs": [ {
+      "utf8": "The reason that you and I are here, revisiting the roots of information theory"
+    } ]
+  }, {
+    "tStartMs": 1417887,
+    "dDurationMs": 2575,
+    "segs": [ {
+      "utf8": "and this study of how compressible language is,"
+    } ]
+  }, {
+    "tStartMs": 1420462,
+    "dDurationMs": 4076,
+    "segs": [ {
+      "utf8": "is because of how much of the math in modern machine learning leverages the"
+    } ]
+  }, {
+    "tStartMs": 1424538,
+    "dDurationMs": 1985,
+    "segs": [ {
+      "utf8": "formulas that emerged in this field."
+    } ]
+  }, {
+    "tStartMs": 1427023,
+    "dDurationMs": 2613,
+    "segs": [ {
+      "utf8": "Aside from the definition of information itself,"
+    } ]
+  }, {
+    "tStartMs": 1429636,
+    "dDurationMs": 4137,
+    "segs": [ {
+      "utf8": "there are three more key expressions that I want you to feel like you could"
+    } ]
+  }, {
+    "tStartMs": 1433773,
+    "dDurationMs": 4083,
+    "segs": [ {
+      "utf8": "have rediscovered, not just because rediscovery makes them more memorable,"
+    } ]
+  }, {
+    "tStartMs": 1437856,
+    "dDurationMs": 4247,
+    "segs": [ {
+      "utf8": "but because seeing how they naturally arise from studying compression gives a"
+    } ]
+  }, {
+    "tStartMs": 1442103,
+    "dDurationMs": 4191,
+    "segs": [ {
+      "utf8": "more solid ground from which you can assess that thought-provoking interplay"
+    } ]
+  }, {
+    "tStartMs": 1446294,
+    "dDurationMs": 2069,
+    "segs": [ {
+      "utf8": "between compression and intelligence."
+    } ]
+  }, {
+    "tStartMs": 1448903,
+    "dDurationMs": 3980,
+    "segs": [ {
+      "utf8": "You already have everything you need to reinvent the first of these, which is entropy."
+    } ]
+  }, {
+    "tStartMs": 1453923,
+    "dDurationMs": 3775,
+    "segs": [ {
+      "utf8": "Imagine you have any signal that can be thought of as a sequence of symbols,"
+    } ]
+  }, {
+    "tStartMs": 1457698,
+    "dDurationMs": 3278,
+    "segs": [ {
+      "utf8": "whether that's the four robot instructions, the English language,"
+    } ]
+  }, {
+    "tStartMs": 1460976,
+    "dDurationMs": 1887,
+    "segs": [ {
+      "utf8": "or really anything else you dream up."
+    } ]
+  }, {
+    "tStartMs": 1463323,
+    "dDurationMs": 3584,
+    "segs": [ {
+      "utf8": "Entropy asks about the average amount of information for each symbol,"
+    } ]
+  }, {
+    "tStartMs": 1466907,
+    "dDurationMs": 2700,
+    "segs": [ {
+      "utf8": "and then based on everything we've been discussing,"
+    } ]
+  }, {
+    "tStartMs": 1469607,
+    "dDurationMs": 3844,
+    "segs": [ {
+      "utf8": "where perfect compression looks like random noise, and how, in that case,"
+    } ]
+  }, {
+    "tStartMs": 1473451,
+    "dDurationMs": 3999,
+    "segs": [ {
+      "utf8": "the number of bits used for a message is the same as the information content"
+    } ]
+  }, {
+    "tStartMs": 1477450,
+    "dDurationMs": 3791,
+    "segs": [ {
+      "utf8": "of that message, which again breaks down really nicely as the sum of the"
+    } ]
+  }, {
+    "tStartMs": 1481241,
+    "dDurationMs": 1662,
+    "segs": [ {
+      "utf8": "information of all the symbols."
+    } ]
+  }, {
+    "tStartMs": 1483243,
+    "dDurationMs": 2733,
+    "segs": [ {
+      "utf8": "This question of measuring the average information per"
+    } ]
+  }, {
+    "tStartMs": 1485976,
+    "dDurationMs": 2987,
+    "segs": [ {
+      "utf8": "symbol is basically asking about the limit of compression."
+    } ]
+  }, {
+    "tStartMs": 1489423,
+    "dDurationMs": 4620,
+    "segs": [ {
+      "utf8": "It would give you a lower bound on how efficiently a given signal could be compressed."
+    } ]
+  }, {
+    "tStartMs": 1494863,
+    "dDurationMs": 2703,
+    "segs": [ {
+      "utf8": "And you and I already calculated this in one setting,"
+    } ]
+  }, {
+    "tStartMs": 1497566,
+    "dDurationMs": 4081,
+    "segs": [ {
+      "utf8": "when we took that weighted sum to find the average bits per instruction for the"
+    } ]
+  }, {
+    "tStartMs": 1501647,
+    "dDurationMs": 1836,
+    "segs": [ {
+      "utf8": "perfect encoding of the robot case."
+    } ]
+  }, {
+    "tStartMs": 1503903,
+    "dDurationMs": 3231,
+    "segs": [ {
+      "utf8": "Basically, because that encoding was perfect, each symbol's code"
+    } ]
+  }, {
+    "tStartMs": 1507134,
+    "dDurationMs": 3029,
+    "segs": [ {
+      "utf8": "word length is exactly the same as its information content."
+    } ]
+  }, {
+    "tStartMs": 1510743,
+    "dDurationMs": 3380,
+    "segs": [ {
+      "utf8": "So, effectively, we're calculating the average information per symbol."
+    } ]
+  }, {
+    "tStartMs": 1514123,
+    "dDurationMs": 2400,
+    "segs": [ {
+      "utf8": "To generalize this, here's how that looks."
+    } ]
+  }, {
+    "tStartMs": 1516903,
+    "dDurationMs": 4662,
+    "segs": [ {
+      "utf8": "For any given probability distribution, characterizing whatever symbols your"
+    } ]
+  }, {
+    "tStartMs": 1521565,
+    "dDurationMs": 4784,
+    "segs": [ {
+      "utf8": "messages are made out of, the average information per symbol should look like"
+    } ]
+  }, {
+    "tStartMs": 1526349,
+    "dDurationMs": 5214,
+    "segs": [ {
+      "utf8": "adding up p times the negative log of p for each probability p in that distribution."
+    } ]
+  }, {
+    "tStartMs": 1532383,
+    "dDurationMs": 2860,
+    "segs": [ {
+      "utf8": "And take a moment to notice how we're visualizing this expression."
+    } ]
+  }, {
+    "tStartMs": 1535843,
+    "dDurationMs": 2986,
+    "segs": [ {
+      "utf8": "Throughout the video, we've been picturing probability"
+    } ]
+  }, {
+    "tStartMs": 1538829,
+    "dDurationMs": 3373,
+    "segs": [ {
+      "utf8": "distributions with stacked horizontal bars, where each bar's"
+    } ]
+  }, {
+    "tStartMs": 1542202,
+    "dDurationMs": 3871,
+    "segs": [ {
+      "utf8": "width is equal to its probability, so altogether they add up to be 1."
+    } ]
+  }, {
+    "tStartMs": 1547053,
+    "dDurationMs": 4828,
+    "segs": [ {
+      "utf8": "Now, above each one of those, I've put a rectangle whose height is locked to be"
+    } ]
+  }, {
+    "tStartMs": 1551881,
+    "dDurationMs": 5012,
+    "segs": [ {
+      "utf8": "the corresponding information value, the negative log base 2 of that probability."
+    } ]
+  }, {
+    "tStartMs": 1557653,
+    "dDurationMs": 3335,
+    "segs": [ {
+      "utf8": "So the weighted sum up top, the average information per symbol,"
+    } ]
+  }, {
+    "tStartMs": 1560988,
+    "dDurationMs": 3705,
+    "segs": [ {
+      "utf8": "can be thought of as the total area of all these rectangles together."
+    } ]
+  }, {
+    "tStartMs": 1565613,
+    "dDurationMs": 1480,
+    "segs": [ {
+      "utf8": "This is not yet fully general."
+    } ]
+  }, {
+    "tStartMs": 1567233,
+    "dDurationMs": 2910,
+    "segs": [ {
+      "utf8": "It only describes the compression limit in cases where"
+    } ]
+  }, {
+    "tStartMs": 1570143,
+    "dDurationMs": 2910,
+    "segs": [ {
+      "utf8": "every new symbol follows some identical distribution."
+    } ]
+  }, {
+    "tStartMs": 1573533,
+    "dDurationMs": 3180,
+    "segs": [ {
+      "utf8": "That's true in the robot case, but it's not true in English, for example."
+    } ]
+  }, {
+    "tStartMs": 1577413,
+    "dDurationMs": 2400,
+    "segs": [ {
+      "utf8": "Nevertheless, it's important enough to deserve a name."
+    } ]
+  }, {
+    "tStartMs": 1580513,
+    "dDurationMs": 4814,
+    "segs": [ {
+      "utf8": "And there's a fun story about how John von Neumann supposedly told Shannon that he should"
+    } ]
+  }, {
+    "tStartMs": 1585327,
+    "dDurationMs": 2812,
+    "segs": [ {
+      "utf8": "call this expression entropy, since, for one thing,"
+    } ]
+  }, {
+    "tStartMs": 1588139,
+    "dDurationMs": 4273,
+    "segs": [ {
+      "utf8": "it resembles an expression already used for the idea of entropy in statistical"
+    } ]
+  }, {
+    "tStartMs": 1592412,
+    "dDurationMs": 3894,
+    "segs": [ {
+      "utf8": "mechanics, and for another, quote, nobody knows what entropy really is,"
+    } ]
+  }, {
+    "tStartMs": 1596306,
+    "dDurationMs": 2867,
+    "segs": [ {
+      "utf8": "so in an argument, you'll always have the advantage."
+    } ]
+  }, {
+    "tStartMs": 1599173,
+    "dDurationMs": 2355,
+    "segs": [ {
+      "utf8": "I looked into it, it's probably apocryphal, but"
+    } ]
+  }, {
+    "tStartMs": 1601528,
+    "dDurationMs": 2205,
+    "segs": [ {
+      "utf8": "there seems to be a grain of truth to this."
+    } ]
+  }, {
+    "tStartMs": 1604413,
+    "dDurationMs": 4016,
+    "segs": [ {
+      "utf8": "Now, whatever the true story is, Shannon did call this quantity entropy,"
+    } ]
+  }, {
+    "tStartMs": 1608429,
+    "dDurationMs": 2064,
+    "segs": [ {
+      "utf8": "and he denoted it with the letter h."
+    } ]
+  }, {
+    "tStartMs": 1611013,
+    "dDurationMs": 1960,
+    "segs": [ {
+      "utf8": "And it's fun to take a moment to play around with"
+    } ]
+  }, {
+    "tStartMs": 1612973,
+    "dDurationMs": 1680,
+    "segs": [ {
+      "utf8": "this graphic to build a little intuition."
+    } ]
+  }, {
+    "tStartMs": 1615293,
+    "dDurationMs": 4890,
+    "segs": [ {
+      "utf8": "The more evenly distributed a probability distribution, the higher the total entropy,"
+    } ]
+  }, {
+    "tStartMs": 1620183,
+    "dDurationMs": 2934,
+    "segs": [ {
+      "utf8": "whereas if we squish things to become very uneven,"
+    } ]
+  }, {
+    "tStartMs": 1623117,
+    "dDurationMs": 3165,
+    "segs": [ {
+      "utf8": "maybe with one event dominating the probability space,"
+    } ]
+  }, {
+    "tStartMs": 1626282,
+    "dDurationMs": 4660,
+    "segs": [ {
+      "utf8": "this would have a very low entropy, since that one overwhelmingly probable event"
+    } ]
+  }, {
+    "tStartMs": 1630942,
+    "dDurationMs": 2531,
+    "segs": [ {
+      "utf8": "carries correspondingly little information."
+    } ]
+  }, {
+    "tStartMs": 1634173,
+    "dDurationMs": 3530,
+    "segs": [ {
+      "utf8": "And then also, if you divide up the probability space even more,"
+    } ]
+  }, {
+    "tStartMs": 1637703,
+    "dDurationMs": 3255,
+    "segs": [ {
+      "utf8": "meaning it's distributed over more total possible symbols,"
+    } ]
+  }, {
+    "tStartMs": 1640958,
+    "dDurationMs": 3475,
+    "segs": [ {
+      "utf8": "each one has more information, so the total entropy is higher."
+    } ]
+  }, {
+    "tStartMs": 1644913,
+    "dDurationMs": 3430,
+    "segs": [ {
+      "utf8": "And once more, it's fun to kind of slosh everything around,"
+    } ]
+  }, {
+    "tStartMs": 1648343,
+    "dDurationMs": 3487,
+    "segs": [ {
+      "utf8": "where a very skewed distribution gives lower total entropy,"
+    } ]
+  }, {
+    "tStartMs": 1651830,
+    "dDurationMs": 3023,
+    "segs": [ {
+      "utf8": "whereas a more even spread gives us higher entropy."
+    } ]
+  }, {
+    "tStartMs": 1654853,
+    "dDurationMs": 4372,
+    "segs": [ {
+      "utf8": "The vague qualitative intuition here is that entropy measures the amount of"
+    } ]
+  }, {
+    "tStartMs": 1659225,
+    "dDurationMs": 3906,
+    "segs": [ {
+      "utf8": "uncertainty in a distribution, but the more precise understanding,"
+    } ]
+  }, {
+    "tStartMs": 1663131,
+    "dDurationMs": 3323,
+    "segs": [ {
+      "utf8": "justifying why it deserves to be given in units of bits,"
+    } ]
+  }, {
+    "tStartMs": 1666454,
+    "dDurationMs": 4605,
+    "segs": [ {
+      "utf8": "is that it describes the minimum number of bits per symbol necessary to encode"
+    } ]
+  }, {
+    "tStartMs": 1671059,
+    "dDurationMs": 2274,
+    "segs": [ {
+      "utf8": "a message following this distribution."
+    } ]
+  }, {
+    "tStartMs": 1673993,
+    "dDurationMs": 2584,
+    "segs": [ {
+      "utf8": "That statement, and everything we just covered,"
+    } ]
+  }, {
+    "tStartMs": 1676577,
+    "dDurationMs": 3243,
+    "segs": [ {
+      "utf8": "is more or less the content of a core theorem in Shannon's"
+    } ]
+  }, {
+    "tStartMs": 1679820,
+    "dDurationMs": 4233,
+    "segs": [ {
+      "utf8": "1948 paper that kicked off information theory, the noiseless coding theorem."
+    } ]
+  }, {
+    "tStartMs": 1684053,
+    "dDurationMs": 3854,
+    "segs": [ {
+      "utf8": "It states that no encoding can ever be more efficient than this limit,"
+    } ]
+  }, {
+    "tStartMs": 1687907,
+    "dDurationMs": 4680,
+    "segs": [ {
+      "utf8": "and even more strongly, he showed that it's always possible to get arbitrarily close"
+    } ]
+  }, {
+    "tStartMs": 1692587,
+    "dDurationMs": 826,
+    "segs": [ {
+      "utf8": "to this limit."
+    } ]
+  }, {
+    "tStartMs": 1695193,
+    "dDurationMs": 4253,
+    "segs": [ {
+      "utf8": "Now like I said, this expression only applies in cases where every symbol follows the"
+    } ]
+  }, {
+    "tStartMs": 1699446,
+    "dDurationMs": 4053,
+    "segs": [ {
+      "utf8": "same distribution, but Shannon was of course keenly interested in a more general"
+    } ]
+  }, {
+    "tStartMs": 1703499,
+    "dDurationMs": 4353,
+    "segs": [ {
+      "utf8": "setting, where the probabilities for each new symbol don't necessarily follow the same"
+    } ]
+  }, {
+    "tStartMs": 1707852,
+    "dDurationMs": 701,
+    "segs": [ {
+      "utf8": "distribution."
+    } ]
+  }, {
+    "tStartMs": 1708553,
+    "dDurationMs": 2849,
+    "segs": [ {
+      "utf8": "In particular, he spent a ton of time contemplating"
+    } ]
+  }, {
+    "tStartMs": 1711402,
+    "dDurationMs": 2291,
+    "segs": [ {
+      "utf8": "the compressibility of natural language."
+    } ]
+  }, {
+    "tStartMs": 1714353,
+    "dDurationMs": 2259,
+    "segs": [ {
+      "utf8": "This requires a more general notion of entropy,"
+    } ]
+  }, {
+    "tStartMs": 1716612,
+    "dDurationMs": 2981,
+    "segs": [ {
+      "utf8": "something known as the entropy rate for a stochastic process."
+    } ]
+  }, {
+    "tStartMs": 1720233,
+    "dDurationMs": 1560,
+    "segs": [ {
+      "utf8": "But it's the same basic question."
+    } ]
+  }, {
+    "tStartMs": 1722093,
+    "dDurationMs": 2951,
+    "segs": [ {
+      "utf8": "What is the average information per symbol, except in"
+    } ]
+  }, {
+    "tStartMs": 1725044,
+    "dDurationMs": 3229,
+    "segs": [ {
+      "utf8": "this case we're now averaging over all possible messages."
+    } ]
+  }, {
+    "tStartMs": 1728873,
+    "dDurationMs": 2873,
+    "segs": [ {
+      "utf8": "This is almost never a clean calculation that you can perform"
+    } ]
+  }, {
+    "tStartMs": 1731746,
+    "dDurationMs": 2967,
+    "segs": [ {
+      "utf8": "with some clean visual like the one we were just playing with."
+    } ]
+  }, {
+    "tStartMs": 1734713,
+    "dDurationMs": 4600,
+    "segs": [ {
+      "utf8": "After all, what formula describes the probability distribution for language?"
+    } ]
+  }, {
+    "tStartMs": 1740013,
+    "dDurationMs": 2934,
+    "segs": [ {
+      "utf8": "So if you hear reference to the entropy of language,"
+    } ]
+  }, {
+    "tStartMs": 1742947,
+    "dDurationMs": 3441,
+    "segs": [ {
+      "utf8": "this is well beyond what any exact calculation can give you,"
+    } ]
+  }, {
+    "tStartMs": 1746388,
+    "dDurationMs": 3385,
+    "segs": [ {
+      "utf8": "hence why Shannon turned to estimates based on observation."
+    } ]
+  }, {
+    "tStartMs": 1750193,
+    "dDurationMs": 3320,
+    "segs": [ {
+      "utf8": "And again, his methodology was not just data analysis."
+    } ]
+  }, {
+    "tStartMs": 1753893,
+    "dDurationMs": 3140,
+    "segs": [ {
+      "utf8": "It's not some function that you can perform on a corpus of text."
+    } ]
+  }, {
+    "tStartMs": 1757353,
+    "dDurationMs": 3295,
+    "segs": [ {
+      "utf8": "In order to get a satisfying estimate on compressibility,"
+    } ]
+  }, {
+    "tStartMs": 1760648,
+    "dDurationMs": 4625,
+    "segs": [ {
+      "utf8": "he found himself inevitably needing to probe at intelligent models of language."
+    } ]
+  }, {
+    "tStartMs": 1765793,
+    "dDurationMs": 3640,
+    "segs": [ {
+      "utf8": "When his interviewees had at least 100 preceding letters of context,"
+    } ]
+  }, {
+    "tStartMs": 1769433,
+    "dDurationMs": 3800,
+    "segs": [ {
+      "utf8": "he estimated the entropy of English to be about one bit per character."
+    } ]
+  }, {
+    "tStartMs": 1773713,
+    "dDurationMs": 2634,
+    "segs": [ {
+      "utf8": "This is a pretty wild number when you think about it,"
+    } ]
+  }, {
+    "tStartMs": 1776347,
+    "dDurationMs": 4075,
+    "segs": [ {
+      "utf8": "because it suggests that English could be compressed down to just a single yes or"
+    } ]
+  }, {
+    "tStartMs": 1780422,
+    "dDurationMs": 1491,
+    "segs": [ {
+      "utf8": "no answer for each character."
+    } ]
+  }, {
+    "tStartMs": 1782913,
+    "dDurationMs": 3778,
+    "segs": [ {
+      "utf8": "Wild as that sounds, in the third part here, I will show you that algorithm I've"
+    } ]
+  }, {
+    "tStartMs": 1786691,
+    "dDurationMs": 3637,
+    "segs": [ {
+      "utf8": "referenced, where if you're allowed to use a high-quality language model for"
+    } ]
+  }, {
+    "tStartMs": 1790328,
+    "dDurationMs": 3825,
+    "segs": [ {
+      "utf8": "encoding and decoding, you can get surprisingly close to this limit in practice."
+    } ]
+  }, {
+    "tStartMs": 1794953,
+    "dDurationMs": 4838,
+    "segs": [ {
+      "utf8": "Before then, it helps to understand a variation on entropy, known as cross-entropy,"
+    } ]
+  }, {
+    "tStartMs": 1799791,
+    "dDurationMs": 4022,
+    "segs": [ {
+      "utf8": "asking both how and why it's used in training large language models."
+    } ]
+  }, {
+    "tStartMs": 1804213,
+    "dDurationMs": 3792,
+    "segs": [ {
+      "utf8": "If you want to learn that, as well as a few fun related ideas like how"
+    } ]
+  }, {
+    "tStartMs": 1808005,
+    "dDurationMs": 2491,
+    "segs": [ {
+      "utf8": "large models are distilled into smaller ones,"
+    } ]
+  }, {
+    "tStartMs": 1810496,
+    "dDurationMs": 4117,
+    "segs": [ {
+      "utf8": "and why on earth GZIP can recover the structure between distinct languages,"
+    } ]
+  }, {
+    "tStartMs": 1814613,
+    "dDurationMs": 1300,
+    "segs": [ {
+      "utf8": "come join me in part 2."
+    } ]
+  }, {
+    "tStartMs": 1818113,
+    "dDurationMs": 3232,
+    "segs": [ {
+      "utf8": "Regular viewers will know that my new experiment for this"
+    } ]
+  }, {
+    "tStartMs": 1821345,
+    "dDurationMs": 3288,
+    "segs": [ {
+      "utf8": "year is to have a virtual career fair, a page at 3b1b.co."
+    } ]
+  }, {
+    "tStartMs": 1824913,
+    "dDurationMs": 3640,
+    "segs": [ {
+      "utf8": "talent, where this audience can explore aligned career opportunities."
+    } ]
+  }, {
+    "tStartMs": 1829033,
+    "dDurationMs": 3131,
+    "segs": [ {
+      "utf8": "The meaningful update is just how much more content there is now,"
+    } ]
+  }, {
+    "tStartMs": 1832164,
+    "dDurationMs": 3709,
+    "segs": [ {
+      "utf8": "mainly in the form of featured interviews between me and the relevant teams."
+    } ]
+  }, {
+    "tStartMs": 1836573,
+    "dDurationMs": 540,
+    "segs": [ {
+      "utf8": "Here's my thinking."
+    } ]
+  }, {
+    "tStartMs": 1837433,
+    "dDurationMs": 2335,
+    "segs": [ {
+      "utf8": "I feel like when you're assessing potential jobs,"
+    } ]
+  }, {
+    "tStartMs": 1839768,
+    "dDurationMs": 4194,
+    "segs": [ {
+      "utf8": "it's almost impossible to get a true sense of what it's like to work at a place just by"
+    } ]
+  }, {
+    "tStartMs": 1843962,
+    "dDurationMs": 4242,
+    "segs": [ {
+      "utf8": "poking around online, and you learn orders of magnitude more if you have a chance to sit"
+    } ]
+  }, {
+    "tStartMs": 1848204,
+    "dDurationMs": 2049,
+    "segs": [ {
+      "utf8": "down for lunch with a couple team members."
+    } ]
+  }, {
+    "tStartMs": 1850553,
+    "dDurationMs": 2720,
+    "segs": [ {
+      "utf8": "My hope is to give you the vicarious version of that."
+    } ]
+  }, {
+    "tStartMs": 1853833,
+    "dDurationMs": 3896,
+    "segs": [ {
+      "utf8": "So, if you're curious what I mean when I say these are all thoughtful and curious teams,"
+    } ]
+  }, {
+    "tStartMs": 1857729,
+    "dDurationMs": 1284,
+    "segs": [ {
+      "utf8": "go take a moment to explore."
+    } ]
+  }, {
+    "tStartMs": 1859193,
+    "dDurationMs": 900,
+    "segs": [ {
+      "utf8": "I really think you'll enjoy it."
+    } ]
+  } ]
+}

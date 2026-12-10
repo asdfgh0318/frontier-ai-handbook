@@ -6,6 +6,8 @@ Track: "Hosting and inference engineering" (frontier AI handbook). Accessed 2026
 
 **Authority.** The sources govern. If a chapter and this file disagree, re-open the source. This file is a derived document of the sources listed below and goes stale if they change.
 
+**Second pass (2026-12-10).** This file was audited and deepened in a second pass: all 141 blockquotes of sections 2 and 6 were re-checked by script against the local copies (all verbatim), sections 1, 3, 4 and 5 were rewritten, and section 7 holds the new extracts (GPU execution model from NVIDIA's CUDA guide, a paired PTX/SASS listing, megakernel code and follow-up posts, eight 2026 megakernel papers, current vLLM engine facts, multi-tenancy, autoscaling, GPU prices, ModelScope and MiniMax model cards). The audit log is 7.0. Where section 2 and section 7 differ, section 7 is newer.
+
 **Evidence tiers.** [V] = read at source in full or in the quoted section. [S] = secondary/video, read as a transcript. [-] = not retrieved. Only [V]/[S] material was quoted.
 
 **Reader hardware tags** used in the lab section: `laptop CPU` (i5-8350U, 8 threads, 23 GB, no GPU; `lscpu` on this machine shows avx2, fma, f16c and no avx512f), `Colab G4`, `Colab H100`, `Colab TPU v6e`. The brief names these tiers; no retrieved Colab page confirms which GPU or how many TPU chips each runtime has (see Not confirmed).
@@ -40,16 +42,16 @@ Track: "Hosting and inference engineering" (frontier AI handbook). Accessed 2026
 | S21 | MiniMax homepage | website | https://www.minimax.io/ | 2026-12-10 | yes | research/inference-src/minimax.html, minimax.plain.txt |
 | S22 | MiniMax API pricing | website | https://platform.minimax.io/docs/guides/pricing-paygo | 2026-12-10 | yes | research/inference-src/minimax-pricing.html/.txt |
 | S23 | Hugging Face model hub | website | https://huggingface.co/models | 2026-12-10 | yes (listing shell only) | research/inference-src/hf-models.html, hf-models.plain.txt |
-| S24 | ModelScope models | website | https://www.modelscope.ai/models | 2026-12-10 | NO (JS shell, title only) | research/inference-src/modelscope.html |
-| S25 | r/LocalLLaMA | website | https://www.reddit.com/r/LocalLLaMA/ | 2026-12-10 | NO (blocked) | research/inference-src/reddit.html (stub) |
-| S26 | Hazy Research megakernel blog | blog | https://hazyresearch.stanford.edu/blog/2025-05-27-no-bubbles | 2026-12-10 | yes (text; figures not) | research/inference-src/hazy-nobubbles.html/.txt |
-| S27 | HazyResearch/Megakernels README | repo README | https://github.com/HazyResearch/Megakernels | 2026-12-10 | yes (README only; code not read) | research/inference-src/megakernels-readme.md |
+| S24 | ModelScope models (web page) | website | https://www.modelscope.ai/models | 2026-12-10 | NO for the HTML (JS shell, title only); listing retrieved through the JSON API instead, see S59 | research/inference-src/modelscope.html |
+| S25 | r/LocalLLaMA | website | https://www.reddit.com/r/LocalLLaMA/ (also tried old.reddit.com HTML and .rss) | 2026-12-10 | NO (stub page; HTTP 403 on old.reddit.com) | research/inference-src/reddit.html (stub) |
+| S26 | Hazy Research megakernel blog ("Look Ma, No Bubbles!") | blog | https://hazyresearch.stanford.edu/blog/2025-05-27-no-bubbles | 2026-12-10 | yes (text; Figures 1 and 2 as images, see S52) | research/inference-src/hazy-nobubbles.html/.txt |
+| S27 | HazyResearch/Megakernels README | repo README | https://github.com/HazyResearch/Megakernels | 2026-12-10 | yes (README; code see S51) | research/inference-src/megakernels-readme.md |
 | S28 | ThunderKittens README | repo README | https://github.com/HazyResearch/ThunderKittens | 2026-12-10 | yes | research/inference-src/tk-readme.md |
 | S29 | Mirage README | repo README | https://github.com/mirage-project/mirage | 2026-12-10 | yes | research/inference-src/mirage-readme.md |
 | S30 | MPK paper (arXiv 2512.22219v2) | paper | https://arxiv.org/abs/2512.22219 | 2026-12-10 | yes | papers/mpk-2512.22219.pdf |
 | S31 | NVIDIA PTX ISA 9.5 | NVIDIA docs | https://docs.nvidia.com/cuda/parallel-thread-execution/index.html | 2026-12-10 | yes | research/inference-src/ptx-isa.html/.txt |
 | S32 | NVIDIA nvcc guide | NVIDIA docs | https://docs.nvidia.com/cuda/cuda-compiler-driver-nvcc/index.html | 2026-12-10 | yes | research/inference-src/nvcc.html/.txt |
-| S33 | NVIDIA CUDA Binary Utilities 13.5 | NVIDIA docs | https://docs.nvidia.com/cuda/cuda-binary-utilities/index.html | 2026-12-10 | yes | research/inference-src/cuobjdump.html/.txt |
+| S33 | NVIDIA CUDA Binary Utilities 13.5 (cuobjdump, nvdisasm, and section 4 Instruction Set Reference = the SASS opcode tables) | NVIDIA docs | https://docs.nvidia.com/cuda/cuda-binary-utilities/index.html | 2026-12-10 | yes | research/inference-src/cuobjdump.html/.txt |
 | S34 | NVIDIA Inline PTX Assembly 13.5 | NVIDIA docs | https://docs.nvidia.com/cuda/inline-ptx-assembly/index.html | 2026-12-10 | yes | research/inference-src/inline-ptx.html/.txt |
 | (S33b) | NVIDIA CUDA C++ Programming Guide landing | NVIDIA docs | https://docs.nvidia.com/cuda/cuda-c-programming-guide/index.html | 2026-12-10 | landing page only (4 KB) | research/inference-src/cuda-guide.html |
 | S35 | Dao et al., FlashAttention | paper | https://arxiv.org/abs/2205.14135 | 2026-12-10 | yes | papers/flashattention-2205.14135.pdf |
@@ -63,9 +65,35 @@ Track: "Hosting and inference engineering" (frontier AI handbook). Accessed 2026
 | S43 | Google Cloud GPU machine types | Google docs | https://cloud.google.com/compute/docs/gpus | 2026-12-10 | yes | research/inference-src/gcp-gpus.html/.txt |
 | S44 | Colab FAQ | Google docs | https://research.google.com/colaboratory/faq.html | 2026-12-10 | yes | research/inference-src/colab-faq.html/.txt |
 | S45 | YouTube X8CwAqYxH1E, DataMListic, "Continuous Batching - How LLM Servers Keep the GPU Full" (4:14) | video transcript (auto-captions) | https://www.youtube.com/watch?v=X8CwAqYxH1E | 2026-12-10 | yes | research/transcripts/inference-X8CwAqYxH1E.en.vtt, .txt |
-| V1 | YouTube loZ4xQ5RZuU, GPU MODE "Lecture 112: Production Megakernels for Real-World Inference" (58:05) | video | https://www.youtube.com/watch?v=loZ4xQ5RZuU | 2026-12-10 | NO (HTTP 429 on subtitles, 3 tries) | none |
-| V2 | YouTube 9ih0EmcXRHE, PyTorch Foundation, "vLLM: Easy, Fast, and Cheap LLM Serving for Everyone" (23:33), Woosuk Kwon and Xiaoxuan Liu | video | https://www.youtube.com/watch?v=9ih0EmcXRHE | 2026-12-10 | NO (HTTP 429) | none |
-| P1 | arXiv 2610.35336, 2609.12379, 2605.11581, 2604.13327, 2606.09682, 2605.00686, 2610.00671, 2611.27765 (later megakernel papers found via arXiv API title search) | papers | arxiv.org/abs/<id> | 2026-12-10 | NO (titles only, not downloaded) | none |
+| V1 | YouTube loZ4xQ5RZuU, GPU MODE "Lecture 112: Production Megakernels for Real-World Inference" (58:05) | video | https://www.youtube.com/watch?v=loZ4xQ5RZuU | 2026-12-10 | NO (HTTP 429 on captions; first pass 3 tries, second pass 4 more with default/android/ios clients and pauses) | none |
+| V2 | YouTube 9ih0EmcXRHE, PyTorch Foundation, "vLLM: Easy, Fast, and Cheap LLM Serving for Everyone" (23:33), Woosuk Kwon and Xiaoxuan Liu | video | https://www.youtube.com/watch?v=9ih0EmcXRHE | 2026-12-10 | NO (HTTP 429 on captions, both passes) | none |
+| P1a | Jin et al., "Event Tensor: A Unified Abstraction for Compiling Dynamic Megakernel" (MLSys 2026) | paper | https://arxiv.org/abs/2604.13327 | 2026-12-10 | yes (abstract + intro read) | papers/inf-2604.13327.pdf/.txt |
+| P1b | Oh and Singh, "Eliminating Hidden Serialization in Multi-Node Megakernel Communication" (Perseus) | paper | https://arxiv.org/abs/2605.00686 | 2026-12-10 | yes (abstract + intro read) | papers/inf-2605.00686.pdf/.txt |
+| P1c | Dong et al. (Baidu), "Ada-MK: Adaptive MegaKernel Optimization via Automated DAG-based Search for LLM Inference" | paper | https://arxiv.org/abs/2605.11581 | 2026-12-10 | yes (abstract + intro read) | papers/inf-2605.11581.pdf/.txt |
+| P1d | Jaber and Jaber, "AutoMegaKernel: A Statically-Checked Agent Harness for Self-Retargeting Megakernel Synthesis" | paper | https://arxiv.org/abs/2606.09682 | 2026-12-10 | yes (abstract + intro read) | papers/inf-2606.09682.pdf/.txt |
+| P1e | Li et al., "ForgeMegakernel: A General Framework for Efficient Auto-Regressive Model Decode Megakernels" | paper | https://arxiv.org/abs/2609.12379 | 2026-12-10 | yes (abstract + intro read) | papers/inf-2609.12379.pdf/.txt |
+| P1f | Yao et al. (Princeton, NVIDIA), "MegaFlux: Skew-Resilient MoE Megakernels via Pipelined Expert Replication" | paper | https://arxiv.org/abs/2610.00671 | 2026-12-10 | yes (abstract + intro read) | papers/inf-2610.00671.pdf/.txt |
+| P1g | Chatterjee et al. (NVIDIA), "One Megakernel is Not Enough: Predicting Where to Cut for Streaming Inference" | paper | https://arxiv.org/abs/2610.35336 | 2026-12-10 | yes (abstract + intro read) | papers/inf-2610.35336.pdf/.txt |
+| P1h | Huang et al., "Weave: Routing-Adaptive Runtime Warp Scheduling for MoE Megakernels" | paper | https://arxiv.org/abs/2611.27765 | 2026-12-10 | yes (abstract + intro read) | papers/inf-2611.27765.pdf/.txt |
+| S46 | Karpathy, "Let's reproduce GPT-2 (124M)" (quoted in section 6) | video transcript | https://www.youtube.com/watch?v=l8pRSuU81PU | 2026-12-10 | yes (transcript from an earlier track) | research/transcripts/l8pRSuU81PU.txt |
+| S48 | Hazy Research, "How Many Llamas Can Dance in the Span of a Kernel?" (2025-09-28, intro post) | blog | https://hazyresearch.stanford.edu/blog/2025-09-28-tp-llama-intro | 2026-12-10 | yes | research/inference-src/hazy-2025-09-28-tp-llama-intro.html/.txt |
+| S49 | Hazy Research, "We Bought the Whole GPU, So We're Damn Well Going to Use the Whole GPU" (2025-09-28, main post) | blog | https://hazyresearch.stanford.edu/blog/2025-09-28-tp-llama-main | 2026-12-10 | yes (text; result chart as image) | research/inference-src/hazy-2025-09-28-tp-llama-main.html/.txt, hazy-tp-results.png |
+| S50 | Hazy Research, "ThunderMLA: FlashMLA, Faster and Fused-er!" (2025-03-04) | blog | https://hazyresearch.stanford.edu/blog/2025-03-04-thundermla | 2026-12-10 | yes | research/inference-src/hazy-thundermla.html/.txt |
+| (S50b) | Hazy Research, "ThunderKittens 2.0" (2026-02-19) | blog | https://hazyresearch.stanford.edu/blog/2026-02-19-tk-2 | 2026-12-10 | yes, opening paragraphs only; not quoted | research/inference-src/hazy-2026-02-19-tk-2.html/.txt |
+| S51 | HazyResearch/Megakernels source files (megakernel.cuh, config.cuh, controller/*.cuh, instructions.py, scheduler.py, dispatch.py, scripts/generate.py, demos/low-latency-llama/Makefile and .cu files) | repo code | https://github.com/HazyResearch/Megakernels (raw files) | 2026-12-10 | yes (23 files; the ones listed in 7.3 were read) | research/inference-src/megakernels-code/, megakernels-tree.json |
+| S52 | Figures of the S26 post: result.png (Figure 1), kernel_boundaries.png (Figure 2) | images | https://hazyresearch.stanford.edu/static/posts/2025-05-27-no-bubbles/result.png, .../kernel_boundaries.png | 2026-12-10 | yes (viewed; values read off the chart) | research/inference-src/hazy-result.png, hazy-kernel_boundaries.png |
+| S53 | NVIDIA CUDA Programming Guide v13.5: 1.2 Programming Model, 2.3 Writing SIMT Kernels, 2.5 Asynchronous Execution, 2.7 NVCC, 3.2 Advanced Kernel Programming, 4.2 CUDA Graphs, 4.5 Programmatic Dependent Launch, 4.11 Asynchronous Barriers | NVIDIA docs | https://docs.nvidia.com/cuda/cuda-programming-guide/ (per-chapter pages; exact page URLs were not recorded by the pass that downloaded them) | 2026-12-10 | yes (1.2, 2.3, 2.7, 4.2, 4.5 quoted; 2.5, 3.2, 4.11 downloaded, not read) | research/inference-src/cudapg-*.html/.txt |
+| S54 | vLLM docs, second batch: design/arch_overview.md, design/cuda_graphs.md, design/fusions.md, design/metrics.md, design/hybrid_kv_cache_manager.md, configuration/optimization.md, serving/parallelism_scaling.md, usage/security.md, usage/v1_guide.md, features/sleep_mode.md, features/quantization/quantized_kvcache.md, features/speculative_decoding/{draft_model,mtp,n_gram,acceptance_metrics}.md | docs | github.com/vllm-project/vllm, docs/ (main) | 2026-12-10 | yes (sections quoted in 7.3-7.5 read; other downloaded vllm-*.md files not read) | research/inference-src/vllm-*.md |
+| S55 | vLLM launch blog "vLLM: Easy, Fast, and Cheap LLM Serving with PagedAttention" (2023-06-20) | blog | https://vllm.ai/blog/2023-06-20-vllm | 2026-12-10 | yes | research/inference-src/vllm-blog-2023.html/.txt |
+| S56 | llm-d docs: autoscaling; flow control; model loading and startup; precise prefix-cache routing | docs | https://llm-d.ai/docs/operations/autoscaling, https://llm-d.ai/docs/operations/traffic/flow-control, https://llm-d.ai/docs/operations/startup/model-loading-and-startup, https://llm-d.ai/docs/well-lit-paths/foundations/precise-prefix-cache-routing | 2026-12-10 | yes | research/inference-src/llmd-*.html/.txt |
+| S57 | Lambda GPU cloud pricing | vendor page | https://lambda.com/pricing | 2026-12-10 | yes | research/inference-src/lambda-pricing.html/.txt |
+| S58 | RunPod pricing | vendor page | https://www.runpod.io/pricing | 2026-12-10 | yes (flattened text) | research/inference-src/runpod-pricing.html/.txt |
+| (S58b) | Google Cloud Compute pricing | vendor page | https://cloud.google.com/products/compute/pricing | 2026-12-10 | page fetched, but no H100/G4 price in the text (JS table); not quoted | research/inference-src/gcp-gpu-pricing.html/.txt |
+| S59 | ModelScope JSON API (model listing; one model record) | API | PUT https://www.modelscope.ai/api/v1/models ; GET https://www.modelscope.cn/api/v1/models/Qwen/Qwen3-0.6B | 2026-12-10 | yes | research/inference-src/modelscope-api-models.json, modelscope-api-qwen3-0.6b.json |
+| S60 | MiniMax model cards and Hub API (MiniMax-M3, MiniMax-M3.1-Flash, org listing) | model cards / API | https://huggingface.co/MiniMaxAI/MiniMax-M3 , https://huggingface.co/MiniMaxAI/MiniMax-M3.1-Flash , https://huggingface.co/api/models?author=MiniMaxAI | 2026-12-10 | yes (M3 card in full; M3.1-Flash card deployment and spec lines) | research/inference-src/hf-minimax-MiniMax-M3-README.md, hf-minimax-MiniMax-M3.1-Flash-README.md, hf-api-minimax-m3.json, hf-api-minimaxai-models.json |
+| S61 | GitHub REST API repository metadata (Strata, llama.cpp, vLLM, Megakernels, mirage) | API | https://api.github.com/repos/<owner>/<repo> | 2026-12-10 | yes (Strata JSON saved; the others read from the response, values recorded in 7.7) | research/inference-src/strata-repo-api.json |
+| (S62) | SGLang README | repo README | https://github.com/sgl-project/sglang | 2026-12-10 | downloaded, skimmed, not quoted | research/inference-src/sglang-readme.md |
+| (X1) | Colab runtime facts (G4, H100, v6e-1) | other track | research/compute.md | 2026-12-10 | cross-reference only; the compute track owns these extracts | research/compute.md, research/compute-src/ |
 
 ## 2. Extracts by source
 
@@ -545,7 +573,7 @@ vllm bench serve \
 <p align="center">Chat, code and work with images, locally.</p>
 ```
 
--> Establishes: Actual tagline is "Run powerful AI on your own computer. Chat, code and work with images, locally." The phrase "big AI models on any consumer hardware" from the chat is not in the README.
+-> Establishes: Actual README tagline is "Run powerful AI on your own computer. Chat, code and work with images, locally." The phrase "big AI models on any consumer hardware" from the chat is not in the README; it is the GitHub repository description (S61, section 7.7). [gloss corrected in the second pass]
 
 **S16 - README, Models (Qwen4-35B-A3B)**
 
@@ -783,9 +811,9 @@ Token to English word ratio (estimate): approximately 750 English words consume 
 
 -> Establishes: The hub lets you filter by the apps that can run a model (vLLM, llama.cpp, Ollama...), i.e. the hardware/runtime fit.
 
-**S24 ModelScope** (https://www.modelscope.ai/models): HTTP 200 but the page is a JavaScript shell; the extracted text is only the title `Models - ModelScope` and the meta description "Browse open-source models on ModelScope, filterable by task, framework and language." No model list retrieved. The site's /docs returned 5 KB of shell. No claims made from it.
+**S24 ModelScope** (https://www.modelscope.ai/models; second pass: the listing was retrieved through the site's JSON API, see S59 in section 7.7): HTTP 200 but the page is a JavaScript shell; the extracted text is only the title `Models - ModelScope` and the meta description "Browse open-source models on ModelScope, filterable by task, framework and language." No model list retrieved. The site's /docs returned 5 KB of shell. No claims made from it.
 
-**S25 r/LocalLLaMA** (https://www.reddit.com/r/LocalLLaMA/): the HTML retrieved was a bare stub; `about.json` returned "Your request has been blocked due to a network policy." No content retrieved. Logged in MISSING.md.
+**S25 r/LocalLLaMA** (https://www.reddit.com/r/LocalLLaMA/): the HTML retrieved was a bare stub; `about.json` returned "Your request has been blocked due to a network policy." No content retrieved (second pass: old.reddit.com HTML and RSS also returned HTTP 403). Logged in MISSING.md.
 
 **S7c - docs/design/paged_attention.md, header warning**
 
@@ -865,13 +893,13 @@ Token to English word ratio (estimate): approximately 750 English words consume 
 
 > On an H100, our megakernel runs almost 2.5x faster than vLLM and over 1.5x faster than SGLang. On a B200, the gap with vLLM rises to over 3.5x, and we remain more than 1.5x faster than SGLang, too.
 
--> Establishes: Headline numbers: H100 ~2.5x vs vLLM, >1.5x vs SGLang; B200 >3.5x vs vLLM. The bar-chart values themselves are an image on the page and were not retrievable as text.
+-> Establishes: Headline numbers: H100 ~2.5x vs vLLM, >1.5x vs SGLang; B200 >3.5x vs vLLM. The bar-chart values are an image; the second pass read them off the chart (S52, section 7.3: H100 about 480 / 690 / 1,010 forward passes/s for vLLM / SGLang / megakernel). [gloss corrected in the second pass]
 
 **S26 - B200 breakdown (verbatim, continuous)**
 
 > A breakdown of the runtime of our current B200 forward pass (total runtime 600 microseconds): 250 microseconds are spent storing activations, awaiting consistency, and loading them. This is about 20% higher than a simple model would suggest: since each instruction has a dependence on the last one, we need to pay two load latencies (check ready, and then load activations) and two store latencies (store activations, then mark ready) per instruction. Using ~500 nanoseconds latency per load / store, this would impose about 200 microseconds of overhead. (We suspect some of the remaining 50 microseconds comes from time spent processing atomics in global memory.) 200 microseconds are spent actually running RMS norm and matrix-vector computations. 95% of this portion is devoted to matrix-vector. On Blackwell, we find that using the tensor cores is marginally helpful for this; on Hopper, we find it better to simply run on the CUDA cores. This difference comes from the fact that both GPUs have relatively similar CUDA core performance, but Blackwell tensor cores are much faster. 30 microseconds are spent awaiting weights from global memory (pipelining works!) Of these, 40% are spent in the LM head, which is the best-pipelined part of the whole megakernel due to its homogeneity and huge size. 40 microseconds are spent on low-level synchronization overhead across warps. A key issue here is that CUDA's asynchronous barriers are relatively slow, even when they're already in the "pass" state, requiring about 60 nanoseconds each time.
 
--> Establishes: Where the remaining time goes: 250 us activations/consistency, 200 us compute, 30 us weight waits, 40 us warp sync, 80 us setup.
+-> Establishes: Where the remaining time goes: 250 us activations/consistency, 200 us compute, 30 us weight waits, 40 us warp sync; the fifth item, 80 us of setup, is quoted in S26b (section 7.3).
 
 **S26 - Cinematic Universe**
 
@@ -1144,7 +1172,7 @@ ld.global.v2.u32  V2, [addr+8];
 
 > Specify options directly to ptxas, the PTX optimizing assembler.
 
--> Establishes: `-Xptxas` passes options to ptxas (e.g. `-Xptxas -v` for register usage is NOT quoted here; see Not confirmed).
+-> Establishes: `-Xptxas` passes options to ptxas. The ptxas options themselves (`--verbose`, `--warn-on-spills`) and a sample of the statistics are quoted in S32c, section 7.2.
 
 ### S33 NVIDIA CUDA Binary Utilities  [https://docs.nvidia.com/cuda/cuda-binary-utilities/index.html]
 
@@ -1190,7 +1218,7 @@ compile_size = 64bit
 
 > For a list of CUDA assembly instruction set of each GPU architecture, see Instruction Set Reference.
 
--> Establishes: SASS is documented separately (the Instruction Set Reference page was not fetched).
+-> Establishes: SASS opcodes are documented in the Instruction Set Reference, which is section 4 of this same page and is in the local copy (S33c, section 7.2). [gloss corrected in the second pass; the first pass wrongly said it was not fetched]
 
 ### S35 FlashAttention, arXiv 2205.14135  [papers/flashattention-2205.14135.pdf]
 
@@ -1369,68 +1397,94 @@ usable HBM is 31.25 GiB out of 32 GiB of physical HBM per chip.
 
 ## 3. Concepts for this track, ordered by prerequisite
 
-Format: concept - supporting extracts - best thing to learn it from (only items I opened; items I found but did not read are marked).
+Rewritten in the second pass. Format: concept - what the sources say - supporting extracts - best thing to learn it from. Only sources that were opened are named. Sections 7.x are the second-pass extracts.
 
-1. **Prefill vs decode.** Prefill processes the whole prompt in parallel and is compute-bound even at batch 1; decode emits one token per step. - S8 (sec 2), S39 (sec 3.1), S45. - Learn from: Sarathi sec 3 for the arithmetic-intensity argument (S39); S45 for a 4-minute picture.
-2. **Why decode is memory-bound; the bandwidth roofline.** Every token reads all (active) weights; speed bound = bandwidth / bytes read. - S45 (140 GB for 70B at 16 bit), S26 (3.35 TB/s / 2.48 GB = ~1350 passes/s), S35, S36 sec 1, S39. - Learn from: S26 "To illustrate the magnitude of the problem" paragraph.
-3. **Weights footprint and tiers of memory.** VRAM vs RAM vs SSD, expert offload for MoE. - S16 (pack sizes), S17, S20 (Table 1, Figure 1, sec 3.1-3.2), S42 (HBM per chip), S43. - Learn from: Strata HOW_IT_WORKS (plain language) then paper sec 2-3 (S17, S20). Quantisation itself belongs to the compression track.
-4. **KV cache and its size.** 2 x hidden x layers x bytes per token; 800 KB/token for OPT-13B. - S8 (sec 3), S18 (KV options table: int8, q4_0, k8v4). - Learn from: S8 sec 3 worked example; lab 8 below.
-5. **Running a model locally: GGUF, threads, offload.** - S1, S2, S4, S5, S6. - Learn from: llama.cpp README quick start and S4's thread advice.
-6. **Static -> continuous batching.** Iteration-level scheduling; a new request waits one iteration, not a whole batch. - S37 (origin), S8 sec 2.2, S45 (clearest 4-minute explanation), S2 (`-cb`, `-np`). - Learn from: S45, then Orca abstract/intro (S37).
-7. **PagedAttention and block tables.** KV cache in fixed-size blocks mapped like virtual memory; copy-on-write for shared prefixes; preemption by recompute or swap. - S8 (sec 3-4), S7, S9 (preemption). Caution: vLLM's own design page for the kernel says it "no longer describes the code used in vLLM today" (S7c, quoted above). - Learn from: S8 figures; the vLLM blog post linked from S7 was not fetched.
-8. **Prefix caching and RadixAttention.** Hash each block with its whole prefix; reuse the longest cached run from the prompt start; radix tree + LRU in SGLang. - S10, S38, S8 sec 4.4, S22 (cache-read price tier). - Learn from: vLLM design/prefix_caching.md (S10).
-9. **Chunked prefill.** Split long prefills so decodes keep running; TTFT-vs-ITL knob `max_num_batched_tokens`. - S39, S9. - Learn from: S9 for the knobs, S39 sec 1/3 for the why.
-10. **Speculative decoding.** Draft cheaply, verify in one pass; output unchanged; gain depends on acceptance and on being memory-bound. - S36, S3, S11, S17 (MTP drafts), S20 sec 3.3, S12 (ITL vs TPOT under speculation). - Learn from: S36 sec 1-3 (original); S11 table for the menu of methods; S20 for a concrete engine.
-11. **Latency/throughput metrics.** TTFT, ITL, TPOT, tokens/s, goodput, SLO attainment. - S12, S40, S18 (TTFT = prompt length / prompt speed). - Learn from: S12 "Understanding the Latency Metrics" and S40 intro.
-12. **Disaggregation of prefill and decode.** Separate GPUs per phase; tunes TTFT/ITL, does not raise throughput (vLLM) vs 7.4x requests (DistServe paper claim). - S13, S40. - Learn from: S13 (short).
-13. **Serving stack: OpenAI-compatible server, metrics endpoint, autoscaling, multi-tenancy.** - S15, S2 (`/metrics`), S12/design metrics, S41, S10 (cache salts), S7 (multi-LoRA). - Learn from: S15 commands then S41 parameters. For multi-tenancy the sources give only cache-salt isolation and the multi-LoRA claim (S7, S10); no end-to-end multi-tenant design was retrieved.
-14. **Cost per million tokens.** Buyer side: S22 price sheet (input, output, cache-read). Seller side: cost per token = GPU-hour price / (tokens per hour at the SLO); S40 ties goodput to "lower cost per query". The formula is my derivation, and no retrieved source gives a GPU-hour price (see Not confirmed). - Learn from: S22 + S40.
-15. **The GPU execution model for kernels.** Kernels, SMs, thread blocks, launch overhead, CUDA graphs, PDL. - S26 (launch numbers), S30 sec 1. - Learn from: S26 (readable by a programmer).
-16. **CUDA -> PTX -> SASS.** PTX = virtual ISA, text; ptxas -> cubin (SASS); fatbinary; JIT. - S31, S32 (sec 5.3-5.6), S33, S34. - Learn from: nvcc guide sec 5 (S32) then cuobjdump sample (S33). The PTX ISA is a reference, not a tutorial.
-17. **Megakernels / persistent kernels.** Fuse a whole forward pass; on-GPU interpreter; paged shared memory; counter-based sync. Limited to the regime where launch gaps matter (small models, batch ~1, fast GPUs). - S26, S27, S30, S28. - Learn from: S26 (13 min), then S30 sec 1 and 6.2 for the compiler view and the honest 1.0-1.7x range.
-18. **Hardware tiers.** H100 HBM bandwidth 3.35 TB/s (S26); TPU v6e 1638 GBps HBM, 32 GB/chip (S42); G4 = RTX PRO 6000 Blackwell on Google Cloud (S43). - Learn from: S42 table.
+**Part A. One request on one machine**
 
-Videos found by title, not read (do not cite as sources): V1 GPU MODE lecture 112 on production megakernels; V2 the vLLM talk by Woosuk Kwon and Xiaoxuan Liu. Ask the owner or retry transcripts later.
+1. **Prefill vs decode.** Prefill processes the whole prompt in parallel and is compute-bound even at batch 1; decode emits one token per step and its arithmetic intensity is over two orders of magnitude lower. - S39 sec 3.1, S8 sec 2, S45, S49 ("matrix-vector" vs "matrix-matrix"). - Learn from: S45 (4 minutes), then Sarathi sec 3 (S39).
+2. **Why decode is memory-bound: the bandwidth roofline.** Each token reads every (active) weight once; time floor = weight bytes / memory bandwidth. - S26 (3.35 TB/s / 2.48 GB = ~1,350 passes/s), P1d ("the latency floor is weights/HBM bandwidth"), S45 (70B at 16 bit = 140 GB per token), S36 sec 1, S46 (Karpathy on bandwidth), S20 (3.5 GB of dense weights per token). - Learn from: the S26 roofline paragraph; lab 1.
+3. **Memory tiers and where the weights live.** VRAM (hundreds of GB/s), RAM (tens of GB/s), SSD; MoE models touch a few experts per token so most weights can sit in the slower tier. - S20/S20b, S17, S16, S42 (TPU v6e HBM 32 GB, 1,638 GB/s). - Learn from: Strata HOW_IT_WORKS (S17), then Strata paper sec 3 (S20).
+4. **KV cache and its size.** 2 x hidden x layers x bytes per token; 800 KB per token for OPT-13B; ~30% of GPU memory in the paper's example. KV can be quantised (FP8 in vLLM, int8/4-bit in Strata). - S8 sec 1 and 3, S54h, S18. - Learn from: S8 sec 3 worked example; lab 5.
+5. **Running a model locally.** GGUF files, thread count = physical cores, GPU offload, measuring pp vs tg. - S1, S2, S4, S5, S6, S23b. - Learn from: llama.cpp README quick start (S1) and S4.
+
+**Part B. Many requests on one server**
+
+6. **Batching: one weight read serves many requests.** - S45, S19 ("read once per window for all of them"), S49 Table 1 (throughput 18,676 -> 31,516 tokens/s as batch goes 1,024 -> 8,192: sub-linear). - Learn from: S45.
+7. **Static -> continuous batching (iteration-level scheduling).** - S37 (origin, Orca), S8 sec 2.2, S45, S2 (`-cb`, `-np`), S54b (vLLM's token-budget loop: the implementation today). - Learn from: S45, then the S54b scheduler paragraph for how it is really coded.
+8. **PagedAttention: KV cache in fixed-size blocks with a block table.** Internal/external fragmentation, allocation on demand, waste bounded by one block per request; 60-80% waste before, under 4% after. - S8, S8b, S55, S54e (block arithmetic). Caution S7c: the kernel walk-through in vLLM's docs is historical. - Learn from: S55 blog (plain language), then S8 sec 3-4.
+9. **Preemption when KV memory runs out.** Free the blocks, recompute later (FCFS or priority). - S9, S54b, S8 sec 4.5 (swap vs recompute, historical). - Learn from: S54b.
+10. **Prefix caching.** Hash each block with all tokens before it; reuse the longest cached run from the start; on by default in vLLM V1; radix tree + LRU in SGLang; priced as "cache read" by API vendors. - S10, S54d, S38, S8 sec 4.4, S22, S19b (Strata follow-up TTFT 2.2-2.4 s -> 0.17-0.22 s). - Learn from: vLLM design/prefix_caching.md (S10).
+11. **Chunked prefill and decode-first scheduling.** - S39, S9, S54c. - Learn from: S9 knobs; S39 for why.
+12. **Speculative decoding.** Draft cheaply, verify in one pass, output distribution unchanged; expected tokens per round (1 - alpha^(gamma+1)) / (1 - alpha); helps when memory-bound and at low to medium load. Variants: draft model, n-gram/prompt lookup, MTP head, EAGLE. - S36, S47, S3, S11, S54g, S17/S20 (MTP, 2.4-3.2 tokens per pass), S12 (ITL vs TPOT). - Learn from: S47 formulas; S11 table; S20 sec 3.3 as a worked engine.
+13. **Latency and throughput metrics.** TTFT, ITL, TPOT, tokens/s, goodput, SLO attainment; names differ between tools. - S12, S40, S18, S54d (metric names). - Learn from: S12 "Understanding the Latency Metrics".
+
+**Part C. A service**
+
+14. **The serving stack.** OpenAI-compatible HTTP server; API server / engine core / GPU worker processes; `/metrics`. - S15, S54b, S2, S54d. - Learn from: S15 commands, then S54b.
+15. **Models bigger than one GPU.** Tensor, pipeline and data parallelism; needs a fast interconnect; all-gather / reduce-scatter traffic. - S54f, S49 (anatomy of tensor-parallel Llama-70B), S60 (a 428B-parameter open-weight MoE). - Learn from: S54f; S49 "Anatomy of a Llama".
+16. **Disaggregated prefill and decode.** - S13, S40. - Learn from: S13.
+17. **Multi-tenancy.** No isolation inside one engine process; prefix-cache timing side channel and `cache_salt`; per-tenant queues, priority bands, fairness vs throughput, backpressure; identity from the gateway; multi-LoRA. - S54i, S10, S56 (flow control), S7. - Learn from: S54i "Multi-Tenant Deployments" and the cache-salting section; S56 flow-control page.
+18. **Routing across replicas.** Cache-aware routing (send a conversation to the replica that holds its KV blocks) traded against load. - S56 (precise prefix-cache routing), S38 (cache-aware scheduling). - Learn from: S56.
+19. **Autoscaling and cold start.** GPU utilisation is a useless signal; scale on in-flight requests, queue depth, KV occupancy or token backlog / prefill throughput; scale to zero; cold-start parts and countermeasures (weight cache, compilation cache, snapshots, sleep mode). - S56, S41 (generic Ray Serve knobs), S54h (sleep mode). - Learn from: S56 autoscaling page.
+20. **Cost per million tokens.** Buyer side: price sheets with input / output / cache-read prices and a priority tier (S22). Seller side: GPU-hour price / tokens per hour at the SLO; goodput ties to cost (S40). Retrieved GPU-hour prices S57, S58; derived worked example in 7.6. - Learn from: 7.6, lab 14.
+
+**Part D. Inference engineering at the GPU level**
+
+21. **The GPU execution model.** Kernel, launch, grid, thread block, warp (32 threads), SM, registers, shared memory vs global memory, occupancy, register spills. - S53 (7.1), S31 (warpgroup), P1c (shared memory 128 KB Ada vs 227 KB H100). - Learn from: S53 chapters 1.2 and 2.3 (NVIDIA's own tutorial text).
+22. **Why many small kernels waste a fast GPU.** Per-launch overhead (S53: fixed cost; S26: 2.1 us on a stream, 1.3 us in a CUDA graph; P1a: 5-10 us host-launched; P1c: 14.6% of inference time; P1e: 280-448 launches per token); the implicit barrier between kernels and stragglers (S26, S30, S53 2.3); memory-load latency after each start. - Learn from: S26 "Separate Kernels Kill the Vibe".
+23. **Partial fixes: kernel fusion, CUDA Graphs, PDL.** Fusion of 2-3 ops (S46, S54a fusions: 1-20% each); CUDA Graphs = define once, replay (S53 4.2), static (S30), keep kernel boundaries (P1a), vLLM default `FULL_AND_PIECEWISE` (S54a); PDL overlaps preambles, needs CC 9.0, opportunistic, whole-grid sync with a newer sentinel-based refinement (S53 4.5, S26). - Learn from: S53 4.2 and 4.5.
+24. **CUDA -> PTX -> SASS.** PTX = text assembly for a virtual GPU; `ptxas` -> cubin (SASS) per `sm_XY`; fatbinary; driver JIT of embedded PTX; `nvcc --ptx`, `-src-in-ptx`, `--keep`, `--resource-usage`, `-Xptxas --verbose --warn-on-spills`; `cuobjdump -ptx -sass`, `nvdisasm -cfg`. - S31, S31b, S32, S32b, S32c, S33, S33c, S34, S53 2.7. - Learn from: nvcc guide sec 5 (S32), then the paired PTX/SASS `add` listing in 7.2 (S33c).
+25. **Reading PTX and SASS.** Statement anatomy (label, `@p` guard, opcode with type suffix, destination first), state spaces (`.reg`, `.global`, `.shared`, `.param`), special registers (`%tid`, `%ctaid`, `%ntid`), virtual vs physical registers, the opcode vocabulary of 7.2. When people do it: register spills in big fused kernels (S51 Makefile flags, S49), instructions with no C++ spelling (S51 inline `fence.proxy.async`, S34), emulating missing hardware features (P1c), tensor-core protocols (`wgmma`, S31; TK wraps WGMMA/TCGEN05, S28). - Learn from: 7.2, lab 9.
+26. **Megakernels.** One persistent kernel for the whole forward pass: an on-GPU interpreter per SM, instructions with load/compute/store sections, warp specialisation (loader / consumer / storer / controller), paged shared memory, counter- or semaphore-based dependencies, schedules built on the CPU. Latency flavour (batch 1, static per-SM queues, S26/S51) vs throughput flavour (batch thousands, global work queue, interleaving, in-kernel multi-GPU communication, S48/S49). Compilers and generators (S30, P1a, P1d, P1e); MoE megakernels (P1b, P1f, P1h); limits (P1d, P1g; S49 "research code"). - Learn from: S26 (13-minute read), then S49, then the code in S51 (`megakernel.cuh`, `controller.cuh`, `demos/latency/instructions.py`).
+27. **Hardware tiers.** H100: 3.35 TB/s HBM (S26), 80 GB (S43); B200: 148 SMs (S26), 180 GB (S57/S58); TPU v6e: 1,638 GB/s, 32 GB per chip (S42); G4 on Google Cloud = RTX PRO 6000 Blackwell (S43), 96 GB per S58's card. Colab-specific facts are in `research/compute.md` (the compute track owns them).
+
+Videos found by title and still unread (do not cite as sources): V1 GPU MODE lecture 112 on production megakernels; V2 the vLLM talk by Woosuk Kwon and Xiaoxuan Liu. The only video transcripts available to this track are S45 and S46.
 
 ## 4. Lab ideas, grounded in retrieved commands
 
-Tier tags use the brief's four names. "Run by the reader" means the command is copied from the cited source; I have not run any of them.
+Tier tags use the brief's four names. Commands are copied from the cited sources; none was run by me. Where a lab's feasibility on the tier is not established by a source, it says so.
 
-1. **Roofline calculator** (`laptop CPU`, pure Python). Reproduce S26's arithmetic (3.35 TB/s / 2.48 GB ~ 1350 forward passes/s; with 7 kernels x 16 layers x 5 us -> ~770/s) and S45's 70B x 2 bytes = 140 GB; then plug in the laptop's own measured bandwidth (reader measures) to predict tokens/s. Then compare with lab 2.
-2. **llama.cpp on the laptop CPU** (`laptop CPU`). Build per S6: `cmake -B build` and `cmake --build build --config Release -j 8`. Run `llama cli -hf ggml-org/Qwen3.5-0.8B-GGUF` and `llama serve -hf ggml-org/Qwen3.5-0.8B-GGUF` (S1). Sweep threads with `llama-bench` (S5; flags `-p`, `-n`, `-t`) and read S4's advice to set threads to physical cores. Expected shape of result: prompt processing (pp) much faster per token than generation (tg).
-3. **Continuous batching on CPU** (`laptop CPU`). Start `llama-server -np 2 --metrics` (S2 options table) and fire two concurrent `curl` requests; read `/metrics` and `/slots` (S2: `llamacpp:requests_processing`, `n_busy_slots_per_decode`). Compare latency with `-np 1`. Mark: S2 states continuous batching is on by default; the effect size on this CPU is for the reader to measure.
-4. **Speculative decoding on CPU** (`laptop CPU`). `llama-server -m <target>.gguf -md <draft>.gguf` (S3 syntax; the page documents `--spec-type` variants). Read the acceptance counters in `/metrics` (S2: `spec_decode_num_accepted_tokens_total`). Pair choice (small draft + larger target from the same family) is the reader's; S3 lists EAGLE-3/DFlash checkpoints only for specific models. A speed-up is not guaranteed on a CPU where compute may already be the limit; S11 says gains are for memory-bound, medium-to-low QPS.
-5. **KV cache calculator** (`laptop CPU`). Use S8's formula (2 x hidden x layers x bytes) for OPT-13B (800 KB/token, 1.6 GB per 2048 tokens) and then for any config.json from a model card; compare with S18's KV option table (int8, k8v4 23% less).
-6. **vLLM serving and benchmarking** (`Colab G4`). `uv pip install vllm` (S7), `vllm serve Qwen/Qwen2.5-1.5B-Instruct` (S15), then `vllm bench serve --backend vllm --model ... --dataset-name sharegpt --num-prompts 10` (S12). Report TTFT, ITL, TPOT using S12's definitions and the `/metrics` endpoint. (Trying vLLM on the laptop CPU is possible per S14 with AVX2 "Limited features"; unverified, so treat as an experiment, tag `laptop CPU`, not guaranteed.)
-7. **Prefix cache A/B** (`Colab G4`). Same vLLM server; send requests sharing a long system prompt with prefix caching on vs off (`enable_prefix_caching=True`, S10; default state in current vLLM was not verified) and compare TTFT. Add a request differing at token 1 to see S10's "every later block recomputed" behaviour.
-8. **Chunked prefill knob** (`Colab G4`). Vary `max_num_batched_tokens` (S9: smaller -> better ITL, larger -> better TTFT) while mixing one long prompt with several short chats.
-9. **PTX/SASS reading** (`Colab G4` if the toolkit is present; if `nvcc` exists on the laptop it can emit PTX without a GPU, not verified). Write a tiny vector add `.cu`; run `nvcc --ptx x.cu` (S32 4.2.2.10), `nvcc -src-in-ptx --generate-line-info --ptx x.cu` (S32 4.2.8.2), build an object and run `cuobjdump -ptx -sass add.o` (S33), then compare PTX `.target` with the SASS arch (S33 sample). Add one `asm("add.s32 %0, %1, %2;" ...)` (S34) and find it in the PTX. Whether `nvcc` is installed on Colab images was not checked.
-10. **Megakernel demo** (`Colab H100`). Follow S27 exactly: install with uv + cu128 torch, `export GPU=H100`, `make` in `demos/low-latency-llama`, then `python megakernels/scripts/generate.py mode=mk prompt="tell me a funny joke about cookies" ntok=100`, and the same with the repo's baseline mode (the README shows only `mode=mk`; other mode names were not read). It targets Llama-3.2-1B batch 1 (S26). Risk: the build needs the ThunderKittens submodule and a specific Python/CUDA stack; unverified on Colab.
-11. **MPK demo** (`Colab H100`). S29: `git clone --recursive --branch mpk https://www.github.com/mirage-project/mirage`, `pip install -e . -v`, `python demo/qwen3/demo.py` then `python demo/qwen3/demo.py --use-mirage` (Qwen3-8B). Compare per-token latency; S30 reports 14.5 -> 12.5 ms on an A100 (not H100; do not expect the same number).
-12. **TPU path** (`Colab TPU v6e`). `uv pip install vllm-tpu` (S15), then `vllm serve` as in lab 6. Whether this works inside a Colab TPU v6e runtime was not checked; S42 gives chip specs for Cloud TPU, not Colab.
-13. **Read-only Strata lab** (no tier; reading). Strata needs a 6 GiB+ GPU or a 16 GiB Mac (S16), so it cannot run on the laptop CPU; its Colab support was not checked and RTX PRO 6000 is not in its hardware table (S16). Use S17/S18/S20 as a case study of tiered memory, MoE offload and speculation. Exercise: check S18's own statement "Time to first token is prompt length divided by prompt speed ... about 4 s at 4K, 25 s at 32K" against its Q2_0 table (32,768 tokens / 2,171 tok/s is about 15 s, not 25 s): a good example of a documented number that does not match the neighbouring table, so the reader should always recompute.
-14. **Cost model** (`laptop CPU`). Using S22 per-million prices and the reader's measured tokens/s from lab 6, compute break-even GPU-hour price against buying API tokens. GPU-hour prices are not in any retrieved source; the reader supplies them.
-15. **Autoscaling toy** (`laptop CPU`). Simulate S41's rule (`target_ongoing_requests`, `min_replicas`, `max_replicas`) against a synthetic arrival curve with a 60 s cold start. S41 does not state LLM cold-start times; the cold start is an assumption of the toy.
+1. **Roofline calculator** (`laptop CPU`, pure Python or in-page JS). Reproduce S26: 3.35 TB/s / 2.48 GB = ~1,350 passes/s; subtract 7 kernels x 16 layers x 5 us -> ~770/s; compare with the chart read-offs (S52: about 480 / 690 / 1,010 on H100). Then P1d's floor formula for other sizes, S45's 70B x 2 bytes = 140 GB, and TPU v6e's 1,638 GB/s (S42). Let the reader plug in bandwidth and model size. Interactive candidate: sliders for weight bytes, bandwidth, kernels per token and stall per kernel.
+2. **llama.cpp on the laptop** (`laptop CPU`). Build per S6 (`cmake -B build`, `cmake --build build --config Release`). Run `llama cli -hf ggml-org/Qwen3.5-0.8B-GGUF` and `llama serve -hf ggml-org/Qwen3.5-0.8B-GGUF` (S1). Benchmark with `llama-bench` (`-p`, `-n`, `-t`; S5) and follow S4 on threads. Expected shape: pp (prompt) tokens/s far above tg (generation) tokens/s.
+3. **Continuous batching on CPU** (`laptop CPU`). `llama-server -np 2 --metrics` vs `-np 1` (S2); two concurrent curl requests; read `llamacpp:requests_processing`, `llamacpp:n_busy_slots_per_decode` and `/slots`.
+4. **Speculative decoding on CPU** (`laptop CPU`). `llama-server -m <target>.gguf -md <draft>.gguf` (S3); read `llamacpp:spec_decode_num_draft_tokens_total` and `llamacpp:spec_decode_num_accepted_tokens_total` (S2) and compute the acceptance rate alpha; compare measured tokens per round with S47's (1 - alpha^(gamma+1)) / (1 - alpha). A speed-up is not guaranteed on a CPU (S11: gains are for memory-bound workloads).
+5. **KV cache calculator** (`laptop CPU`). S8's formula on OPT-13B (800 KB per token, 1.6 GB per 2,048 tokens), then on any `config.json`; then how many 2,048-token requests fit in the ~30% of a 40 GB card (S8), with and without FP8 KV (S54h).
+6. **Continuous-batching simulator** (`laptop CPU`, in-page). Implement S54b's rule exactly: each step hand out at most `max_num_batched_tokens` tokens, decodes first (S54c), prefill chunks with what is left; requests leave when done; KV blocks of 16 tokens (S54e's example value) from a fixed pool; preempt the last-admitted request when blocks run out (S54b). Show TTFT/ITL as the budget changes (S9: small budget -> better ITL, large -> better TTFT) and compare with static batching (S45's 14 of 32 idle slots).
+7. **vLLM serving and benchmarking** (`Colab G4`). `uv pip install vllm` (S7); `vllm serve Qwen/Qwen2.5-1.5B-Instruct` (S15); `vllm bench serve --backend vllm --model ... --dataset-name sharegpt --dataset-path ... --num-prompts 10` (S12). Report TTFT, ITL, TPOT with S12's definitions; watch `vllm:kv_cache_usage_perc` and `vllm:num_requests_running` on `/metrics`.
+8. **Prefix cache A/B and the timing side channel** (`Colab G4`). Same server with `--no-enable-prefix-caching` vs default (S54d: on by default; S10 names the flags). Long shared system prompt, compare TTFT; change the first token and watch every later block recompute (S10). Then reproduce S54i's leak in miniature: time TTFT for a guessed prefix that another "tenant" has or has not sent; then add `"cache_salt"` per tenant and show the signal disappears.
+9. **PTX and SASS reading** (`Colab G4`, or any machine with the CUDA toolkit; a GPU is not needed to compile, not verified on the laptop). Write the same `add` kernel as S33c; `nvcc --ptx add.cu` (S32); `nvcc -src-in-ptx --generate-line-info --ptx add.cu` (S32); `nvcc --resource-usage add.cu -arch sm_80` (S32c); build an object and `cuobjdump -ptx -sass add.o` (S33); compare with the listing in 7.2 line by line; `nvdisasm -cfg` on an extracted cubin (S33c). Then add an `asm("add.s32 %0, %1, %2;" ...)` (S34) and find it in the PTX. Then make a kernel spill: lower `-maxrregcount` (S53 2.3.3.3) with `-Xptxas --warn-on-spills` (S32c) and read the warning. Whether `nvcc` is present in Colab images is not confirmed; a no-toolkit fallback is to read the 7.2 listing on the page.
+10. **CUDA graph vs eager on a tiny model** (`Colab G4`). In vLLM, switch `cudagraph_mode` between `NONE` and the default `FULL_AND_PIECEWISE` (S54a names the knob in `CompilationConfig`; the exact CLI spelling was not retrieved, so check `vllm serve --help`) on a small model at batch 1 and compare TPOT: launch overhead is largest for small models (S30, S54a).
+11. **Megakernel demo** (`Colab H100`). S27: install with uv and the cu128 torch index, `export GPU=H100`, `make` in `demos/low-latency-llama`, then `python megakernels/scripts/generate.py mode=mk prompt="tell me a funny joke about cookies" ntok=100`, and the same with `mode=torch` and `mode=pyvm` (S51) for the baseline and the Python reference interpreter. The model is `meta-llama/Llama-3.2-1B-Instruct` (gated on Hugging Face; needs an accepted licence and token). Risks: needs the ThunderKittens submodule, a matching CUDA toolkit and `sm_90a`; the authors call the code sensitive (S49); the repo was last pushed 2026-05-26 (S61); not verified on Colab. The Makefile has no G4 branch (S51), so do not plan this for `Colab G4`.
+12. **Read the megakernel interpreter** (no tier; reading lab). Walk `megakernel.cuh` (warp roles), `config.cuh` (13 pages, 2 pipeline stages, 20 warps), `controller.cuh` (steps 0-4), `demos/latency/instructions.py` (opcodes 1-7 and their `cost()`), all in `research/inference-src/megakernels-code/`. Exercise: map each opcode to a red box of the kernel-boundary figure (S52).
+13. **Megakernel timeline visualization** (`laptop CPU`, in-page). Rebuild S49's single-SM timeline (loader / consumer / storer / controller tracks, the +0.51 ... +12.38 us events) with a toggle for "no inter-instruction pipelining" (gap 3.4 us vs 10.2 us), and a second view with the kernel-per-operator barrier (S26, S30).
+14. **MPK demo** (`Colab H100`). S29: `git clone --recursive --branch mpk https://www.github.com/mirage-project/mirage`, `pip install -e . -v`, `python demo/qwen3/demo.py`, then `--use-mirage`. S30 reports 14.5 -> 12.5 ms per token on an A100 for Qwen3-8B; expect a different number on H100.
+15. **Cost model** (`laptop CPU`). Re-derive 7.6: tokens/s x 3,600 vs GPU-hour price (S57, S58), then add utilisation (fraction of the day the GPUs are busy) and an SLO derating, and compare with API list prices (S22). Then plug in the reader's own lab-7 numbers for a G4 and the RTX Pro 6000 price (S58).
+16. **Autoscaling toy** (`laptop CPU`). Simulate two policies against a bursty arrival trace with mixed prompt lengths: (a) requests-per-replica target (S41 `target_ongoing_requests`), (b) token backlog / prefill throughput against a TTFT SLO (S56). Show S56's point that an 8,192-token prompt is 16x the prefill work of a 512-token one. Cold-start time is a free parameter of the toy (no source gives a number).
+17. **TPU path** (`Colab TPU v6e`). `uv pip install vllm-tpu` then `vllm serve` (S15). Not verified inside a Colab v6e runtime; `research/compute.md` has the Colab-side facts (one chip, 32 GB).
+18. **Strata case study** (no tier; reading). Strata needs a GPU (6 GiB card or 16 GiB Mac minimum, S16) and cannot run on the laptop CPU. Use S17/S18/S20 to study tiered memory, MoE expert offload and MTP speculation. Exercise: recompute S18's "about 4 s at 4K, 25 s at 32K" from its own Q2_0 row (4,096 / 1,299 = 3.2 s; 32,768 / 2,171 = 15 s; 131,072 / 2,107 = 62 s; 262,144 / 1,304 = 201 s = 3.4 min vs the stated 4.5 min): the prose and the table do not agree, so always recompute.
 
 ## 5. Not confirmed
 
-Things the brief implies or I expected that no retrieved source supports. Chapters must not state these as fact.
+Chapters must not state these as fact. Items the second pass resolved have been removed from this list and are answered in section 7 (prefix caching default, `-Xptxas` flags, SASS reference, megakernel figure values, megakernels beyond batch 1, generate.py modes, GPU-hour prices, LLM autoscaling signals, multi-tenancy patterns, MiniMax open weights, the origin of the Strata slogan, ModelScope listing).
 
-- **"llama.cpp is single-thread / single-request."** Contradicted by S2 (continuous batching, parallel slots). No source calls it single-thread.
-- **"Strata: big AI models on any consumer hardware."** The README tagline is "Run powerful AI on your own computer." (S16). Hardware table lists GPUs and Apple Silicon only. Strata's engine is "written for this one model" per its paper abstract (S20: "an inference engine written for this one model"); the README now lists several models, so the paper (Sept 2026) may be out of date. No comparison against llama.cpp on the same machine was found; S20's "leaves most of the machine idle" is the authors' claim. CPU-only operation is not documented in anything I read (a community entry runs on an Intel iGPU, S16b COMMUNITY_BENCHMARKS line 29-30; not read further).
-- **Colab runtime facts.** Which physical GPU a "Colab G4" or "Colab H100" runtime is, how many TPU chips a "Colab TPU v6e" runtime has, VRAM, and prices/compute-unit rates: S44 says types vary and names none of them. The G4 = RTX PRO 6000 Blackwell mapping is from Google Cloud (S43), not Colab. H100 80 GB is the Cloud A3 name (S43).
-- **GPU-hour prices and a worked cost-per-million-tokens example.** Only buyer-side API prices (S22). No source on GPU rental price, utilisation, or margins.
-- **Autoscaling LLM replicas.** S41 is generic Ray Serve. Nothing retrieved on GPU cold starts, model-load time, or vLLM-specific autoscaling signals (queue depth, KV usage). vLLM's k8s/production-stack docs were downloaded but not read.
-- **Multi-tenancy beyond cache salts and multi-LoRA.** Rate limiting, isolation, fair scheduling: not retrieved. (S10 cache salts and S7 multi-LoRA bullet only.)
-- **Megakernel numbers in figures.** S26 Figure 1 bar values (tokens/s for vLLM, SGLang, megakernel) are images; only the prose ratios were retrieved. The Megakernels repo source (kernels, interpreter) was not read, only its README. The GPU MODE lecture (V1) and later megakernel papers (P1) were not read. "Production megakernel" claims, e.g. support for batch >1, MoE, or serving, are therefore unverified except what S30 says (continuous batching and paged attention are implemented in MPK, one task graph per power-of-two batch size).
-- **When people hand-inspect PTX.** S31 states PTX is meant to facilitate hand-coding performance kernels and S34 documents inline PTX; no retrieved source lists the practical situations (checking vectorised loads, register spills, instruction selection) or shows a worked PTX reading of a real inference kernel. `-Xptxas -v` appears only as "specify options directly to ptxas"; the verbose flag's output was not read. SASS instruction set reference (NVIDIA's separate page) not fetched. The statement in the PTX doc that translation happens "at install time" vs the nvcc doc's run-time JIT is as quoted; the exact relationship should be taken from S32.
-- **PagedAttention in current vLLM code.** S8 describes the 2023 design; vLLM's own docs say the kernel description is historical (S7c). Current block size, default prefix-caching state, and V1 engine architecture were not verified.
-- **FlashAttention-3/FlashInfer/other attention kernels, TensorRT-LLM, SGLang engine docs, Triton Inference Server, Ollama, MLX.** Not opened (S7 README names several in a list; that is the only evidence).
-- **MiniMax.** The homepage claims (S21) were not checked against a model card or weights; whether M4 is open-weight is not stated on the page. No MiniMax model card or paper was opened.
-- **ModelScope and r/LocalLLaMA.** No content retrieved (S24, S25); no claim about what they host or how to use them beyond "named in the chat". Hugging Face: only the listing shell (S23).
-- **Unsloth, ISTA-DASLab GSQ-RCO, Inkling-2-Mini, Qwen3.8-Flash-Next, Qwen4.** They appear in Strata's docs (S16-S18) as model/pack names; I did not open their model cards, so nothing about them is claimed beyond "Strata lists them". The compression track owns GSQ/RCO.
+- **"llama.cpp is the single-thread baseline."** No source says this; S2 documents parallel slots and continuous batching, and the repo describes itself as "LLM inference in C/C++" (S61). The defensible contrast is minimal-setup, any-hardware (S1) vs "high-throughput ... serving engine" (S61, S7). No head-to-head llama.cpp vs vLLM benchmark was retrieved.
+- **Strata vs llama.cpp.** S20's "leaves most of the machine idle most of the time" is the authors' claim; no same-machine comparison was retrieved. CPU-only operation is not documented in what was read; "any consumer hardware" is the repo slogan (S61).
+- **Both YouTube talks (V1, V2).** Transcripts unretrievable; nothing is claimed from them. In particular, whatever "production megakernels" the GPU MODE lecture describes is unknown here; the production claims in this file come from P1c (Baidu, its own claim), P1f (TensorRT-LLM MegaMoE, as described by that paper) and S49 (research code integrated into Tokasaurus).
+- **TensorRT-LLM, DeepGEMM-MegaMoE, FlashMoE, mKernel, NanoFlow, Tokasaurus, FlashInfer, KTransformers, TokenSpeed.** Named inside retrieved sources (P1f, P1h, S49, S60); none of their own pages or papers was opened. Say "according to <paper>" or do not mention them.
+- **Megakernel numbers.** S52 values are read off a chart by eye. Launch-overhead figures differ by setup (1.3-2.1 us, 5-10 us, about 2 us average) and must not be merged. No megakernel result on the reader's tiers (Colab H100 runtime, G4) was retrieved or measured. The P1 papers were read at abstract + introduction depth only, except where a quote says otherwise; their evaluation sections were not checked.
+- **PDL "coarseness" today.** S26 (May 2025) calls PDL synchronisation very coarse; the CUDA 13.5 guide documents a sentinel-based fine-grained variant (S53 4.5.2). Whether that removes the stalls Hazy measured is not established by any retrieved source.
+- **Where register spills go.** S53 says "global memory", S32c "local memory", S31b "memory". Not reconciled; quote the source used.
+- **A worked PTX reading of a real inference kernel.** Not found. The retrieved evidence for hand-inspection is indirect (build flags and inline `asm` in S51, P1c's statement, S49's mention of spills). The only fully annotated PTX/SASS pair is NVIDIA's `add` sample (S33c), and the PTX-to-SASS opcode correspondence in 7.2 is my reading.
+- **`nvcc` on Colab images and on the laptop without a GPU.** Not checked.
+- **PagedAttention details in current vLLM.** Default `block_size`, the current attention kernels and how blocks are addressed inside FlashAttention/FlashInfer backends were not read (S7c: the old kernel doc is historical). S54e's 16 is an example value.
+- **Cold-start durations, real utilisation, margins.** No source gives model-load times or the utilisation real services achieve; the cost example in 7.6 is a derived floor.
+- **Price pages.** S57/S58 are list prices on 2026-12-10; RunPod's flattened text does not make the billing mode of each card certain. Google Cloud's pricing page text copy (`gcp-gpu-pricing.txt`) contains no H100 or G4 price (JavaScript-rendered table), so no Google price is quoted.
+- **Colab runtime facts** (which GPU "G4"/"H100" is, CU rates, availability). Owned by `research/compute.md`; this track only notes Google Cloud's naming (S43) and must defer to that file.
+- **MiniMax.** M4 claims (2.74T total / 66B active) are homepage text only (S21); no M4 weights repo appears in the Hugging Face org listing (S60). The `minimax-community` licence text and the sparse-attention paper (arXiv 2606.13392) were not read. Hardware needed to serve M3 was not retrieved (the vLLM recipe page was not opened).
+- **The timing side-channel paper** (arXiv 2411.18191) is cited by vLLM's security page; not opened, so the "ROC AUC of 0.99 at 8 tokens" figure is vLLM's summary.
+- **ModelScope beyond the API JSON** (how to download, the SDK, what the 55,784 counter includes) and **r/LocalLLaMA** (any content): not retrieved.
+- **Unsloth, ISTA-DASLab GSQ-RCO, Inkling-2-Mini, Qwen3.8-Flash-Next, Qwen4, Hy4-Flash.** Appear in Strata's docs as model/pack names; their model cards were not opened by this track. The compression track owns GSQ/RCO.
 - **Engram, harness topics.** Outside this track.
-- **YouTube transcripts for the megakernel and vLLM talks.** HTTP 429 from YouTube on three attempts; see MISSING.md.
 
 ## 6. Additional extracts (chapter-writing pass, 2026-12-10)
 
@@ -1609,3 +1663,952 @@ Added while writing the chapters. Each quote was checked by script against the l
 > first token 2.2 to 2.4 s became 0.17 to 0.22 s at 2,500 tokens
 
 -> Establishes: Strata reports that keeping a conversation in a cache slot cut time to first token on a follow-up request (measured on an RTX A4000 16 GB with Inkling-2-Mini SQ-15, --parallel 2; see the quoted block). This is a cache-slot routing fix, not a general number.
+
+## 7. Audit and deepening pass (second pass, 2026-12-10)
+
+Everything in this section was added by the second pass. Each blockquote was checked by script against the local copy named in its heading (whitespace-insensitive substring match; see the audit log in 7.0). "Establishes" lines are my reading. Chart read-offs are marked as such: they are estimates from an image, not text.
+
+### 7.0 Audit log
+
+- **Quote check.** All 141 blockquotes of sections 2 and 6 were matched by script against the local source copies. 141 of 141 are verbatim (after removing transcript timestamps and Markdown line-continuation `>` marks). No quote had to be corrected. After the second pass the file holds 289 blockquotes; all 289 match their local source (the matcher ignores whitespace, transcript timestamps, line-break hyphens and the heading-anchor glyph NVIDIA's HTML puts after section titles). Lines inside code fences in section 7 were matched line by line as well, except the three condensed table rows in S54a, which are marked as condensed.
+- **"Establishes" lines corrected in place** (the quotes were right, the gloss was stale): S16 (the phrase "Big AI models on any consumer hardware" is the GitHub repository description, see S61), S26 (figure values now read from the image, see S52), S33 (the SASS Instruction Set Reference is section 4 of the same NVIDIA page and was in the local copy all along, see S33c).
+- **Files that had been downloaded but never read, now read and quoted:** the eight megakernel papers (P1a-P1h), the Megakernels source files (S51), the two Hazy throughput posts (S48, S49), the ThunderMLA post (S50), the CUDA Programming Guide chapters (S53), further vLLM docs (S54), the 2023 vLLM blog (S55), llm-d docs (S56), Lambda and RunPod price pages (S57, S58).
+- **Newly retrieved:** ModelScope listing through its JSON API (S59), MiniMax model cards on Hugging Face (S60), GitHub API repository descriptions (S61).
+- **Still not retrievable:** both YouTube transcripts (HTTP 429 on the caption endpoint with the default, android, ios, tv, web_safari and mweb clients, with pauses); r/LocalLLaMA (HTTP 403 on old.reddit.com HTML and RSS); the Chrome browser extension was not connected, so the browser route was not available. See MISSING.md.
+
+### 7.1 GPU execution model, from NVIDIA's CUDA Programming Guide v13.5 (S53)
+
+Local copies: `research/inference-src/cudapg-programming-model.txt`, `cudapg-writing-cuda-kernels.txt`, `cudapg-cuda-graphs.txt`, `cudapg-programmatic-dependent-launch.txt`, `cudapg-nvcc.txt`. Section numbers are the guide's own.
+
+**S53 - 1.2 Programming Model (kernel, launch)**
+
+> The code an application executes on the GPU is referred to as device code, and a function that is invoked for execution on the GPU is, for historical reasons, called a kernel. The act of starting a kernel running is called launching the kernel. A kernel launch can be thought of as starting many threads executing the kernel code in parallel on the GPU.
+
+-> Establishes: NVIDIA's definition of "kernel" and "launch". A megakernel is one launch that does the work usually spread over many launches.
+
+**S53 - 1.2 Programming Model (SM)**
+
+> For the purposes of CUDA programming, the GPU can be considered to be a collection of Streaming Multiprocessors (SMs) which are organized into groups called Graphics Processing Clusters (GPCs). Each SM contains a local register file, a unified data cache, and a number of functional units that perform computations. The unified data cache provides the physical resources for shared memory and L1 cache.
+
+-> Establishes: The hardware picture a programmer needs: a GPU is many SMs; each SM has registers, a data cache (which also is the shared memory), and compute units.
+
+**S53 - 1.2.2.1 Thread Blocks and Grids**
+
+> When an application launches a kernel, it does so with many threads, often millions of threads. These threads are organized into blocks. A block of threads is referred to, perhaps unsurprisingly, as a thread block. Thread blocks are organized into a grid.
+
+-> Establishes: kernel launch = grid of thread blocks.
+
+**S53 - 1.2.2.1 (block to SM)**
+
+> All threads of a thread block are executed in a single SM. This allows threads within a thread block to communicate and synchronize with each other efficiently. Threads within a thread block all have access to the on-chip shared memory, which can be used for exchanging information between threads of a thread block.
+
+-> Establishes: one thread block lives on one SM and shares that SM's shared memory. This is why the Hazy megakernel talks about "each SM" running an interpreter: it launches one persistent block per SM.
+
+**S53 - 1.2.2.2 Warps and SIMT**
+
+> Within a thread block, threads are organized into groups of 32 threads called warps. A warp executes the kernel code in a Single-Instruction Multiple-Threads (SIMT) paradigm.
+
+-> Establishes: warp = 32 threads. (PTX adds "warpgroup" = 4 warps, S31.)
+
+**S53 - 2.3 Writing SIMT Kernels (scheduling)**
+
+> Once the kernel is launched, the scheduler assigns thread blocks to SMs. The details of which thread blocks are scheduled to execute on which SMs cannot be controlled or queried by the application and no ordering guarantees are made by the scheduler, so programs cannot rely on a specific scheduling order or scheme for correct execution.
+
+-> Establishes: with ordinary kernels the application does not choose which SM runs what. A megakernel takes that decision back by scheduling instructions per SM itself (S26, S49).
+
+**S53 - 2.3 (stragglers, in NVIDIA's words)**
+
+> If at some point no SM has the capacity to accept another thread block, the scheduler will wait until the SMs complete previously assigned thread blocks. Once this happens, SMs are free to accept more work, and the scheduler assigns thread blocks to them.
+
+-> Establishes: the waves in which blocks are placed on SMs; the tail of the last wave is the "straggler" problem S26 describes (512 blocks on 148 SMs).
+
+**S53 - 2.3 Shared memory**
+
+> Shared memory is a memory space that is accessible by all threads in a thread block. It is physically located on each SM and uses the same physical resource as the L1 cache, the unified data cache. The data in shared memory persists throughout the kernel execution. Shared memory can be considered a user-managed scratchpad for use during kernel execution. While small in size compared to global memory, because shared memory is located on each SM, the bandwidth is higher and the latency is lower than accessing global memory.
+
+-> Establishes: shared memory = small, fast, per-SM scratchpad; global memory = the big, slow one (HBM). Megakernels page this scratchpad (S26: 13 pages of 16 KiB).
+
+**S53 - 2.3.3.3 Registers and spilling**
+
+> When compiling C++ code, NVCC allows the developer to specify a maximum number of registers to be used by a kernel via the -maxrregcount option. Using this option to reduce the number of registers a kernel can use may result in more thread blocks being scheduled on the SM concurrently, but may also result in more register spilling. Register spilling means that values currently stored on-chip in registers must be written out to global memory and then read back later to make space for other values.
+
+-> Establishes: what a register spill is and why kernel authors watch for it. (NB: this passage says spills go to "global memory"; the ptxas option text in S32c says "spilled to local memory" and the PTX ISA, S31b, says "spilled to memory". Quote whichever source you cite; do not merge them.)
+
+**S53 - 2.3 Occupancy**
+
+> The occupancy of a CUDA kernel is the ratio of the number of active warps to the maximum number of active warps supported by the SM.
+
+-> Establishes: definition of occupancy.
+
+**S53 - 4.2 CUDA Graphs**
+
+> CUDA Graphs present another model for work submission in CUDA. A graph is a series of operations such as kernel launches, data movement, etc., connected by dependencies. A graph is defined separately from its execution. This allows a graph to be defined once and then launched repeatedly. Separating the definition of a graph from its execution enables a number of optimizations: first, CPU launch costs are reduced compared to streams, because much of the setup is done in advance; second, presenting the whole workflow to CUDA enables optimizations which might not be possible with the piecewise work submission mechanism of streams.
+
+-> Establishes: NVIDIA's definition of a CUDA graph: define once, launch repeatedly, lower CPU launch cost.
+
+**S53 - 4.2 CUDA Graphs (why launches cost)**
+
+> when you place a kernel into a stream, the host driver performs a sequence of operations in preparation for the execution of the kernel on the GPU. These operations, necessary for setting up and launching the kernel, are an overhead cost which must be paid for each kernel that is issued. For a GPU kernel with a short execution time, this overhead cost can be a significant fraction of the overall end-to-end execution time.
+
+-> Establishes: per-launch overhead is a fixed cost, so it dominates when kernels are short. This is NVIDIA stating the premise of the megakernel argument.
+
+**S53 - 4.2 (stages)**
+
+> Work submission using graphs is separated into three distinct stages: definition, instantiation, and execution.
+
+-> Establishes: the three stages; a captured graph is replayed, which is why it is "largely static" (S30).
+
+**S53 - 4.5.1 Programmatic Dependent Launch, Background**
+
+> Even if secondary_kernel is dependent on primary_kernel, there is some potential for concurrent execution. For example, almost all the kernels have some sort of preamble section during which tasks such as zeroing buffers or loading constant values are performed.
+
+-> Establishes: the idea of PDL: the next kernel's preamble can overlap the previous kernel's tail.
+
+**S53 - 4.5.1**
+
+> Note that concurrent launch also allows us to hide the launch latency of secondary_kernel behind the execution of primary_kernel.
+
+-> Establishes: PDL also hides launch latency.
+
+**S53 - 4.5.1 / 4.5.2**
+
+> These APIs require at least compute capability 9.0 to provide overlapping execution.
+
+-> Establishes: PDL overlap needs compute capability 9.0 (Hopper) or newer.
+
+**S53 - 4.5.2 API (verbatim code)**
+
+```
+__global__ void primary_kernel() {
+ // Initial work that should finish before starting secondary kernel
+ // Trigger the secondary kernel
+ cudaTriggerProgrammaticLaunchCompletion();
+ // Work that can coincide with the secondary kernel
+}
+__global__ void secondary_kernel()
+{
+ // Independent work
+ // Will block until all primary kernels the secondary kernel is dependent on have completed and flushed results to global memory
+ cudaGridDependencySynchronize();
+ // Dependent work
+}
+```
+
+-> Establishes: the two PDL calls. `cudaGridDependencySynchronize()` blocks until ALL primary kernels have completed: this whole-grid granularity is what S26 calls "very coarse".
+
+**S53 - 4.5.2 (not guaranteed)**
+
+> Please note that these methods provide the opportunity for the primary and secondary kernels to execute concurrently, however this behavior is opportunistic and not guaranteed to lead to concurrent kernel execution.
+
+-> Establishes: PDL overlap is opportunistic.
+
+**S53 - 4.5.2 (fine-grained variant)**
+
+> When fine-grained synchronization is used to do so, the secondary kernel is still launched with Programmatic Dependent Launch and still calls cudaGridDependencySynchronize, but it checks the produced data for a sentinel value before that call. It can therefore consume each part of the data as soon as that part is written, before it calls cudaGridDependencySynchronize, instead of waiting for the entire primary grid.
+
+-> Establishes: CUDA 13.5 documents a finer-grained scheme (sentinel values) on top of PDL. This post-dates the May 2025 Hazy post's complaint; a chapter should say PDL "was" coarse in that post and that NVIDIA now documents a sentinel-based refinement, without claiming it closes the gap (no measurement retrieved).
+
+### 7.2 CUDA to PTX to SASS, deepened (S32c, S33c, S53)
+
+**S53 - 2.7 NVCC chapter of the Programming Guide**
+
+> The GPU compiler compiles the C/C++ device code to PTX assembly code. The GPU compiler is run for each virtual machine instruction set architecture (e.g. compute_90) specified in the compilation command line.
+
+-> Establishes: stage 1, C++ to PTX, per virtual architecture.
+
+**S53 - 2.7**
+
+> Individual PTX code is then passed to the ptxas tool, which generates Cubin for the target hardware ISAs. The hardware ISA is identified by its SM version.
+
+-> Establishes: stage 2, PTX to cubin via `ptxas`, per `sm_XY`.
+
+**S53 - 2.7**
+
+> nvcc drives offline compilation of CUDA code, in contrast to online or Just-in-Time (JIT) compilation driven by the CUDA runtime compiler nvrtc.
+
+-> Establishes: nvcc = offline; nvrtc = runtime compiler. (Driver-side JIT of embedded PTX is S32 5.6.1.)
+
+**S53 - 2.7.3.1 (verbatim command list)**
+
+```
+nvcc --list-gpu-code # list all supported real GPU architectures
+nvcc --list-gpu-arch # list all supported virtual GPU architectures
+nvcc example.cu -arch=compute_<XY> # e.g. -arch=compute_80 for NVIDIA Ampere GPUs and later
+ # PTX-only, GPU forward compatible
+nvcc example.cu -arch=sm_<XY> # e.g. -arch=sm_80 for NVIDIA Ampere GPUs and later
+ # PTX and Cubin, GPU forward compatible
+nvcc example.cu -arch=native # automatically detects and generates Cubin for the current GPU
+ # no PTX, no GPU forward compatibility
+```
+
+-> Establishes: what each `-arch` form puts in the binary (PTX only / PTX + cubin / cubin only). Useful table for the PTX chapter.
+
+**S32c - nvcc guide, 4.2.9.1 Ptxas Options** (`research/inference-src/nvcc.txt`)
+
+> 4.2.9.1.27. --verbose (-v) Enable verbose mode which prints code generation statistics.
+
+> 4.2.9.1.32. --warn-on-spills (-warn-spills) Warning if registers are spilled to local memory.
+
+> 4.2.9.1.31. --warn-on-local-memory-usage (-warn-lmem-usage) Warning if local memory is used.
+
+-> Establishes: resolves the first pass's open item on `-Xptxas -v`: the flags exist and are documented. `-Xptxas --verbose` prints code-generation statistics; `--warn-on-spills` warns when registers spill.
+
+**S32c - nvcc guide, 8.4 Printing Code Generation Statistics (verbatim)**
+
+```
+$ nvcc --resource-usage acos.cu -arch sm_80
+ptxas info    : 1536 bytes gmem
+ptxas info    : Compiling entry function 'acos_main' for 'sm_80'
+ptxas info    : Function properties for acos_main
+    0 bytes stack frame, 0 bytes spill stores, 0 bytes spill loads
+ptxas info    : Used 6 registers, 1536 bytes smem, 32 bytes cmem[0]
+```
+
+-> Establishes: NVIDIA's own sample of what the statistics look like: registers used, shared memory (smem), constant memory (cmem), spill stores/loads. This is the first thing a kernel author reads before opening the PTX.
+
+**S32c - nvcc guide, 8.2**
+
+> Option --keep makes nvcc store these intermediate files in the current directory or in the directory specified by --keep-dir instead, with names as described in Supported Phases.
+
+-> Establishes: `--keep` keeps the intermediate files (including the .ptx) of a normal build.
+
+**S33c - CUDA Binary Utilities, 2.1.1: the same function as SASS and as PTX** (`research/inference-src/cuobjdump.txt`, lines 80-190; hex-encoding comment columns and the trailing NOP padding omitted here, nothing else changed)
+
+SASS (native code for `sm_100`) as printed by `cuobjdump -ptx -sass add.o`:
+
+```
+             Function : _Z3addPfS_S_
+     .headerflags    @"EF_CUDA_SM100 EF_CUDA_VIRTUAL_SM(EF_CUDA_SM100)"
+     /*0000*/                   LDC R1, c[0x0][0x37c] ;
+     /*0010*/                   S2R R9, SR_TID.X ;
+     /*0020*/                   S2UR UR6, SR_CTAID.X ;
+     /*0030*/                   LDCU.64 UR4, c[0x0][0x358] ;
+     /*0040*/                   LDC R0, c[0x0][0x360] ;
+     /*0050*/                   LDC.64 R2, c[0x0][0x380] ;
+     /*0060*/                   LDC.64 R4, c[0x0][0x388] ;
+     /*0070*/                   IMAD R9, R0, UR6, R9 ;
+     /*0080*/                   LDC.64 R6, c[0x0][0x390] ;
+     /*0090*/                   IMAD.WIDE R2, R9, 0x4, R2 ;
+     /*00a0*/                   LDG.E R2, desc[UR4][R2.64] ;
+     /*00b0*/                   IMAD.WIDE R4, R9, 0x4, R4 ;
+     /*00c0*/                   LDG.E R5, desc[UR4][R4.64] ;
+     /*00d0*/                   IMAD.WIDE R6, R9, 0x4, R6 ;
+     /*00e0*/                   FADD R9, R2, R5 ;
+     /*00f0*/                   STG.E desc[UR4][R6.64], R9 ;
+     /*0100*/                   EXIT ;
+     /*0110*/                   BRA 0x110;
+```
+
+PTX for the same function, from the same sample output:
+
+```
+.version 8.8
+.target sm_100
+.address_size 64
+//
+.visible .entry _Z3addPfS_S_(
+.param .u64 .ptr .align 1 _Z3addPfS_S__param_0,
+.param .u64 .ptr .align 1 _Z3addPfS_S__param_1,
+.param .u64 .ptr .align 1 _Z3addPfS_S__param_2
+)
+{
+.reg .b32 %r<5>;
+.reg .f32 %f<4>;
+.reg .b64 %rd<11>;
+ld.param.u64 %rd1, [_Z3addPfS_S__param_0];
+ld.param.u64 %rd2, [_Z3addPfS_S__param_1];
+ld.param.u64 %rd3, [_Z3addPfS_S__param_2];
+cvta.to.global.u64 %rd4, %rd3;
+cvta.to.global.u64 %rd5, %rd2;
+cvta.to.global.u64 %rd6, %rd1;
+mov.u32 %r1, %tid.x;
+mov.u32 %r2, %ctaid.x;
+mov.u32 %r3, %ntid.x;
+mad.lo.s32 %r4, %r2, %r3, %r1;
+mul.wide.s32 %rd7, %r4, 4;
+add.s64 %rd8, %rd6, %rd7;
+ld.global.f32 %f1, [%rd8];
+add.s64 %rd9, %rd5, %rd7;
+ld.global.f32 %f2, [%rd9];
+add.f32 %f3, %f1, %f2;
+add.s64 %rd10, %rd4, %rd7;
+st.global.f32 [%rd10], %f3;
+ret;
+}
+```
+
+-> Establishes: a complete, NVIDIA-published PTX/SASS pair for one tiny kernel (`add(float*, float*, float*)`, mangled `_Z3addPfS_S_`). This is the best worked example for the "how to read PTX" chapter. Reading it (my gloss, line by line from the two listings): the index is `ctaid.x * ntid.x + tid.x` (`mad.lo.s32`; in SASS `IMAD R9, R0, UR6, R9`), it is scaled by 4 bytes (`mul.wide.s32 ..., 4`; SASS `IMAD.WIDE ..., 0x4, ...`), two floats are loaded from global memory (`ld.global.f32`; SASS `LDG.E`), added (`add.f32`; SASS `FADD`) and stored (`st.global.f32`; SASS `STG.E`). PTX uses unlimited virtual registers (`%r<5>`, `%f<4>`, `%rd<11>`); SASS uses physical ones (`R0`..`R9`, uniform `UR4`, `UR6`). The mapping of opcodes is my reading of the two listings side by side; NVIDIA prints them together but does not annotate the correspondence.
+
+**S33c - CUDA Binary Utilities, 4. Instruction Set Reference** (same file, from line 747)
+
+> This section contains instruction set reference for NVIDIA® GPU architectures.
+
+> The Turing architecture (Compute Capability 7.5) have the following instruction set format: (instruction) (destination) (source1), (source2) ... Valid destination and source locations include: RX for registers URX for uniform registers SRX for special system-controlled registers PX for predicate registers c[X][Y] for constant memory
+
+-> Establishes: the SASS reference exists, is on the same page (section 4), and gives the operand notation: `RX` registers, `URX` uniform registers, `SRX` special registers, `PX` predicates, `c[X][Y]` constant memory. The page has four tables: Turing, "NVIDIA Ampere GPU and Ada", Hopper, and "Blackwell and Rubin".
+
+Opcode meanings needed to read the sample above, from the Hopper and "Blackwell and Rubin" tables (each is an opcode cell followed by its description cell; copied pairwise):
+
+| Opcode | NVIDIA's description |
+|---|---|
+| `LDC` | Load Constant |
+| `LDCU` | Load a Value from Constant Memory into a Uniform Register |
+| `S2R` | Move Special Register to Register |
+| `S2UR` | Move Special Register to Uniform Register |
+| `IMAD` | Integer Multiply And Add |
+| `LDG` | Load from Global Memory |
+| `STG` | Store to Global Memory |
+| `FADD` | FP32 Add |
+| `EXIT` | Exit Program |
+| `BRA` | Relative Branch |
+| `NOP` | No Operation |
+| `HMMA` | Matrix Multiply and Accumulate |
+| `LDGSTS` | Asynchronous Global to Shared Memcopy |
+| `LDS` / `STS` | Load within Shared Memory Window / Store to Shared Memory |
+| `UTMALDG` | Tensor Load from Global to Shared Memory |
+| `UTCHMMA` (Blackwell and Rubin table) | Uniform Matrix Multiply and Accumulate |
+
+-> Establishes: enough vocabulary to read a SASS dump of an inference kernel: `LDG`/`STG` are global-memory traffic (the bandwidth-bound part), `LDGSTS` and `UTMALDG` are the asynchronous global-to-shared copies that pipelines are built from, `HMMA`/`UTCHMMA` are the tensor-core matmuls. The table gives one-line descriptions only; operand semantics and timing are not documented there.
+
+**S33c - nvdisasm features**
+
+> nvdisasm is capable of generating control flow of CUDA assembly in the format of DOT graph description language.
+
+```
+nvdisasm -cfg a.cubin | dot -ocfg.png -Tpng
+```
+
+-> Establishes: `nvdisasm -cfg` draws a kernel's control-flow graph; the same section lists "Register life range information (-plr)" and "Source line information (-g / -gi / -gp)".
+
+**S51 - when people hand-inspect PTX: evidence from a real inference kernel build** (`research/inference-src/megakernels-code/demos_low-latency-llama_Makefile.txt`, Hazy Megakernels repo, `demos/low-latency-llama/Makefile`)
+
+> NVCCFLAGS=-DNDEBUG -Xcompiler=-fPIE --expt-extended-lambda --expt-relaxed-constexpr -Xcompiler=-Wno-psabi -Xcompiler=-fno-strict-aliasing --use_fast_math -forward-unknown-to-host-compiler -O3 -Xnvlink=--verbose -Xptxas=--verbose -Xptxas=--warn-on-spills -std=c++20 -x cu -lrt -lpthread -ldl -lcuda -lcudadevrt -lcudart_static -lcublas -lineinfo
+
+-> Establishes: a primary example of the practice. The megakernel's own build passes `-Xptxas=--verbose -Xptxas=--warn-on-spills` (the two ptxas options documented in S32c), i.e. its authors watch register use and spills on every build. Together with S49 ("our megakernel still has register spills and other low-level problems") this is the retrieved evidence for "when people look below C++": register pressure in very large fused kernels.
+
+**S51 - inline PTX in the megakernel source** (`megakernels-code/include_megakernel.cuh.txt`)
+
+> asm volatile("fence.proxy.async.shared::cta;\n" ::: "memory");
+
+> asm volatile("trap;");
+
+-> Establishes: the megakernel interpreter itself contains hand-written PTX (`fence.proxy.async`, the instruction S31 9.7.17 lists as part of the async-proxy protocol, and `trap`). Inline PTX (S34) is used where CUDA C++ has no spelling for the instruction.
+
+**P1c - Ada-MK (arXiv 2605.11581), Sec 1** (`papers/inf-2605.11581.txt`)
+
+> the Ada architecture natively lacks TMA hardware support, requiring PTX assembly and hand-crafted software pipelines to emulate asynchronous data movement; its on-chip shared memory is only half that of the H100 (128 KB vs. 227 KB)
+
+-> Establishes: a second retrieved case of hand-written PTX in production inference work: on Ada-generation GPUs (L20) the authors write PTX to emulate asynchronous copies that Hopper has in hardware. Also gives shared-memory sizes per SM as these authors state them: 128 KB (Ada) vs 227 KB (H100).
+
+### 7.3 Megakernels, deepened
+
+#### S52 Figure 1 of the Hazy "No Bubbles" post, read from the image
+
+Local copy: `research/inference-src/hazy-result.png` (the post's `/static/posts/2025-05-27-no-bubbles/result.png`). Title on the chart: "Llama-1B (BF16) Batch-Size 1, Decoding Throughput"; y axis "Fwd/s" (forward passes per second); x axis GPU.
+
+| GPU | vLLM | SGLang | Megakernel |
+|---|---|---|---|
+| H100 | about 480 | about 690 | about 1,010 |
+| B200 | about 415 | about 975 | about 1,495 |
+
+-> Establishes: the chart values, as **read off the bars by eye** (gridlines every 200; error of perhaps +/-15). They are consistent with the post's prose: 1,010/480 = 2.1 ("almost 2.5x" in the prose is generous), 1,010/690 = 1.46 ("over 1.5x" is slightly generous), 1,495/415 = 3.6 ("over 3.5x"), 1,495/975 = 1.53; under 1 ms on H100 (1/1,010 s = 0.99 ms) and "under 680 microseconds" on B200 (1/1,495 s = 0.67 ms). Against S26's own roofline of ~1,350 passes/s on H100, 1,010 is 75%, matching the "78% of memory bandwidth" claim to within read-off error. A chapter may plot these values only if it labels them "read from the published chart".
+
+`research/inference-src/hazy-kernel_boundaries.png` is the post's Figure 2: one Llama-1B block drawn as Input -> RMS Norm -> QKV Matmul -> RoPE -> Attention -> O Proj -> + -> RMS Norm -> Up Proj / Gate Proj -> SiLU -> Down Proj -> +, with red boxes marking example kernel boundaries (RMS Norm; QKV Matmul; RoPE; Attention; O Proj with the residual add; RMS Norm; Up Proj; Gate Proj; SiLU; Down Proj with the residual add). A site visualization can redraw this from the description.
+
+#### S26b further passages from the same post (`hazy-nobubbles.txt`)
+
+> As we described earlier, decoding a single sequence with Llama-1B is a purely memory-bound workload: our performance depends on being able to always be loading weights from GPU global memory.
+
+-> Establishes: the workload class the first megakernel targets.
+
+> Taken together, these form the "memory pipeline bubbles" our title references – and they represent a key reason that we're not always loading from memory.
+
+-> Establishes: the term "pipeline bubble" = a period in which the SM is not loading from memory because of a kernel boundary.
+
+> Traditional kernel fusion generally merges just two or three operations together. In contrast, we need to fuse about a hundred.
+
+-> Establishes: the difference between ordinary kernel fusion (S46, S54 fusions) and a megakernel is scale: 2-3 ops vs ~100.
+
+> The reason why a megakernel lets us solve this problem is that we can pipeline memory loads across instructions: our interpreter will start loading the model weights for an instruction as soon as it can, even if a previous instruction is still finishing up (e.g. storing out its results to global memory).
+
+-> Establishes: the mechanism that actually buys the speed: cross-instruction pipelining of weight loads.
+
+> In a naive implementation using PDL, one must await completing the whole hidden state before beginning the down projection matrix multiply. We instead produce and consume the intermediate state in four chunks, each with their own counter. This way, an instruction for the down projection only needs to wait for its input chunk to finish.
+
+-> Establishes: a concrete example of fine-grained dependency (four chunks, four counters) that a kernel boundary cannot express.
+
+> 80 microseconds are on setup and various other overheads (e.g. passing instruction barriers, marking pages as complete, etc.)
+
+-> Establishes: the fifth item of the B200 breakdown (the first pass's gloss mentioned it without the quote). The five items as the post gives them: 250 + 200 + 30 + 40 + 80 = 600 microseconds.
+
+#### S51 Megakernels source (HazyResearch/Megakernels, files fetched from raw.githubusercontent.com into `research/inference-src/megakernels-code/`)
+
+Read: `include/megakernel.cuh`, `include/config.cuh`, `include/controller/controller.cuh`, `megakernels/instructions.py`, `megakernels/demos/latency/instructions.py`, `megakernels/scheduler.py` (function list), `megakernels/dispatch.py`, `megakernels/scripts/generate.py` (mode switch), `demos/low-latency-llama/Makefile`. Not read line by line: the per-instruction `.cu` files, loader/storer/consumer headers (not downloaded).
+
+**S51 - include/config.cuh (default_config)**
+
+> static constexpr int INSTRUCTION_PIPELINE_STAGES = 2;
+
+> static constexpr int INSTRUCTION_WIDTH = 32; // 128 bytes per instruction.
+
+> // One controller warp, one load warp, one store warp, and one mma warp. static constexpr int NUM_CONSUMER_WARPS = 16; static constexpr int NUM_WARPS = 4 + NUM_CONSUMER_WARPS;
+
+> static constexpr int PAGE_SIZE = 16384; static constexpr int NUM_PAGES = DYNAMIC_SHARED_MEMORY / PAGE_SIZE; static_assert(NUM_PAGES == 13, "NUM_PAGES must be 13");
+
+> static constexpr int CONSUMER_REGISTERS = 104; static constexpr int NON_CONSUMER_REGISTERS = 64;
+
+-> Establishes: the interpreter's shape, from code: an instruction is 32 ints (128 bytes); the instruction pipeline is 2 stages deep (the next instruction is set up while the current one runs); each SM's block has 20 warps = 16 "consumer" warps that compute plus 4 specialised warps; shared memory is cut into 13 pages of 16,384 bytes (matches the post's "13 16KiB pages"); consumer warps get 104 registers per thread and the others 64.
+
+**S51 - include/megakernel.cuh (warp specialisation, verbatim excerpt)**
+
+```
+    if (kittens::warpid() < config::NUM_CONSUMER_WARPS) {
+        kittens::warpgroup::increase_registers<config::CONSUMER_REGISTERS>();
+        ::megakernel::consumer::main_loop<config, globals, ops...>(g, mks);
+    } else {
+        kittens::warpgroup::decrease_registers<config::NON_CONSUMER_REGISTERS>();
+        switch (kittens::warpgroup::warpid()) {
+        case 0:
+            ::megakernel::loader::main_loop<config, globals, ops...>(g, mks);
+            break;
+        case 1:
+            ::megakernel::storer::main_loop<config, globals, ops...>(g, mks);
+            break;
+        case 2:
+            ::megakernel::launcher::main_loop<config, globals, ops...>(g, mks);
+            break;
+        case 3:
+            ::megakernel::controller::main_loop<config, globals, ops...>(g,
+                                                                         mks);
+            break;
+```
+
+-> Establishes: "warp specialisation" in code: inside one thread block, warps take fixed roles (consumer, loader, storer, launcher, controller), each running its own loop for the life of the kernel. The loader pulls weights from global memory, consumers compute, the storer writes results, the controller fetches and decodes instructions.
+
+**S51 - include/megakernel.cuh (the kernel entry)**
+
+> __launch_bounds__(config::NUM_THREADS, 1) __cluster_dims__(config::CLUSTER_BLOCKS) __global__ void mk(const __grid_constant__ globals g) {
+
+-> Establishes: the whole model runs inside one `__global__` function `mk`, templated on the list of instruction types (`ops...`). `__launch_bounds__(NUM_THREADS, 1)` asks for one block per SM.
+
+**S51 - include/controller/controller.cuh (controller loop comments, in order)**
+
+> // Step 0. if the slot was used in the previous iteration, wait for the // previous instruction to complete & invalidate its semaphores
+
+> // Step 1. Load instructions (no semaphores used)
+
+> // Step 2. Establish physical page order
+
+> // Step 3. Construct semaphores
+
+> // Step 4. Let the rest of the world know that next instruction is // ready to roll!
+
+-> Establishes: the fetch-decode loop of the on-GPU interpreter: fetch the instruction, remap shared-memory pages from the previous instruction, build semaphores, signal the other warps. This is the "controller" row of the timeline in S49.
+
+**S51 - megakernels/demos/latency/instructions.py (opcodes)**
+
+The file defines one Python dataclass per instruction with a fixed opcode: `LayerNorm_QKV_MatVecRopeAppend` (opcode 1), `PartialAttention` (2), `AttentionReduction` (3), `O_ProjResidual` (4), `LayerNormDoubleMatVecSiLU` (5), `DownProjResidual` (6), `RMS_LM_Head` (7); `NoOp` is opcode 0 in `megakernels/instructions.py`. Docstring of the first:
+
+> attention: layernorm + qkv matvec + rope on q and k + append k and v to kv cache
+
+-> Establishes: the seven instructions of S26 exist as opcodes 1-7, and the first one also appends K and V to the KV cache. Each instruction class has a `cost()` method (e.g. blocks x block size x hidden size) that the Python scheduler uses to balance SM queues.
+
+**S51 - megakernels/scheduler.py and scripts/generate.py**
+
+The scheduler file defines `assign_dag_to_sms`, `round_robin_assign_to_sms`, `zig_zag_assign_to_sms`, `wave_assign_to_sms` and `pool_assign_to_sms`. `generate.py` switches on `config.mode`:
+
+```
+    match config.mode:
+        case "torch":
+            gen = PyTorchGenerator(model)
+        case "pyvm":
+            interpreter = make_pyvm_interpreter(config.setting)
+            gen = PyVM_Generator(model, interpreter, schedule)
+        case "mk":
+            interpreter = make_mk_interpreter(config.setting, config.mk_dir)
+```
+
+-> Establishes: resolves the first pass's open question about other modes. Three modes: `torch` (plain PyTorch), `pyvm` (a Python interpreter that executes the same instruction schedule, useful as a readable reference), `mk` (the CUDA megakernel). `megakernels/dispatch.py` maps two settings, `"latency"` and `"throughput"`, to their own schedule builders and interpreters. Default model in the script is `meta-llama/Llama-3.2-1B-Instruct`; an `l8` helper selects `meta-llama/Llama-3.1-8B-Instruct`.
+
+**S51 - Makefile GPU targets (verbatim)**
+
+```
+ifeq ($(GPU),4090)
+NVCCFLAGS+= -DKITTENS_4090 -arch=sm_89
+else ifeq ($(GPU),A100)
+NVCCFLAGS+= -DKITTENS_A100 -arch=sm_80
+else ifeq ($(GPU),H100)
+NVCCFLAGS+= -DKITTENS_HOPPER -arch=sm_90a
+else
+NVCCFLAGS+= -DKITTENS_HOPPER -DKITTENS_BLACKWELL -arch=sm_100a
+endif
+```
+
+-> Establishes: the Makefile has branches for `4090` (sm_89) and `A100` (sm_80) besides `H100` (sm_90a) and the default (sm_100a), although the README (S27) lists only H100 and B200. There is no branch for the RTX PRO 6000 Blackwell that Google Cloud's G4 uses (S43); whether the default `sm_100a` build runs on it is not confirmed. Whether the 4090/A100 branches still build is not confirmed either (the README does not mention them).
+
+#### S50 ThunderMLA (Hazy Research, 2025-03-04): where the megakernel idea first appears
+
+URL https://hazyresearch.stanford.edu/blog/2025-03-04-thundermla, local `research/inference-src/hazy-thundermla.txt`.
+
+> ThunderMLA is a completely fused "megakernel" for decode that's 20-35% faster than DeepSeek's FlashMLA on diverse workloads.
+
+> With 4 new tokens, FlashMLA runs in 52 us on an SXM H100, achieving just 144 TFLOPS and 1199 GB/s (out of the 939 TFLOPS / 3300 GB/s advertised by NVIDIA).
+
+> Instead of launching separate kernels, we fuse them into a single "megakernel," and then pass this megakernel its instructions at runtime through an instruction tensor, which in turn can dramatically modify its behavior. Within the megakernel, GPU SMs read from this instruction tensor, decide what work to perform next, and then execute it.
+
+-> Establishes: the earliest Hazy use of "megakernel" (attention decode only), the instruction-tensor idea, and a concrete utilisation number: a good attention kernel on an H100 used 144 of 939 TFLOPS and 1,199 of 3,300 GB/s on a small decode workload.
+
+#### S48/S49 Hazy throughput megakernel (2025-09-28): tensor-parallel Llama-70B on 8 H100s
+
+S48 intro post "How Many Llamas Can Dance in the Span of a Kernel?" https://hazyresearch.stanford.edu/blog/2025-09-28-tp-llama-intro (`hazy-2025-09-28-tp-llama-intro.txt`); S49 main post "We Bought the Whole GPU, So We're Damn Well Going to Use the Whole GPU" https://hazyresearch.stanford.edu/blog/2025-09-28-tp-llama-main (`hazy-2025-09-28-tp-llama-main.txt`, 24 min read). Authors Spector, Juravsky, Sul, Lim, Dugan, Arora, Ré.
+
+**S48 - what the second megakernel handles**
+
+> Today, we're excited to release code for a throughput-focused, tensor-parallel, Llama-70B megakernel, and have integrated it into a state-of-the-art inference engine.
+
+> 8-GPU tensor parallel, 16-bit inference. Arbitrary batch sizes. Mixed prefill + decode. Paged KV caching. Overlapped compute + inter-GPU communication. CPU-side pipelining to hide batch scheduling costs.
+
+-> Establishes: megakernels are no longer batch-1 only. This is the answer to the first pass's "production megakernel claims are unverified": batching, mixed prefill and decode, paged KV cache and multi-GPU are all implemented in the released research code.
+
+**S49 - TLDR and honesty note**
+
+> When integrated into the Tokasaurus inference engine, our megakernel can outperform SGLang by >22% on end-to-end throughput (measured as time to finish 65,536 prompts from the ShareGPT benchmark). We're releasing the code here; please be warned that this really is research code; it is sensitive to compiler versions, GPU setup, and sometimes even being looked at the wrong way, and we have no intention whatsoever of supporting it.
+
+-> Establishes: headline (+22% vs SGLang end to end) and the authors' own warning that this is unsupported research code.
+
+**S49 - Table 4 (verbatim rows)**
+
+```
+System | Input Throughput (Tokens/s) | Output Throughput (Tokens/s) | Total Throughput (Tokens/s) |
+SGLang | 11,783 | 7,387 | 19,170 |
+Megakernel | 14,425 | 9,043 | 23,468 |
+```
+
+-> Establishes: Llama-70B, 8 x H100, 65,536 ShareGPT prompts: SGLang 19,170 total tokens/s, megakernel 23,468 (ratio 1.224). These are the only absolute large-model, multi-GPU throughput numbers in this file, and they feed the cost example in section 7.6. The chart `hazy-tp-results.png` ("Llama-70B Throughput on 64k ShareGPT Prompts") shows the same six values.
+
+**S49 - why throughput is a different problem**
+
+> With large-batch Llama-70B inference, our workload is much more heterogeneous. Large portions of it (e.g. matrix multiplies, attention prefill) are compute-bound. Other parts (e.g. attention decode, RMS norm) are still bottlenecked by global memory bandwidth. Additionally, by distributing our model across multiple GPUs, we now need to perform cross-GPU communication that throttles the NVLink connections between devices. By running these components sequentially, we've paid for the whole GPU, but are only using little bits and pieces of it at a time.
+
+-> Establishes: at large batch the goal changes from "never stop loading weights" to "use tensor cores, memory bandwidth and NVLink at the same time".
+
+**S48 - the three kinds of overlap and what each replaces**
+
+> Intra-SM overlapping. Traditional systems use CUDA Graphs to minimize kernel launch overhead and keep the SMs busy. You trace your computation graph once, then replay it with new inputs. In our megakernel approach, we simply eliminate all kernel launches—we explicitly schedule when each warp performs each operation, overlapping memory transfers with computation.
+
+> Cross-SM overlapping. When you need producer-consumer patterns across different SMs, traditional approaches use sequential kernels, which leads to stragglers while each kernel finishes execution. Our megakernel handles this through dynamically scheduled instruction assignments.
+
+> Cross-GPU overlapping. Multi-GPU systems traditionally use CUDA streams to overlap communication with computation. While one stream runs NCCL allreduce, another processes the next layer. This requires the CPU scheduler to carefully manage dependencies and timing. In our approach, we issue remote loads and stores directly from within the kernel.
+
+-> Establishes: a three-row table for a chapter: level (within SM / across SMs / across GPUs), conventional tool (CUDA Graphs / sequential kernels / CUDA streams + NCCL), megakernel replacement (warp-level scheduling / instruction queue / in-kernel remote loads and stores).
+
+**S48 - why an interpreter is affordable**
+
+> What makes this possible is that our instructions are really big, operating at the granularity of dozens of microseconds, which helps amortize the modest overhead of the interpreter.
+
+-> Establishes: the interpreter overhead is amortised because each instruction is tens of microseconds of work.
+
+**S49 - instruction definition**
+
+> Each instruction specifies a unit of work that would traditionally be performed by a thread block, e.g. compute an output tile for a matrix multiplication. Furthermore, each instruction is organized into dedicated sections, e.g. a load function that reads from global memory, a compute function, and a store function that writes out results.
+
+-> Establishes: instruction = one thread block's worth of work, with load / compute / store sections.
+
+**S49 - latency vs throughput instruction sets**
+
+> Most of our instructions for low-latency centered around matrix-vector multiplication, rather than the matrix-matrix multiplications we do here.
+
+> For example, our QKV matrix-vector product fused the RMS norm into its beginning, saving an instruction boundary, but performing identical RMS computations over a hundred times. When focusing on throughput, this recomputation is not worth it.
+
+-> Establishes: batch 1 is matrix x vector (memory-bound); a batch is matrix x matrix (compute-bound, tensor cores). The latency kernel even recomputes the RMS norm over a hundred times to avoid a memory round trip, which makes sense only when memory traffic, not arithmetic, is the limit.
+
+**S49 - measured transition between two instructions (profile, single SM)**
+
+> In this ablated profile, the store must finish, instruction be torn down, next instruction set up, and memory loaded, before matrix multiplies can begin again. Whereas with instruction pipelining enabled, the extra gap between consecutive matrix multiply stages is just 3.4 microseconds, without the pipeline, this gap jumps to 10.2 microseconds -- meaning this optimization alone reduces runtime by over 7% on these instructions.
+
+-> Establishes: a measured bubble: 10.2 microseconds between matmul stages without inter-instruction pipelining vs 3.4 with it. The post's timeline table (same file, lines 101-149) gives event-by-event timings over about 12 microseconds (loader issues loads, controller sets up the next instruction at +3.23 us, storer releases pages at +9.09 and +10.18 us); a visualization can be built from that table.
+
+**S49 - Table 1, pipelining ablation (verbatim)**
+
+```
+Batch size | Best config | Best config minus pipelining | % Difference |
+1024 | 18,676 | 18,201 | 2.5% |
+2048 | 26,388 | 24,641 | 6.6% |
+4096 | 29,214 | 28,426 | 2.7% |
+8192 | 31,516 | 29,607 | 6.1% |
+```
+
+-> Establishes: decode tokens/s on 8 H100s for a short test workload at batch 1,024 to 8,192, and that pipelining is worth 2.5-6.6%. Also a clean illustration of throughput saturating with batch size: 18,676 -> 26,388 -> 29,214 -> 31,516 tokens/s for 1x, 2x, 4x, 8x the batch. The workload is the authors' toy ("Prefill "tell me a funny joke about cookies", 30 decode tokens"), not a serving trace.
+
+**S49 - global work queue**
+
+> When an SM needs to fetch a new instruction to run, it atomically increments a global instruction counter that keeps track of the next instruction to be assigned. This approach is automatically robust to jitter in the execution across different SMs; if one SM is slow to finish its instruction relative to others, it will simply delay its request for new work, allowing other SMs to pick up the slack. This solution wasn't possible for our low-latency megakernel, because the runtime of each instruction was so fast that the latency of this atomic increment would be prohibitive.
+
+**S49 - Table 2 (verbatim; the first row is printed in the source with the columns apparently swapped)**
+
+```
+Batch size | Best config | Best config without GWQ | % Difference |
+1024 | 18,320 | 18,676 | -1.9% |
+2048 | 26,388 | 25,518 | 3.3% |
+4096 | 29,214 | 27,372 | 6.3% |
+8192 | 31,516 | 27,033 | 14.2% |
+```
+
+-> Establishes: dynamic work stealing (one atomic counter) beats static per-SM queues by 14.2% at batch 8,192 and loses slightly at batch 1,024. Static scheduling for latency, dynamic for throughput.
+
+**S49 - Table 3, interleaving ablation (verbatim)**
+
+```
+Batch size | Best config | Best config minus interleaving | % Difference |
+1024 | 18,676 | 18,663 | 0.1% |
+2048 | 26,388 | 26,388 | 0.0% |
+4096 | 29,214 | 28,520 | 2.4% |
+8192 | 31,516 | 29,492 | 6.4% |
+```
+
+-> Establishes: letting different SMs run different instruction types at the same moment (memory-bound RMS norm beside compute-bound matmul) is worth 6.4% at batch 8,192 and nothing at small batch.
+
+**S49 - CPU side and remaining problems**
+
+> To evaluate our megakernel, we integrated it into Tokasaurus, which helps schedule batches of prefill and decode, alongside KV pages. This also allows us to schedule megakernel instructions on the CPU while the previous batch is running on the GPUs; with 64 threads generating instructions in C++, we generally find >90% CPU idle time.
+
+> Our scheduling heuristics are quite simple, our instructions frequently stall on synchronizations that could likely be hidden better, and our megakernel still has register spills and other low-level problems.
+
+> a key challenge of writing megakernels is that there is tremendous complexity in both designing these custom instruction sets, and coordinating (and especially debugging) synchronization patterns across GPUs.
+
+-> Establishes: the engine (batching, KV pages) stays on the CPU and feeds the kernel an instruction schedule per batch; the authors list register spills and synchronisation stalls as open problems and name complexity and debugging as the main cost of the approach.
+
+**S49 - design trade stated with a number**
+
+> When using 8 GPUs, this reduces the network traffic by a factor of 8, which makes it much easier to hide the cost of communication cost by overlapping it with matrix multiplications. Note that the downside of this approach is it reduces the maximum batch size by about 15%, because replicating the O projection weights consumes an additional 9 GB of memory per GPU.
+
+-> Establishes: an example of a systems trade: replicate one weight matrix on every GPU (9 GB each, about 15% less batch) to cut inter-GPU traffic 8x.
+
+#### P1 The 2026 megakernel papers (all eight PDFs downloaded to `papers/inf-<id>.pdf`; abstract and first page of the introduction read for each; bodies not read unless a section is cited)
+
+**P1a - Event Tensor, arXiv 2604.13327v2 (CMU, SJTU, NVIDIA and others; "Proceedings of the 9 th MLSys Conference, Bellevue, WA, USA, 2026")**
+
+> Recent megakernel techniques fuse multiple operators into a single persistent kernel to eliminate launch gaps and expose inter-kernel parallelism, but struggle to handle dynamic shapes and data-dependent computation in real workloads. We present Event Tensor, a unified compiler abstraction for dynamic megakernels.
+
+> Each kernel launch typically incurs 5–10 µs of latency, while the fastest kernels may complete in 2 µs, making the launch overhead dominant.
+
+> However, CUDA Graphs preserve kernel boundaries and thus cannot expose inter-kernel parallelism.
+
+-> Establishes: a compiler line of work (dynamic shapes, data-dependent control such as MoE routing); a second, independent launch-cost figure (5-10 us per launch when launched from the host, vs Hazy's 2.1 us on a stream / 1.3 us in a CUDA graph for a dummy kernel on H100: different measurement setups, do not average them); and the crisp statement of what CUDA Graphs cannot do.
+
+**P1b - Perseus, "Eliminating Hidden Serialization in Multi-Node Megakernel Communication", arXiv 2605.00686 (Cornell)**
+
+> Recent megakernel designs for Mixture-of-Experts (MoE) inference fuse expert computation with fine-grained, GPUinitiated communication into a single persistent GPU kernel, and outperform collective-based MoE on a single node by overlapping data transfer with compute at tile granularity. This benefit does not carry over cleanly to multi-node inference, where experts span many nodes connected by an RDMA fabric. Communication-bound MoE models regress by up to 10× on 8 nodes, and the regression worsens with node count.
+
+-> Establishes: MoE megakernels exist and work within one node; across nodes they can regress up to 10x until the network signalling is fixed (the paper's contribution, "up to 10.3× end-to-end speedup" on proxy-based transports per its abstract).
+
+**P1c - Ada-MK, arXiv 2605.11581 (Baidu)**
+
+> Yet every token generated during the decode phase triggers thousands of kernel launches, and kernel launch overhead alone can account for 14.6% of end-toend inference time.
+
+> Profiling Qwen2.51.5B with Nsight Systems under TensorRT-LLM reveals that kernel launch overhead accounts for approximately 14.6% of end-to-end inference time (1,655,550 launches consuming ∼3.3 s).
+
+> On an NVIDIA L20, Ada-MK improves single-batch throughput by up to 23.6% over vanilla TensorRT-LLM and 50.2% over vLLM, achieving positive gains across all tested scenarios—the first industrial deployment of MegaKernel in a commercial online advertising system.
+
+> MegaKernel achieves single-launch persistent computation through Persistent Kernels, constructs producer– consumer pipelines via Warp Specialization, and overlaps computation with memory access through TMA and asynchronous I/O [9].
+
+-> Establishes: (1) a measured launch-overhead share on a small model: 1,655,550 launches taking about 3.3 s = 14.6% of inference time (about 2 us per launch by division; my arithmetic); (2) a claimed production deployment (advertising, 1-5 ms latency budget per the introduction) on a mid-range GPU (L20), with gains of up to 23.6% over TensorRT-LLM and 50.2% over vLLM at batch 1; (3) a one-sentence definition of the three ingredients: persistent kernel, warp specialisation, asynchronous memory movement. The text extraction drops a hyphen/space in "end-toend" and "Qwen2.51.5B" (Qwen2.5-1.5B); quote as extracted or re-read the PDF page.
+
+**P1d - AutoMegaKernel, arXiv 2606.09682 (RightNow AI)**
+
+> Single-stream LLM decode is bandwidth-bound: each token streams the whole weight set through the SMs once, so the latency floor is weights/HBM bandwidth. Standard execution launches one kernel per operator and round-trips activations through HBM between every op.
+
+> It trails cuBLAS on the training-class A100/H100, where the harness localizes the crossSM-sync bottleneck, the honest boundary, which we disclose rather than hide.
+
+> The optimized bf16 GEMV reaches ≈460 GB/s (63% of measured peak) versus a cuBLAS ceiling of ≈90%; we report the gap plainly.
+
+-> Establishes: the cleanest one-line statement of the roofline (latency floor = weight bytes / HBM bandwidth), and a negative result worth teaching: an automatically generated megakernel beat CUDA-graphed cuBLAS on inference-class GPUs (L4 up to 1.33x, L40S 1.25-1.27x, per the abstract, in a W8A16-vs-bf16 comparison on random weights) but lost on A100/H100. Megakernels are not automatically faster.
+
+**P1e - ForgeMegakernel, arXiv 2609.12379 (Tsinghua and others)**
+
+> On an H100 GPU, this approach requires 280–448 kernel launches per decoded token. Each kernel launch incurs startup and retirement overhead, making the decoding step take 1.06–1.45× than a single persistent-kernel execution that transfers the same number of bytes. Moreover, in the 280-launch case, 158 launches execute small RMSNorm, RoPE, or KV-store kernels. These kernels induce memory transfer of intermediate values between HBM and shared memory, which accounts for one-fifth of the per-token decoding latency.
+
+> The generated megakernels achieved 50.5–85.9% MBU and geometric mean speedups of 1.21× over SGLang 0.5.18 and 1.54× over a megakernel compiler under identical configurations.
+
+> Handwritten implementations [11, 12], built on optimized operators and tile-based programming languages [13–15], achieve 74–78% of H100 memory bandwidth. However, these implementations lack reusability: each targets a single model, and adapting it to a different model requires weeks of specialist effort.
+
+-> Establishes: counts for a chapter: 280-448 kernel launches per decoded token in vLLM/SGLang-style engines on H100 (this paper's measurement), 158 of 280 being tiny norm/RoPE/KV-store kernels; the metric MBU (memory bandwidth utilisation); megakernels generated by coding agents with a test oracle reaching 50.5-85.9% MBU and 1.21x over SGLang 0.5.18 (geometric mean, 14 decode operations, models 0.6B-13B).
+
+**P1f - MegaFlux, arXiv 2610.00671 (Princeton, NVIDIA)**
+
+> MegaFlux extends TensorRT-LLM’s CuTeDSL MegaMoE forward kernel and introduces a new backward MoE megakernel.
+
+> Integrated into vLLM for DeepSeek-V4-Pro prefill, MegaFlux delivers 1.13–1.26× median end-to-end speedups over fixed placement.
+
+-> Establishes: by autumn 2026 an MoE megakernel ("MegaMoE", written in CuTeDSL) ships inside NVIDIA's TensorRT-LLM according to this paper, and megakernels are being integrated into vLLM for MoE layers. (vLLM's README, S7, independently lists "Optimized GEMM/MoE kernels ... using CUTLASS, TRTLLM-GEN, CuTeDSL".) "TensorRT-LLM ships MegaMoE" rests on this paper's sentence; TensorRT-LLM's own docs were not opened.
+
+**P1g - "One Megakernel is Not Enough", arXiv 2610.35336 (NVIDIA)**
+
+> A megakernel is a large monolithic kernel that fuses multiple kernels/operators into a single persistent kernel. We show that the best configuration is a composition of multiple megakernels with no overlapping conventional graph component, or a fully conventional graph.
+
+> Existing megakernel designs usually fuse the decode phase and leave prefill to conventional execution or out of scope.
+
+> Qwen3-TTS [6] needs four up to batch 32 and none from batch 48, where the same cuts make it slower.
+
+-> Establishes: a compact definition; the observation that megakernels usually cover decode only; and evidence that the right number of megakernels depends on batch size (four at batch <= 32, zero from batch 48 for one model). Fusion boundaries are a tuning decision, not a rule.
+
+**P1h - Weave, arXiv 2611.27765 (SJTU and others)**
+
+> Under expert parallelism (EP), state-of-the-art systems fuse each MoE layer into a persistent megakernel for high performance.
+
+> under EP8 over DeepGEMM-MegaMoE, it speeds up the MoE layer by 1.30× geomean and up to 1.97× on SM103, and by 1.24× geomean and up to 1.72× on SM90
+
+-> Establishes: by November 2026 a paper describes per-layer MoE megakernels as the state of the art under expert parallelism and competes on warp-level scheduling inside them.
+
+**Reading of P1 as a whole (mine):** the megakernel idea moved in about 18 months from a hand-written batch-1 demo (S26, May 2025) to (a) compilers and generators (MPK S30, Event Tensor, AutoMegaKernel, ForgeMegakernel), (b) throughput and multi-GPU (S49), (c) MoE layers inside production engines (P1f, P1h, by those papers' account), (d) reported industrial use at small scale (P1c). Reported gains are modest and regime-dependent: 1.0-1.7x (S30), about 1.2x (S49, P1e), up to about 1.5x at batch 1 on small models (S26, P1c), and sometimes below 1 (P1d on A100/H100, P1g at large batch).
+
+#### S54a vLLM's own position: CUDA graphs and small fusions, not a megakernel (`vllm-design_cuda_graphs.md`, `vllm-design_fusions.md`)
+
+> `FULL_AND_PIECEWISE` — (default mode) full CUDA Graph for uniform decode, piecewise CUDA Graphs for others; generally the most performant setting, especially for low latency with small models or MoEs, but also requires the most memory and takes the longest to capture.
+
+> In this document, we refer to pure decode (`max_query_len=1`) or speculative decode (`max_query_len =1+num_spec_tokens`) as **uniform decode** batches, and the opposite would be **non-uniform** batches (i.e., prefill or mixed prefill-decode batches).
+
+-> Establishes: current vLLM replays a full CUDA graph for decode-only batches and piecewise graphs otherwise (default). CUDA graphs cost memory and capture time at startup.
+
+> vLLM applies a set of kernel/operator fusions at compile time (via custom [`torch.compile`](torch_compile.md) Inductor passes) to separate optimizations from model definitions and avoid breaking layer abstractions in model code.
+
+Rows from the Quick Reference table (verbatim cells: fusion, fused operations, default, E2E speedup):
+
+```
+| AllReduce + RMSNorm | All-reduce → RMSNorm (+residual_add) (→ quant) | O2 (Hopper/Blackwell + TP > 1) | 5-20% |
+| QK Norm + RoPE      | Q/K RMSNorm → rotary embedding                 | Off by default                 | 2-3%  |
+| RMSNorm + Quant     | RMSNorm (+residual add) → FP8/FP4 quant        | O1 (conditional)               | 1-4%  |
+```
+
+(Cells copied from the table; link markup and the flag, Fullgraph and num_tokens columns omitted.)
+
+> Speedup depends heavily on the exact model, batch size, and hardware.
+
+-> Establishes: the mainstream engine fuses two or three operators at a time and reports 1-20% end-to-end per fusion. This is the "traditional kernel fusion" S26b contrasts with fusing about a hundred operations.
+
+### 7.4 Serving as a SaaS: current vLLM engine facts (S54, S55)
+
+**S55 - vLLM launch blog, 2023-06-20** (https://vllm.ai/blog/2023-06-20-vllm, linked from the README as blog.vllm.ai/2023/06/20/vllm.html; `vllm-blog-2023.txt`)
+
+> We find that existing systems waste 60% – 80% of memory due to fragmentation and over-reservation.
+
+> Because the blocks do not need to be contiguous in memory, we can manage the keys and values in a more flexible way as in OS’s virtual memory: one can think of blocks as pages, tokens as bytes, and sequences as processes. The contiguous logical blocks of a sequence are mapped to non-contiguous physical blocks via a block table. The physical blocks are allocated on demand as new tokens are generated.
+
+> In PagedAttention, memory waste only happens in the last block of a sequence. In practice, this results in near-optimal memory usage, with a mere waste of under 4%.
+
+> To ensure safe sharing, PagedAttention keeps track of the reference counts of the physical blocks and implements the Copy-on-Write mechanism.
+
+> In our experiments, vLLM achieves up to 24x higher throughput compared to HF and up to 3.5x higher throughput than TGI.
+
+-> Establishes: the plain-language version of S8: 60-80% waste before, under 4% after; block table; reference counts and copy-on-write; 24x vs Hugging Face Transformers and 3.5x vs TGI in 2023 (LLaMA-7B on A10G, LLaMA-13B on A100 40 GB, ShareGPT lengths). Historical numbers; baselines have changed since.
+
+**S54b - design/arch_overview.md: processes and the scheduler**
+
+> The API server process handles HTTP requests (e.g., the OpenAI-compatible API), performs input processing (tokenization, multi-modal data loading), and streams results back to clients. It communicates with the engine core process(es) via ZMQ sockets.
+
+> The engine core process runs the scheduler, manages KV cache, and coordinates model execution across GPU workers. It runs a busy loop that continuously schedules requests and dispatches work to the GPU workers.
+
+> Each GPU is managed by a dedicated worker process. The worker process loads model weights, executes forward passes, and manages GPU memory.
+
+-> Establishes: the three process kinds in vLLM V1: API server (HTTP, tokenisation, streaming), engine core (scheduler + KV cache manager, a busy loop), one worker per GPU.
+
+> The scheduler is **token-budget-based**: each step, it fills a budget of `max_num_batched_tokens` across both running and waiting requests. There are no separate prefill and decode phases. Each request tracks how many of its tokens have been computed, and the scheduler assigns it tokens to close the gap. This single loop handles chunked prefill, prefix caching and speculative decoding.
+
+-> Establishes: how continuous batching is implemented today: one loop, one token budget per step, prefill and decode mixed. This is the best single paragraph for a continuous-batching simulator: each request has "tokens computed so far" and "tokens needed"; every step hands out at most `max_num_batched_tokens`.
+
+> - **FCFS** (default): requests are scheduled first-come, first-served. When the KV cache is exhausted, the last-admitted running request is preempted. - **Priority**: requests carry an integer `priority` field. When the KV cache is exhausted, the running request with the lowest priority (highest `priority` value, then latest arrival time) is preempted.
+
+> 3. When re-admitted, it is recomputed rather than swapped back from CPU memory. Prefix caching or a KV connector can restore part of its progress immediately.
+
+-> Establishes: scheduling policies (`--scheduling-policy`: FCFS default, or priority) and that preemption today means free the blocks and recompute; swapping to CPU (S8 sec 4.5) is no longer what the engine does.
+
+**S54c - configuration/optimization.md: chunked prefill default and memory sizing**
+
+> In V1, **chunked prefill is enabled by default whenever possible**. With chunked prefill enabled, the scheduling policy prioritizes decode requests. It batches all pending decode requests before scheduling any prefill operations.
+
+> On CUDA and ROCm, vLLM sizes the KV cache from the memory actually free after CUDA graph capture and warmup (the extensible KV cache, `--enable-extensible-kv-cache`). It keeps the transient memory it measured free, plus a safety margin, so `gpu_memory_utilization` defaults to 1.0 there and doesn't need tuning to avoid out-of-memory errors.
+
+-> Establishes: decode-first scheduling with chunked prefill on by default; the KV cache gets all GPU memory left after weights, graphs and warm-up (so "the GPU is full" at idle is normal for a vLLM server).
+
+**S54d - design/metrics.md: prefix caching is on by default in V1** (resolves a first-pass open item)
+
+> In V1, with prefix caching being better (zero over head) and therefore on by default, the preemption and recompute strategy should work better.
+
+-> Establishes: prefix caching is on by default in the V1 engine, per vLLM's metrics design doc. The APC feature page (S10) still says "Set `enable_prefix_caching=True` in vLLM engine to enable APC"; the server flag pair `--enable-prefix-caching` / `--no-enable-prefix-caching` appears in the same page. For the A/B lab, turn it off explicitly with `--no-enable-prefix-caching` instead of relying on a default.
+
+Metric names seen in `vllm-design_metrics.md` / `vllm-usage_metrics.md` (names only, copied): `vllm:time_to_first_token_seconds`, `vllm:inter_token_latency_seconds`, `vllm:request_time_per_output_token_seconds`, `vllm:request_queue_time_seconds`, `vllm:request_prefill_time_seconds`, `vllm:request_decode_time_seconds`, `vllm:num_requests_running`, `vllm:kv_cache_usage_perc`, `vllm:prefix_cache_queries`, `vllm:prefix_cache_hits`, `vllm:request_num_preemptions`, `vllm:spec_decode_num_draft_tokens`, `vllm:spec_decode_num_accepted_tokens`. (`vllm:num_requests_waiting` is named in the llm-d doc, S56.)
+
+**S54e - design/hybrid_kv_cache_manager.md: block arithmetic**
+
+> 3. **block size**: number of tokens inside a block
+
+> Assume `block_size` 16, sliding window size 32, request length 112, then for the above example model, we need to allocate 11 blocks (0-6 for full, 7-8 for sw group 1, 9-10 for sw group 2).
+
+-> Establishes: a block holds `block_size` tokens; the doc's worked example uses 16 (112 tokens -> 7 full-attention blocks). It is an example value in the doc, not a statement of the default.
+
+**S54f - serving/parallelism_scaling.md: how a model too big for one GPU is split**
+
+> - **Single-node multi-GPU using tensor parallel inference:** if the model is too large for a single GPU but fits on a single node with multiple GPUs, use *tensor parallelism*. For example, set `tensor_parallel_size=4` when using a node with 4 GPUs.
+
+> if the GPUs on the node do not have NVLINK interconnect (e.g. L40S), leverage pipeline parallelism instead of tensor parallelism
+
+-> Establishes: tensor parallelism (split each layer across GPUs, needs a fast interconnect), pipeline parallelism (split along layers), and data parallelism (replicas; `--data-parallel-size`, arch_overview). Flag: `vllm serve ... --tensor-parallel-size 4`.
+
+**S54g - speculative decoding, real commands** (`vllm-features_speculative_decoding_draft_model.md`, `_mtp.md`, `_n_gram.md`, `_acceptance_metrics.md`)
+
+```
+vllm serve Qwen/Qwen3-4B-Thinking-2507 \
+    ...
+    --speculative-config '{"model": "Qwen/Qwen3-0.6B", "num_speculative_tokens": 5, "method": "draft_model"}'
+```
+
+```
+vllm serve <target-model> \
+  --speculative-config '{"method": "ngram", "num_speculative_tokens": 3, "prompt_lookup_min": 1, "prompt_lookup_max": 3}' \
+  --per-request-spec-decode-metrics summary
+```
+
+> When speculative decoding is enabled, vLLM can report per-request acceptance metrics in the response, under `metrics.speculative_decoding`.
+
+-> Establishes: the flag is `--speculative-config` with a JSON value; methods include `draft_model`, `ngram`, `mtp`; a per-request acceptance report exists (marked experimental in the doc). The first command is abbreviated here (lines between are in the source file, lines 31-37).
+
+**S54h - KV cache quantisation and sleep mode**
+
+> Quantizing the KV (Key-Value) cache to FP8 format can significantly reduce its memory footprint. This optimization enables you to store more tokens in memory, leading to improved throughput and support for longer context windows.
+
+> vLLM's Sleep Mode allows you to temporarily release most GPU memory used by a model, including model weights and KV cache, without stopping the server or unloading the Docker container.
+
+> Level 1 sleep will offload the model weights and discard the KV cache.
+
+-> Establishes: FP8 KV cache (compare Strata's int8 / q4_0 / k8v4, S18); sleep mode keeps the process warm with weights in CPU RAM (level 1), which is one of the cold-start tools named in S56.
+
+### 7.5 Multi-tenancy, routing and autoscaling (S54i, S56)
+
+**S54i - vLLM usage/security.md, "Multi-Tenant Deployments"** (`vllm-usage_security.md`, line 658 on)
+
+> vLLM does not provide isolation between tenants that share the same server process. Requests from different callers are scheduled together and share the same caches. Options such as `cache_salt` reduce specific cross-tenant risks, but they are not an isolation boundary.
+
+> - Run a dedicated vLLM instance per tenant. - Place a gateway in front of vLLM that authenticates callers and scopes client-supplied cache identifiers, such as `cache_salt` and multimodal `uuid` values, per tenant.
+
+-> Establishes: the engine's own statement on multi-tenancy: no isolation inside one server process; isolate by instance or by a gateway.
+
+> Prefix caching reuses KV cache blocks across requests that share a common prompt prefix. In multi-tenant deployments, that reuse is a timing side channel ([CVE-2025-46570](https://github.com/vllm-project/vllm/security/advisories/GHSA-4qjh-9fv9-r85r)).
+
+> An attacker sharing the same backend can measure differences in Time to First Token (TTFT) to infer whether a guessed prompt prefix matches another user's cached prompt: when the prefix is already cached, prefill is faster. Research has shown this signal is nearly perfectly distinguishable (ROC AUC of 0.99) at prefix lengths of just 8 tokens.
+
+> The salt is mixed into the hash of the first KV cache block, so only requests carrying the same salt can share cached prefix blocks.
+
+> Treat the salt as a secret.
+
+-> Establishes: prefix caching leaks through timing across tenants (a CVE exists); the fix is a per-tenant secret `cache_salt` hashed into the first block. This is the concrete security cost of the "free lunch" in S10, and a strong teaching example of why a shared cache is a side channel. The ROC AUC figure is vLLM citing arXiv 2411.18191, which was not opened.
+
+> The `--api-key` flag (or `VLLM_API_KEY` environment variable) provides authentication for vLLM's HTTP server, but **only for endpoints under the `/v1`, `/v2`, `/inference`, and `/cohere` path prefixes**.
+
+> **Important:** Do not rely exclusively on `--api-key` for securing access to vLLM. Additional security measures are required for production deployments.
+
+-> Establishes: a vLLM server is not safe to expose directly; rate limiting and authentication belong in a reverse proxy/gateway (the doc says so at lines 345 and 365).
+
+**S56 - llm-d docs** (a Kubernetes serving stack that fronts vLLM/SGLang; pages fetched: https://llm-d.ai/docs/operations/autoscaling, https://llm-d.ai/docs/operations/traffic/flow-control, https://llm-d.ai/docs/operations/startup/model-loading-and-startup, https://llm-d.ai/docs/well-lit-paths/foundations/precise-prefix-cache-routing; local `llmd-*.txt`)
+
+Autoscaling:
+
+> Traditional autoscaling indicators like resource utilization metrics (CPU/GPU) are often lagging indicators — they only reflect saturation after it has already occurred, by which point latency has spiked and requests may be failing. For LLM inference, this problem is compounded by the fact that GPU utilization is often pegged near 100% during active batching regardless of actual load, making it an entirely unreliable signal.
+
+> Effective LLM autoscaling requires proactive, SLO-aware signals that reflect the true state of the inference system — queue depth, in-flight request counts, and KV cache pressure — so that capacity can be added before end-user latency is impacted.
+
+> An 8192-token prompt is 16x the prefill work of a 512-token one, and a request or queue-depth counter rates them the same, so the same request rate can mean a third of a replica or three replicas of prefill work.
+
+> prefill divides the EPP's in-flight token backlog by a calibrated peakPrefillThroughput to get seconds of queue wait, comparable directly against a share of your TTFT SLO, while decode reads per-pod KV cache occupancy.
+
+-> Establishes: resolves the first pass's "nothing retrieved on LLM-specific autoscaling signals". GPU utilisation is useless as a signal (pegged near 100% while batching); use in-flight requests, queue depth, KV cache occupancy, or better, tokens of backlog divided by measured prefill throughput (= seconds of queue, comparable to a TTFT SLO). The doc names the vLLM metrics to watch: `vllm:num_requests_waiting`, `vllm:kv_cache_usage_perc`. It also states that the KEDA-based paths support scale to zero.
+
+Cold start:
+
+> File caches reduce repeated downloads and JIT caches reuse compiled artifacts; backend-specific settings are noted below. These caches are separate from KV-cache management.
+
+> vLLM's compilation cache (JIT cache) stores compiled artifacts, not model weights, to reduce compilation overhead on later starts.
+
+The page's table of further start-up accelerators (cells copied): "Peer-to-peer weight transfer | Loading weights from storage on every replica: one seed replica loads them, peers receive them over GPU-to-GPU NIXL/RDMA", "Pod snapshots | Model download and engine initialization: new Pods restore a checkpointed, initialized model server", "Warm instances (sleep/wake) | Process start and module import: resident instances sleep and wake, and a pre-warmed launcher spawns new ones", "Warm instances with scale from zero | Idle GPU cost while keeping fast actuation".
+
+-> Establishes: the parts of a cold start (download weights, load them to GPU, compile/capture graphs, start the process) and the named countermeasures (weight cache, compilation cache, peer-to-peer weight transfer, snapshots, sleeping warm instances). No cold-start durations are given on the page; do not invent any.
+
+Multi-tenant flow control:
+
+> Requests arrive at the proxy with headers expressing their tenant ID and traffic priority. The EPP classifies each request by a FlowKey (Fairness ID + Priority), maintains separate in-memory queues for each flow, and assigns each flow to a PriorityBand (several tenants can share the same priority).
+
+> By default, the EPP uses a global-strict policy. Because the system is work-conserving, it will never artificially throttle traffic if GPUs have spare capacity. However, enforcing strict fairness (like Round-Robin) during periods of saturation constrains the scheduler's ability to pick the globally optimal request for batching or cache reuse, thereby bounding the maximum explorable latency-throughput frontier.
+
+> Trust Boundary: In a production system, allowing end-users to self-assert their tenant ID or traffic priority (premium-traffic) is an abuse vector.
+
+> Unlike legacy admission mode which immediately drops negative-priority requests when the pool is full, Flow Control safely buffers them.
+
+-> Establishes: resolves "multi-tenancy beyond cache salts: not retrieved". The pattern: a router in front of the model servers keeps one queue per (tenant, priority), dispatches by priority band and fairness, holds requests while the pool is saturated (backpressure) and sheds load only at queue limits. Fairness costs throughput (it limits batching and cache reuse). Tenant identity must come from the gateway's authentication, not from client headers. (EPP = llm-d's "Endpoint Picker".)
+
+Prefix-cache-aware routing:
+
+> Each model server pod (vLLM or SGLang) publishes KV-cache events over ZMQ, and every router replica subscribes to every pod (pod discovery) to build an index of resident KV blocks.
+
+> the prefix-cache-affinity-filter keeps each prefix group on its cache-warm endpoints (gated by a calibrated peakPrefillThroughput), and the token-load-scorer picks the least token-loaded endpoint among them.
+
+-> Establishes: with several replicas, a prefix cache only helps if the router sends a conversation back to the replica that holds its blocks. The router therefore tracks which KV blocks live where and trades cache affinity against load. The page's reference deployment: "Qwen/Qwen3-32B on NVIDIA GPUs with two replicas at tensor parallelism 2", "H100 80 GB reference".
+
+### 7.6 Cost per million tokens: retrieved prices and a derived example (S57, S58, S22, S49)
+
+**S57 - Lambda pricing page** (https://lambda.com/pricing, `lambda-pricing.txt`; on-demand instances table, 1-GPU shape)
+
+> NVIDIA H100 SXM | 80 GB | 26 | 225 GiB | 2.75 TiB SSD | $4.89 |
+
+> NVIDIA B200 SXM6 | 180 GB | 26 | 360 GiB | 2.75 TiB SSD | $7.99 |
+
+> NVIDIA A100 SXM | 40 GB | 30 | 220 GiB | 512 GiB SSD | $1.99 |
+
+Columns per the page header: "Plan | VRAM/GPU | vCPUs | RAM | STORAGE | PRICE/GPU/HR*". The 8-GPU shape lists "NVIDIA HGX H100 | 80 GB | 208 | 1800 GiB | 22 TiB SSD | $4.59 |". Reserved clusters: "NVIDIA H100 | 2 weeks – 1 year | 16 | $6.16 |".
+
+**S58 - RunPod pricing page** (https://www.runpod.io/pricing, `runpod-pricing.txt`; the text copy flattens cards, so each quote is a run of card fields)
+
+> H100 SXM 80 GB VRAM 125 GB RAM 20 vCPUs $4.39/hr
+
+> H100 PCIe 80 GB VRAM 188 GB RAM 16 vCPUs $2.89/hr
+
+> RTX Pro 6000 96 GB VRAM 188 GB RAM 16 vCPUs $2.69/hr
+
+> B200 180 GB VRAM 283 GB RAM 28 vCPUs $8.99/hr
+
+-> Establishes (S57, S58): resolves "no GPU-hour price retrieved". On 2026-12-10 an H100 80 GB rented on demand for $2.89-$4.89 per GPU-hour on these two vendors, a B200 for about $8-$9, an RTX Pro 6000 (96 GB; the GPU Google Cloud's G4 uses, S43) for $2.69. Prices are list prices on the day of access and change; quote them with the date. The RunPod page also has a serverless section with per-hour worker prices (e.g. "80 GB H100 PRO Extreme throughput for big models. $ 5.89/hr"); which billing mode a card belongs to should be re-read on the page before quoting.
+
+**Derived example (my arithmetic, clearly not from a source).** Take S49's Table 4: Llama-70B on 8 H100s, SGLang, 19,170 total tokens/s of which 7,387 output tokens/s. Rent 8 H100 SXM at $4.39 per GPU-hour (S58): $35.12 per hour. Tokens per hour: 19,170 x 3,600 = 69.0 million total, 26.6 million output. Cost: $35.12 / 69.0 = about **$0.51 per million total tokens**, or $35.12 / 26.6 = about **$1.32 per million output tokens** if input is given away. With the megakernel's 23,468 tokens/s the same hardware gives $35.12 / 84.5 = about $0.42 per million total tokens. Caveats a chapter must state: (1) this is an offline run of 65,536 queued prompts at 100% utilisation with no latency SLO, i.e. a floor on cost, where a real service pays for idle capacity and SLO headroom (goodput, S40); (2) the throughput and the price come from different sources and possibly different H100 variants; (3) Llama-70B is not the model MiniMax sells. For scale only: MiniMax lists M3.1-Flash at $0.15 in / $0.60 out per million tokens and M4 at $0.80 / $3.10 (S22).
+
+### 7.7 Places to follow, resolved where possible (S59, S60, S61)
+
+**S61 - GitHub API repository descriptions** (https://api.github.com/repos/<owner>/<repo>, fetched 2026-12-10; `strata-repo-api.json` saved for Strata)
+
+- `Niko1221/Strata`, description field: "Big AI models on any consumer hardware: one-click install for Windows / Linux / Mac. Strata inference engine supports all Intel, AMD, Nvidia and Apple hardware." Language C++, MIT, 58,871 stars, last push 2026-12-08.
+- `ggml-org/llama.cpp`: "LLM inference in C/C++"; 138,438 stars.
+- `vllm-project/vllm`: "A high-throughput and memory-efficient inference and serving engine for LLMs"; 98,566 stars.
+- `HazyResearch/Megakernels`: "Kernels, of the mega variety :)"; 891 stars; last push 2026-05-26.
+- `mirage-project/mirage`: "Mirage Persistent Kernel: Compiling LLMs into a MegaKernel"; 2,655 stars; last push 2026-12-04.
+
+-> Establishes: the chat's phrase for Strata is its repository description, word for word (first clause). The description claims support for "all Intel, AMD, Nvidia and Apple hardware"; the README hardware table (S16) lists specific GPU families and Apple Silicon and no CPU-only path, so "any consumer hardware" should be reported as the project's slogan, not as a verified property. The repo descriptions also give the two engines' self-descriptions: llama.cpp "LLM inference in C/C++", vLLM "high-throughput and memory-efficient inference and serving engine". The Hazy Megakernels repo has not been pushed since May 2026; MPK is active.
+
+Strata README models section today (S16, `strata-readme.md` lines 28-107) lists five model families: Qwen4-35B-A3B, Qwen3.8-Flash-Next, Tencent Hy4-Flash, Qwen3.6-35B-A3B / Ornith-1.5-35B-A3B, and Inkling 2 Mini. So the paper's "an inference engine written for this one model" (S20, September 2026) describes the engine's origin, not its current scope.
+
+**S59 - ModelScope, through its JSON API** (listing: `PUT https://www.modelscope.ai/api/v1/models` with body `{"PageSize":10,"PageNumber":1,"SortBy":"Default"}`, saved as `modelscope-api-models.json`; one model: `GET https://www.modelscope.cn/api/v1/models/Qwen/Qwen3-0.6B`, saved as `modelscope-api-qwen3-0.6b.json`. Note the single-model call went to the `.cn` host.)
+
+- The listing response reports `TotalCount` 55784 and returns model records with fields such as `Path` (organisation), `Name`, `Downloads`, `Stars`, `Tasks`, `Libraries`, `License`. First page on 2026-12-10 (default sort) included `nanbeige/Nanbeige4.3-3B`, `MiniMax/MiniMax-H3-Image`, `moonshotai/Kimi-K3.1-Pro`, `baidu/ERNIE-5.5-Flash-Preview`, `meituan-longcat/LongCat-2.5`.
+- The `Qwen/Qwen3-0.6B` record reports `Downloads` 6255607, `License` apache-2.0, and a `BackendSupport` object: `{'deploy_task': ['text', 'emb'], 'lmdeploy_turbomind': {'text': '0.9.1'}, 'sglang': {'text': '0.5.2'}, 'vllm': {'emb': '0.9.2', 'text': '0.9.2'}, 'ollama': None}`.
+
+-> Establishes: ModelScope is a model hub with tens of thousands of models on the international site's API (55,784 by that counter; what the counter includes is not documented in anything retrieved), carrying Chinese labs' releases, and each record says which serving backends (vLLM, SGLang, LMDeploy) and minimum versions can deploy it. vLLM can pull from it: "For vLLM, set VLLM_USE_MODELSCOPE=True" (S56, model-startup page, which recommends it when pods cannot reach the Hugging Face Hub). The website's own pages are still a JavaScript shell to curl; these facts come from the API JSON.
+
+**S60 - MiniMax model cards on Hugging Face** (`https://huggingface.co/MiniMaxAI/MiniMax-M3/raw/main/README.md`, `.../MiniMax-M3.1-Flash/raw/main/README.md`, `https://huggingface.co/api/models/MiniMaxAI/MiniMax-M3`, org listing `https://huggingface.co/api/models?author=MiniMaxAI`; local `hf-minimax-*.md`, `hf-api-minimax-m3.json`, `hf-api-minimaxai-models.json`)
+
+> MiniMax-M3 is a native multimodal model with 1M context. It has ~428B parameters and ~23B activated parameters.
+
+> We recommend the following inference frameworks to serve the model: - [SGLang](https://docs.sglang.io/) - see [SGLang cookbook](https://docs.sglang.io/cookbook/autoregressive/MiniMax/MiniMax-M3). - [vLLM](https://github.com/vllm-project/vllm) - see [vLLM recipes](https://recipes.vllm.ai/MiniMaxAI/MiniMax-M3).
+
+> Building on MiniMax-M3, M3.1-Flash improves task performance and inference efficiency with sparse attention throughout the model, quantization-aware training, and DSpark speculative decoding.
+
+> The model supports a context window of up to 1M tokens. Usable context length and throughput depend on GPU memory and the serving configuration.
+
+-> Establishes: resolves "whether MiniMax models are open-weight; no model card opened". MiniMax publishes weights for M3 and M3.1-Flash on Hugging Face under a custom licence (`license: other`, `license_name: minimax-community` in the card header; the licence text was not read). M3: about 428B total / 23B active parameters (the HF API reports 427,040,140,160 parameters, almost all BF16, and about 1.7 TB of stored files), 1M context. The vendor's recommended serving engines are SGLang and vLLM (then Transformers, KTransformers, Unsloth, ATOM for M3; SGLang, vLLM and TokenSpeed for M3.1-Flash). The MiniMaxAI org listing on 2026-12-10 contains MiniMax-H3, M2, M2.1, M2.5, M2.7, M3, M3-MXFP8, M3.1-Flash, H3-Image, Music3 and older M1/Text-01 repos, and **no MiniMax-M4**: the homepage's featured M4 (S21, 2.74T total / 66B active) has no weights repo in that listing, so treat M4 as API-only as of this date. This is the chat's point in miniature: a frontier open-weight model is a 428B-parameter MoE that one serves with vLLM or SGLang on a multi-GPU node, not on a laptop.
+
+**r/LocalLLaMA**: still not retrievable (HTTP 403 for `old.reddit.com/r/LocalLLaMA/.rss` and the HTML listing; `www.reddit.com` stub as before). No claims.

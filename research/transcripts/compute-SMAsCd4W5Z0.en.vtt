@@ -1,0 +1,709 @@
+WEBVTT
+Kind: captions
+Language: en
+
+00:00:00.000 --> 00:00:01.760
+YUFENG GUO: Are
+you exploring JAX
+
+00:00:01.760 --> 00:00:04.880
+and trying to understand what
+all these new terms mean?
+
+00:00:04.880 --> 00:00:08.500
+How are "functional
+purity," "immutability,"
+
+00:00:08.500 --> 00:00:11.920
+and "explicit state management"
+going to help your machine
+
+00:00:11.920 --> 00:00:13.160
+learning model?
+
+00:00:13.160 --> 00:00:17.040
+And what's all the chatter
+about JIT even mean?
+
+00:00:17.040 --> 00:00:19.600
+Well, you've come
+to the right place.
+
+00:00:19.600 --> 00:00:21.980
+My name is Yufeng Guo,
+and in this video,
+
+00:00:21.980 --> 00:00:24.980
+we will break down all
+these terms and more,
+
+00:00:24.980 --> 00:00:31.080
+paving the way to helping you
+become a JAX master in no time.
+
+00:00:31.080 --> 00:00:34.560
+JAX is a Python library that's
+great for high-performance
+
+00:00:34.560 --> 00:00:35.760
+machine learning.
+
+00:00:35.760 --> 00:00:38.560
+But if you're used to
+traditional programming,
+
+00:00:38.560 --> 00:00:41.800
+mastering JAX requires
+a significant shift
+
+00:00:41.800 --> 00:00:46.280
+in your mental models, moving
+towards a functional world.
+
+00:00:46.280 --> 00:00:50.480
+This means instead of thinking
+of things as objects we act on,
+
+00:00:50.480 --> 00:00:53.340
+instead, we apply functions.
+
+00:00:53.340 --> 00:00:54.980
+And in the case of
+machine learning,
+
+00:00:54.980 --> 00:00:57.840
+that's typically
+done to our data.
+
+00:00:57.840 --> 00:00:59.400
+But that's not all.
+
+00:00:59.400 --> 00:01:03.640
+JAX goes a step further
+than just being functional.
+
+00:01:03.640 --> 00:01:07.840
+It really forces the idea
+of "functional purity."
+
+00:01:07.840 --> 00:01:11.400
+We're using the word "pure"
+here to describe a function that
+
+00:01:11.400 --> 00:01:16.240
+always does the same thing
+for the same set of inputs,
+
+00:01:16.240 --> 00:01:17.560
+no matter what.
+
+00:01:17.560 --> 00:01:20.000
+No, seriously, no matter what.
+
+00:01:20.000 --> 00:01:23.040
+Now, you might think that
+your functions already
+
+00:01:23.040 --> 00:01:26.520
+do that, that they already
+do the same thing every time.
+
+00:01:26.520 --> 00:01:29.200
+But you might be surprised.
+
+00:01:29.200 --> 00:01:31.480
+Have you ever modified
+a variable that
+
+00:01:31.480 --> 00:01:34.080
+lives outside of the function?
+
+00:01:34.080 --> 00:01:36.080
+Not pure.
+
+00:01:36.080 --> 00:01:39.440
+Ever read the value of
+something outside the function,
+
+00:01:39.440 --> 00:01:42.120
+like, say, a global parameter?
+
+00:01:42.120 --> 00:01:43.040
+Sorry.
+
+00:01:43.040 --> 00:01:44.440
+Not pure.
+
+00:01:44.440 --> 00:01:48.480
+Everything must be
+explicitly passed in and then
+
+00:01:48.480 --> 00:01:51.640
+explicitly returned.
+
+00:01:51.640 --> 00:01:54.960
+Now, that seems awfully
+restrictive, right?
+
+00:01:54.960 --> 00:01:58.600
+It is, but it's also the
+price to be paid for having
+
+00:01:58.600 --> 00:02:01.390
+blazing-fast performance.
+
+00:02:01.390 --> 00:02:05.030
+Because functions can't do
+anything outside of exactly what
+
+00:02:05.030 --> 00:02:10.350
+is inside, JAX then can
+optimize your program way more,
+
+00:02:10.350 --> 00:02:15.190
+enabling it to run
+fast and scale well.
+
+00:02:15.190 --> 00:02:18.430
+So that means you can't
+change the value of an array,
+
+00:02:18.430 --> 00:02:20.110
+because that would
+reference something
+
+00:02:20.110 --> 00:02:22.030
+outside of the function.
+
+00:02:22.030 --> 00:02:25.330
+You can make a copy, though,
+and return that copy,
+
+00:02:25.330 --> 00:02:27.750
+which is exactly what JAX does.
+
+00:02:27.750 --> 00:02:32.230
+JAX arrays cannot be
+modified in place.
+
+00:02:32.230 --> 00:02:39.750
+And it uses operations like
+x.at[idx].set(y) to create a new
+
+00:02:39.750 --> 00:02:45.230
+array with those modifications,
+leaving the original untouched.
+
+00:02:45.230 --> 00:02:48.270
+While this code might seem less
+performant when you and I look
+
+00:02:48.270 --> 00:02:52.690
+at it, it allows JAX's compiler
+to perform deep optimizations,
+
+00:02:52.690 --> 00:02:56.550
+often avoiding array
+creation intermediaries
+
+00:02:56.550 --> 00:03:00.270
+and leading to
+significant speed gains.
+
+00:03:00.270 --> 00:03:05.390
+Once you adjust to the idea
+of "everything must be pure
+
+00:03:05.390 --> 00:03:10.950
+functions," many of the rest of
+the ideas behind JAX just flow
+
+00:03:10.950 --> 00:03:12.390
+out naturally.
+
+00:03:12.390 --> 00:03:16.230
+Let's take on the problem
+of state management next.
+
+00:03:16.230 --> 00:03:20.990
+We're pretty used to having a
+class or somewhat global object
+
+00:03:20.990 --> 00:03:23.950
+hold the parameters of our
+machine learning model and just
+
+00:03:23.950 --> 00:03:25.350
+passing it around.
+
+00:03:25.350 --> 00:03:28.150
+But with JAX, that's out!
+
+00:03:28.150 --> 00:03:31.770
+We need to pass our
+parameters around explicitly,
+
+00:03:31.770 --> 00:03:33.790
+typically as function arguments.
+
+00:03:33.790 --> 00:03:38.230
+This is why we say JAX has
+an explicit approach to state
+
+00:03:38.230 --> 00:03:39.990
+management.
+
+00:03:39.990 --> 00:03:44.550
+The typical JAX pattern
+is to explicitly "thread"
+
+00:03:44.550 --> 00:03:47.190
+state through functions.
+
+00:03:47.190 --> 00:03:50.750
+This means a function needing
+to read or modify a state
+
+00:03:50.750 --> 00:03:54.750
+must accept the current
+state as an input
+
+00:03:54.750 --> 00:03:59.990
+and then return the new updated
+state as part of its output.
+
+00:03:59.990 --> 00:04:02.110
+For example, a
+training step would
+
+00:04:02.110 --> 00:04:05.740
+take the current state
+and data and then
+
+00:04:05.740 --> 00:04:10.420
+return an updated state,
+along with whatever results.
+
+00:04:10.420 --> 00:04:15.380
+This explicitness, while likely
+more verbose-- to be fair--
+
+00:04:15.380 --> 00:04:19.740
+it leads to much clearer
+reasoning and easier debugging
+
+00:04:19.740 --> 00:04:24.340
+when it comes to complex or
+especially parallel systems.
+
+00:04:24.340 --> 00:04:27.420
+Libraries like Flax, which is
+a neural network library built
+
+00:04:27.420 --> 00:04:31.340
+on top of JAX, designed their
+models as stateless blueprints
+
+00:04:31.340 --> 00:04:34.460
+with parameters stored
+externally and then
+
+00:04:34.460 --> 00:04:37.420
+just passed around explicitly.
+
+00:04:37.420 --> 00:04:40.020
+Hopefully, now you're
+beginning to see how things
+
+00:04:40.020 --> 00:04:41.940
+are starting to fit together.
+
+00:04:41.940 --> 00:04:45.700
+Let's delve deeper into this
+idea of explicitly threading
+
+00:04:45.700 --> 00:04:50.580
+state with the topic of pseudo
+random number generation,
+
+00:04:50.580 --> 00:04:54.420
+or PRNG for short,
+because I'm not
+
+00:04:54.420 --> 00:04:56.260
+going to say pseudo
+random number
+
+00:04:56.260 --> 00:04:58.340
+generation over and over again.
+
+00:04:58.340 --> 00:05:01.780
+PRNG is a great example
+of threading state
+
+00:05:01.780 --> 00:05:03.380
+throughout JAX's program.
+
+00:05:03.380 --> 00:05:05.380
+Because instead of
+setting a random key
+
+00:05:05.380 --> 00:05:08.580
+at the beginning of your
+program and forgetting about it,
+
+00:05:08.580 --> 00:05:12.060
+JAX functions need you
+to explicitly tell them
+
+00:05:12.060 --> 00:05:17.260
+what the PRNG situation
+is using a PRNG key.
+
+00:05:17.260 --> 00:05:21.220
+Should we abbreviate
+that to PRNGK?
+
+00:05:21.220 --> 00:05:22.620
+No, no.
+
+00:05:22.620 --> 00:05:25.780
+A PRNG key is an
+array that serves
+
+00:05:25.780 --> 00:05:30.240
+as the explicit random state,
+and JAX's random functions
+
+00:05:30.240 --> 00:05:34.780
+read this key but without
+modifying it, because if it did,
+
+00:05:34.780 --> 00:05:37.740
+remember, then it's not pure.
+
+00:05:37.740 --> 00:05:40.740
+So providing the
+same key will always
+
+00:05:40.740 --> 00:05:43.500
+produce the same
+random sample, ensuring
+
+00:05:43.500 --> 00:05:45.940
+reliable reproducibility.
+
+00:05:45.940 --> 00:05:47.980
+Of course, we don't
+always want to use
+
+00:05:47.980 --> 00:05:51.780
+the exact same random state
+throughout the entire program.
+
+00:05:51.780 --> 00:05:54.140
+Sometimes we want
+to get a new state
+
+00:05:54.140 --> 00:05:57.700
+or pass a bunch of new states
+into different parallel threads.
+
+00:05:57.700 --> 00:06:00.900
+So to get different
+statistically independent
+
+00:06:00.900 --> 00:06:06.820
+samples, you must explicitly
+split that PRNG key
+
+00:06:06.820 --> 00:06:10.540
+into new subkeys
+before each use.
+
+00:06:10.540 --> 00:06:12.140
+The general rule
+of thumb here is
+
+00:06:12.140 --> 00:06:15.780
+to never reuse keys
+unless you are trying
+
+00:06:15.780 --> 00:06:18.140
+to generate identical outputs.
+
+00:06:18.140 --> 00:06:22.060
+This explicit management
+guarantees reproducibility
+
+00:06:22.060 --> 00:06:25.180
+and parallelizability
+crucial for
+
+00:06:25.180 --> 00:06:28.380
+reliable scientific computing
+and large-scale machine
+
+00:06:28.380 --> 00:06:29.940
+learning research.
+
+00:06:29.940 --> 00:06:31.980
+OK, home stretch.
+
+00:06:31.980 --> 00:06:35.060
+Just one more JAX idea
+for you to digest.
+
+00:06:35.060 --> 00:06:38.480
+This one is coming just in
+time for the end of the video,
+
+00:06:38.480 --> 00:06:44.220
+and it's called Just-In-Time
+Compilation, or JIT for short.
+
+00:06:44.220 --> 00:06:47.180
+It compiles JAX-compatible
+Python functions
+
+00:06:47.180 --> 00:06:49.740
+into highly optimized
+machine code
+
+00:06:49.740 --> 00:06:52.700
+using a library called
+XLA, which stands
+
+00:06:52.700 --> 00:06:56.060
+for Accelerated Linear Algebra.
+
+00:06:56.060 --> 00:06:58.160
+I'll save that topic
+for another video.
+
+00:06:58.160 --> 00:07:01.000
+The reason I've included
+JIT in this video,
+
+00:07:01.000 --> 00:07:04.450
+though, is that it is
+actually yet another example
+
+00:07:04.450 --> 00:07:06.170
+of functional purity.
+
+00:07:06.170 --> 00:07:08.590
+When just-in-time
+compilation is performed,
+
+00:07:08.590 --> 00:07:13.010
+it compiles your code during
+that first invocation, and only
+
+00:07:13.010 --> 00:07:15.210
+the first invocation.
+
+00:07:15.210 --> 00:07:17.930
+It uses a process
+called tracing,
+
+00:07:17.930 --> 00:07:22.090
+where JAX executes the function
+with an abstract tracer
+
+00:07:22.090 --> 00:07:27.450
+object to record operations
+into what's called a jaxpr,
+
+00:07:27.450 --> 00:07:31.050
+or a JAX expression.
+
+00:07:31.050 --> 00:07:36.370
+This jaxpr is then compiled
+into efficient machine code.
+
+00:07:36.370 --> 00:07:38.330
+So really, in a
+certain sense, you're
+
+00:07:38.330 --> 00:07:40.330
+not really running Python code.
+
+00:07:40.330 --> 00:07:43.530
+You're writing Python that gets
+traced during JIT, compiled
+
+00:07:43.530 --> 00:07:47.690
+by XLA, and then that machine
+code is what gets actually run.
+
+00:07:47.690 --> 00:07:52.170
+Now, when tracing is performed,
+it is specialized to the path
+
+00:07:52.170 --> 00:07:53.930
+that the tracer takes.
+
+00:07:53.930 --> 00:07:57.170
+So if your program is
+not on its best behavior,
+
+00:07:57.170 --> 00:07:59.970
+and it goes off modifying
+some implicit state
+
+00:07:59.970 --> 00:08:02.310
+or starts depending
+on global variables,
+
+00:08:02.310 --> 00:08:04.450
+your jitted functions
+are probably not going
+
+00:08:04.450 --> 00:08:07.010
+to work like you expect.
+
+00:08:07.010 --> 00:08:09.170
+So one last thing before you go.
+
+00:08:09.170 --> 00:08:12.610
+Since this JIT compilation
+only runs one time--
+
+00:08:12.610 --> 00:08:14.370
+first invocation--
+
+00:08:14.370 --> 00:08:17.090
+and it's specialized
+to the path that it
+
+00:08:17.090 --> 00:08:21.850
+takes, this means that if
+else statements and loops that
+
+00:08:21.850 --> 00:08:27.770
+depend on runtime values of JAX
+arrays within a jitted function
+
+00:08:27.770 --> 00:08:30.550
+can lead to errors or
+unexpected behaviors,
+
+00:08:30.550 --> 00:08:34.010
+because maybe only one
+branch gets compiled,
+
+00:08:34.010 --> 00:08:37.490
+and that branch is the
+only one that executes.
+
+00:08:37.490 --> 00:08:39.850
+The key point here is
+that it's only when
+
+00:08:39.850 --> 00:08:43.730
+it depends on runtime values.
+
+00:08:43.730 --> 00:08:45.170
+Fixed values?
+
+00:08:45.170 --> 00:08:46.850
+No problem.
+
+00:08:46.850 --> 00:08:50.590
+But if you really have to make
+on-the-fly decisions at runtime,
+
+00:08:50.590 --> 00:08:51.690
+that's OK.
+
+00:08:51.690 --> 00:08:54.630
+You'll just need to use a
+special set of functions.
+
+00:08:54.630 --> 00:08:59.970
+One is called jax.lax.cond,
+as in conditional,
+
+00:08:59.970 --> 00:09:07.840
+or jax.lax.while_loop for any
+kind of dynamic control within
+
+00:09:07.840 --> 00:09:09.200
+a jitted function.
+
+00:09:09.200 --> 00:09:11.120
+That'll keep you out of trouble.
+
+00:09:11.120 --> 00:09:13.480
+Well, that's the gist of it.
+
+00:09:13.480 --> 00:09:15.380
+Or should I say, the JIT of it?
+
+00:09:15.380 --> 00:09:17.240
+If you can embrace
+the mental model
+
+00:09:17.240 --> 00:09:19.960
+shift of adopting
+functional purity,
+
+00:09:19.960 --> 00:09:22.560
+you'll be able to make sense
+of JAX's explicit state
+
+00:09:22.560 --> 00:09:27.200
+management, deterministic PRNG,
+and the implications of JIT
+
+00:09:27.200 --> 00:09:28.520
+compilation.
+
+00:09:28.520 --> 00:09:31.760
+And you'll be well on your
+way to effectively utilizing
+
+00:09:31.760 --> 00:09:36.480
+the unparalleled optimization
+and scalability of JAX.
+
+00:09:36.480 --> 00:09:39.840
+So, what's been your biggest
+struggle with understanding JAX?
+
+00:09:39.840 --> 00:09:42.040
+Share your thoughts
+in the comments below.
+
+00:09:42.040 --> 00:09:43.840
+And if you enjoyed
+this video, let
+
+00:09:43.840 --> 00:09:46.200
+me know by clicking
+that Like button.
+
+00:09:46.200 --> 00:09:49.320
+If you're wondering how to
+load data sets into the JAX
+
+00:09:49.320 --> 00:09:51.960
+ecosystem, check out Grain.
+
+00:09:51.960 --> 00:09:54.080
+It's a Python library,
+and I'll be making a video
+
+00:09:54.080 --> 00:09:56.080
+about that topic very soon.
+
+00:09:56.080 --> 00:09:57.280
+So that's all for now.
+
+00:09:57.280 --> 00:09:59.240
+I'll catch you in the next one.
+
+00:09:59.240 --> 00:10:02.290
+[MUSIC PLAYING]
+

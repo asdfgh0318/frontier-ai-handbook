@@ -1,0 +1,394 @@
+<!DOCTYPE html>
+<html lang="en-US">
+  <head>
+    <meta charset="UTF-8">
+    <meta http-equiv="X-UA-Compatible" content="IE=edge">
+    <meta name="viewport" content="width=device-width, initial-scale=1">
+
+<!-- Begin Jekyll SEO tag v2.8.0 -->
+<title>framediff: a frame as a short edit script | Tufa Labs ARC Prize 2026</title>
+<meta name="generator" content="Jekyll v3.10.0" />
+<meta property="og:title" content="framediff: a frame as a short edit script" />
+<meta property="og:locale" content="en_US" />
+<meta name="description" content="Supplementary material for our ARC Prize 2026 writeups and paper" />
+<meta property="og:description" content="Supplementary material for our ARC Prize 2026 writeups and paper" />
+<link rel="canonical" href="https://tufalabs.github.io/arc-writeups/supplementary/harness_framediff/harness_framediff.html" />
+<meta property="og:url" content="https://tufalabs.github.io/arc-writeups/supplementary/harness_framediff/harness_framediff.html" />
+<meta property="og:site_name" content="Tufa Labs ARC Prize 2026" />
+<meta property="og:type" content="website" />
+<meta name="twitter:card" content="summary" />
+<meta property="twitter:title" content="framediff: a frame as a short edit script" />
+<script type="application/ld+json">
+{"@context":"https://schema.org","@type":"WebPage","description":"Supplementary material for our ARC Prize 2026 writeups and paper","headline":"framediff: a frame as a short edit script","url":"https://tufalabs.github.io/arc-writeups/supplementary/harness_framediff/harness_framediff.html"}</script>
+<!-- End Jekyll SEO tag -->
+
+    <link rel="stylesheet" href="/arc-writeups/assets/css/style.css?v=2680c7ecd448b4b31dba1a66078fa675fa12313f">
+    <!-- start custom head snippets, customize with your own _includes/head-custom.html file -->
+
+<!-- Setup Google Analytics -->
+
+
+
+<!-- You can set your favicon here -->
+<!-- link rel="shortcut icon" type="image/x-icon" href="/arc-writeups/favicon.ico" -->
+
+<!-- end custom head snippets -->
+
+  </head>
+  <body>
+    <div class="container-lg px-3 my-5 markdown-body">
+      
+      <h1><a href="https://tufalabs.github.io/arc-writeups/">Tufa Labs ARC Prize 2026</a></h1>
+      
+
+      <h1 id="framediff-a-frame-as-a-short-edit-script">framediff: a frame as a short edit script</h1>
+
+<p>Supplementary material for our <a href="https://www.kaggle.com/competitions/arc-prize-2026-arc-agi-3/writeups/general-approaches-now-beat-domain-specific-tricks">ARC3 writeup</a>. This material was written by AI agents and human reviewed. An <a href="https://tufalabs.github.io/arc-writeups/supplementary/overview.html">overview</a> lists all our supplementary material.</p>
+
+<p><a href="https://github.com/Tufalabs/arc-prize-2026/tree/main/arc3/packages/framediff">framediff</a> takes two 64×64 ARC3 frames and writes the difference as a short block of numpy that the model can read and the harness can run. It is the component behind the “scene decomposition” part of the ARC3 harness. This page specifies it completely. <a href="https://tufalabs.github.io/arc-writeups/supplementary/harness_arc3/harness_arc3.html">The ARC3 harness</a> says when it is called and what the model is told.</p>
+
+<p>It holds no agent and no game: two frames in, a block of code out. It came from a larger scene-decomposition project and keeps that project’s three ideas: reconcile two frames with the cheapest edit, use bit costs as a prior, and emit code that checks itself. The sprite library was left out. There is no scene, and the vocabulary is slices of the frame.</p>
+
+<p>The approach follows the minimum description length principle: every edit has a price, and the search looks for the cheapest script. We chose code as the output format after reading our agent’s own world models. Of 466 <code class="language-plaintext highlighter-rouge">world_model.py</code> versions with a readable <code class="language-plaintext highlighter-rouge">render</code>, 62% started from a copy of the opening frame and painted on top, so <code class="language-plaintext highlighter-rouge">g[dst] = a[src]</code> is the model’s own idiom.</p>
+
+<h2 id="conventions">Conventions</h2>
+
+<ul>
+  <li>A frame is a 64×64 <code class="language-plaintext highlighter-rouge">int8</code> array of colours 0–15, written row first.</li>
+  <li>A <strong>wildcard</strong>, −1, means “any colour”. A start frame may hold wildcards, since a model’s render uses them where it declines to predict. A wildcard stays a wildcard through every edit, costs nothing and is neither right nor wrong. The target of <code class="language-plaintext highlighter-rouge">explain</code> may not hold any.</li>
+  <li>All rectangles are half-open: <code class="language-plaintext highlighter-rouge">row0:row1, col0:col1</code>.</li>
+  <li>In a block, <code class="language-plaintext highlighter-rouge">a</code> is the start frame, <code class="language-plaintext highlighter-rouge">b</code> the target and <code class="language-plaintext highlighter-rouge">g</code> the board being edited. <code class="language-plaintext highlighter-rouge">a</code> and <code class="language-plaintext highlighter-rouge">b</code> can be any expression, for example <code class="language-plaintext highlighter-rouge">history[-2].frame.grid</code>, and <code class="language-plaintext highlighter-rouge">g</code> is a plain name.</li>
+  <li>A block may call two helpers, which the harness preloads: <code class="language-plaintext highlighter-rouge">from_ascii_grid(text)</code>, and <code class="language-plaintext highlighter-rouge">bresenham_line(grid, start, end, color)</code>, which sets the cells of a Bresenham line in place.</li>
+  <li>Search is a deterministic function of its inputs, apart from a time limit that can end it early.</li>
+</ul>
+
+<h2 id="interface">Interface</h2>
+
+<p><strong><code class="language-plaintext highlighter-rouge">Decomposer.decompose(a, b)</code></strong> returns a <a href="https://github.com/Tufalabs/arc-prize-2026/blob/main/arc3/packages/framediff/src/framediff/transforms.py"><code class="language-plaintext highlighter-rouge">Transform</code></a>: <code class="language-plaintext highlighter-rouge">NoOp</code> if the frames agree on all non-wildcard cells, otherwise a <code class="language-plaintext highlighter-rouge">Composite</code>.</p>
+
+<p><strong><code class="language-plaintext highlighter-rouge">Decomposer.explain(sources, target, target_name, intermediate_name="g", deadline=None)</code></strong> takes named start frames and returns the cheapest one’s script as a block. Each <code class="language-plaintext highlighter-rouge">Source</code> has a <code class="language-plaintext highlighter-rouge">name</code> (the expression the block reads it under), a <code class="language-plaintext highlighter-rouge">frame</code> and a <code class="language-plaintext highlighter-rouge">handicap</code>. The lowest cost plus handicap wins, and the earlier source wins a tie. Only the chosen script is written as code, whatever it costs. The result carries <code class="language-plaintext highlighter-rouge">source</code>, <code class="language-plaintext highlighter-rouge">transform</code>, <code class="language-plaintext highlighter-rouge">code</code>, <code class="language-plaintext highlighter-rouge">over_budget</code> (cost above <code class="language-plaintext highlighter-rouge">max_bits</code>), each source’s cost, and <code class="language-plaintext highlighter-rouge">timed_out</code>.</p>
+
+<p><strong><code class="language-plaintext highlighter-rouge">Decomposer.explain_animation(before, frames, before_name, frame_name, stride=None, max_chars=5000, list_name="anim", board_name="g", deadline=None)</code></strong> writes a block that rebuilds an animation (see below). <code class="language-plaintext highlighter-rouge">frame_name</code> contains <code class="language-plaintext highlighter-rouge">{k}</code> where the frame index goes.</p>
+
+<p>The search’s parameters and their shipped values:</p>
+
+<table>
+  <thead>
+    <tr>
+      <th>Parameter</th>
+      <th style="text-align: right">Value</th>
+      <th>Meaning</th>
+    </tr>
+  </thead>
+  <tbody>
+    <tr>
+      <td><code class="language-plaintext highlighter-rouge">plain_shifts</code></td>
+      <td style="text-align: right">6</td>
+      <td>Shifts shortlisted per step for the plain (unmirrored, unturned) variant</td>
+    </tr>
+    <tr>
+      <td><code class="language-plaintext highlighter-rouge">shifts_per_variant</code></td>
+      <td style="text-align: right">3</td>
+      <td>Shifts shortlisted per step for each of the seven other variants; twice this many components also get their own shifts</td>
+    </tr>
+    <tr>
+      <td><code class="language-plaintext highlighter-rouge">hole_shifts</code></td>
+      <td style="text-align: right">3</td>
+      <td>How many of the best fills are read as holes a sprite left</td>
+    </tr>
+    <tr>
+      <td><code class="language-plaintext highlighter-rouge">lookahead</code></td>
+      <td style="text-align: right">2</td>
+      <td>Candidates tried one step further before choosing (1 is plain greedy)</td>
+    </tr>
+    <tr>
+      <td><code class="language-plaintext highlighter-rouge">animation_lookahead</code></td>
+      <td style="text-align: right">1</td>
+      <td>The same inside an animation</td>
+    </tr>
+    <tr>
+      <td><code class="language-plaintext highlighter-rouge">carve_tries</code></td>
+      <td style="text-align: right">3</td>
+      <td>Transforms tried as a way to shrink a paste</td>
+    </tr>
+    <tr>
+      <td><code class="language-plaintext highlighter-rouge">max_bits</code></td>
+      <td style="text-align: right">150</td>
+      <td>Cost above which <code class="language-plaintext highlighter-rouge">explain</code> flags a script as over budget</td>
+    </tr>
+    <tr>
+      <td><code class="language-plaintext highlighter-rouge">animation_max_bits</code></td>
+      <td style="text-align: right">50</td>
+      <td>Cost above which one animation frame is taken as it is</td>
+    </tr>
+    <tr>
+      <td><code class="language-plaintext highlighter-rouge">time_limit_s</code></td>
+      <td style="text-align: right">180</td>
+      <td>Search time for one call. The seal sets 300</td>
+    </tr>
+    <tr>
+      <td><code class="language-plaintext highlighter-rouge">move_distance_cost</code></td>
+      <td style="text-align: right">1/128</td>
+      <td>Bits per cell a copy or move travels, rows plus columns</td>
+    </tr>
+    <tr>
+      <td><code class="language-plaintext highlighter-rouge">object_moves</code></td>
+      <td style="text-align: right">on</td>
+      <td>Objects matched across the frames become candidates</td>
+    </tr>
+    <tr>
+      <td><code class="language-plaintext highlighter-rouge">animation_patterns</code></td>
+      <td style="text-align: right">on</td>
+      <td>Runs of animation frames are written as loops</td>
+    </tr>
+  </tbody>
+</table>
+
+<h2 id="the-transforms">The transforms</h2>
+
+<p>Each transform does three things: performs itself on a frame, writes itself as numpy, and prices itself.</p>
+
+<table>
+  <thead>
+    <tr>
+      <th>Transform</th>
+      <th>Fields</th>
+      <th style="text-align: right">Cost</th>
+      <th>Lines it writes</th>
+    </tr>
+  </thead>
+  <tbody>
+    <tr>
+      <td><code class="language-plaintext highlighter-rouge">SetPixel</code></td>
+      <td>row, col, color</td>
+      <td style="text-align: right">4</td>
+      <td><code class="language-plaintext highlighter-rouge">g[3, 4] = 7</code></td>
+    </tr>
+    <tr>
+      <td><code class="language-plaintext highlighter-rouge">FillRect</code></td>
+      <td>rectangle, color</td>
+      <td style="text-align: right">6</td>
+      <td><code class="language-plaintext highlighter-rouge">g[1:3, 2:9] = 4</code></td>
+    </tr>
+    <tr>
+      <td><code class="language-plaintext highlighter-rouge">AsciiGrid</code> (paste, H×W)</td>
+      <td>row0, col0, rows</td>
+      <td style="text-align: right">8 + H·W</td>
+      <td><code class="language-plaintext highlighter-rouge">g[5:7, 6:9] = from_ascii_grid("""…""")</code></td>
+    </tr>
+    <tr>
+      <td><code class="language-plaintext highlighter-rouge">Recolour</code></td>
+      <td>rectangle, old, new</td>
+      <td style="text-align: right">10</td>
+      <td><code class="language-plaintext highlighter-rouge">g[0:64, 0:32][g[0:64, 0:32] == 2] = 9</code></td>
+    </tr>
+    <tr>
+      <td><code class="language-plaintext highlighter-rouge">BlockCopy</code></td>
+      <td>rectangle, src_row, src_col, rot, flip, clear</td>
+      <td style="text-align: right">10, or 18 if mirrored or turned</td>
+      <td>see below</td>
+    </tr>
+    <tr>
+      <td><code class="language-plaintext highlighter-rouge">MaskedMove</code></td>
+      <td>rectangle, src_row, src_col, colors, rot, flip, clear</td>
+      <td style="text-align: right">14, or 22 if mirrored or turned</td>
+      <td>see below</td>
+    </tr>
+    <tr>
+      <td><code class="language-plaintext highlighter-rouge">Line</code></td>
+      <td>start, end, color</td>
+      <td style="text-align: right">12</td>
+      <td><code class="language-plaintext highlighter-rouge">bresenham_line(g, (1, 1), (6, 9), 3)</code></td>
+    </tr>
+    <tr>
+      <td><code class="language-plaintext highlighter-rouge">Composite</code></td>
+      <td>transforms</td>
+      <td style="text-align: right">sum</td>
+      <td>each part’s lines, in order</td>
+    </tr>
+    <tr>
+      <td><code class="language-plaintext highlighter-rouge">NoOp</code></td>
+      <td> </td>
+      <td style="text-align: right">0</td>
+      <td>the assert alone</td>
+    </tr>
+  </tbody>
+</table>
+
+<p><code class="language-plaintext highlighter-rouge">BlockCopy</code> fills its rectangle from the block of the <strong>start frame</strong> whose top-left cell is <code class="language-plaintext highlighter-rouge">(src_row, src_col)</code>. A copy always reads <code class="language-plaintext highlighter-rouge">a</code>, never the board being edited. With <code class="language-plaintext highlighter-rouge">flip</code>, the block goes through <code class="language-plaintext highlighter-rouge">np.fliplr</code>, then <code class="language-plaintext highlighter-rouge">np.rot90(…, rot)</code>. If <code class="language-plaintext highlighter-rouge">clear</code> is set the copy is a <em>move</em>: its old place is set to that colour first. Moves and copies cost the same, because a game’s mover leaves background behind and pricing that would push the search back to worse descriptions.</p>
+
+<p><code class="language-plaintext highlighter-rouge">MaskedMove</code> moves one object: only the cells of <code class="language-plaintext highlighter-rouge">colors</code> inside the box move. It carries an object over a floor that a plain box copy would drag along.</p>
+
+<p>A whole block for one move, one fill and one cell reads:</p>
+
+<div class="language-python highlighter-rouge"><div class="highlight"><pre class="highlight"><code><span class="n">g</span> <span class="o">=</span> <span class="n">a</span><span class="p">.</span><span class="n">copy</span><span class="p">()</span>
+<span class="n">g</span><span class="p">[</span><span class="mi">10</span><span class="p">:</span><span class="mi">14</span><span class="p">,</span> <span class="mi">10</span><span class="p">:</span><span class="mi">14</span><span class="p">]</span> <span class="o">=</span> <span class="mi">5</span>  <span class="c1"># cleared behind the move below
+</span><span class="n">g</span><span class="p">[</span><span class="mi">10</span><span class="p">:</span><span class="mi">14</span><span class="p">,</span> <span class="mi">16</span><span class="p">:</span><span class="mi">20</span><span class="p">]</span> <span class="o">=</span> <span class="n">a</span><span class="p">[</span><span class="mi">10</span><span class="p">:</span><span class="mi">14</span><span class="p">,</span> <span class="mi">10</span><span class="p">:</span><span class="mi">14</span><span class="p">]</span>  <span class="c1"># moved right 6
+</span><span class="n">g</span><span class="p">[</span><span class="mi">0</span><span class="p">:</span><span class="mi">2</span><span class="p">,</span> <span class="mi">50</span><span class="p">:</span><span class="mi">64</span><span class="p">]</span> <span class="o">=</span> <span class="mi">9</span>
+<span class="n">g</span><span class="p">[</span><span class="mi">60</span><span class="p">,</span> <span class="mi">60</span><span class="p">]</span> <span class="o">=</span> <span class="mi">2</span>
+<span class="k">assert</span> <span class="p">(</span><span class="n">g</span> <span class="o">==</span> <span class="n">b</span><span class="p">).</span><span class="nb">all</span><span class="p">()</span>
+</code></pre></div></div>
+
+<p>A masked move reads <code class="language-plaintext highlighter-rouge">mask = a[10:14, 10:14] == 8  # the colour-8 shape</code> followed by <code class="language-plaintext highlighter-rouge">g[10:14, 16:20][mask] = 8  # moved right 6 (colors: 8)</code>. A turned copy reads <code class="language-plaintext highlighter-rouge">g[10:14, 16:20] = np.rot90(np.fliplr(a[10:14, 10:14]), 1)</code>. Copies and moves in a block returned by <code class="language-plaintext highlighter-rouge">explain</code> are annotated with the colours their line actually changes, as <code class="language-plaintext highlighter-rouge">(colors: 8)</code>.</p>
+
+<p><strong>Wildcards in a block.</strong> If the start frame holds wildcards, a line <code class="language-plaintext highlighter-rouge">g[a == -1] = b[a == -1]  # resolve wildcards</code> comes before the assert.</p>
+
+<p><strong>Every block tests itself.</strong> Before a block is returned, it is executed on two probe frames: a seeded random frame, where a wrong shift, turn or mirror changes almost everything, and a banded frame <code class="language-plaintext highlighter-rouge">(4·row + col) mod 16</code>, where every 4×4 window holds every colour so a small recolour finds its colour. With wildcards, a third frame is the random one with 10% of its cells set to −1. The block must reach what <code class="language-plaintext highlighter-rouge">transform</code> reaches and must not write to its start frame.</p>
+
+<p><strong>Why these costs.</strong> Costs are declared per kind and are not derived from an encoding. Their one job is the ordering that makes the search reach for the edit a person would name. There is no residual transform: whatever the search leaves becomes single cells at 4 each, and that fallback is what everything else is priced against. A turned copy costs 18, more than a move plus a fill. At 14, a sprite moving by its own size inside a strip was cheaper to describe as the strip turned in place. The distance cost exists for one tie: a one-colour block moved left or up by less than its size can be written as the block moving or as its trailing strip jumping across it, at the same price. Pricing distance makes the shorter move win in every direction.</p>
+
+<h2 id="the-objective">The objective</h2>
+
+<p>A candidate’s <strong>gain</strong> is the cells it makes right minus the cells it makes wrong, with wildcards counting for neither. Every candidate is scored on</p>
+
+<div class="language-text highlighter-rouge"><div class="highlight"><pre class="highlight"><code>score = cost − 4 · gain
+</code></pre></div></div>
+
+<p>which is the change in the whole script’s length with the single-cell fallback priced in. Breakage costs exactly what repairing it costs. The search takes the lowest score each step, and stops when none is below zero. A candidate is a short <em>list</em> of transforms, because what a person weighs as one edit has to be scored as one. Anything still wrong at the end is set cell by cell.</p>
+
+<p>The search may only prefer a lower cost. No part of it sidesteps the cost to reach a script that reads better; if the cheapest script reads badly, the costs change, not the search.</p>
+
+<h2 id="one-step-of-the-search">One step of the search</h2>
+
+<p>Let <code class="language-plaintext highlighter-rouge">wrong</code> be the live cells where the board differs from the target, and let the working box be their bounding box. Candidates are generated in this order, which also settles ties.</p>
+
+<p><strong>1. Shortlist the shifts.</strong> Copying at shift <code class="language-plaintext highlighter-rouge">(sr, sc)</code> means <code class="language-plaintext highlighter-rouge">target[r, c]</code> comes from <code class="language-plaintext highlighter-rouge">variant[r − sr, c − sc]</code>. The eight variants are the mirrored and turned versions of the whole start frame, since a turned sub-block is a sub-block of the turned frame. For all shifts at once, the number of wrong cells a shift would fix is the cross-correlation of each colour’s plane in the variant with the same colour’s plane of the wrong cells of the target, summed over colours. This is computed by FFT at size 128 so shifts from −63 to 63 do not wrap. The shortlist contains:</p>
+
+<ul>
+  <li>the best <code class="language-plaintext highlighter-rouge">plain_shifts</code> shifts for the plain variant, and the best <code class="language-plaintext highlighter-rouge">shifts_per_variant</code> for each other variant;</li>
+  <li>for each of the <code class="language-plaintext highlighter-rouge">2 · shifts_per_variant</code> largest 8-connected components of wrong cells, the two plain shifts that best reproduce the component’s whole bounding box, right cells included. A small mover otherwise loses the count to larger changes.</li>
+</ul>
+
+<p>Duplicates are removed. A shortlist can miss a cheaper copy, but it never chooses a costlier one, because each shift is scored exactly.</p>
+
+<p><strong>2. Build a gain map for each rectangular candidate</strong>, over the working box:</p>
+
+<table>
+  <thead>
+    <tr>
+      <th>Candidate</th>
+      <th>Generated when</th>
+      <th>Gain per cell</th>
+    </tr>
+  </thead>
+  <tbody>
+    <tr>
+      <td>Fill with colour c</td>
+      <td>c is the target colour of at least 2 wrong cells</td>
+      <td><code class="language-plaintext highlighter-rouge">(target == c)·live − right</code></td>
+    </tr>
+    <tr>
+      <td>Recolour old → new</td>
+      <td>that pair occurs on at least 3 wrong cells</td>
+      <td><code class="language-plaintext highlighter-rouge">(board == old)·live · ((target == new) − (target == old))</code></td>
+    </tr>
+    <tr>
+      <td>Copy at a shortlisted shift</td>
+      <td>it would fix at least 3 cells (5 if mirrored or turned)</td>
+      <td><code class="language-plaintext highlighter-rouge">(source == target)·live − right</code>; cells whose source is off the frame get −(64·64·4) so no rectangle can span them</td>
+    </tr>
+    <tr>
+      <td>Paste</td>
+      <td>4 · (wrong cells in the box) &gt; 8</td>
+      <td><code class="language-plaintext highlighter-rouge">4·wrong − 1</code></td>
+    </tr>
+  </tbody>
+</table>
+
+<p>Here <code class="language-plaintext highlighter-rouge">right</code> marks live cells already correct. The thresholds are the smallest gain at which a transform of that cost can score below zero.</p>
+
+<p><strong>3. Take each map’s maximum-sum subrectangle</strong>, exactly, by 2D Kadane. Each map is first cropped to the bounding box of its positive cells, which is what makes small changes cheap, and maps sharing a box are searched together. Every span of rows is summed into a strip, and Kadane’s run over the columns is vectorised over all strips. A run restarts when its sum drops to zero or below, and a better sum must be strictly better, so a rectangle never grows by zero-gain cells.</p>
+
+<p><strong>4. Turn the rectangles into candidates.</strong></p>
+
+<ul>
+  <li>A copy is offered as a <strong>move</strong> when that gains. First, a plain copy is shrunk: for each colour it writes, the bounding box of its other written cells is tried as a move leaving that colour behind, and the smallest with at least the copy’s gain replaces it. Otherwise the colour that makes most of the copy’s old place right is tried as the clear colour, and the move replaces the copy only if it gains strictly more.</li>
+  <li>A move of a one-colour block onto a one-colour place reads either way round. The reading that leaves the more common colour behind, by counts in the start frame, is used.</li>
+  <li>A paste is <strong>carved</strong> before it is proposed, because a paste’s price grows with its area and a cell inside one costs 1 where a cell alone costs 4, so a paste absorbs whatever lies beside its content. The <code class="language-plaintext highlighter-rouge">carve_tries</code> best non-paste candidates confined to the paste’s rectangle are each tried, followed by covering what they leave with pastes (maximum-sum rectangles of the paste map, while a paste beats single cells). The best replaces the plain paste if its score is lower. Any paste that results is carved in turn. Cells that would be left to single-cell edits stay wrong for the search to reach later, and are not counted in the gain.</li>
+</ul>
+
+<p><strong>5. Look for holes.</strong> A fill’s rectangle may be the hole a sprite left. The best <code class="language-plaintext highlighter-rouge">hole_shifts</code> fills by score are used as a mask: the two plain shifts under which the start frame’s cells in that mask land on the most wrong cells they make right are added as extra copy candidates. This is what finds a mover on a frame whose background matches at dozens of shifts.</p>
+
+<p><strong>6. Try lines.</strong> Each 8-connected component of at least 4 wrong cells that the target paints in one colour is tried as a line between its extreme cells (first and last in row order, and in column order), each way round, since a line and its reverse can differ by a cell on some slopes.</p>
+
+<p><strong>7. Add object moves</strong>, when that run has them on, except inside a paste’s own rectangle. A <em>piece</em> is a 4-connected component of one colour touching a cell the two frames disagree on, of at most 400 cells. A start piece and a target piece match when they have one colour and one shape, the target’s turned or mirrored included. Within a group of identical pieces (up to 40), the nearest are paired first. Each match that moved proposes a <code class="language-plaintext highlighter-rouge">MaskedMove</code>, cleared to the colour the target shows most where the piece left. Touching pieces of several colours that moved by one offset are proposed together as one object. A proposal is only made where the colour mask picks out the object exactly, meaning the box holds no other cell of those colours. At most 48 proposals are made, nearest first, and each is scored like any candidate on the board as it stands.</p>
+
+<p><strong>8. Rank and choose.</strong> Candidates scoring below zero are sorted by score, ties in generation order. The best <code class="language-plaintext highlighter-rouge">lookahead</code> candidates are each applied to a copy of the board, and the best follow-up candidate’s score is added, reusing the parent’s shift shortlist since one edit hardly moves it. The lowest two-step total wins, ties to the parent’s order.</p>
+
+<h2 id="complete-runs">Complete runs</h2>
+
+<p>A full decomposition is the cheapest of up to six greedy runs. Each is abandoned once its cost reaches the best script so far, so a later run must be strictly cheaper to replace it.</p>
+
+<ul>
+  <li>Three kinds of run, in order: plain shifts only; every mirrored and turned variant; every variant plus object moves.</li>
+  <li>Each is made first with the distance price and then without. Scripts from unpriced runs are re-priced before being compared.</li>
+</ul>
+
+<p>A turned copy that fixes two things at once wins a step and can lead a run to a costlier script than the plain moves it displaced, so taking the minimum of the runs means a script is never costlier for having more options available.</p>
+
+<p><strong>Time.</strong> One <code class="language-plaintext highlighter-rouge">explain</code> or <a href="https://github.com/Tufalabs/arc-prize-2026/blob/main/arc3/packages/framediff/src/framediff/animation.py"><code class="language-plaintext highlighter-rouge">explain_animation</code></a> call searches for at most <code class="language-plaintext highlighter-rouge">time_limit_s</code>, across every source and stride, or until a deadline the caller passes. The clock is read after every greedy step. A call that reaches it reports <code class="language-plaintext highlighter-rouge">timed_out</code> and keeps the best it found: a script the clock did not stop is exact, if perhaps costlier than a whole search would have found. If no source’s search came back, it returns over budget with no script.</p>
+
+<p>Over 300 transitions sampled from a recorded run, the median script cost was 16 bits from the previous frame and 50 from the level’s opening frame. Median search time was 53 ms and 199 ms respectively, and the slowest were 698 ms and 1,774 ms. The previous frame was the cheaper description for 92% of transitions.</p>
+
+<h2 id="animations">Animations</h2>
+
+<p>An animation is one block that builds its frames into a dict keyed by frame index, a piece per frame, closed by one assert over the dict:</p>
+
+<div class="language-python highlighter-rouge"><div class="highlight"><pre class="highlight"><code><span class="n">anim</span> <span class="o">=</span> <span class="p">{}</span>
+
+<span class="c1"># Frame 0: from history[3].frame.grid
+</span><span class="n">g</span> <span class="o">=</span> <span class="n">history</span><span class="p">[</span><span class="mi">3</span><span class="p">].</span><span class="n">frame</span><span class="p">.</span><span class="n">grid</span><span class="p">.</span><span class="n">copy</span><span class="p">()</span>
+<span class="n">g</span><span class="p">[</span><span class="mi">40</span><span class="p">:</span><span class="mi">43</span><span class="p">,</span> <span class="mi">40</span><span class="p">:</span><span class="mi">43</span><span class="p">]</span> <span class="o">=</span> <span class="mi">5</span>
+<span class="n">anim</span><span class="p">[</span><span class="mi">0</span><span class="p">]</span> <span class="o">=</span> <span class="n">g</span><span class="p">.</span><span class="n">copy</span><span class="p">()</span>
+
+<span class="c1"># Frame 1: from frame 0
+</span><span class="n">g</span><span class="p">[</span><span class="mi">40</span><span class="p">:</span><span class="mi">43</span><span class="p">,</span> <span class="mi">40</span><span class="p">:</span><span class="mi">43</span><span class="p">]</span> <span class="o">=</span> <span class="mi">8</span>
+<span class="n">anim</span><span class="p">[</span><span class="mi">1</span><span class="p">]</span> <span class="o">=</span> <span class="n">g</span><span class="p">.</span><span class="n">copy</span><span class="p">()</span>
+
+<span class="c1"># Frame 2: the same as frame 0
+</span><span class="n">g</span> <span class="o">=</span> <span class="n">anim</span><span class="p">[</span><span class="mi">0</span><span class="p">].</span><span class="n">copy</span><span class="p">()</span>
+<span class="n">anim</span><span class="p">[</span><span class="mi">2</span><span class="p">]</span> <span class="o">=</span> <span class="n">g</span><span class="p">.</span><span class="n">copy</span><span class="p">()</span>
+
+<span class="c1"># Frame 3: no concise description, taken as it is
+</span><span class="n">g</span> <span class="o">=</span> <span class="n">history</span><span class="p">[</span><span class="mi">4</span><span class="p">].</span><span class="n">animation_frames</span><span class="p">[</span><span class="mi">3</span><span class="p">].</span><span class="n">grid</span><span class="p">.</span><span class="n">copy</span><span class="p">()</span>
+<span class="n">anim</span><span class="p">[</span><span class="mi">3</span><span class="p">]</span> <span class="o">=</span> <span class="n">g</span><span class="p">.</span><span class="n">copy</span><span class="p">()</span>
+
+<span class="k">assert</span> <span class="nb">all</span><span class="p">((</span><span class="n">frame</span> <span class="o">==</span> <span class="n">history</span><span class="p">[</span><span class="mi">4</span><span class="p">].</span><span class="n">animation_frames</span><span class="p">[</span><span class="n">k</span><span class="p">].</span><span class="n">grid</span><span class="p">).</span><span class="nb">all</span><span class="p">()</span> <span class="k">for</span> <span class="n">k</span><span class="p">,</span> <span class="n">frame</span> <span class="ow">in</span> <span class="n">anim</span><span class="p">.</span><span class="n">items</span><span class="p">())</span>
+</code></pre></div></div>
+
+<ul>
+  <li><strong>Stride and length limit.</strong> A stride builds every stride-th frame from the frames built before it, and the dict keeps the frames’ own indices. Without a stride, strides 1, 2, 3, 4 and 6 are tried until the block fits <code class="language-plaintext highlighter-rouge">max_chars</code> (5,000). Each attempt is abandoned the moment it passes the limit, and the last one tried is written whole. With a stride given, the block is written whole and cutting it is the caller’s business.</li>
+  <li><strong>The board holds the newest built frame.</strong> Every piece ends by storing a copy of the board, so a frame built from the one before needs no opening line. Any other source starts with a copy of that source. A piece reads its source under the source’s own name, never the board it is editing.</li>
+  <li><strong>An exact repeat is a copy, found first.</strong> A frame that repeats an earlier built frame exactly, from any distance, is a copy of the most recent such, or of the frame before the move if it repeats only that. A copy costs nothing, so nothing is searched.</li>
+  <li><strong>Otherwise the cheapest script wins</strong>, among the three built frames just before, most recent first, then the frame before the move. The order only breaks ties. A candidate’s search stops once its script so far is over budget or no cheaper than the best so far, and a candidate whose frame repeats an earlier candidate’s is not searched.</li>
+  <li><strong>Budget per frame.</strong> A frame whose script exceeds <code class="language-plaintext highlighter-rouge">animation_max_bits</code> is taken as it is, as a copy of the frame under its own name, and later frames build on it as on any other.</li>
+  <li><strong>Checked twice.</strong> Every script passes its own self-test on the probe frames, and the whole block is run under plain names against the frames it was given before it is returned.</li>
+</ul>
+
+<p><strong>Runs written as loops.</strong> Once every frame has its piece, three kinds of run are looked for, and each is written as one loop if that is shorter:</p>
+
+<ul>
+  <li><strong>Periodic:</strong> every frame repeats the frame some distance back, such as a blink (at least 2 frames).</li>
+  <li><strong>Stepped:</strong> each frame is built from the one before by the same edit, its numbers moving by a fixed step, such as a bar growing or a slide on a plain floor. These are found in the pieces’ own text.</li>
+  <li><strong>Sliding:</strong> one shape of any outline moves over a background that stays put, for at least three frames, by one offset a frame or along any path. These are found in the frames themselves, with the shape matched across two frames as object moves match objects and the background read from the frames around it.</li>
+</ul>
+
+<p>The runs written are those that save the most characters together, with none overlapping, so a block is never longer for having them. A stride whose pieces pass the length limit is not given up at once: its frames so far are written with their best runs, and it is abandoned only when that block passes the limit by more than the pieces of its last three frames, which a run reaching past them could still absorb. A real stepped run looks like this:</p>
+
+<div class="language-python highlighter-rouge"><div class="highlight"><pre class="highlight"><code><span class="c1"># Frames 1-6: each from the one before it by the same edit, a step on
+</span><span class="k">for</span> <span class="n">k</span> <span class="ow">in</span> <span class="nb">range</span><span class="p">(</span><span class="mi">1</span><span class="p">,</span> <span class="mi">7</span><span class="p">):</span>
+    <span class="n">g</span><span class="p">[</span><span class="mi">10</span><span class="p">:</span><span class="mi">63</span><span class="p">,</span> <span class="n">k</span> <span class="o">+</span> <span class="mi">1</span><span class="p">:</span><span class="n">k</span> <span class="o">+</span> <span class="mi">15</span><span class="p">]</span> <span class="o">=</span> <span class="n">anim</span><span class="p">[</span><span class="n">k</span> <span class="o">-</span> <span class="mi">1</span><span class="p">][</span><span class="mi">10</span><span class="p">:</span><span class="mi">63</span><span class="p">,</span> <span class="n">k</span><span class="p">:</span><span class="n">k</span> <span class="o">+</span> <span class="mi">14</span><span class="p">]</span>  <span class="c1"># copied right 1
+</span>    <span class="n">anim</span><span class="p">[</span><span class="n">k</span><span class="p">]</span> <span class="o">=</span> <span class="n">g</span><span class="p">.</span><span class="n">copy</span><span class="p">()</span>
+</code></pre></div></div>
+
+<h2 id="ascii-grids">Ascii grids</h2>
+
+<p><code class="language-plaintext highlighter-rouge">to_ascii_grid</code> and <code class="language-plaintext highlighter-rouge">from_ascii_grid</code> convert a board to one character per cell and back. <code class="language-plaintext highlighter-rouge">from_ascii_grid</code> reads every layout the harness prints, with or without row numbers and tabs. The alphabet is a process-wide setting of sixteen characters. In the submission, each colour is shown as a letter, listed in the system prompt.</p>
+
+
+      
+    </div>
+    <script src="https://cdnjs.cloudflare.com/ajax/libs/anchor-js/4.1.0/anchor.min.js" integrity="sha256-lZaRhKri35AyJSypXXs4o6OPFTbTmUoltBbDCbdzegg=" crossorigin="anonymous"></script>
+    <script>anchors.add();</script>
+  </body>
+</html>

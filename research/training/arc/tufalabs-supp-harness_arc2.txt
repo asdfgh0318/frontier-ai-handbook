@@ -1,0 +1,218 @@
+
+The ARC2 harness | Tufa Labs ARC Prize 2026
+ Tufa Labs ARC Prize 2026
+ The ARC2 harness
+Supplementary material for our ARC2 writeup. This material was written by AI agents and human reviewed. An overview lists all our supplementary material.
+This page specifies the agent we submitted to ARC2, the duck, in enough detail to rebuild it. It assumes the common architecture: how games are hosted, what a slot is, how the conversation and kernel are managed, and how compaction works. Serving is in Throughput and serving. The system prompt is in the example trace, with the rest of the prompt text in the appendix.
+The code is in arc2/packages/duck: the submitted settings in presets.py, the model-visible text in prompts.py, the control loop in agent.py, the takes in multi_take.py, and the kernel in python_tool.py and kernel_code.py.
+The shape of a game
+One ARC task is one game. The model is shown the puzzle as pictures, gets the same puzzle as numpy arrays in a persistent Python kernel, and answers by assigning into a variable in that kernel. A game has up to ten independent takes (the writeup and the ablations call them passes), each a complete fresh attempt, and the takes are combined into one answer.
+Within one take:
+ Setup. Start a kernel, bind the task into it and send the task prompt.
+ Work. The model reasons and makes tool calls, for as long as it wants. After every python call the harness reads test_out back and submits what stands.
+ Stop or continue. The take continues until a reply makes no tool call and the answer is complete. A reply that ends with an incomplete answer gets a repair prompt.
+ Audit. Where the take would stop with its answer standing, it gets one audit turn, then ends at its next stop.
+There is no submit tool and no terminal move: the take ends when the model stops asking for tools, and whatever stands is the answer.
+The submitted configuration
+The agent is TieredTakeDuck.build(environment="kaggle-4xl4"), unmodified. Every take has the same configuration.
+ Setting | 
+ Value | 
+ Model and effort | 
+ Qwen3.8-Flash-Next (the ARC2 REAP-307 prune), xhigh | 
+ Sampling, all phases | 
+ temperature 0.8, top-p 1.0, top-k 194, no presence penalty | 
+ Reply cap | 
+ 24,576 tokens | 
+ Context window | 
+ 73,728 tokens | 
+ Prompt budget | 
+ 48,640 (window − reply cap − 512) | 
+ Compaction | 
+ summarize, target 4,608 tokens, no thinking, tail without reasoning | 
+ Takes per game | 
+ up to 10 | 
+ Slots | 
+ 64 | 
+ Game start gap | 
+ 10 s | 
+ Token budget per game | 
+ None on Kaggle; the clock and the ranking bound it | 
+ Python call time limit | 
+ 90 s | 
+ Tool output cap | 
+ 2,425 tokens, enforced as 9,700 characters | 
+ Kernel address-space limit | 
+ 8 GiB | 
+ Game process memory limit | 
+ 32 GiB | 
+ Grid presentation | 
+ Images only, image_scale 4, no gridlines, no colour legend, each grid separate | 
+ Text grids in prompts | 
+ Off | 
+ check | 
+ Optional (ENABLED), prints its report on a pass | 
+ show | 
+ On, at most 6 per call | 
+ Changed answers shown | 
+ On | 
+ File tools | 
+ view_file, str_replace, create_file | 
+ Audit turn | 
+ On, with a confidence question | 
+ Malformed retries, nudges | 
+ 3, 1 | 
+ Engine stall watchdog | 
+ Off | 
+The kernel
+The kernel is a real Python process, sandboxed against reaching our own source. Its prelude:
+ sets OPENBLAS_NUM_THREADS=1 and OMP_NUM_THREADS=1 before numpy loads;
+ installs the sandbox first, before any name the model might use exists;
+ imports numpy as np with np.set_printoptions(legacy='1.25'), so printed rows read [5, 5, 5] and not [np.int8(5), …];
+ imports collections, copy, functools, itertools, json, math, os, re, sys, and Counter, defaultdict, deque;
+ puts the working directory last on sys.path, so a model’s file cannot shadow a module the prelude imports.
+The task’s names.
+train_in = [np.array(..., dtype=np.int8), ...] # read-only arrays
+train_out = [...] # read-only arrays
+test_in = [...] # read-only arrays
+test_out = [[None] * 2 for _ in test_in] # the model writes here
+The arrays are read-only, so a function that writes into its input raises on the line that writes instead of silently changing the task. The lists holding them are the model’s to rebind.
+ascii_grid(arr) renders a 2-D array as digit rows, each prefixed with its index and a tab.
+check(fn) evaluates a candidate rule over immutable private snapshots of the training pairs, so a model that mutates the public arrays cannot corrupt its oracle.
+ Each fn receives a copy of the input. Its output must be a rectangular 2-D grid of integers (floats allowed if integral), at most 30×30, values 0–9.
+ A pass prints the report and the reminder record it: apply the function you just checked to each test_in[i], and assign its result to test_out[i][0]., and returns a CheckReport.
+ A failure raises CheckError. report.pairs holds, per pair, index, ok, error, expected_shape, got_shape, mismatch_count, and the first five (row, col, expected, got) mismatches.
+ A failure also queues feedback outside the normal output cap: a text message check(fn) FAILED. Your fn's output for each failed train pair is rendered below:, followed for each failed pair by Train pair {i} — your output: with digit rows and an image of what the function produced.
+ Only one check is allowed per Python tool call. It is the final validation for that call, not a search loop.
+show(grid, label="") queues a validated grid for rendering after the call, at most 6 per call. Labels share the output budget. Shown grids arrive as a separate user message headed Rendered grids from show():.
+The working directory holds the model’s files. import candidate reaches candidate.py, unless Python already has a module of that name, in which case create_file refuses the name. A file starts with the same names a snippet starts with. The first import in a cell runs it from disk as a new module. A run that raises leaves the last good module in place. A private call before every cell restores the working directory and puts check back if a cell replaced it, saying so at the head of the cell’s output. show and ascii_grid are the model’s to redefine. The model is told to keep its candidate in candidate.py.
+Tool output is capped at max(256, 4 × tool_output_tokens) characters. An over-long output keeps its head and tail equally, with the marker ... [N more characters cut to stay within the ~2425-token output budget] between them.
+The answer channel
+After every python call, a private cell prints test_out as one line of JSON behind a marker. Each slot is classified on its own:
+ missing for None;
+ bad with a reason, if it is not array-like, not numeric, not 2-D, or holds non-finite or non-integer values;
+ ok with its grid otherwise.
+If test_out was rebound to something that isn’t a list, the whole reading is marked unbound. The host then applies the ARC rules (sides within 30, values 0–9). If no marker line is printed, because the kernel died or timed out, that reads as “no answer this round” and is not reported as malformed.
+A complete answer has a usable first grid the model produced for each question. Completeness is what ends the game. Separately, the submission is the best answer available right now: a question answered once has its grid duplicated into both attempts, and a question not yet reached is filled with its own input grid so partial work still scores. The submission records which grids the model actually wrote (produced). Identical answers are not resubmitted, but a change in produced alone is.
+Submitting happens inside the tool, between the model’s code running and its result being returned, so the standing answer is always current when a run is cut off.
+Showing changed answers. After a python call that changes a usable slot of test_out, the model gets a user message of its own: You changed test_out[0][0] to this:, then the test input, then the changed grids, each as an image. A slot counts as changed where it holds a usable grid other than the one shown last.
+The control loop
+The take’s control flow, exactly:
+while the answer is incomplete, or feedback is pending, or an audit is due:
+ if the answer is complete and no feedback is pending:
+ fire the audit (once per take)
+ run an analyzer entry
+analyzer entry:
+ prompts = audit prompt, or queued feedback, or (first entry) task prompt,
+ or (re-entry) the repair prompt
+ loop:
+ run one turn block (model and tools until it stops calling tools)
+ if feedback is pending, or the last turn made tool calls: end entry
+ if the answer is complete and the reply was not cut off: end entry
+ prompts = the follow-up nudge
+A turn block is one user prompt and one response turn, over ullm’s tool-call loop. Before every LLM call, a before_round hook runs in this order: measure and compact if needed, close the conversation thread on the engine if it ended, offer the game’s slot back, then pace.
+A turn is cut short after a tool result if the call queued feedback (show output, a failed check, or a changed answer). The remaining calls in that reply get error results. The feedback goes out as the next user messages.
+Three reasons a reply may be followed up rather than ending the entry:
+ it made no tool call and the answer isn’t complete: followup_nudge with what is wrong;
+ it made no tool call, the answer stands, but the reply was cut off by the reply cap: the same nudge, because a cut-off reply is not the model stopping;
+ all retries were refused as malformed: the reply is dropped and malformed_nudge is sent, once per game (see common page).
+The audit turn
+Once per take, at the point where the take would stop with its answer standing, provided the budget allows. The model gets one user message containing:
+ the puzzle again, in the same media as the task prompt;
+ each test input followed by its answer slots. A slot that copies another, is empty or is unusable is described rather than drawn;
+ its own last reply, quoted;
+ the audit questions (see appendix).
+The take ends at its next stop. The answer it leaves in test_out stands. The confidence, a number from 0 to 100 in \boxed{}, is read from the final reply. It is used only to break ties between candidates in the vote.
+Two things earlier in the game support the audit. The task prompt’s footer asks the model to describe the rule in full in its final reply, which is the reply the audit quotes. The summary request asks it to record doubts and inconsistencies.
+Compaction
+As specified on the common page, with these parameters: budget 48,640, summary target 4,608 tokens. The summary prompt asks for the items in the appendix. The rebuilt history is:
+ the task prompt (or, after the audit has fired, the audit prompt restated with the answer as it then stands);
+ the summary, wrapped as [context compacted — the following is your own summary of your work so far; continue from where you left off];
+ the newest response with its tool results, reasoning removed;
+ a closing message listing the files and the objects the model defined in its session, with candidate.py shown in full if it exists and is at most 16,000 characters.
+A game-wide backstop of 5,120 requests, summary attempts included, ends zero-token empty-response loops that a token budget can’t advance.
+Takes and the final answer
+TieredTakeDuck plays up to ten takes inside the one game process, each from a start that knows nothing of the takes before it. Each take’s own kernel and conversation are dropped at its end, and the second and later takes have no information from the earlier ones.
+The queue. A game’s slot offers carry a category, and least_tokens ranks a game behind others by 10⁹ tokens per category step, so a lower category is always served first. Before each take, the category is computed from the ended takes’ first grids:
+ Category | 
+ Take being queued | 
+ 0 | 
+ The first take | 
+ 1 | 
+ The second take | 
+ 2 | 
+ A further take, while some test output has no first grid that two takes produced | 
+ 3 | 
+ A further take, while some test output has none that three takes produced, the first two takes agreeing on it counting as three | 
+ 4–11 | 
+ From there on, one category per take: 4 for the third take, up to 11 for the tenth | 
+Within a category, a game ranks by its total generated tokens, plus 150,000 tokens per take before the one it is playing. An unplayed game outranks any game that has spent, so all first takes start before any second take. Any take can end by finishing, giving up or crashing, and it hands on to the next. Take boundaries are free points to swap slots, because nothing is resident there.
+What counts. Takes 1 and 2 count from their first submission. A later take counts once its play is over. The same applies to everything the categories read.
+Composing one or two answers, per test output, where a take’s grids are the ones it produced in slot order:
+ attempt 1 is take 1’s first grid;
+ attempt 2 is the first of (take 2’s first grid, take 1’s second grid, take 2’s second grid) that differs from attempt 1;
+ if take 1 has no grid, take 2’s grids take its place in order;
+ if no take has a grid, the question’s input grid stands in, and a missing attempt 2 copies attempt 1.
+Voting with three or more answers. Per test output, each take’s distinct produced grids, at most two, are the candidates: a take votes once for a grid however many of its slots hold it. They are ranked by, in order:
+ how many takes produced it first;
+ how many takes produced it second;
+ the highest stated confidence among the takes that produced it in the position that counted (a take that stated none ranks below any that did);
+ take 1’s first grid, then its second;
+ a stable content hash.
+Attempt 1 is the top candidate and attempt 2 the next. With one candidate, attempt 2 copies attempt 1. With none, the question’s input grid stands in.
+Each composition that changes the grids or their provenance is resubmitted to the game immediately.
+Appendix: the rest of the model-visible text
+These are rendered from the submitted configuration. The system prompt and an ordinary task prompt are on the example trace. In the text below, <…> marks a value filled in at run time.
+Tool descriptions. python:
+Run one Python snippet in a game-scoped kernel against the preloaded puzzle. Available globals: `train_in`, `train_out`, `test_in`, `test_out`, `np`, `ascii_grid(arr)`, and `check(fn)`. Definitions and variables persist across calls. Use `print(...)` for compact output. `show(grid, label='')` queues a grid for rendering in the next user message.
+Its code parameter: Python code to run. Definitions and variables persist across tool calls in this session.
+The task prompt. A list of text and images, each grid separate and following its label:
+Here is the puzzle.
+<n> example pairs, each input followed by its output:
+train_in[0] (<H>x<W>)
+<image>
+train_out[0] (<H>x<W>)
+<image>
+…
+<n> test input to answer, in test_in:
+test_in[0] (<H>x<W>)
+<image>
+Work in the kernel. The arrays above are already there — you do not need to retype them. When you are done, describe the rule you applied in full in your final reply.
+When the answer is incomplete, on re-entry:
+Your answer cannot be read yet:
+ - <problem>
+Fix that in the kernel and carry on.
+After a reply with no tool call:
+Your reply made no `python` call. The answer in `test_out` stands. Continue in the kernel, or reply without calling the tool if you are done.
+Your reply made no `python` call and the answer is not complete:
+ - <problem>
+Fix that in the kernel.
+After a discarded malformed reply:
+Your last reply was discarded: it went in circles and ended with no answer and no tool call. The answer is not complete:
+ - <problem>
+Take a different approach, and make your next step a `python` call.
+The audit prompt opens with You have answered this puzzle. Here it is again, with your answer., the example pairs, then The test input and your answers:, the test inputs and answers as images labelled test_out[0][0] (<H>x<W>). A slot that repeats another reads test_out[0][1]: the same as test_out[0][0]. It ends:
+Your last reply, which these answers rest on:
+> <last reply>
+Audit this answer. Do the work in the kernel first, revising `test_out` as you go, then answer each question in your final reply.
+1. Support. How much of the training data shows each part of your rule? One pair can show a part several times, on several objects. A part shown only once, or one you doubted while deriving it, is a doubt. Colours, counts, sizes and directions often do play a special role, but a rule that gives one such a role needs extra care.
+2. What is new. What do the test inputs have that no training input has? What do all training inputs share that the test does not? For each, does your rule decide it, or did you choose?
+3. Your answer. Leave `test_out` holding what you now think: your likeliest answer in `test_out[i][0]`. If a doubt above has another reading that also fits every training pair and changes a test output, put the strongest such output in `test_out[i][1]`.
+4. Confidence. How confident are you, from 0 to 100, that your answer is right? Put the number in \boxed{}.
+The summary request. On a later summary, Make sure to also take over anything that is still relevant from the previous summary. is added after the first paragraph. If candidate.py exists and will be shown, item 2 reads Your current best candidate fn: candidate.py will be shown in full after compaction, so do not restate it; say instead what it still gets wrong or leaves open.
+Your context window is nearly full. Write a thorough summary of your work so far to carry forward; everything except this summary and the task presentation will be discarded; your `python` session (its variables and functions) and your files will not. Whatever you don't write in the summary is lost, so be thorough. Discuss everything you learned and the evidence behind it. In this order:
+1. Hypotheses tested and the outcome of each (include check failure/success tallies).
+2. Your current best candidate fn — include its SOURCE CODE verbatim.
+3. Key observations about the grids (exact coordinates, colors, shapes) that informed your thinking.
+4. Open questions, any doubts or inconsistencies you have noticed so far, and what has been ruled out.
+5. Your immediate next step.
+A listing of your `python` session's objects and your files will be provided after compaction, so you need not repeat it, but do explain the most important ones.
+Reply in plain text only — do NOT call any tools (any earlier instruction to make a tool call is superseded for this reply). Do not add anything else.
+After a summary. The listing reads as below, and is followed by Your candidate.py: and its source in a fenced block where it is shown:
+[context compacted — your `python` session and files are intact; continue from here]
+Your files:
+- `candidate.py` (1.2 KB)
+- `notes.md` (300 B)
+Your `python` session, objects you defined:
+- `x`: ndarray
+- `solve`: function
+If the kernel is gone by then, the first line reads [context compacted — your python session was reset; continue from the summary].

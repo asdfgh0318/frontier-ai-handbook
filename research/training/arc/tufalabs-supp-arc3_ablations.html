@@ -1,0 +1,408 @@
+<!DOCTYPE html>
+<html lang="en-US">
+  <head>
+    <meta charset="UTF-8">
+    <meta http-equiv="X-UA-Compatible" content="IE=edge">
+    <meta name="viewport" content="width=device-width, initial-scale=1">
+
+<!-- Begin Jekyll SEO tag v2.8.0 -->
+<title>ARC3 ablations | Tufa Labs ARC Prize 2026</title>
+<meta name="generator" content="Jekyll v3.10.0" />
+<meta property="og:title" content="ARC3 ablations" />
+<meta property="og:locale" content="en_US" />
+<meta name="description" content="Supplementary material for our ARC Prize 2026 writeups and paper" />
+<meta property="og:description" content="Supplementary material for our ARC Prize 2026 writeups and paper" />
+<link rel="canonical" href="https://tufalabs.github.io/arc-writeups/supplementary/arc3_ablations/arc3_ablations.html" />
+<meta property="og:url" content="https://tufalabs.github.io/arc-writeups/supplementary/arc3_ablations/arc3_ablations.html" />
+<meta property="og:site_name" content="Tufa Labs ARC Prize 2026" />
+<meta property="og:type" content="website" />
+<meta name="twitter:card" content="summary" />
+<meta property="twitter:title" content="ARC3 ablations" />
+<script type="application/ld+json">
+{"@context":"https://schema.org","@type":"WebPage","description":"Supplementary material for our ARC Prize 2026 writeups and paper","headline":"ARC3 ablations","url":"https://tufalabs.github.io/arc-writeups/supplementary/arc3_ablations/arc3_ablations.html"}</script>
+<!-- End Jekyll SEO tag -->
+
+    <link rel="stylesheet" href="/arc-writeups/assets/css/style.css?v=2680c7ecd448b4b31dba1a66078fa675fa12313f">
+    <!-- start custom head snippets, customize with your own _includes/head-custom.html file -->
+
+<!-- Setup Google Analytics -->
+
+
+
+<!-- You can set your favicon here -->
+<!-- link rel="shortcut icon" type="image/x-icon" href="/arc-writeups/favicon.ico" -->
+
+<!-- end custom head snippets -->
+
+  </head>
+  <body>
+    <div class="container-lg px-3 my-5 markdown-body">
+      
+      <h1><a href="https://tufalabs.github.io/arc-writeups/">Tufa Labs ARC Prize 2026</a></h1>
+      
+
+      <h1 id="arc3-ablations">ARC3 ablations</h1>
+
+<p>Supplementary material for our <a href="https://www.kaggle.com/competitions/arc-prize-2026-arc-agi-3/writeups/general-approaches-now-beat-domain-specific-tricks">ARC3 writeup</a> and <a href="https://www.kaggle.com/competitions/arc-prize-2026-paper-track/writeups/general-approaches-now-beat-domain-specific-tricks">paper</a>. This material was written by AI agents and human reviewed. An <a href="https://tufalabs.github.io/arc-writeups/supplementary/overview.html">overview</a> lists all our supplementary material.</p>
+
+<p>How much does each part of the submitted ARC3 harness contribute to its score? Ablating one setting at a time would take a 9-hour run on Kaggle’s RTX PRO 6000 per setting and per repeat, far more compute than we had. Instead, we ran a combined sweep, as we did for <a href="https://tufalabs.github.io/arc-writeups/supplementary/arc2_ablations/arc2_ablations.html">ARC2</a>: every run varies seven settings of the <a href="https://github.com/Tufalabs/arc-prize-2026/tree/main/arc3/packages/seal">submitted agent</a> at once, and one regression over the runs separates their effects. Each run plays a simulated 9-hour Kaggle run. The agent plays for real on a B200, while a model of the Kaggle machine keeps its clock.</p>
+
+<p>The largest effects come from the world model. Each alternative to the submitted optional world model costs 2.7 to 4.2 points, even though runs without one lead for the first five hours or so. Removing the board image costs 2.7 points on average, but we cannot tell that cost from zero at the submitted world-model level. Not stating the agent’s costs loses 1.9 points. Segmentation, frame differences, the level reflection and the strategy audit show no measurable effect.</p>
+
+<h2 id="the-sweep">The sweep</h2>
+
+<h3 id="the-games">The games</h3>
+
+<p>Each run plays the same 32 games, once each:</p>
+
+<ul>
+  <li>21 of the 25 public ARC3 games. The other four (ar25, ft09, lp85, m0r0) score near 100 whatever the settings, so a play of them says almost nothing about a run;</li>
+  <li>11 games from <a href="https://github.com/Tufalabs/arc-prize-2026/tree/main/re-arc-3">re-arc-3</a>, <a href="https://tufalabs.github.io/arc-writeups/supplementary/game_generation/game_generation.html">our collection of ARC3-style games</a> (anchor_drift, ball_bounce, en18, escape_velocity, glass_orchard, jc26, js26, lantern_moths, marble_loom, paint_snakes, talos_beams).</li>
+</ul>
+
+<p>A game’s score is the competition’s. Each won level scores (baseline actions / actions taken)² × 100, capped at 115. Levels are averaged by their number (level 1 counts once, level 2 twice, and so on), with unwon levels at 0, and the total is capped at the share of the level weight won. The public games’ baselines come from human play. Re-arc-3’s are optimal solves, so those games are scored at three times their baseline actions, and ball_bounce at nine times, since it otherwise scores near zero in every run.</p>
+
+<p>A run’s score is the weighted mean over its games. The games fall into three sets by how the agent fares on them, each game with its set’s weight: 10 easy games at 2.63, 10 medium at 4.68 and 12 hard at 3.07. The weights sum to 110, the size of the hidden test set. They were fitted so that an earlier version of this agent reads what its 5-hour and 9-hour leaderboard submissions scored (38.89, submission 57141955; and 68.91, submission 57119159). The score’s level is therefore tuned towards the leaderboard, but every game is public or our own, so it is not a leaderboard score. The differences between settings are what this note reports.</p>
+
+<h3 id="a-9-hour-kaggle-run-simulated-on-a-b200">A 9-hour Kaggle run, simulated on a B200</h3>
+
+<p>The submission runs on one RTX PRO 6000 for 9 hours, and the tokens generated in that time are its budget (see the <a href="https://tufalabs.github.io/arc-writeups/supplementary/throughput_and_serving/throughput_and_serving.html">throughput supplement</a>). Running each sweep run on that machine would have taken a Kaggle session per run. Instead each run plays on a B200 under a simulated Kaggle clock.</p>
+
+<ul>
+  <li><strong>The agent</strong> is the submitted one: the same prompts and settings, apart from the parameter values the run draws, on the submission’s code plus three later fixes (see Provenance). Its requests go to a B200 serving the submitted model: the same checkpoint, drafter and KV-cache format. Six runs share one B200 (three in the first batch).</li>
+  <li><strong>The simulated run.</strong> A run’s 32 games are laid out as a Kaggle run of 110. A game’s weight sets how many copies of it the simulated run holds, and every copy replays that game’s one play. Copies of a game start a minute apart, so all of them start within five minutes.</li>
+  <li><strong>The clock</strong> charges each request the time the Kaggle machine would have taken to serve it. That is its generated tokens at the machine’s decode rate, plus its uncached prompt tokens at the machine’s prefill cost. The decode rate depends on which of the simulated run’s requests the machine would decode at once, and on how many its KV cache holds at their length. The uncached prompt is counted as if the cache always held each game’s recent contexts. Between requests, the clock charges the time the game’s own code ran: its Python cells and its searches.</li>
+  <li><strong>The machine model</strong> was fitted on a real Kaggle run of an earlier agent of ours (28 September 2026). It was then adjusted to the submitted cache formats and checkpoint by replaying recorded agent traffic on the Kaggle machine itself.</li>
+  <li><strong>Each run keeps its own clock.</strong> How fast the B200 runs, and what else it serves, does not move a run’s simulated time.</li>
+  <li><strong>The read.</strong> A game stops once all its copies are past 10 simulated hours. A run’s score is read at 8:40: the 9-hour limit less 20 minutes for the start-up and the shutdown, which the simulation does not model. A copy’s score at a moment counts the levels it has won by then. The score’s slope is read over the hour either side.</li>
+</ul>
+
+<h3 id="the-parameters">The parameters</h3>
+
+<table>
+  <thead>
+    <tr>
+      <th>Parameter</th>
+      <th>Submitted</th>
+      <th>Alternatives</th>
+      <th>What the alternative changes</th>
+    </tr>
+  </thead>
+  <tbody>
+    <tr>
+      <td>The world model</td>
+      <td>optional</td>
+      <td>mandatory; none; none, and no file tools</td>
+      <td>Mandatory: only a passing <code class="language-plaintext highlighter-rouge">test_world_model()</code> lets the agent play a sequence of actions; until then it gets a few single moves per level. None: the prompt has no world-model section, and the agent is offered no test and no search. None, and no file tools: also removes the file tools (create, view, edit), and no prompt names a file or the working directory. <code class="language-plaintext highlighter-rouge">open()</code> in Python still works</td>
+    </tr>
+    <tr>
+      <td>The board image</td>
+      <td>on</td>
+      <td>off</td>
+      <td>the prompts carry no image of the board and no colour legend. The frames stay available in Python</td>
+    </tr>
+    <tr>
+      <td>Segmentation</td>
+      <td>on</td>
+      <td>off</td>
+      <td><code class="language-plaintext highlighter-rouge">segment()</code> leaves the kernel, and the prompt no longer names it as the first view of a frame</td>
+    </tr>
+    <tr>
+      <td>Frame differences</td>
+      <td>on</td>
+      <td>off</td>
+      <td>a frame the model did not predict is no longer described to it as a block of numpy from a frame it knew, and <code class="language-plaintext highlighter-rouge">describe_animation</code> is gone. The marks on moves with animation frames stay</td>
+    </tr>
+    <tr>
+      <td>Level reflection</td>
+      <td>on</td>
+      <td>off</td>
+      <td>no turn after a won level asks the model to reflect on it, where the submission asks three questions</td>
+    </tr>
+    <tr>
+      <td>Strategy audit</td>
+      <td>on</td>
+      <td>off</td>
+      <td>no audit turn. The submission runs one when a level has taken 300,000 tokens without being cleared, asking the model to step back</td>
+    </tr>
+    <tr>
+      <td>The stated costs</td>
+      <td>stated</td>
+      <td>not stated</td>
+      <td>the system prompt no longer lists what tokens, actions and code runtime cost, or advises doing search and analysis in code rather than in prose or real actions</td>
+    </tr>
+  </tbody>
+</table>
+
+<p>In the submitted optional mode, the agent may write the game’s rules as code in <code class="language-plaintext highlighter-rouge">world_model.py</code>. Once its test passes, each move is checked against the model, and the agent can search over it.</p>
+
+<p>Each run draws every parameter at once, uniformly over its levels, from the run’s seed, and every parameter acts on every run. We picked each batch’s first seed from 20,000 candidates for how evenly its runs split the levels.</p>
+
+<h3 id="runs-and-fit">Runs and fit</h3>
+
+<p>We ran 108 runs, in seven batches (see Provenance), and all of them reached 10 simulated hours.</p>
+
+<p>The fit is one linear model of each run’s score at 8:40 on every parameter at once. Each alternative enters as its own term against the submitted level, so its coefficient is the score difference that alternative makes, with every other parameter fitted out. The fit is ordinary least squares with heteroscedasticity-robust (HC3) standard errors: 108 runs, 10 coefficients and 98 residual degrees of freedom. It explains 33% of the variance between runs (26% adjusted). A run plays each game once, and we read most of the rest as the noise of that one play. The 95% confidence intervals below are the estimate ± t(0.975, 98) × its standard error, which is about ±1.98 standard errors.</p>
+
+<p>Two checks support the fit. A null parameter drawn beside the seven, which acts on nothing, comes out at p = 0.74. Adding a level for each batch moves no estimate by more than 0.1, and those batch terms are jointly insignificant (p = 0.55), so sharing a B200 with two or five other runs does not show in the scores.</p>
+
+<h2 id="results">Results</h2>
+
+<p>At 8:40, the 108 runs score 62.2 on average (standard deviation 4.4, range 52.0–73.6), and are still gaining 2.3 points per hour. Each row below is an alternative’s difference from the submitted level, with the 95% confidence interval.</p>
+
+<table>
+  <thead>
+    <tr>
+      <th>Parameter</th>
+      <th>Submitted</th>
+      <th>Alternative</th>
+      <th>Δ score at 8:40 (95% CI)</th>
+      <th>Runs (submitted / alternative)</th>
+    </tr>
+  </thead>
+  <tbody>
+    <tr>
+      <td>The world model</td>
+      <td>optional</td>
+      <td>mandatory</td>
+      <td>−3.5 ± 2.0</td>
+      <td>27 / 27</td>
+    </tr>
+    <tr>
+      <td> </td>
+      <td> </td>
+      <td>none</td>
+      <td>−2.7 ± 2.1</td>
+      <td>27 / 27</td>
+    </tr>
+    <tr>
+      <td> </td>
+      <td> </td>
+      <td>none, and no file tools</td>
+      <td>−4.2 ± 2.0</td>
+      <td>27 / 27</td>
+    </tr>
+    <tr>
+      <td>The board image</td>
+      <td>on</td>
+      <td>off</td>
+      <td>−2.7 ± 1.6</td>
+      <td>54 / 54</td>
+    </tr>
+    <tr>
+      <td>Segmentation</td>
+      <td>on</td>
+      <td>off</td>
+      <td>+0.7 ± 1.6</td>
+      <td>54 / 54</td>
+    </tr>
+    <tr>
+      <td>Frame differences</td>
+      <td>on</td>
+      <td>off</td>
+      <td>−0.7 ± 1.6</td>
+      <td>55 / 53</td>
+    </tr>
+    <tr>
+      <td>Level reflection</td>
+      <td>on</td>
+      <td>off</td>
+      <td>−0.9 ± 1.5</td>
+      <td>53 / 55</td>
+    </tr>
+    <tr>
+      <td>Strategy audit</td>
+      <td>on</td>
+      <td>off</td>
+      <td>−0.1 ± 1.6</td>
+      <td>56 / 52</td>
+    </tr>
+    <tr>
+      <td>The stated costs</td>
+      <td>stated</td>
+      <td>not stated</td>
+      <td>−1.9 ± 1.6</td>
+      <td>56 / 52</td>
+    </tr>
+  </tbody>
+</table>
+
+<ul>
+  <li><strong>The world model helps as an option.</strong> All three alternatives cost points, and they cannot be told apart from each other: removing the file tools on top of no world model costs a further 1.5 ± 2.2, and mandatory against none is −0.8 ± 2.4. Over a whole run, runs without a world model also act about twice as much as optional ones: about 41,000 and 45,000 actions against 23,000, with mandatory at 16,000.</li>
+  <li><strong>The board image helps on average, not measurably at the submitted level.</strong> The row averages over the world model’s levels. Refitted within each level, removing the image costs 6.2 ± 2.4 with no world model and no file tools, 3.7 ± 5.5 under a mandatory one, 0.3 ± 5.0 with none, and 0.8 ± 3.0 at the submitted optional level. Each of these rests on 27 runs. Read this row as what the image is worth across harnesses, and not as what it adds to the submitted one.</li>
+  <li><strong>Stating the costs helps a little:</strong> 1.9 points, with an interval just clear of zero (p = 0.023 before allowing for the nine comparisons in this table).</li>
+  <li><strong>Frame differences</strong> show no measurable effect on average. Refitted within each world-model level, the only clear cost is again with no world model and no file tools (4.0 ± 2.4). At the submitted level, removing them is +0.9 ± 2.9.</li>
+  <li><strong>Segmentation and the level reflection</strong> show no measurable effect. Their intervals of about ±1.5 do not rule out an effect of that size.</li>
+  <li><strong>The strategy audit</strong> shows no measurable effect, and is rarely reached: about 27 audits in a run of 32 games, against about 170 level reflections.</li>
+</ul>
+
+<h2 id="over-the-run">Over the run</h2>
+
+<p><img src="/arc-writeups/supplementary/arc3_ablations/score_over_time_by_parameter.png" alt="Each parameter's levels over the simulated run, other parameters fitted out" /></p>
+
+<p>Each panel shows one parameter’s levels over the simulated run, with every other parameter fitted out. The model above is refitted every 10 simulated minutes, on each run’s score at that moment.</p>
+
+<ul>
+  <li><strong>Lines:</strong> a level’s line is its fitted score, averaged over that level’s runs. A level is drawn only while at least half its runs have reached that moment, and the labels give each level’s run count.</li>
+  <li><strong>Bands:</strong> one standard error of the level against the parameter’s mean, from the fit’s HC3 covariance. These bands are narrower than the 95% intervals in the table.</li>
+  <li><strong>Dashed line:</strong> the 8:40 read, where the panels meet the table.</li>
+</ul>
+
+<p>The curves show when each difference appears:</p>
+
+<ul>
+  <li><strong>The optional world model pays late.</strong> Runs without a world model lead for the first hours, by up to 2.7 points (none) and 3.9 points (no file tools as well) around two hours in. The optional level passes the no-file-tools level at about 5 hours and the plain no-world-model level at about 6. At 4:40, where a 5-hour limit would be read, the three are within about a point of each other. By 10 hours optional leads by 3.8 and 5.7 points.</li>
+  <li><strong>A mandatory world model starts slowest.</strong> It trails optional by about 7 points at three hours and closes to 2.4 by 10 hours. It passes the no-file-tools level at 8 hours and the plain no-world-model level at about 9 hours.</li>
+  <li><strong>The board image</strong> leads from the first hour. Its lead peaks at about 5 points near three hours and holds near 2.7 from seven hours on.</li>
+  <li><strong>The stated costs</strong> make no difference for about three hours. After that the gap opens steadily, to 1.9 at the read and 2.2 at 10 hours.</li>
+  <li><strong>Segmentation, frame differences, the level reflection and the strategy audit</strong> stay within about a point of their alternatives throughout. The level reflection trails its alternative for the first two hours and leads after about three.</li>
+</ul>
+
+<h2 id="caveats">Caveats</h2>
+
+<ul>
+  <li><strong>The clock is a model.</strong> It was fitted before the throughput stack and the drafter the submission runs, and was not refitted. Every run is read through the same model, so it mainly shifts the score’s level and how far each run gets by 8:40. Differences that change with time could shift with it, and the world model’s do most: they change sign about three to four hours before the read. The clock also takes the time the agent’s code ran on our hosts to stand for Kaggle’s.</li>
+  <li><strong>The simulated machine has no slot limit.</strong> The KV cache alone bounds what it decodes at once. The submission serves at most 80 requests at once and ranks its 110 games for those slots. At typical contexts the cache binds just inside 80, but with the short contexts early in a run the simulated machine can decode more than the submission can. It also starts its games within minutes, where the submission starts them 30 seconds apart.</li>
+  <li><strong>The table reads main effects.</strong> Each row is an average over the other parameters’ levels, not the effect at their submitted levels. Adding every pairwise interaction does not improve the fit significantly (33 terms, p = 0.08). The strongest single pairs are the level reflection with segmentation (p = 0.012) and the world model with the board image (p = 0.024). Neither survives correction for the 21 pairs, but the second is why the board image’s row needs the reading above. The fit puts a run with all seven at their submitted levels at 67.5 ± 2.3. Version 3 of the submitted notebook scored 70.92 (submission 58009607) and 67.56 (submission 58027172) on the leaderboard, in two runs on 5 November, after the code deadline; the selected submission, version 1 of the same agent, scored 70.24 (submission 57853115). The fit’s figure assumes the effects add up: only one run drew all seven submitted levels, and it scored 62.0. The game weights were also fitted to earlier leaderboard scores of this agent, so this is not an independent check.</li>
+  <li><strong>The B200 computes slightly differently from the RTX:</strong> its mixture-of-experts layers run a different kernel (FlashInfer’s CuteDSL against Marlin) on the same weights, and it drafts four tokens rather than three. Drafts are verified against the target’s probabilities, so the drafting depth moves speed and not play. Its Python kernels also run with a confined filesystem and a process table of their own, which Kaggle’s do not. All of this holds for every run alike.</li>
+  <li><strong>The game set is public or our own,</strong> so the differences may not carry over exactly to the hidden test set.</li>
+  <li><strong>“No world model” means not offered, not impossible.</strong> The kernel keeps its test function at the world-model-off levels, and no prompt names it. In 12 of those levels’ 1,728 games the model called it anyway. In the game we read, a stuck model had been looking through the kernel’s internals. The harness runs no search at these levels, and none ran.</li>
+  <li><strong>Harness errors.</strong> Three of the 3,456 games ended early on an error in the harness, each keeping the score it had reached. We left them in.</li>
+</ul>
+
+<h2 id="provenance">Provenance</h2>
+
+<p>The code at the revisions named here is available from Tufa Labs on request. The <a href="https://github.com/Tufalabs/arc-prize-2026">released code</a> is one repository, where arc3-platypus is <a href="https://github.com/Tufalabs/arc-prize-2026/tree/main/arc3"><code class="language-plaintext highlighter-rouge">arc3/</code></a>, with the vLLM fork in <a href="https://github.com/Tufalabs/arc-prize-2026-vllm">arc-prize-2026-vllm</a>. The experiments repository is not released.</p>
+
+<p><strong>The submission.</strong> Kaggle notebook <code class="language-plaintext highlighter-rouge">jeroencottaar/tufa-labs-arc3-final-solution</code>, version 3 (scriptVersionId 365702303), built from:</p>
+
+<ul>
+  <li>arc3-platypus <code class="language-plaintext highlighter-rouge">cf4bc820</code> (branch <code class="language-plaintext highlighter-rouge">jeroen/keepalive-relink</code>): the agent, with its settings in <code class="language-plaintext highlighter-rouge">packages/seal/src/seal/presets.py</code>, built as <code class="language-plaintext highlighter-rouge">SealAgent.build(environment="kaggle-rtx")</code> with nothing changed;</li>
+  <li>the vLLM fork at vllm-tufa-arc <code class="language-plaintext highlighter-rouge">5ca56119</code>.</li>
+</ul>
+
+<p>Version 1 of that notebook (scriptVersionId 364369910, public score 70.24), from <code class="language-plaintext highlighter-rouge">6d2fee47</code>, is the same agent and engine. It differs only in which Kaggle model it takes byte-identical checkpoint shards from. The final-submission branch of arc3-platypus (<code class="language-plaintext highlighter-rouge">8863e380</code>) builds the same agent as version 3, with the vLLM fork three commits later (<code class="language-plaintext highlighter-rouge">082824c5</code>), which changes no GPU code.</p>
+
+<p><strong>The sweep’s harness.</strong> The main commit closest to the submission plus what the sweep needed, on branches <code class="language-plaintext highlighter-rouge">jeroen/seal-ablation</code>:</p>
+
+<ul>
+  <li>arc3-platypus <code class="language-plaintext highlighter-rouge">75201e8d</code>: main at <code class="language-plaintext highlighter-rouge">8689b59d</code> plus the sweep’s machinery (the simulated clock’s hooks, the measurement of a game’s own code time, the kernel’s process table) and the <code class="language-plaintext highlighter-rouge">file_tools</code> switch. At its default the switch leaves the prompts byte-identical.</li>
+  <li>Main at <code class="language-plaintext highlighter-rouge">8689b59d</code> builds the same agent as the submission, setting for setting, with the settings it adds switched off. It adds three fixes that can reach play: the world model’s test and search step a copy of <code class="language-plaintext highlighter-rouge">initial_state()</code> (#138), a killed kernel takes the processes holding its pipes with it (#139), and a frame-difference step stops at its caller’s deadline.</li>
+  <li>vLLM fork <code class="language-plaintext highlighter-rouge">082824c5</code>, as above.</li>
+  <li>The model, served on B200s: the submitted checkpoint (Qwen3.8-Flash-Next NVFP4 with 205 routed experts per layer on average, <code class="language-plaintext highlighter-rouge">jeroencottaar/qwen3-8-flash-next-nvfp4-joint205-u800</code>), the submitted drafter (<code class="language-plaintext highlighter-rouge">jeroencottaar/qwen3-8-flash-next-arc23-int4-mtp-nvfp4-dv16k</code>), and INT4 KV caches.</li>
+</ul>
+
+<p><strong>The sweep and its analysis.</strong> jeroen-arc3-experiments <code class="language-plaintext highlighter-rouge">a1d7297</code> (branch <code class="language-plaintext highlighter-rouge">jeroen/seal-ablation</code>):</p>
+
+<ul>
+  <li><code class="language-plaintext highlighter-rouge">seal_ablation/design.py</code>: the parameters and how they are drawn;</li>
+  <li><code class="language-plaintext highlighter-rouge">seal_ablation/launch.py</code>: the batch launcher;</li>
+  <li><code class="language-plaintext highlighter-rouge">seal_ablation/sweep_design.md</code>: the design;</li>
+  <li><code class="language-plaintext highlighter-rouge">seal_ablation/analyze_ablation.ipynb</code>: the analysis;</li>
+  <li><code class="language-plaintext highlighter-rouge">seal_ablation/export_supplement.py</code>: this note’s table, figure and checks;</li>
+  <li><code class="language-plaintext highlighter-rouge">seal_ablation/check_arm_spans.py</code>: what each run played, and the counts of audits, reflections and test calls quoted here;</li>
+  <li><code class="language-plaintext highlighter-rouge">arm_budget/replay_budget.py</code>: the simulated run and its clock;</li>
+  <li><code class="language-plaintext highlighter-rouge">arm_budget/box.py</code>: the Kaggle machine model;</li>
+  <li><code class="language-plaintext highlighter-rouge">seal_sweep3/design.py</code>: the game set and its weights.</li>
+</ul>
+
+<p>The machine model’s base fit is on the Kaggle run <code class="language-plaintext highlighter-rouge">jeroencottaar/arc3-long-k3-nb</code> of 28 September 2026. Its adjustments come from traffic replays on the RTX: those of 11–12 October 2026 for the cache formats, and three more for the expert cuts.</p>
+
+<p>The table and figure in this note refit that notebook’s per-run readings on the seven parameters above, each against its submitted level. Each parameter’s level is recorded beside its run, and its seed is 30,000,000 + runs per GPU × the job’s run seed + the run’s place in the job. The refits within a world-model level are the same fit on that level’s 27 runs. The actions per run come from the same spans as the counts above.</p>
+
+<p><strong>The batches.</strong> Each batch was one Slurm job, with each GPU serving one job of the batch’s runs. The batches differ in how many runs share a GPU and how many of their games the GPU hosts at once. Neither reaches the simulated clock.</p>
+
+<table>
+  <thead>
+    <tr>
+      <th>Batch</th>
+      <th>Slurm job</th>
+      <th>Ran (CET)</th>
+      <th>Launched at</th>
+      <th>GPUs</th>
+      <th>Runs per GPU</th>
+      <th>Games hosted per GPU</th>
+      <th>Runs read</th>
+    </tr>
+  </thead>
+  <tbody>
+    <tr>
+      <td>0</td>
+      <td>3687204</td>
+      <td>4 Nov 11:12–18:38</td>
+      <td><code class="language-plaintext highlighter-rouge">8c7d4d6</code></td>
+      <td>4</td>
+      <td>3</td>
+      <td>96</td>
+      <td>12</td>
+    </tr>
+    <tr>
+      <td>1</td>
+      <td>3689510</td>
+      <td>4 Nov 13:12 – 5 Nov 01:00</td>
+      <td><code class="language-plaintext highlighter-rouge">9221f10</code></td>
+      <td>4</td>
+      <td>6</td>
+      <td>192</td>
+      <td>24</td>
+    </tr>
+    <tr>
+      <td>2</td>
+      <td>3695585</td>
+      <td>4 Nov 18:43 – 5 Nov 06:05</td>
+      <td><code class="language-plaintext highlighter-rouge">9521235</code></td>
+      <td>4</td>
+      <td>6</td>
+      <td>170</td>
+      <td>24</td>
+    </tr>
+    <tr>
+      <td>3</td>
+      <td>3705573</td>
+      <td>5 Nov 13:44 – 6 Nov 01:03</td>
+      <td><code class="language-plaintext highlighter-rouge">b9fdf94</code></td>
+      <td>2</td>
+      <td>6</td>
+      <td>170</td>
+      <td>12</td>
+    </tr>
+    <tr>
+      <td>4</td>
+      <td>3706309</td>
+      <td>5 Nov 16:12 – 6 Nov 04:01</td>
+      <td><code class="language-plaintext highlighter-rouge">9e7669b</code></td>
+      <td>2</td>
+      <td>6</td>
+      <td>170</td>
+      <td>12</td>
+    </tr>
+    <tr>
+      <td>5</td>
+      <td>3706311</td>
+      <td>5 Nov 16:12 – 6 Nov 03:25</td>
+      <td><code class="language-plaintext highlighter-rouge">9e7669b</code></td>
+      <td>2</td>
+      <td>6</td>
+      <td>170</td>
+      <td>12</td>
+    </tr>
+    <tr>
+      <td>6</td>
+      <td>3706315</td>
+      <td>5 Nov 16:13 – 6 Nov 02:35</td>
+      <td><code class="language-plaintext highlighter-rouge">9e7669b</code></td>
+      <td>2</td>
+      <td>6</td>
+      <td>170</td>
+      <td>12</td>
+    </tr>
+  </tbody>
+</table>
+
+
+      
+    </div>
+    <script src="https://cdnjs.cloudflare.com/ajax/libs/anchor-js/4.1.0/anchor.min.js" integrity="sha256-lZaRhKri35AyJSypXXs4o6OPFTbTmUoltBbDCbdzegg=" crossorigin="anonymous"></script>
+    <script>anchors.add();</script>
+  </body>
+</html>

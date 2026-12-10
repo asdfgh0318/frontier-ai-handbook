@@ -1,0 +1,738 @@
+                  ARTICLE
+                  https://doi.org/10.1038/s41467-019-12552-4                 OPEN
+
+                  The Eighty Five Percent Rule for optimal learning
+                  Robert C. Wilson1,2*, Amitai Shenhav3,4, Mark Straccia5 & Jonathan D. Cohen6
+
+
+
+                  Researchers and educators have long wrestled with the question of how best to teach their
+                  clients be they humans, non-human animals or machines. Here, we examine the role of a
+                  single variable, the difﬁculty of training, on the rate of learning. In many situations we ﬁnd that
+1234567890():,;
+
+
+
+
+                  there is a sweet spot in which training is neither too easy nor too hard, and where learning
+                  progresses most quickly. We derive conditions for this sweet spot for a broad class of
+                  learning algorithms in the context of binary classiﬁcation tasks. For all of these stochastic
+                  gradient-descent based learning algorithms, we ﬁnd that the optimal error rate for training is
+                  around 15.87% or, conversely, that the optimal training accuracy is about 85%. We
+                  demonstrate the efﬁcacy of this ‘Eighty Five Percent Rule’ for artiﬁcial neural networks used in
+                  AI and biologically plausible neural networks thought to describe animal learning.
+
+
+
+
+                  1 Department of Psychology, University of Arizona, Tucson, AZ, USA. 2 Cognitive Science Program, University of Arizona, Tucson, AZ, USA. 3 Cognitive,
+
+                  Linguistic, & Psychological Sciences, Brown University, Providence, RI, USA. 4 Brown Institute for Brain Science, Brown University, Providence, RI, USA.
+                  5 Department of Psychology, UCLA, Los Angeles, CA, USA. 6 Princeton Neuroscience Institute, Princeton University, Princeton, NJ, USA.
+
+                  *email: bob@arizona.edu
+
+                  NATURE COMMUNICATIONS | (2019)10:4646 | https://doi.org/10.1038/s41467-019-12552-4 | www.nature.com/naturecommunications                                   1
+ARTICLE                                                                                                                              NATURE COMMUNICATIONS | https://doi.org/10.1038/s41467-019-12552-4
+
+
+
+
+W
+            hen we learn something new, like a language or                                                                              process underlying the errors, this optimal error rate is around
+            musical instrument, we often seek challenges at the                                                                         15.87%, a number that varies slightly depending on the noise in
+            edge of our competence—not so hard that we are                                                                              the learning process. That is the optimal accuracy for training is
+discouraged, but not so easy that we get bored. This simple                                                                             around 85%. We show theoretically that training at this optimal
+intuition, that there is a sweet spot of difﬁculty, a ‘Goldilocks                                                                       difﬁculty can lead to exponential improvements in the rate of
+zone’1, for motivation and learning is at the heart of modern                                                                           learning. Finally, we demonstrate the applicability of the Eighty
+teaching methods2 and is thought to account for differences in                                                                          Five Percent Rule to artiﬁcial one- and two-layer neural
+infant attention between more and less learnable stimuli1. In the                                                                       networks9,14, and a model from computational neuroscience that
+animal learning literature it is the intuition behind shaping3 and                                                                      is thought to describe human and animal perceptual learning11.
+fading4, whereby complex tasks are taught by steadily increasing
+the difﬁculty of a training task. It is also observable in the nearly                                                                   Results
+universal ‘levels’ feature in video games, in which the player is                                                                       Optimal training difﬁculty for binary classiﬁcation tasks. In a
+encouraged, or even forced, to a higher level of difﬁculty once a                                                                       standard binary classiﬁcation task, an animal or machine ‘agent’
+performance criterion has been achieved. Similarly in machine                                                                           makes binary decisions about simple stimuli. For example, in the
+learning, steadily increasing the difﬁculty of training has proven                                                                      classic Random Dot Motion paradigm from Psychology and
+useful for teaching large scale neural networks in a variety of                                                                         Neuroscience15,16, stimuli consist of a patch of moving dots—
+tasks5,6, where it is known as ‘Curriculum Learning’7 and ‘Self-                                                                        most moving randomly but a small fraction moving coherently
+Paced Learning’8.                                                                                                                       either to the left or the right—and participants must decide in
+   Despite this long history of empirical results, it is unclear why a                                                                  which direction the coherent dots are moving. A major factor in
+particular difﬁculty level may be beneﬁcial for learning nor what                                                                       determining the difﬁculty of this perceptual decision is the frac-
+that optimal level might be. In this paper we address this issue of                                                                     tion of coherently moving dots, which can be manipulated by the
+optimal training difﬁculty for a broad class of learning algorithms                                                                     experimenter to achieve a ﬁxed error rate during training using a
+in the context of binary classiﬁcation tasks, in which ambiguous                                                                        procedure known as ‘staircasing’17.
+stimuli must be classiﬁed into one of two classes (e.g., cat or dog).                                                                      We assume that agents make their decision on the basis of a
+   In particular, we focus on the class of stochastic gradient-                                                                         scalar, subjective decision variable, h, which is computed from a
+descent based learning algorithms. In these algorithms, para-                                                                           stimulus that can be represented as a vector x (e.g., the direction
+meters of the model (e.g., the weights in a neural network) are                                                                         of motion of all dots)
+adjusted based on feedback in such a way as to reduce the average
+error rate over time9. That is, these algorithms descend the gra-                                                                                                  h ¼ Φðx; ϕÞ                          ð1Þ
+dient of error rate as a function of model parameters. Such                                                                             where Φ(⋅) is a function of the stimulus and (tunable) parameters
+gradient-descent learning forms the basis of many algorithms in                                                                         ϕ. We assume that this transformation of stimulus x into the
+AI, from single-layer perceptrons to deep neural networks10, and                                                                        subjective decision variable h yields a noisy representation of the
+provides a quantitative description of human and animal learning                                                                        true decision variable, Δ (e.g., the fraction of dots moving left).
+in a variety of situations, from perception11, to motor control12 to                                                                    That is, we write
+reinforcement learning13. For these algorithms, we provide a
+general result for the optimal difﬁculty in terms of a target error                                                                                                 h¼Δþn                               ð2Þ
+rate for training. Under the assumption of a Gaussian noise
+                                                                                                                                          where the noise, n, arises due to the imperfect representation of
+                                                                                                                                        the decision variable. We further assume that this noise, n, is
+ a                                                     Δ                          b                 0.5                                 random and sampled from a zero-mean Gaussian distribution
+                                                                                                                                        with standard deviation σ (Fig. 1a).
+                    Probability of h
+
+
+
+
+                                                                                  Error rate, ER
+
+
+
+
+                                                                    Before
+                                                                    After
+                                                                                                                                          If the decision boundary is set to 0, such that the model
+                                                                                                   0.25                                 chooses option A when h > 0, option B when h < 0 and randomly
+                                                                                                                                        when h = 0, then the noise in the representation of the decision
+                                                                                                     0                                  variable leads to errors with probability
+                                       –25      0          25   50       75                               0            25       50                      Z 0
+                                             Decision variable, h                                               Difficulty, Δ                     ER ¼       pðhjΔ; σÞdh ¼ FðΔ=σÞ ¼ FðβΔÞ             ð3Þ
+                                                                                                                                                         1
+ c                      4                                                         d                  4
+                                                                                                                                        where F(x) is the cumulative density function of the standardized
+                                                                                  Learning rate
+    Learning rate
+
+
+
+
+                                                                                                                                        noise distribution, p(x) = p(x|0, 1), and β = 1/σ quantiﬁes the
+                                                                                    dER/d
+      dER/d
+
+
+
+
+                        2                                                                            2                                  precision of the representation of Δ and the agent’s skill at the
+                                                                                                                                        task. As shown in Fig. 1b, this error rate decreases as the decision
+                                                                                                                                        gets easier (Δ increases) and as the agent becomes more
+                        0                                                                            0                                  accomplished at the task (β increases).
+                                       0                   25                50                           0   0.1587            0.5
+                                                    Difficulty, Δ
+                                                                                                                                           The goal of learning is to tune the parameters ϕ such that the
+                                                                                                               Error rate, ER
+                                                                                                                                        subjective decision variable, h, is a better reﬂection of the true
+Fig. 1 Illustration of the model. a Distributions over decision variable h given                                                        decision variable, Δ. That is, the model should aim to adjust the
+a particular difﬁculty, Δ = 16, with lower precision before learning and                                                                parameters ϕ so as to decrease the magnitude of the noise σ or,
+higher precision after learning. The shaded regions corresponds to the error                                                            equivalently, increase the precision β. One way to achieve this
+rate—the probability of making an incorrect response at each difﬁculty.                                                                 tuning is to adjust the parameters using gradient descent on the
+b The error rate as a function of difﬁculty before and after learning. c The                                                            error rate, i.e. changing the parameters over time t according to
+derivative that determines the rate of learning as a function of difﬁculty
+                                                                                                                                                                dϕ
+before and after learning showing that the optimal difﬁculty for learning is                                                                                        ¼ η∇ϕ ER                      ð4Þ
+lower after learning than before. d The same derivative as in c re-plotted as                                                                                    dt
+a function of error rate showing that the optimal error rate (at 15.87% or                                                              where η is the learning rate and ∇ϕER is the derivative of the
+~85% accuracy) is the same both before and after learning                                                                               error rate with respect to parameters ϕ. This gradient can be
+
+2                                                      NATURE COMMUNICATIONS | (2019)10:4646 | https://doi.org/10.1038/s41467-019-12552-4 | www.nature.com/naturecommunications
+NATURE COMMUNICATIONS | https://doi.org/10.1038/s41467-019-12552-4                                                                                                                ARTICLE
+
+written in terms of the precision, β, as                                        Simulations. To demonstrate the applicability of the Eighty Five
+                                 ∂ER                                            Percent Rule we simulated the effect of training accuracy on
+                        ∇ϕ ER ¼       ∇ β                                ð5Þ    learning in three cases, two from AI and one from computational
+                                  ∂β ϕ                                          neuroscience. From AI we consider how training at 85% accuracy
+Note here that only the ﬁrst term on the right hand side of Eq. (5)             impacts learning in the the simple case of a one-layer Percep-
+depends on the difﬁculty Δ, while the second describes how the                  tron14 with artiﬁcial stimuli, and in the more complex case of a
+precision changes with ϕ. Note also that Δ itself, as the ‘true’                two-layer neural network9 with stimuli drawn from the MNIST
+decision variable, is independent of ϕ. This means that the                     (Modiﬁed National Institute of Standards and Technology)
+optimal difﬁculty for training, that maximizes the change in the                dataset of handwritten digits18. From computational neuroscience
+parameters, ϕ, at this time point, is the value of the decision                 we consider the model of Law and Gold11, that accounts for both
+variable Δ* that maximizes ∂ER/∂β. Of course, this analysis                     the behavior and neural ﬁring properties of monkeys learning the
+ignores the effect of changing ϕ on the form of the noise—instead               Random Dot Motion task. In all cases we see that learning is
+assuming that it only changes the scale factor, β, an assumption                maximized when training occurs at 85% accuracy.
+that likely holds in the relatively simple cases we consider here,
+although whether it holds in more complex cases will be an                      Perceptron with artiﬁcial stimuli. The Perceptron is a classic
+important question for future work.                                             one-layer neural network model that learns to map multi-
+   In terms of the decision variable, the optimal difﬁculty changes             dimensional stimuli x onto binary labels, y via a linear threshold
+as a function of precision (Fig. 1c) meaning that the difﬁculty of              process14. To implement this mapping, the Perceptron ﬁrst
+training must be adjusted online according to the skill of the                  computes the decision variable h as
+agent. Using the monotonic relationship between Δ and ER
+(Fig. 1b) it is possible to express the optimal difﬁculty in terms of                                                      h¼wx                                                               ð11Þ
+the error rate, ER* (Fig. 1d). Expressed this way, the optimal
+difﬁculty is constant as a function of precision, meaning that                  where w are the weights of the network, and then assigns the label
+optimal learning can be achieved by clamping the error rate                     according to
+during training at a ﬁxed value, which, for Gaussian noise is                                                
+                                                                                                           1 h>0
+                        1             1                                                                 y¼                                    ð12Þ
+                 ER ¼      1  erf pﬃﬃﬃ      0:1587            ð6Þ                                           0 h0
+                        2               2
+                                                                                The weights, w, which constitute the parameters of the model, are
+That is, the optimal error rate for learning is 15.87%, and the                 updated based on feedback about the true label t by a the learning
+optimal accuracy is around 85%. We call this the Eighty Five                    rule,
+Percent Rule for optimal learning.
+                                                                                                                       w    w þ ðt  yÞx                                                       ð13Þ
+Dynamics of learning. While the previous analysis allows us to
+calculate the error rate that maximizes the rate of learning, it does           This learning rule implies that the Perceptron only updates its
+not tell us how much faster learning occurs at this optimal error               weights when the predicted label y does not match the actual label
+rate. In this section we address this question by comparing                     t—that is, the Perceptron only learns when it makes mistakes.
+learning at the optimal error rate with learning at a ﬁxed error                Naively then, one might expect that optimal learning would
+rate, ERf (which may be suboptimal), and, alternatively, a ﬁxed                 involve maximizing the error rate. However, because Eq. (13) is
+difﬁculty, Δf. If stimuli are presented one at a time (i.e., not batch          closely related (albeit not identical) to a gradient descent based
+learning), in both cases, gradient-descent based updating of the                rule (e.g., Chapter 39 in ref. 19), the analysis of the previous
+parameters, ϕ, (Eq. (4)) implies that the precision β evolves in a              sections applies and the optimal error rate for training is 15.87%.
+similar manner, i.e..                                                              To test this prediction we simulated the Perceptron learning
+                                                                                rule for a range of training error rates between 0.01 and 0.5 in
+                             dβ       ∂ER                                       steps of 0.01 (1000 simulations per error rate, 1000 trials per
+                                ¼ η                               ð7Þ
+                             dt        ∂β                                       simulation). Error rate was kept constant by varying the difﬁculty,
+For ﬁxed error rate, ERf, as shown in the Methods, integrating Eq.              and the degree of learning was captured by the precision β (see
+(7) gives                                                                       Methods). As predicted by the theory, the network learns most
+                            qﬃﬃﬃﬃﬃﬃﬃﬃﬃﬃﬃﬃﬃﬃﬃﬃﬃﬃﬃﬃﬃﬃﬃﬃﬃﬃﬃﬃﬃﬃﬃﬃﬃﬃﬃ                effectively when trained at the optimal error rate (Fig. 2a) and the
+                   βðtÞ ¼ β20 þ 2ηKf ðt  t0 Þ                   ð8Þ            dynamics of learning are well described, up to a scale factor, by
+                                                                                Eq. (38) (Fig. 2b).
+where t0 is the initial time point, β0 is the initial value of β and Kf
+is the following function of the training error rate                             a                                                       b
+                                                                                                             ER*
+                    Kf ¼ F 1 ðERf ÞpðF 1 ðERf ÞÞ                      ð9Þ
+                                                                                                                                       Relative precision, /max
+
+
+
+
+                                                                                                1000                             1                                   1                     ER = 0.16
+                                                                                                                                                                                           ER = 0.06
+Thus, for ﬁxed training error rate the precision grows as the                                   800                              0.8                                0.8                    ER = 0.36
+                                                                                 Trial number
+
+
+
+
+square root of time with the exact rate determined by Kf which                                  600                              0.6                                0.6
+depends on both the training error rate and the noise distribution.                             400                              0.4                                0.4
+   For ﬁxed decision variable, Δf, integrating Eq. (7) is more
+difﬁcult and the solution depends more strongly on the                                          200                              0.2                                0.2           Theory
+                                                                                                                                                                                  Simulation
+distribution of the noise. In the case of Gaussian noise, there is                                0                              0                                   0
+                                                                                                       0   0.1 0.2 0.3 0.4 0.5                                            0       500 1000
+no closed form solution for β. However, as shown in the Methods,
+                                                                                                               Error rate, ER                                                 Trial number
+an approximate form can be derived at long times where we ﬁnd
+that β grows as                                                                 Fig. 2 The Eighty Five Percent Rule applied to the Perceptron. a The relative
+                                  pﬃﬃﬃﬃﬃﬃﬃﬃﬃ                                    precision, β/βmax, as a function of training error rate and training duration.
+                          βðtÞ / log t                        ð10Þ
+                                                                                Training at the optimal error rate leads to the fastest learning throughout.
+i.e., exponentially slower than Eq. (38).                                       b The dynamics of learning agree well with the theory
+
+NATURE COMMUNICATIONS | (2019)10:4646 | https://doi.org/10.1038/s41467-019-12552-4 | www.nature.com/naturecommunications                                                                           3
+ARTICLE                                                                                             NATURE COMMUNICATIONS | https://doi.org/10.1038/s41467-019-12552-4
+
+
+Two-layer network with MNIST stimuli. As a more demanding                                              at 85% training accuracy. This suggests that the 85% rule holds
+test of the Eighty Five Percent Rule, we consider the case of a two-                                   even for learning of more realistic stimuli, by more complex
+layer neural network applied to more realistic stimuli from the                                        multi-layered networks.
+Modiﬁed National Institute of Standards and Technology
+(MNIST) dataset of handwritten digits18. The MNIST dataset is a                                        Biologically plausible model of perceptual learning. To
+labeled dataset of 70,000 images of handwritten digits (0 through                                      demonstrate how the Eighty Five Percent Rule might apply to
+9) that has been widely used as a test of image classiﬁcation                                          learning in biological systems, we simulated the Law and Gold
+algorithms (see ref. 20 for a list). The dataset is broken down into                                   model of perceptual learning11. This model has been shown to
+a training set consistent of 60,000 images and a test set of 10,000                                    capture the long term changes in behavior, neural ﬁring and
+images. To create binary classiﬁcation tasks based on these ima-                                       synaptic weights as monkeys learn to perform the Random Dot
+ges, we trained the network to classify the images according to                                        Motion task.
+either the parity (odd or even) or magnitude (less than 5 or not)                                         Speciﬁcally, the model assumes that monkeys make the
+of the number.                                                                                         perceptual decision between left and right on the basis of neural
+   The network itself consisted of 1 input layer, with 400 units                                       activity in area MT—an area in the dorsal visual stream that is
+corresponding to the pixel values in the images, 1 hidden layer,                                       known to represent motion information15. In the Random Dot
+with 50 neurons, and one output unit. Unlike the Perceptron,                                           Motion task, neurons in MT have been found to respond to both
+activity of the output unit was graded and was determined by a                                         the direction θ and coherence COH of the dot motion stimulus
+sigmoid function of the decision variable, h                                                           such that each neuron responds most strongly to a particular
+                                  1                                                                    ‘preferred’ direction and that the magnitude of this response
+                       y¼                ¼ SðhÞ                 ð14Þ                                   increases with coherence. This pattern of ﬁring is well described
+                           1 þ expðhÞ
+                                                                                                       by a simple set of equations (see “Methods”) and thus the noisy
+where the decision variable was given by                                                               population response, x, to a stimulus of arbitrary direction and
+                                            h ¼ w2  a                                        ð15Þ     coherence is easily simulated.
+                                                                                                          From this MT population response, Law and Gold proposed
+where w2 were the weights connecting the hidden layer to the                                           that animals construct a decision variable in a separate area of the
+output units and a was the activity in the hidden layer. This                                          brain (lateral interparietal area, LIP) as the weighted sum of
+hidden-layer activity was also determined by a sigmoidal function                                      activity in MT; i.e.,
+                                          a ¼ Sðw1  xÞ                                       ð16Þ                               h¼wxþϵ                              ð18Þ
+where the inputs, x, corresponds to the pixel values in the image                                      where w are the weights between MT and LIP neurons and ϵ is
+and w1 were the weights from the input layer to the hidden layer.                                      random neuronal noise that cannot be reduced by learning. The
+  All weights were trained using the Backpropagation algorithm9                                        presence of this irreducible neural noise is a key difference
+which takes the error,                                                                                 between the Law and Gold model (Eq. 18) and the Perceptron
+                                                                                                       (Eq. 11) as it means that no amount of learning can lead to
+                                            e¼ty                                             ð17Þ     perfect performance. However, as shown in the Methods section,
+and propagates it backwards through the network, from output to                                        the presence of irreducible noise does not change the optimal
+input stage, as a teaching signal for the weights. This algorithm                                      accuracy for learning which is still 85%.
+implements stochastic gradient descent and, if our assumptions                                           Another difference between the Perceptron and the Law and
+are met, should optimize learning at a training accuracy of 85%.                                       Gold model is the form of the learning rule. In particular, weights
+   To test this prediction we trained the two-layer network for                                        are updated according to a reinforcement learning rule based on a
+5000 trials to perform either the Parity or the Magnitude Task                                         reward prediction error
+while clamping the training error rate between 5 and 30% (Fig. 3).                                                                  δ ¼ r  E½r                      ð19Þ
+After training, performance was assessed on the entire test set and
+the whole process was repeated 1000 times for each task. As                                            where r is the reward presented on the current trial (1 for a
+shown in Fig. 3, training error rate has a relatively large effect on                                  correct answer, 0 for an incorrect answer) and E[r] is the
+test accuracy, around 10% between the best and worse training                                          predicted reward
+accuracies. Moreover, for both tasks, the optimal training occurs                                                                       1
+                                                                                                                          E½r ¼                                ð20Þ
+                                                                                                                                 1 þ expðBjhjÞ
+    a                                               b                                                  where B is a proportionality constant that is estimated online by
+                            Parity task                                   Magnitude task
+                    0.9                                             0.9                                the model (see “Methods”). Given the prediction error, the model
+                                                                                                       updates its weights according to
+    Test accuracy
+
+
+
+
+                                                    Test accuracy
+
+
+
+
+                    0.8                                             0.8                                                         w      w þ ηCδx                       ð21Þ
+                                                                                                       where C is the choice (−1 for left, +1 for right) and η is the
+                    0.7                                             0.7                                learning rate. Despite the superﬁcial differences with the
+                                                                                                       Perceptron learning rule (Eq. (13)) the Law and Gold model
+                                                                                                       still implements stochastic gradient descent on the error rate13
+                    0.6                                             0.6                                and learning should be optimized at 85%.
+                          0.1 ER* 0.2         0.3                         0.1 ER* 0.2         0.3
+                                                                                                          To test this prediction we simulated the model at a variety of
+                          Training error rate                             Training error rate
+                                                                                                       different target training error rates. Each target training rate was
+Fig. 3 The Eighty Five Percent Rule applied to a multilayered neural                                   simulated 100 times with different parameters for the MT
+network. Test accuracy vs training error rate on the MNIST dataset for the                             neurons (see “Methods”). The precision, β, of the trained network
+a Parity and b Magnitude tasks for 1000 different simulations. In both cases                           was estimated by ﬁtting simulated behavior of the network on a
+the test accuracy peaks at or near the optimal error rate. Each color                                  set of test coherences that varied logarithmically between 1 and
+corresponds to a different target training accuracy                                                    100%. As shown in Fig. 4a the precision after training is well
+
+4                              NATURE COMMUNICATIONS | (2019)10:4646 | https://doi.org/10.1038/s41467-019-12552-4 | www.nature.com/naturecommunications
+NATURE COMMUNICATIONS | https://doi.org/10.1038/s41467-019-12552-4                                                                                            ARTICLE
+
+ a 7                                                   b                                            In Psychology and Cognitive Science, the Eighty Five Percent
+                                                                   1
+                                                                            ER = 0.17            Rule accords with the informal intuition of many experimentalists
+                6                                                 0.9       ER = 0.38
+                                                                            ER = 0.06
+                                                                                                 that participant engagement is often maximized when tasks are
+ Precision, 
+
+
+
+                                                                                                 neither too easy nor too hard. Indeed it is notable that staircasing
+
+
+
+
+                                                       Accuracy
+                5                                                 0.8
+                                                                                                 procedures (that aim to titrate task difﬁculty so that error rate is
+                4                                                 0.7                            ﬁxed during learning) are commonly designed to produce about
+                3         Theory
+                                                                  0.6
+                                                                                                 80–85% accuracy17. Similarly, when given a free choice about the
+                          Simulation (average)
+                          Simulation (all)
+                                                                                                 difﬁculty of task they can perform, participants will sponta-
+                2                                                 0.5                            neously choose tasks of intermediate difﬁculty levels as they
+                    0    0.1    0.2     0.3      0.4                    1        10        100
+                                                                                                 learn23. Despite the prevalence of this intuition, to the best of our
+                        Training error rate                                  Coherence %
+                                                                                                 knowledge no formal theoretical work has addressed the effect of
+Fig. 4 The Eighty Five Percent Rule applied to the Law and Gold model of                         training accuracy on learning, a test of which is an important
+perceptual learning. a Precision of the trained network as function of                           direction for future work.
+training error rate. Gray dots represent the results of individual simulations                      More generally, our work closely relates to the Region of
+—note that the empirical error rate on each run often differs slightly from                      Proximal Learning and Desirable Difﬁculty frameworks in edu-
+the target error rate due to noise. Red dots correspond to the average                           cation24–26 and Curriculum Learning and Self-Paced Learning7,8
+precision and empirical error rate for each target error rate (error bars ±                      in computer science. These related, but distinct, frameworks
+standard deviation in both measures). b Accuracy as a function of                                propose that people and machines should learn best when
+coherence for the network trained at three different error rates                                 training tasks involve just the right amount of difﬁculty. In the
+corresponding to near optimal (ER = 0.17), too high (ER = 0.38) and too                          Desirable Difﬁculties framework, the difﬁculty in the task must be
+low (ER = 0.06)                                                                                  of a ‘desirable’ kind, such as spacing practice over time, that
+                                                                                                 promotes learning as opposed to an undesirable kind that does
+described (up to a scale factor) by the theory. In addition, in                                  not. In the Region of Proximal Learning framework, which builds
+Fig. 4b, we show the expected difference in behavior—in terms of                                 on early work by Piaget27 and Vygotsky28, this optimal difﬁculty
+psychometric choice curves—for three different training error                                    is in a region of difﬁculty just beyond the person’s current ability.
+rates. While these differences are small, they are large enough that                             Curriculum and Self-Paced Learning in computer science build
+they could be distinguished experimentally.                                                      on similar intuitions, that machines should learn best when
+                                                                                                 training examples are presented in order from easy to hard. In
+                                                                                                 practice, the optimal difﬁculty in all of these domains is deter-
+Discussion                                                                                       mined empirically and is often dependent on many factors29. In
+In this article we considered the effect of training accuracy on                                 this context, our work offers a way of deriving the desired difﬁ-
+learning in the case of binary classiﬁcation tasks and stochastic                                culty and the region of proximal learning in the special case of
+gradient-descent-based learning rules. We found that the rate of                                 binary classiﬁcation tasks for which stochastic gradient-descent
+learning is maximized when the difﬁculty of training is adjusted                                 learning rules apply. As such our work represents the ﬁrst step
+to keep the training accuracy at around 85%. We showed that                                      towards a more mathematical instantiation of these theories,
+training at the optimal accuracy proceeds exponentially faster                                   although it remains to be generalized to a broader class of cir-
+than training at a ﬁxed difﬁculty. Finally we demonstrated the                                   cumstances, such as multi-choice tasks and different learning
+efﬁcacy of the Eighty Five Percent Rule in the case of artiﬁcial and                             algorithms.
+biologically plausible neural networks.                                                             With regard to different learning algorithms, it is important to
+   Our results have implications for a number of ﬁelds. Perhaps                                  note that not all models will exhibit a sweet spot of difﬁculty for
+most directly, our ﬁndings move towards a theory for identifying                                 learning. As an example, consider how a Bayesian learner with a
+the optimal environmental settings in order to maximize the rate                                 perfect memory would infer parameters ϕ by computing the
+of gradient-based learning. Thus the Eighty Five Percent Rule                                    posterior distribution given past stimuli, x1:t, and labels, y1:t,
+should hold for a wide range of machine learning algorithms
+including multilayered feedforward and recurrent neural net-                                                      pðϕjx1:t ; y1:t Þ / pðy1:t jϕ; x1:t ÞpðϕÞ
+works (e.g. including ‘deep learning’ networks using back-                                                                             Qt                         ð22Þ
+propagation9, reservoir computing networks21,22, as well as                                                                         ¼     pðyi jϕ; xi ÞpðϕÞ
+                                                                                                                                      i¼1
+Perceptrons). Of course, in these more complex situations, our
+assumptions may not always be met. For example, as shown in                                      where the last line holds when the label depends only on the
+the Methods, relaxing the assumption that the noise is Gaussian                                  current stimulus. Clearly this posterior distribution over para-
+leads to changes in the optimal training accuracy: from 85% for                                  meters is independent of the ordering of the trials meaning that a
+Gaussian, to 82% for Laplacian noise, to 75% for Cauchy noise                                    Bayesian learner (with perfect memory) would learn equally well
+(Eq. (31) in the “Methods”).                                                                     if hard or easy examples are presented ﬁrst. This is not to say that
+   More generally, extensions to this work should consider how                                   Bayesian learners cannot beneﬁt from carefully constructed
+batch-based training changes the optimal accuracy, and how the                                   training sets, but that for a given set of training items the order of
+Eighty Five Percent Rule changes when there are more than two                                    presentation has no bearing on what is ultimately learned. This
+categories. In batch learning, the optimal difﬁculty to select for                               contrasts markedly with gradient-based algorithms, many of
+the examples in each batch will likely depend on the rate of                                     which try to approximate the maximum a posteriori solution of a
+learning relative to the size of the batch. If learning is slow, then                            Bayesian model, whose training is order dependent and whose
+selecting examples in a batch that satisfy the 85% rule may work,                                learning is optimized with ∂ER/∂β.
+but if learning is fast, then mixing in more difﬁcult examples may                                  Finally, we note that our analysis for maximizing the gradient,
+be best. For multiple categories, it is likely possible to perform                               ∂ER/∂β, not only applies to learning but to any process that
+similar analyses, although the mapping between decision variable                                 affects the precision of neural representations, such as attention,
+and categories will be more complex as will be the error rates                                   engagement, or more generally cognitive control30,31. For exam-
+which could be category speciﬁc (e.g., misclassifying category 1 as                              ple, attention is known to improve the precision with which
+category 2 instead of category 3).                                                               sensory stimuli are represented in the brain, e.g., ref. 32. If
+
+NATURE COMMUNICATIONS | (2019)10:4646 | https://doi.org/10.1038/s41467-019-12552-4 | www.nature.com/naturecommunications                                             5
+ARTICLE                                                                                                              NATURE COMMUNICATIONS | https://doi.org/10.1038/s41467-019-12552-4
+
+
+
+                a                             Flow model               b                                   Learning gradient                        c                                       Accuracy
+                                  High                                                           101                                         1                                101                                     1
+
+
+
+
+                                                                                                                                                    Challenge level, 1/⎟ Δ⎥
+                                                                       Challenge level, 1/⎟ Δ⎥
+                                                                                                                                             0.8                                                                      0.9
+                Challenge level          Anxiety
+                                                                                                                                             0.6                                                                      0.8
+
+
+
+
+                                                     ow
+                                  Mid                                                            100                                                                          100
+
+
+
+
+                                                   Fl
+                                                                                                                                             0.4                                                                      0.7
+
+                                                      Boredom
+                                                                                                                                             0.2                                                                      0.6
+
+                                  Low                                                            10–1 –1                                     0                                10–1                                    0.5
+                                     Low           Mid          High                                10            100             101                                            10–1          100         101
+                                               Skill level                                                   Skill level,                                                                Skill level, 
+
+Fig. 5 Proposed relationship between the Eighty Five Percent Rule and Flow. a Original model of ﬂow as a state that is achieved when skill and challenge are
+well balanced. Normalized learning rate, ∂ER/∂β, b and accuracy c as a function of skill and challenge suggests that ﬂow corresponds to high learning and
+accuracy, boredom corresponds to low learning and high accuracy, while anxiety is associated with low learning and low accuracy
+
+exerting control leads to a change in precision of δβ, then the                                                               the gradient with respect to Δ, i.e.,
+change in error rate associated with exerting this control is                                                                                             ∂ ∂ER      ∂
+                                                                                                                                                                ¼     ðΔpðβΔÞÞ
+                                                                                                                                                         ∂Δ ∂β      ∂Δ
+                                                                                                                                                                                                                           ð25Þ
+                                                      ∂ER                                                                                                                       ∂pðxÞ
+                                            δER ¼         δβ                                                    ð23Þ                                            ¼  pðβΔÞ þ βΔ
+                                                       ∂β                                                                                                                        ∂x x¼βΔ
+
+                                                                                                                              Setting this derivative equal to zero gives us the following expression for the
+This predicts that the beneﬁts of engaging cognitive control                                                                  optimal difﬁculty, Δ*, and error rate, ER*
+should be maximized when ∂ER/∂β is maximized, that is at ER*.                                                                                                                   pðβΔ Þ
+More generally this relates to the Expected Value of Control                                                                                       βΔ ¼                                     and     ER ¼ FðβΔ Þ         ð26Þ
+                                                                                                                                                                                p′ðβΔ Þ
+theory30,31,33 which suggests that the learning gradient, ∂ER/∂β, is
+                                                                                                                              where p′(x) denotes the derivative of p(x) with respect to x. Because β and Δ* only
+monitored by control-related areas of the brain such as anterior                                                              ever appear together in these expressions, Eq. (26) implies that βΔ* is a constant.
+cingulate cortex.                                                                                                             Thus, while the optimal difﬁculty, Δ*, changes as a function of precision (Fig. 1c),
+   Along similar lines, our work points to a mathematical theory                                                              the optimal training error rate, ER* does not (Fig. 1d). That is, training with the
+of the state of ‘Flow’34. This state, ‘in which an individual is                                                              error rate clamped at ER* is guaranteed to maximize the rate of learning.
+                                                                                                                                 The exact value of ER* depends on the distribution of noise, n, in Eq. (2). In the
+completely immersed in an activity without reﬂective self-                                                                    case of Gaussian noise, we have
+consciousness but with a deep sense of control’ [ref. 35, p. 1], is                                                                                                          2
+thought to occur most often when the demands of the task are                                                                                                         1          x
+                                                                                                                                                           pðxÞ ¼ pﬃﬃﬃﬃﬃ exp                                  ð27Þ
+well matched to the skills of the participant. This idea of balance                                                                                                  2π          2
+between skill and challenge was captured originally with a simple                                                             which implies that
+conceptual diagram (Fig. 5) with two other states: ‘anxiety’ when
+                                                                                                                                                                                        pðxÞ     1
+challenge exceeds skill and ‘boredom’ when skill exceeds chal-                                                                                                                                ¼                            ð28Þ
+                                                                                                                                                                                        p′ðxÞ    x
+lenge. These three qualitatively different regions (ﬂow, anxiety,
+and boredom) arise naturally in our model. Identifying the pre-                                                               and that the optimal difﬁculty is
+cision, β, with the level of skill and the level challenge with the                                                                                                                       Δ ¼ β1                          ð29Þ
+inverse of true decision variable, 1/Δ, we see that when challenge
+equals skill, ﬂow is associated with a high learning rate and                                                                 Consequently the optimal error rate for Gaussian noise is
+                                                                                                                                                                      
+accuracy, anxiety with low learning rate and accuracy and bore-                                                                                           1             1
+dom with high accuracy but low learning rate (Fig. 5b, c). Intri-                                                                                  ER ¼      1  erf pﬃﬃﬃ     0:1587                                      ð30Þ
+                                                                                                                                                          2              2
+guingly, recent work by Vuorre and Metcalfe, has found that
+                                                                                                                              Similarly for Laplacian noise (pðxÞ ¼ 12 expðjxjÞ) and Cauchy noise (p(x) =
+subjective feelings of Flow peaks on tasks that are subjectively                                                              (π(1 + x2))−1) we have optimal error rates of
+rated as being of intermediate difﬁculty36. In addition work on
+learning to control brain computer interfaces ﬁnds that sub-                                                                                                                   ERLaplace ¼ 12 expð1Þ  0:1839
+                                                                                                                                                                                                                            ð31Þ
+jective, self-reported measures of ‘optimal difﬁculty’, peak at a                                                                                                    ERCauchy ¼ π1 arctanð1Þ þ 12 ¼ 0:25
+difﬁculty associated with maximal learning, and not at a difﬁculty
+associated with optimal decoding of neural activity37. Going
+                                                                                                                              Optimal learning with endogenous noise. The above analyses for optimal
+forward, it will be interesting to test whether these subjective                                                              training accuracy also applies in the case where the decision variable, h, is cor-
+measures of engagement peak at the point of maximal learning                                                                  rupted by endogenous, irreducible noise, ϵ, in addition to representation noise, n,
+gradient, which for binary classiﬁcation tasks is 85%.                                                                        that can be reduced by learning; i.e.,
+
+                                                                                                                                                                                        h¼Δþnþϵ                             ð32Þ
+Methods
+Optimal error rate for learning. In order to compute the optimal difﬁculty for                                                In this case we can split the overall precision, β, into two components, one based on
+training, we need to ﬁnd the value of Δ that maximizes the learning gradient, ∂ER/                                            representational uncertainty that can be reduced, βn, and another based on
+∂β. From Eq. (3) we have                                                                                                      endogenous uncertainty that cannot, βϵ. For Gaussian noise, these precisions are
+                                                                                                                              related to each other by
+
+                                             ∂ER                                                                                                                                        1  1   1
+                                                 ¼ ΔpðβΔÞ                                                       ð24Þ                                                                     ¼ þ                               ð33Þ
+                                              ∂β                                                                                                                                        β2 β2n β2ϵ
+                                                                                                                              More generally, the precisions are related by some function, G, such that β = G(βn,
+From here the optimal difﬁculty, Δ*, can be found by computing the derivative of                                              βϵ). Since only n can be reduced by learning, it makes sense to perform stochastic
+
+6                                  NATURE COMMUNICATIONS | (2019)10:4646 | https://doi.org/10.1038/s41467-019-12552-4 | www.nature.com/naturecommunications
+NATURE COMMUNICATIONS | https://doi.org/10.1038/s41467-019-12552-4                                                                                                                       ARTICLE
+
+gradient descent on βn such that the learning rule should be                                     Application to the perceptron. To implement the Perceptron example, we
+                                                                                                 assumed that true labels t were generated by a ‘Teacher Perceptron’38 with nor-
+                                              dβn     ∂ER
+                                                  ¼η                                            malized weight vector, e. Learning was quantiﬁed by decomposing the learned
+                                               dt     ∂βn                                        weights w into two components: one proportional to e and a second orthogonal to
+                                                                                          ð34Þ
+                                                      ∂ER ∂β                                     e, i.e.,
+                                                  ¼η
+                                                       ∂β ∂βn
+                                                                                                                                 w ¼ jwjðe cos θ þ e? sin θÞ                                  ð45Þ
+Note that ∂β/∂βn is independent of Δ so maximizing learning rate w.r.t. Δ means
+maximizing ∂ER/∂β as before. This implies that the optimal training difﬁculty will               where θ is the angle between w and e, and e⊥ is the unit vector perpendicular to e in
+be the same, e.g., 85% for Gaussian noise, regardless whether endogenous noise is                the plane deﬁned by e and w. This allows us to write the decision variable h in
+present or not.                                                                                  terms of signal and noise components as
+                                                                                                                       h ¼ jwjððe  xÞ cos θ þ ðe?  xÞ sin θÞ
+Dynamics of learning. To calculate the dynamics of learning we need to integrate                                         ¼ jwjð2t  1ÞΔ cos θ þ jwjðe?  xÞ sin θ                             ð46Þ
+Eq. (7) over time. This, of course depends on the learning gradient, ∂ER/∂β, which                                         |ﬄﬄﬄﬄﬄﬄﬄﬄﬄﬄﬄﬄﬄﬄ{zﬄﬄﬄﬄﬄﬄﬄﬄﬄﬄﬄﬄﬄﬄ} |ﬄﬄﬄﬄﬄﬄﬄﬄﬄﬄﬄ{zﬄﬄﬄﬄﬄﬄﬄﬄﬄﬄﬄ}
+                                                                                                                                        signal                         noise
+varies depending on the noise and whether the error rate or the true decision
+variable is ﬁxed during training.                                                                where the difﬁculty Δ = |e ⋅ x| is the distance between x and the decision boundary,
+   In the ﬁxed error rate case, we ﬁx the error rate during training to ERf. This                and the (2t − 1) term simply controls which side of the boundary x is on. This
+implies that the difﬁculty should change over time according to                                  implies that the precision β is proportional to cot θ, with a constant of pro-
+                                                         1 1                                    portionality determined by the dimensionality of x.
+                                         ΔðtÞ ¼             F ðERf Þ                     ð35Þ       In the case where the observations x are sampled from distributions that obey
+                                                        βðtÞ
+                                                                                                 the central limit theorem, then the noise term is approximately Gaussian implying
+where F−1(⋅) is the inverse cdf. This implies that β evolves over time according to              that the optimal error rate for training the Perceptron, ER* = 15.87%.
+                                                                                                     To test this prediction we simulated the Perceptron learning rule for a range of
+                                 dβ      ∂ER
+                                    ¼ η                                                         training error rates between 0.01 and 0.5 in steps of 0.01 (1000 simulations per
+                                 dt       ∂β                                                     error rate). Stimuli, x, were 100 dimensional and independently sampled from a
+                                    ¼ ηΔðtÞpðβΔðtÞÞ                                             Gaussian distribution with mean 0 and variance 1. Similarly, the true weights e
+                                          η 1                                            ð36Þ   were sampled from a mean 0, variance 1 Gaussian. To mimic the effect of a modest
+                                    ¼       F ðERf ÞpðF 1 ðERf ÞÞ                              degree of initial training, we initialized the weight vector w randomly with the
+                                        βðtÞ
+                                                                                                 constraint that |θ| < 1.6π. The difﬁculty Δ was adjusted on a trial-by-trial basis
+                                      ηK
+                                    ¼ f                                                          according to
+                                      βðtÞ
+                                                                                                                                       Δ ¼ F 1 ðERÞλ tan θ                                   ð47Þ
+where we have introduced Kf as
+                                                                                                 which ensures that the training error rate is clamped at ER. The degree of learning
+                                   Kf ¼ F 1 ðERf ÞpðF 1 ðERf ÞÞ                        ð37Þ   was captured by the precision β.
+Integrating Eq. (36) and solving for β(t) we get
+                                   qﬃﬃﬃﬃﬃﬃﬃﬃﬃﬃﬃﬃﬃﬃﬃﬃﬃﬃﬃﬃﬃﬃﬃﬃﬃﬃﬃﬃﬃﬃﬃﬃﬃﬃﬃ                          Application to the two-layer neural network. To implement the two-layer net-
+                           βðtÞ ¼ β20 þ 2ηKf ðt  t0 Þ                                    ð38Þ   work, we built a sigmoidal neural network with one hidden layer (of 50 neurons)
+                                                                                                 and one output neuron. The weights between the input layer and the hidden layer
+where t0 is the initial time point, and β0 is the initial value of β. Thus, for ﬁxed error       and between the hidden layer and output layer were trained using the standard
+rate the precision grows as the square root of time with the rate determined by Kf               Backpropagation algorithm.
+which depends on both the training error rate and the noise distribution. For the                    In order to clamp the error rate during training we ﬁrst had to rate the images
+optimal error rate we have, Kf = p(−1).                                                          according to their ‘difﬁculty’. To this end, we trained a teacher network with the
+    In the ﬁxed decision variable case, the true decision variable is ﬁxed at Δf and             same basic architecture (i.e., 50 hidden units and 1 output unit) until its
+the error rate varies as a function of time. In this case we have                                performance was near perfect (training error rate = 99.6% for the Parity Task and
+                                    dβ      ∂ER                                                  99.4% for the Magnitude Task; test error rate = 97% for the Magnitude Task and
+                                       ¼ η     ¼ Δf pðβΔf Þ                             ð39Þ   95.6% for the Parity Task). We then used the absolute value of the decision variable
+                                    dt       ∂β
+                                                                                                 from this network, |hteacher| as a proxy for the true difﬁculty, Δ—with larger values
+Formally, this can be solved as                                                                  of |hteacher| indicating easier stimuli to classify.
+                           Z β                                                                       Weights in the network were initialized randomly from a Gaussian distribution
+                                                1
+                                                        dβ ¼ Δf ðt  t0 Þ                 ð40Þ   (mean 0, variance 1). To achieve a ﬁxed error rate during training, on each trial, we
+                                     β0 pðβΔf Þ                                                 selected a stimulus that was closest to a target difﬁculty, htarget. This target difﬁculty
+However, the exact form for β(t) will depend on p(x).                                            was adjusted based on the performance of the network during training—increasing if
+   In the Gaussian case we cannot derive a closed form expression for β(t). The                  the network classiﬁed the stimulus incorrectly, and decreasing if the network classiﬁed
+closest we can get is to write                                                                   the stimulus correctly. More speciﬁcally, the target difﬁculty was adjusted as
+                     Z βΔpﬃf                    Z βp0 Δﬃf                                                                    htarget       htarget þ DðAtarget  Aav Þ                        ð48Þ
+                           2                            2                Δ2               ð41Þ
+                               expðx2 Þdx ¼                 expðx2 Þdx þ pﬃﬃﬃ ðt  t0 Þ          where D is the step size (=1), Atarget is the target training accuracy and Aav is the
+                       0                            0                   2 π
+                                                                                                 running average of the accuracy from the last 50 trials.
+For long times, and large β, we can write                                                            On each trial we selected the ‘eligible’ stimulus whose value of hteacher was
+                                   Z βΔpﬃf                     2 2                             closest to htarget. To ensure that a given stimulus was not selected too often during
+                                          2                    β Δf                       ð42Þ   training, stimuli were only eligible to be chosen if they had not been used in the last
+                                              expðx2 Þdx < exp
+                                     0                           2                               50 trials.
+                                                        pﬃﬃﬃﬃﬃﬃﬃﬃﬃ                                   Each initial state of the network was trained on either the Parity or Magnitude
+which implies that for long times β grows slower than log t , which is                           Task at a ﬁxed training error rate between 5 and 30% in steps of 5%. At the end of
+exponentially slower than the ﬁxed error rate case.                                              training performance was assessed on the whole test set. This process was repeated
+   In contrast to the Gaussian case, the Laplacian case lends itself to closed form              1000 times, with a new set of initial random weights each time.
+analysis and we can derive the following expression for β
+                                                          
+                          1                   1                                                  Application to Law and Gold model. The model of perceptual learning follows the
+                     β ¼ log expðβ0 Δf Þ þ ηΔ2f ðt  t0 Þ                       ð43Þ
+                         Δf                   2                                                  exposition in Law and Gold11. To aid comparison with that paper we retain almost
+                                                                                                 all of their notation, with the three exceptions being their β parameter, which we
+Again this shows logarithmic dependence on t indicating that learning is much
+                                                                                                 rename as B to avoid confusion with the precision, their ϕi parameter which we
+slower with a ﬁxed difﬁculty.
+                                                                                                 rename as Fi to avoid confusion with the parameters of the learner, and their
+   In the case of Cauchy noise we can compute the integral in Eq. (40) and ﬁnd
+                                                                                                 learning rate parameter α which we write as η.
+that β is the root of the following equation
+                                                                                                     Following Law and Gold11, the average ﬁring rate of an MT neuron, i, in
+                       Δf 3         Δ               Δ                                            response to a moving dot stimulus with direction θ and coherence COH is
+                          β þ β ¼ f β30 þ β0 þ f ðt  t0 Þ                        ð44Þ
+                        3            3              π                                                                                                         p
+                                                                                                                      mi ¼ Tðk0i þ COHðkni þ ðki  kni Þf ðθjΘi ÞÞÞ                           ð49Þ
+For long training times this implies that β grows as the cube root of t. Thus in the
+Cauchy case, while the rate of learning is still greatest at the optimal difﬁculty, the          where T is the duration of the stimulus, k0i is the response of neuron i to a zero-
+                                                                                                                              p
+improvement is not as dramatic as in the other cases.                                            motion coherence stimulus, ki is the response to a stimulus moving in the
+
+NATURE COMMUNICATIONS | (2019)10:4646 | https://doi.org/10.1038/s41467-019-12552-4 | www.nature.com/naturecommunications                                                                        7
+ARTICLE                                                                                 NATURE COMMUNICATIONS | https://doi.org/10.1038/s41467-019-12552-4
+
+
+preferred direction and kni is the response to a stimulus in the null direction. f(θ|Θi)   6.    Krueger, K. A. & Dayan, P. Flexible shaping: how learning in small steps helps.
+is the tuning curve of the neuron around its preferred direction Θi                              Cognition 110, 380–394 (2009).
+                                                                                         7.    Bengio, Y., Louradour, J., Collobert, R. & Weston, J. Curriculum learning. In
+                                               ðθ  Θi Þ2
+                            f ðθjΘi Þ ¼ exp          2
+                                                                                    ð50Þ         Proceedings of the 26th Annual International Conference on Machine Learning,
+                                                   2σ θ                                          41–48 (ACM, 2009).
+where σθ (=30 degrees) is the width of the tuning curve which is assumed to be             8.    Kumar, M. P., Packer, B. & Koller, D. In Advances in Neural Information
+identical for all neurons.                                                                       Processing Systems, 1189–1197 (2010).
+    Neural activity on each trial was assumed to be noisily distributed around this        9.    Rumelhart, D. E. et al. Learning representations by back-propagating errors.
+mean ﬁring rate. Speciﬁcally the activity, xi, of each neuron is given by a rectiﬁed             Cogn. modeling 5, 1 (1988).
+(to ensure xi > 0) sample from a Gaussian with mean mi and variance vi                     10.   LeCun, Y., Bengio, Y. & Hinton, G. Deep learning. Nature 521, 436–444
+                                                                                                 (2015).
+                                      vi ¼ Fi mi                                   ð51Þ    11.   Law, C.-T. & Gold, J. I. Reinforcement learning can account for associative
+where Fi is the Fano factor of the neuron.                                                       and perceptual learning on a visual-decision task. Nat. Neurosci. 12, 655–663
+    Thus each MT neuron was characterized by ﬁve free parameters. These free                     (2009).
+parameters were sampled randomly for each neuron such that θi  Uð180; 180Þ,              12.   Schöllhorn, W., Mayer-Kress, G., Newell, K. & Michelbrink, M. Time scales of
+                 p
+k0i  Uð0; 20Þ, ki  Uð0; 50Þ, kni  Uðk0i ; 0Þ and Fi  Uð1; 5Þ. Note that kni is set          adaptive behavior and motor learning in the presence of stochastic
+between −k0i and 0 to ensure that the minimum average ﬁring rate never dips                      perturbations. Hum. Mov. Sci. 28, 319–333 (2009).
+below zero. Each trial was deﬁned by three task parameters: T = 1 s, Θ = ±90               13.   Williams, R. J. Simple statistical gradient-following algorithms for
+degrees and COH which was adjusted based on performance to achieve a ﬁxed                        connectionist reinforcement learning. Mach. Learn. 8, 229–256 (1992).
+error rate during training (see below). As in the original paper, the number of            14.   Rosenblatt, F. The perceptron: a probabilistic model for information storage
+neurons was set to 7200 and the learning rate, η was 10−7.                                       and organization in the brain. Psychological Rev. 65, 386 (1958).
+    The predicted reward E[r] was computed according to Eq. (20). In line with             15.   Newsome, W. T. & Pare, E. B. A selective impairment of motion perception
+Law and Gold (Supplementary Fig. 2 in ref. 11), the proportionality constant B was               following lesions of the middle temporal visual area (mt). J. Neurosci. 8,
+computed using logistic regression on the accuracy and absolute value of the                     2201–2211 (1988).
+decision variable, |h|, from last L trials, where L = min(300, t).                         16.   Britten, K. H., Shadlen, M. N., Newsome, W. T. & Movshon, J. A. The analysis
+    In addition to the weight update rule (Eq. (21)), weights
+                                                        P 2 were normalized after                of visual motion: a comparison of neuronal and psychophysical performance.
+each update to keep the sum of the squared weights,        wi ¼ wamp a constant                  J. Neurosci. 12, 4745–4765 (1992).
+                                                           i                               17.   Garca-Pérez, M. A. Forced-choice staircases with ﬁxed step sizes: asymptotic
+(=0.02). While this normalization has only a small overall effect (see                           and small-sample properties. Vis. Res. 38, 1861–1881 (1998).
+Supplementary Material in ref. 11), we replicate this weight normalization here for
+                                                                                           18.   LeCun, Y. et al. Gradient-based learning applied to document recognition.
+consistency with the original model.
+                                                                                                 Proc. IEEE 86, 2278–2324 (1998).
+    To initialize the network, the ﬁrst 50 trials of the simulation had a ﬁxed coherence
+                                                                                           19.   MacKay, D. J. Information Theory, Inference and Learning Algorithms
+COH = 0.9. After this initialization period, the coherence was adjusted according to
+                                                                                                 (Cambridge University Press, 2003).
+the difference between the target accuracy, Atarget, and actual accuracy in the last L
+trials, AL, where L = min(300, t). Speciﬁcally, the coherence on trial t was set as        20.   LeCun, Y., Cortes, C. & Burges, C. J. The mnist database of handwritten digits.
+                                                                                                 http://yann.lecun.com/exdb/mnist/.
+                                               1                                           21.   Jaeger, H. The echo state approach to analysing and training recurrent neural
+                               COHt ¼                                              ð52Þ
+                                         1 þ expðΓt Þ                                           networks-with an erratum note. Bonn., Ger.: Ger. Natl. Res. Cent. Inf. Technol.
+where Γt was adjusted according to                                                               GMD Tech. Rep. 148, 13 (2001).
+                                                                                           22.   Maass, W., Natschläger, T. & Markram, H. Real-time computing without
+                            Γtþ1 ¼ Γt þ dΓðAtarget  AL Þ                          ð53Þ          stable states: a new framework for neural computation based on perturbations.
+                                                                                                 Neural Comput. 14, 2531–2560 (2002).
+and dΓ was 0.1.
+    To estimate the post-training precision parameter, β, we simulated behavior            23.   Baranes, A. F., Oudeyer, P.-Y. & Gottlieb, J. The effects of task difﬁculty,
+of the trained network on a set of 20 logarithmically spaced coherences between                  novelty and the size of the search space on intrinsically motivated exploration.
+10−3 and 1. Behavior at each coherence was simulated 100 times and learning                      Front. Neurosci. 8, 317 (2014).
+was disabled during this testing phase. The precision parameter, β, was estimated          24.   Metcalfe, J. & Kornell, N. A region of proximal learning model of study time
+using logistic regression between accuracy on each trial (0 or 1) and coherence; i.e.,           allocation. J. Mem. Lang. 52, 463–477 (2005).
+                                                                                           25.   Bjork, R. A. in Metacognition: Knowing about Knowing (eds Metcalfe, J. &
+                                             1                                                   Shimamura, A.)185–205 (MIT Press, Cambridge, MA, 1994).
+                            ACC                                                   ð54Þ
+                                     1 þ expðβ ´ COHÞ                                     26.   Schnotz, W. & Kürschner, C. A reconsideration of cognitive load theory. Educ.
+                                                                                                 Psychol. Rev. 19, 469–508 (2007).
+                                                                                           27.   Piaget, J. & Cook, M. The Origins of Intelligence in Children 8 (International
+Data availability                                                                                Universities Press, New York, 1952).
+Data sharing not applicable to this article as no datasets were generated or analysed
+                                                                                           28.   Vygotsky, L. S. The Collected Works of LS Vygotsky: Problems of the Theory
+during the current study.
+                                                                                                 and History of Psychology, vol. 3 (Springer Science & Business Media, 1997).
+                                                                                           29.   Metcalfe, J. Learning from errors. Annu. Rev. Psychol. 68, 465–489 (2017).
+Code availability                                                                          30.   Shenhav, A., Botvinick, M. M. & Cohen, J. D. The expected value of control:
+All code is publicly available on GitHub at https://github.com/bobUA/                            an integrative theory of anterior cingulate cortex function. Neuron 79,
+EightyFivePercentRule                                                                            217–240 (2013).
+                                                                                           31.   Shenhav, A. et al. Toward a rational and mechanistic account of mental effort.
+                                                                                                 Annu. Rev. Neurosci. 40, 99–124 (2017).
+Received: 14 February 2018; Accepted: 2 September 2019;                                    32.   Briggs, F., Mangun, G. R. & Usrey, W. M. Attention enhances synaptic efﬁcacy
+                                                                                                 and the signal-to-noise ratio in neural circuits. Nature 499, 476–480 (2013).
+                                                                                           33.   Brown, J. W. & Braver, T. S. Learned predictions of error likelihood in the
+                                                                                                 anterior cingulate cortex. Science 307, 1118–1121 (2005).
+                                                                                           34.   Csikszentmihalyi, M. Beyond Boredom and Anxiety (Jossey-Bass, 2000).
+                                                                                           35.   Engeser, S. Advances in Flow Research (Springer, 2012).
+References                                                                                 36.   Vuorre, M. & Metcalfe, J. The relation between the sense of agency and the
+1.   Kidd, C., Piantadosi, S. T. & Aslin, R. N. The goldilocks effect: Human infants             experience of ﬂow. Conscious. Cognition 43, 133–142 (2016).
+     allocate attention to visual sequences that are neither too simple nor too            37.   Bauer, R., Fels, M., Royter, V., Raco, V. & Gharabaghi, A. Closed-loop
+     complex. PLoS ONE 7, e36399 (2012).                                                         adaptation of neurofeedback based on mental effort facilitates reinforcement
+2.   Metcalfe, J. Metacognitive judgments and control of study. Curr. Directions                 learning of brain self-regulation. Clin. Neurophysiol. 127, 3156–3164 (2016).
+     Psychological Sci. 18, 159–163 (2009).                                                38.   Kinzel, W. & Rujan, P. Improving a network generalization ability by selecting
+3.   Skinner, B. The Behavior of Organisms: An Experimental Analysis. (D.                        examples. Europhys. Lett. 13, 473–477 (1990).
+     appleton-century company, New York, 1938).
+4.   Lawrence, D. H. The transfer of a discrimination along a continuum. J. Comp.
+     Physiological Psychol. 45, 511 (1952).                                                Acknowledgements
+5.   Elman, J. L. Learning and development in neural networks: the importance of           This project was made possible through the support of a grant from the John Templeton
+     starting small. Cognition 48, 71–99 (1993).                                           Foundation to J.D.C., a Center of Biomedical Research Excellence grant P20GM103645
+
+
+8                      NATURE COMMUNICATIONS | (2019)10:4646 | https://doi.org/10.1038/s41467-019-12552-4 | www.nature.com/naturecommunications
+NATURE COMMUNICATIONS | https://doi.org/10.1038/s41467-019-12552-4                                                                                                 ARTICLE
+
+from the National Institute of General Medical Sciences to A.S., and National Institute on   Reprints and permission information is available at http://www.nature.com/reprints
+Aging grant R56 AG061888 to R.C.W. The opinions expressed in this publication are
+those of the authors and do not necessarily reﬂect the views of the funders.                 Publisher’s note Springer Nature remains neutral with regard to jurisdictional claims in
+                                                                                             published maps and institutional afﬁliations.
+Author contributions
+R.C.W., A.S., M.S., and J.D.C. developed the idea and wrote the paper. R.C.W. derived
+mathematical results and ran simulations.                                                                      Open Access This article is licensed under a Creative Commons
+                                                                                                               Attribution 4.0 International License, which permits use, sharing,
+                                                                                             adaptation, distribution and reproduction in any medium or format, as long as you give
+Competing interests                                                                          appropriate credit to the original author(s) and the source, provide a link to the Creative
+The authors declare no competing interests.                                                  Commons license, and indicate if changes were made. The images or other third party
+                                                                                             material in this article are included in the article’s Creative Commons license, unless
+Additional information                                                                       indicated otherwise in a credit line to the material. If material is not included in the
+Supplementary information is available for this paper at https://doi.org/10.1038/s41467-     article’s Creative Commons license and your intended use is not permitted by statutory
+019-12552-4.                                                                                 regulation or exceeds the permitted use, you will need to obtain permission directly from
+                                                                                             the copyright holder. To view a copy of this license, visit http://creativecommons.org/
+Correspondence and requests for materials should be addressed to R.C.W.                      licenses/by/4.0/.
+
+Peer review information Nature Communications thanks the anonymous reviewer(s) for
+their contribution to the peer review of this work. Peer reviewer reports are available.     © The Author(s) 2019
+
+
+
+
+NATURE COMMUNICATIONS | (2019)10:4646 | https://doi.org/10.1038/s41467-019-12552-4 | www.nature.com/naturecommunications                                                              9
+

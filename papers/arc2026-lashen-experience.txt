@@ -1,0 +1,2589 @@
+               ARC-AGI Is an Experience Problem:
+              Where Do You Get the Experience From?
+
+
+                                             Hazem Lashen
+
+
+
+                                               Abstract
+
+            Learning from experience, whether through reinforcement learning or by distill-
+            ing stronger models, depends on a supply of tasks that are both good and plentiful,
+            and producing many good tasks is hard. We study this problem on ARC-AGI and
+            argue that ARC-AGI is, to a large extent, an experience problem: given broad
+            enough experience of solving new problems, a small model can approach frontier
+            performance. We build a task generator that invests deep work in every task: it
+            compares each idea with the existing bank, builds the task from a frozen plan, re-
+            derives its answers independently, and checks it with a blind solve and a separate
+            judge. It produced 17,470 new ARC-AGI tasks spanning the range of difﬁculty,
+            and in pilots the same method carried over to two unrelated domains. We distill an
+            open teacher’s reasoning on these tasks into Qwen3.5 models and apply reinforce-
+            ment learning. Our 4B model scores 69.4% on the ARC-AGI-2 semi-private set
+            with two attempts per test input, the protocol ARC Prize uses for frontier models,
+            above all but three of the open-weight models we compare against; our 9B model
+            reaches 76.1% with voting over a few extra samples. Both use general-purpose
+            chain-of-thought reasoning within Kaggle’s compute limits. An item-response
+            analysis of ARC Prize’s per-task results shows where ARC-AGI-2 scores are in-
+            formative and why small gains are hard to see. Controlled experiments show that a
+            few hundred generated tasks already teach substantial skill, and that performance
+            keeps rising as tasks are added while repetition alone runs out. We release the
+            generator, the task bank, and the teacher traces.
+
+
+1 Introduction
+Silver and Sutton [1] argue that AI is entering an “era of experience”, in which models improve
+mainly by learning from interaction with environments rather than from human-written data, and
+recent progress in language models ﬁts this picture. A large part of it has come from reinforcement
+learning on the model’s own attempts [2–4], and from distilling the reasoning of stronger models [3,
+5, 6], most of which were themselves trained with reinforcement learning. In both cases the skill is
+learned from experience, ﬁrst-hand or second-hand, and progress depends on a broad supply of tasks
+worth learning from. Such tasks are hard to make: producing many tasks is cheap, and handcrafting
+a few good ones is slow but feasible; producing many good and varied ones is the hard part [7–9].
+A generated task can be wrong, ambiguous, unsolvable, trivial, or a near-copy of another, and still
+look valid [10, 11]; even curated benchmarks carry such ﬂaws at measurable rates [12, 13]. Such
+ﬂaws can teach the wrong lessons: a wrong answer rewards whatever reasoning reaches it [14, 15],
+and an ambiguous task graded against a single answer rewards guessing [16]. Under reinforcement
+learning, exploitable checks invite reward hacking [17–19], and tasks that are always or never solved
+give group-based methods no learning signal [20]. Automating task generation is an active area of
+research [21–23], and one of its open problems is generating good tasks at scale.
+ARC-AGI [24] is a demanding case study for this problem, both as a benchmark and as a domain for
+task generation. Each task shows a few input–output grid pairs that demonstrate a hidden transfor-
+
+Preprint.
+mation, and the solver must infer the rule and apply it to new inputs. The transformations are varied,
+often subtle, and above all unknown in advance, so a solver cannot rely on recall: it must handle
+each task as something new. ARC-AGI-1 was largely overcome once reasoning models arrived [25].
+ARC-AGI-2 [26] kept the format with harder tasks, and scores stayed low until late 2025, when
+GPT-5.2 reached 52.9%; the best score is now 95.0% [27]. These results come from large frontier
+systems.
+This history leaves two gaps. The ﬁrst is in data: the experience ARC-AGI-2 demands is scarce. Its
+evaluation sets are calibrated to a common level of human difﬁculty, but its public training set is not,
+and tasks that most human testers solved easily were placed there [26]. Generated data has not ﬁlled
+the gap. Existing generators either produce new examples of known tasks [28–30] or use language
+models to derive new tasks from descriptions of existing ones [31, 32]; Section 2 reviews them.
+To our knowledge, no prior generator produces new, veriﬁed tasks at scale across the full range of
+difﬁculty, including many tasks that a strong open model fails in every attempt. This is hard because
+each ARC task is in effect a small, hand-crafted environment that must satisfy many constraints at
+once: its rule must be inferable from a few examples, consistent across all of them, new, hard enough
+to teach something, and clear enough on the test input that two attempts cover its plausible readings.
+A bank of such tasks must also cover the many forms ARC tasks take, rather than repeat a few of
+them (Section 3.1). Progress on this problem therefore bears directly on environment generation in
+general.
+The second gap concerns model size. Frontier-level ARC-AGI-2 performance is limited to pro-
+prietary models and large open-weight models. The best small-model results rely on specialized
+machinery, such as ﬁne-tuning on each test task at inference time [32–34] or purpose-built recursive
+architectures [35, 36], and remain far below the frontier: NVARC’s 4B model scored 27.6% on the
+semi-private set [32], and the 7M-parameter TRM 6.3% [27]. No documented approach brings a
+small, general-purpose reasoning model close to frontier performance. Such a result would show
+that frontier-level performance on ARC-AGI-2 does not require frontier scale, separating what the
+benchmark demands of a model’s capacity from what it demands of its training. And because it
+would rest on general-purpose chain-of-thought reasoning rather than ARC-speciﬁc machinery, it
+would be more likely to carry over to other domains.
+We argue that ARC-AGI is, to a large extent, an experience problem. A model that is repeatedly
+exposed to novel tasks, and to enough successful solutions of them, its own or a stronger model’s,
+learns how to approach novelty, although it may need far more of this experience than a human does.
+This can seem to run against the design of ARC-AGI: Chollet [24] warns that training data can “buy”
+skill in a way that masks a system’s own ability to generalize. The distinction we draw is between
+experience of speciﬁc tasks and experience of handling new ones. The ﬁrst helps mainly through
+recall, which ARC-AGI is designed to resist; the second builds up skills, such as forming hypotheses
+from a few examples, testing them against every pair, and noticing when a rule does not ﬁt. These
+skills depend on breadth: a model exposed to enough different kinds of tasks learns to handle kinds
+it has never met, while one trained on too narrow a range learns habits that ﬁt its training tasks and
+fail on new ones [37, 38]. ARC-AGI calls on many such skills: some tasks, for example, require
+a long step-by-step simulation, and a model that lacks this skill may identify the rule correctly and
+still fail to carry it out. If our argument is right, a small model trained on enough broad, novel, and
+veriﬁed tasks should approach frontier performance on tasks it has never seen, without specialized
+machinery.
+To test this, we build a task generator around deep work on each task: in the ﬁnal pipeline, which
+made most of the bank, every idea is compared with its nearest bank tasks, and every task is checked
+for correctness, solvability, and ambiguity before it is accepted. For ARC-AGI it produced 17,470
+tasks that span the difﬁculty spectrum, from tasks our teacher model solved in every attempt to
+tasks it solved in none, and that are harder overall than the ARC-AGI-2 training set (Section 3). We
+distill the reasoning of open-weight teacher models solving these tasks into the released Qwen3.5
+4B and 9B models [39], and apply reinforcement learning with veriﬁable rewards. The method is
+not restricted to ARC: given calibration and domain knowledge, it can be adapted to new domains.
+As a demonstration, we applied it in short pilots to discovery worlds, in which a solver probes a
+hidden device by experiment, and to mathematical construction problems, and in both it produced
+coherent, veriﬁable tasks (Section 3.7).
+
+
+
+
+                                                   2
+Our 4B model, which we used to develop the method, scores 69.4% on the ARC-AGI-2 semi-private
+set using exactly two independent attempts per test input and chain-of-thought reasoning alone, with
+no tools, harness, voting, or test-time training. This is the protocol ARC Prize uses to benchmark
+frontier models [40, 41], apart from our grid representation in the prompt and quantized inference
+(Section 4.3). The 4B outperforms all but three of the open-weight models we compare against,
+including models with more than 200 times as many total parameters, and proprietary models such
+as GPT-6 Luna, Claude Haiku 5.5, and Grok 4.7 (Section 5). Our 9B model, after a short phase of
+reinforcement learning, reaches 76.1%, our best pre-deadline leaderboard score. It was evaluated the
+same way, except that, when time remained, test inputs without two distinct answers received up to
+two more samples and the two most frequent answers were submitted, a form of self-consistency [42]
+that we estimate added 2–4 points. Both models run ofﬂine within Kaggle’s limits of four NVIDIA
+L4 GPUs and twelve hours for 240 tasks [43], which required an inference stack built for reasoning
+traces of up to 147k tokens. To our knowledge, these are the highest reported ARC-AGI-2 scores
+for models under 10B parameters that answer by chain-of-thought reasoning alone.
+Our contributions are:
+• A task-generation method built around deep work on each task, which keeps ideas new by
+  comparing them with a growing bank, checks every task for correctness, solvability, and ambiguity,
+  and spans the difﬁculty spectrum. It can be adapted to new domains, and we report pilots in two.
+• A dataset of 17,470 veriﬁed ARC-AGI tasks with generation metadata, and 87,132 correct
+  teacher reasoning traces on them (4.7 billion output tokens).
+• 4B and 9B models that approach frontier ARC-AGI-2 performance with chain-of-thought
+  reasoning alone under Kaggle’s compute limits, and the inference stack that makes this possible.
+• Analyses of what ARC-AGI scores measure and why the approach works. An item-response
+  analysis of ARC Prize’s per-task results shows where ARC-AGI-2 scores are informative and why
+  small gains are hard to see. Controlled variations of the training data show that performance keeps
+  rising as tasks are added while repetition alone runs out, that a few hundred generated tasks already
+  teach substantial skill, and that the ofﬁcial training tasks alone fall short.
+• An open release of the generator and training code, the task bank with its design records, and the
+  teacher traces (Section 7.2).
+
+2 Prior Work
+Augmentation and re-instancing. The lightest form of task generation is augmentation: rotating,
+reﬂecting, or recolouring a task’s grids, or holding out one demonstration as a new test, yields new
+instances of the same task. Most strong ARC solvers rely on it, especially for ﬁne-tuning at test
+time [33, 34, 44], but it never changes the underlying rule. Procedural generators go further by
+re-implementing known tasks as programs that sample new examples. Re-ARC [28] covers the
+400 ARC-AGI-1 training tasks, ARC-GEN [29] covers the same tasks while aiming to match the
+distribution of the original release, and ARC-TGI [30] treats each task as a family sharing a latent
+rule, with task-level constraints on how examples are chosen, across 461 generators that include 66
+ARC-AGI-2 tasks. Every example is consistent with its rule by construction, and ARC-TGI’s task-
+level constraints reﬂect the kind of care per task that we also aim for, but these generators supply
+more examples of existing tasks, not new tasks.
+
+Generating new tasks with language models. Language models made it possible to generate
+new rules. BARC [31] prompts a language model to recombine and mutate the natural-language
+descriptions of 160 human-written seed tasks, writes code for each new description, and executes
+it to produce 200,000 problems, ﬁltered by execution-based heuristics such as determinism and
+invariance to colour permutation. Its performance scaled with the amount of synthetic data but
+quickly saturated as the number of seeds grew, which its authors attribute to the seeds introducing
+a limited set of core concepts. GIFARC [45] grounds new tasks in visual analogies drawn from
+GIFs, producing 10,000 tasks in its arXiv version. NVARC [32] mixed pairs of puzzle summaries,
+derived from the ARC-AGI-2 training set and the public evaluation set, into 266,593 new summaries,
+and kept the 103,253 puzzles whose independently generated solution programs agreed. These
+pipelines produce new rules at volume, but none reports checking a property that few-shot tasks
+need (Table 1): that the rule can be inferred from the examples alone, by a solver that has not seen
+
+                                                  3
+Approach        New rules   Rule designer Novelty         Solver check   Difﬁculty      Scale
+                                          check
+ARC task generators
+Re-ARC [28]     No          Human    N/A (existing        None           Parameterized 400 generators
+                                     tasks)
+ARC-GEN [29] No         Human        N/A (existing        None           Not controlled 400 generators
+                                     tasks)
+ARC-TGI [30] No         Human,       N/A (existing        Post-hoc       Post hoc       461 generators
+                        LLM-assisted tasks)               evaluation
+BARC [31]    Yes        LLM from     Not stated           None           Not controlled 200k problems
+                        160 seeds
+GIFARC [45]  Yes        LLM from     Source GIFs          None           Not controlled 10k tasks
+                        GIFs         only
+NVARC [32]   Yes        LLM from     Not stated           None           Not controlled 103k puzzles
+                        task
+                        summaries
+CodeIt [46]  By-product Learner      Not stated           None           Not controlled Not stated
+                        (hindsight)
+SOAR [47]    By-product Learner      Solution-level       None           Not controlled ≤50 kept per
+                        (hindsight)  dedup.                                             task and
+                                                                                        iteration
+General approaches
+Hand-built      No          Human          Not stated     None           Variesa        35–400
+familiesa                                                                               families
+Absolute        Yes         Learner        Prompt only    Reward         Adaptive       Online
+Zero [21]                   (self-play)
+R-Zero [11]     Yes         Learner        Within batch   Filter (own    Adaptive     8k candidates
+                            (self-play)                   solver)                     per round
+Self-           Yes         Fixed LLM      Not stated     None         Not controlled 800 tasks
+Challenging [8]                                                                       (calculation)
+OMNI-           Yes         LLM,           Against        Feedback (RL Adaptive       Open-ended
+EPIC [48]                   open-ended     archive        agent)
+Ours            Yes         LLM,           Against        Filter: blind Steerable       17,470 tasks
+                            open-ended,    nearest bank   solve (same
+                            property-      tasksb         model),
+                            steered                       second-model
+                                                          judge
+Table 1: How task-generation approaches compare. New rules: whether generated tasks have new
+underlying rules (by-product: tasks deﬁned by the learner’s own sampled programs). Novelty check:
+how new tasks are compared with existing ones; N/A for generators of existing tasks. Solver check:
+whether a solver that does not see the rule or reference solution attempts each task, and whether
+the result ﬁlters tasks, rewards the generator, feeds back into later generation, or is evaluated only
+after the fact. Difﬁculty: not controlled means no difﬁculty control is described; steerable means
+generation can be directed toward easier or harder tasks. “Not stated” means the paper does not say.
+a
+  Reasoning Gym, Enigmata, SynLogic, and RLVE [22, 49–51]; difﬁculty is parameterized, set from
+measured pass rates, or adaptive (RLVE). b In the ﬁnal pipeline, which produced most of the bank;
+earlier versions screened ideas against the bank with a selector (Section 3.6).
+
+
+
+it, which is where ambiguity and unsolvability show up. It is therefore unclear how far this holds for
+their tasks, especially the harder ones. Human-made variants of ARC, such as ConceptARC [52],
+Mini-ARC [53], 1D-ARC [54], and LARC [55], are carefully made but small.
+
+Self-generated experience. A third line of work generates tasks from the solver’s own attempts.
+CodeIt [46] samples programs for ARC tasks and relabels each program’s actual outputs as a new
+task, and SOAR [47] embeds the same idea in an evolutionary loop that improves an open-weight
+program-synthesis model. This is the closest prior work to our framing, since the model improves
+
+                                                  4
+from experience it generates itself. Its tasks, however, are bounded by the programs the model can
+already write, and they are consistent by construction but not checked for ambiguity. Our tasks come
+from a stronger designer working against a growing bank, and each is checked for whether it can be
+solved without seeing the rule.
+
+
+Small models on ARC. The strongest small-model results on ARC combine data generation with
+machinery built for ARC and similar puzzles. Test-time training ﬁne-tunes a model on augmented
+versions of each test task before answering [33]; the ARChitects combined it with scoring candidate
+answers across augmentations [34, 44], and NVARC paired a 4B model trained on its synthetic
+puzzles with ﬁne-tuning on each test puzzle [32]. Recursive architectures such as HRM [35] and
+TRM [36] instead train small networks from scratch on ARC tasks. These approaches are effective
+and carefully engineered, but they depend on components speciﬁc to the benchmark, and on ARC-
+AGI-2 they remain far below the frontier. Our models answer with general-purpose chain-of-thought
+reasoning and no adaptation to individual tasks.
+
+
+Learning from successful attempts. Models can improve from their own successes: STaR [56]
+ﬁne-tunes a model on its own rationales that reach correct answers, and ReST-EM [57] scales this
+sample, ﬁlter, and ﬁne-tune loop until it outperforms training on human-written solutions in math
+and code. Reinforcement learning with veriﬁable rewards turns the same signal into a policy gra-
+dient [4], typically with group-relative methods [20, 58], and has become the standard recipe for
+reasoning models such as DeepSeek-R1 and Kimi k1.5 [3, 59]. What it adds is debated: it raises
+single-attempt accuracy, but at large sampling budgets the base model can solve as many prob-
+lems [60], while prolonged training has been reported to expand the set of problems solved on some
+tasks [61]. A model can also learn from the successes of stronger models. For small models, distill-
+ing long reasoning traces outperforms reinforcement learning alone: DeepSeek-R1’s distilled 32B
+model scores 72.6 on AIME 2024, against 47.0 for the same base model trained with reinforcement
+learning [3], and one study ﬁnds that distillation, unlike reinforcement learning, expands the set of
+problems the student can solve [60]. The common recipe for small reasoning models is therefore dis-
+tillation followed by reinforcement learning [62–64]. Two properties of the distillation data bear on
+our setting. Several distinct correct solutions per problem help [65], more so on hard problems [66],
+although new problems help more than new responses to the same ones [63]. Repetition also helps:
+models are routinely trained for several epochs on the same traces [5, 67], and at a ﬁxed number of
+updates, many epochs over a few hundred reasoning examples can beat a single pass over more than
+a hundred times as many [68]. Our training follows this pattern; our main contribution is the tasks it
+is applied to.
+
+
+Generating tasks and environments. Outside ARC, task generation ranges from volume to care
+per task. At the volume end, Self-Instruct and Evol-Instruct grow instruction sets with language
+models and light ﬁltering [10, 69]; only 54% of Self-Instruct’s sampled items were fully valid. Hand-
+built generator families with programmatic veriﬁers and difﬁculty control, such as Reasoning Gym,
+Enigmata, SynLogic, and RLVE [22, 49–51], put the care into each family and draw volume from
+its instances: instances are generated and checked by program, but new rules come only from new
+families written by hand. Language models now also build environments: tasks made by writing
+bugs into real codebases for software engineering [23], whole environments for agents [70, 71], and
+open-ended tasks judged for interest against an archive [48]. Getting them right is the bottleneck:
+74% of one generator’s environments contain at least one bug [70], and setting up and validating
+real software environments by hand has cost about 200 human-hours for 2,438 tasks [72]. Self-
+play methods generate tasks for the learner itself and reward those it solves sometimes but not
+always [11, 21]. Self-Challenging requires each proposed task to come with a passing solution and
+failing cases, keeping only 5.2% of proposals with an 8B challenger [8]; it is the closest relative of
+our checks, although its surviving tasks still fail mostly through ambiguous instructions, the failure
+our blind solve targets. Our novelty check follows work on open-ended learning, which compares
+new environments or tasks against an archive [7, 48]. Unlike that work and the self-play methods
+above, which adapt difﬁculty to the current learner [7, 11, 21], our bank spans a ﬁxed range of
+difﬁculty; adapting it to the learner is natural future work. Our method sits at the care-per-task end
+of this range, and is expensive (Section 3.2); Section 7 discusses the trade-off.
+
+                                                  5
+3 Task Generation
+
+3.1   Why generating ARC tasks is hard
+
+Generating ARC-AGI-2 tasks to the standard of the evaluation tasks is difﬁcult for several reasons,
+each of which shaped part of our pipeline (Table 3). In brief, the pipeline drafts ideas for new rules,
+selects among them, plans and builds each task, and then checks it with a blind solver, which sees
+only the examples, and a judge, which can clear the task, order a repair, or reject it (Section 3.2).
+
+Difﬁculty. A useful bank covers the full range of difﬁculty without producing tasks that are too
+hard for most solvers. Tasks that are too easy still teach something, but may help less in learning
+to solve harder problems; tasks that are too hard can be valid, new, and correctly built, and still
+teach little. Some of our early tasks relied on the mechanics of auctions or on speciﬁc mathematical
+formulae: one asks the solver to run a full Vickrey–Clarke–Groves auction, and our teacher model
+solved about a ﬁfth of its attempts on such tasks, against more than half on the rest of the bank.
+Their difﬁculty came from outside knowledge and bookkeeping rather than from the idea itself, so
+we changed the generator to draw difﬁculty from the idea and to aim for tasks within reach of human
+solvers. Difﬁculty also has many sources, among them grid size, the number of demonstrations,
+material the solver must learn to ignore, and long step-by-step processes, and a generator must work
+these together and measure where its tasks land (Sections 3.3 and 3.5).
+
+Novelty at scale. Producing a new idea is easy; producing new ideas at scale is not. A generator
+issues many independent calls, and independent calls can drift back to the same ideas: at one point,
+our selector rejected 218 of 480 ideas from recent batches as duplicates of tasks already in the bank.
+The root issue was that each call was independent of the bank, so the ﬁx was to condition every call
+on what the bank already contains (Section 3.2).
+
+Diversity and mode collapse. Novelty task by task does not guarantee breadth: a generator can
+produce only new tasks and still collapse onto a few kinds. Early on, ours leaned heavily on symbolic
+apparatus, such as keys, cards, rails, ledgers, and ordered state, and on stateful simulation. By a
+keyword proxy, such apparatus appeared in 58% of recent tasks against 23% of ofﬁcial ARC tasks,
+while tasks built around objects and shapes fell to 4%, against 49%. Collapse also shows up in
+surface form: 78.5% of our earliest tasks used a black background, against 27.5% of the public
+evaluation set. Because each task can look ﬁne on its own, collapse is visible only across the bank.
+It therefore has to be monitored continuously and anticipated before generation, by steering what
+the generator is asked to produce rather than ﬁltering what it returns (Section 3.3).
+
+Ambiguity. Ambiguity is hard to account for because the ofﬁcial tasks are not free of it. Our blind
+solver, GPT-6.1 Sol at extra-high reasoning effort in the Codex harness, solved 107 of the 120 public
+evaluation tasks but raised a ﬂag on 47 of them (39%), for a plausible rival reading or for guessing. A
+bar of “no alternative reading” would therefore reject tasks of the kind the benchmark itself contains.
+Usually the intended reading is the best supported, the one a careful solver would reach. Sometimes
+two readings are genuinely plausible, and the task can still be valid as long as there are no more than
+two, so that both ﬁt within the two attempts allowed. Some ambiguity is thus part of the benchmark,
+but leniency toward it quickly admits badly formed tasks. The balance calls for judgment rather than
+a ﬁxed test, which is why our pipeline sends ﬂagged tasks to a separate judge instead of rejecting
+them (Section 3.2).
+
+Determination. A related property is how fully the demonstrations determine the answer, and in
+ARC this varies by design. Some tasks pin the rule down completely; others pose a test that goes
+beyond what the demonstrations literally show, so the solver must work out how the rule extends to
+it. Such tasks are valuable, but they sit close to ambiguity, and guarding against one erodes the other.
+Comparing our tasks with the public evaluation set, we found such tests common there but rare in
+ours, and traced the cause through the pipeline. Of the ideas our generator proposed, 41% included
+such a test; the planner, instructed to avoid test behaviour the demonstrations do not support, kept
+it in only 8% of plans, usually by moving the case into a demonstration; and only 3 of 40 sampled
+ﬁnished tasks retained one by a strict deﬁnition. Repairs for ﬂagged ambiguity had the same effect,
+adding a demonstration of the very case the test was meant to hold back in 122 of 221 repaired tasks.
+
+                                                   6
+Keeping tasks clear without spelling everything out is one of the hardest balances for an automated
+generator to strike.
+
+Veriﬁcation. Every property above has to be veriﬁed, not only whether the answer is right, and
+each needs a different kind of check. Answers can be derived a second time and compared by code;
+whether the rule can be found from the examples needs a solver that is not shown it; and ambiguity,
+determination, novelty, and difﬁculty need more nuanced judgment. A failed check is also hard to
+read: a blind solver that misses a task may have met a broken task or a valid one that was simply too
+hard for it, and rejecting every miss would strip the bank of its hardest valid tasks.
+
+Why hold this bar. Whether training needs every one of these properties is an open question: a
+looser bar may sufﬁce to train a solver for the evaluation set, since a learner can learn from any task
+whose answer is well enough supported. We hold the stricter bar for two reasons. Scientiﬁcally, we
+want to learn how to build good task generators in general, with principles that carry over to other
+domains (Section 3.7). Practically, we want a solver that stays robust on tasks that probe exactly
+these issues, beyond the evaluation set.
+
+3.2   The pipeline
+
+Figure 1 summarizes the pipeline, and Appendix A gives it as pseudocode. We describe its ﬁnal
+version, which produced 14,796 of the 17,470 tasks in the bank; Section 3.6 summarizes how it
+developed. Each idea passes through a chain of model calls, and a task reaches the bank only if a
+blind solve recovers its intended answer cleanly or the judge clears it. Most stages run on GPT-6.1
+Sol in the Codex harness; the judge and the repairs it orders run on GPT-6 Astra. A recent full
+batch used about six calls and 220k input and output tokens per accepted task, counting every call,
+including those spent on rejected ideas.
+
+Ideas and selection. Each idea call is steered by arms: short texts that each ﬁx one property of the
+task or of what solving it demands, such as “something repeats” or “only one demonstration pair”.
+An arm never dictates a rule; many different rules ﬁt inside each one, and arm texts describe kinds
+of task without giving example rules. Every call starts from one primary arm, which sets the kind
+of task, and may carry further arms that add properties (Section 3.3); Appendix B lists them all. The
+idea call drafts several candidate rules within its arms, retrieves the nearest existing bank tasks for
+each by embedding similarity, and commits only the ideas that differ from them; these neighbours
+are the only rules it is shown. A selector then reads each candidate against its nearest bank tasks and
+against the ideas already selected in the batch, and keeps those that are both good and new. Judging
+candidates by comparison, rather than one at a time, is what lets novelty hold as the bank grows.
+
+Building. For each selected idea, a planner writes the rule, the invariants every pair must satisfy,
+and the shortcuts the task must defeat: simpler rules a solver might plausibly apply instead, which
+the demonstrations must rule out. It also ﬁxes a concrete construction of every pair. The build
+step, instructed to act as “a grid compiler, not a second task designer”, writes every grid exactly
+as planned, and local code checks catch malformed grids and degenerate tests. A second call then
+derives the test answers independently, and code compares the two derivations. A task that fails gets
+one mechanical repair or a second opinion from a different model, and is otherwise rejected.
+
+The gate. The task then goes to a blind solver, a fresh call that sees only the demonstrations and
+the test input. It returns the rule it infers, its answers, and its strongest alternative readings with the
+answers they would give, ﬂagging any rival that ﬁts every pair, is well supported, and is comparably
+simple. A clean match with no such rival is accepted. Otherwise the task goes to a judge, after a
+second blind solve when the ﬁrst ﬂagged a rival or a guess. The judge, a different model that is given
+the rule, decides whether the intended rule is the best-supported reading and whether a comparably
+simple rival gives a different answer. It clears the task only when no rival is comparably supported.
+When one demonstration pair, added or replaced, can rule out the rival, it orders that repair, after
+which the task is checked and solved blind again, at most three times; otherwise it rejects the task.
+The judge is stricter than the benchmark in one respect: it does not rely on the second attempt,
+so a task with a comparably supported second reading is repaired or dropped rather than accepted.
+Accepted tasks pass a ﬁnal duplicate audit before entering the bank. The blind solver is the same
+model that designed the task, so a clean solve shows that the model can recover its own rule from
+
+                                                    7
+                           A Generate                      model call    code       researcher + AI agent     ✕ can discard an idea or task
+
+                            Primary arm            Write ideas ✕          Select          ✕       Plan             ✕    Build            ✕
+                            A kind of task,        Invents rules for      Keeps ideas that        Sets the rule and     Writes the grids.
+                            e.g. ‘something        its arm; drops         are new and that        the simple rival      A second call
+                            repeats’, often        any the nearest        a few examples          rules the             re-derives the
+                            with a property        bank tasks             can teach.              examples must         answers; code
+                            and a size level.      already cover.                                 exclude.              compares.
+
+                                                                                    nearest bank tasks, to judge novelty
+
+                           B Verify
+                            Task bank                  ✕  right, and   Solve blind
+                            Rejects copies; keeps each nothing flagged A new call, blind to the design, gets only the grids. It
+                            task’s full design record.                 answers the test and flags any serious rival rule, or a guess;
+                                                                       a flag brings in a second blind call.
+                              yes: keep, even if
+                                                       1                        wrong, or flagged
+                               the solver failed
+
+                            Judge                                              ✕                   Repair (up to 3)                       ✕
+ allocation → next batch
+
+
+
+
+                            A model other than the solver, given the rule, asks:    fixable gap    Adds or replaces one pair to rule out
+                            do the examples alone settle the answer, with no                       the rival; then the task is checked and
+                            equally simple rival? A solver miss never drops a            2         solved again.
+                            task by itself.
+                                 no, or out of fixes
+                                                            ✕ dropped                                 Examples: two tasks now in the bank
+
+                             1 The solver failed; the task was kept                   2 Another rule fit; one pair was added
+
+
+
+
+                              test input          solver ✗           intended ✓                 added input            its output
+                            Rule: each region picks the neighbour along its          Rule: one repeating phrase runs on through the
+                            longest straight edge and stays only if picked back.     strips. The solver’s own reading (align each strip on
+                            The solver found no rule; every rival the judge tried    its own) also fit every pair. The outlined strips look
+                            breaks at least one pair.                                alike but need different answers. Re-solved: right.
+
+
+
+                           C Steer the next batch a researcher and an AI agent, together
+                           Review the batch (tasks, failures, blind ratings) → find where tasks are weak or fail → fix, tweak or add arms
+                           → decide the allocation: idea calls per arm, property and size level → launch the next batch.
+
+
+
+
+Figure 1: The task-generation method (ﬁnal pipeline). (A) Each idea call is assigned a primary
+arm, a kind of task, often with further arms that add a property and a size level. Ideas pass through
+writing, selection, planning, and building, any of which can discard them, and the nearest bank tasks
+are supplied to judge novelty. (B) A task reaches the bank only if a blind solve gets it right with
+nothing ﬂagged, or if a judge, a different model given the rule, ﬁnds that the examples settle the
+answer; a ﬁxable gap is repaired and the task solved again. Example 1 was kept although the blind
+solver failed; example 2 was repaired by adding one pair. (C) Between batches, a researcher (the
+author) and an AI agent review the results and set the next batch’s allocation.
+
+
+the examples, which partly measures self-consistency; the judge and its repairs run on a different
+model, and the difﬁculty measurements in Section 3.5 use independent teacher models.
+
+3.3                        Steering content: arms and the review loop
+
+Each idea call receives a speciﬁcation: the short list of arms it must write within. It names one
+primary arm, the kind of task. It may add up to three arms for properties of the scene, the output,
+or the evidence, such as material the solver must learn to ignore or an unusually large number of
+colours, and further arms drawn from studies of where models fail, such as self-similar structure or
+small marks that steer the rule. A size level sets how large the test answer is and at how many places
+
+                                                                                8
+             Arm                                 Kind        With arm   Control   Decision
+             Self-similar structure              skill           94%       12%    adopted
+             Networks                            skill           88%        0%    adopted
+             Output layout set by a quantity     structure       88%        0%    adopted
+             Small marks that steer the rule     content         91%       29%    adopted
+             A process run to its end            content         76%       12%    adopted
+             A test beyond the demonstrations    content         39%        8%    adopted
+             Rule simple only in another frame   content         27%       23%    redesign
+             Every pair rules out a rival        structure        0%        6%    failed
+Table 2: Screens of new arms before scaling. Each column gives the share of generated tasks in
+which blind model raters found the arm’s property, for idea calls given the arm and for matched
+calls without it. Kind: whether the arm targets a family of skills, how the evidence is laid out, or the
+content of the rule. A selection; the full list is in Appendix B.
+
+
+
+the rule acts. A few per-idea draws, such as instances shown rotated or mirrored, or a colour that
+plays different roles in different grids, vary the presentation without changing the kind of rule, and a
+palette allocator varies colours and backgrounds across tasks. A batch is a list of speciﬁcations, and
+its allocation, the number of idea calls each arm receives, is how we keep coverage broad: collapse
+is prevented by what the generator is asked for, and checked by tracking coverage across the bank.
+The arms also shift difﬁculty measurably: within the same batches, our teacher model solves tasks
+built around a long dependent trace about 20 points less often than tasks without one, and tasks with
+a single demonstration pair about 10 points more often.
+Between batches, a researcher (the author) and an AI agent review the results together (Figure 1C):
+the tasks, the pipeline’s failures, blind quality ratings, coverage of the bank, failures of our trained
+models, and comparisons with the public evaluation set (Section 3.6). From these they ﬁnd where
+tasks are weak or missing, design new arms or ﬁx existing ones, and set the next allocation. A new
+arm is written so that its property is required, meaning a solver that ignores it gets the wrong answer,
+and fair, meaning the evidence that settles it is visible in the grids. Where possible, we screened
+a new arm before scaling it, running tens of idea calls with the arm against matched calls without
+it and asking model raters, who were not told which calls had the arm, whether the property was
+present (Table 2). Most screened arms were adopted, and some failed: an arm meant to make every
+pair rule out a rival reading produced rivals that were only strawmen. Not every arm went through a
+screen: some were scaled before their screen was read, and a group of arms targeting skills the bank
+under-covered was compared only against reference tasks, not matched controls.
+The review loop is a design choice rather than a requirement of the method. The pipeline in Fig-
+ure 1A–B runs on its own; the loop is where we spent domain knowledge to calibrate it to ARC, and
+it is the main place where a new domain needs someone who knows it. We expect that much of the
+loop can be automated (Section 7), and that it can be reduced in domains where the generator can be
+speciﬁed tightly from the start. Our pilots in other domains used a shorter version of the same loop
+(Section 3.7).
+
+3.4   How the design meets these difﬁculties
+
+The pipeline and the review loop answer the difﬁculties of Section 3.1 at two points (Table 3):
+before a task is written, by steering what the generator is asked for, and after it is built, by checking
+what came out. Difﬁculty, novelty, and diversity are handled mostly before generation; ambiguity,
+determination, and veriﬁcation mostly after. Section 3.5 measures how far these mechanisms go.
+
+3.5   What the pipeline produces
+
+Yield. Most ﬁltering happens early and cheaply: about three quarters of sketched ideas are dropped
+by the idea calls themselves, most of them after seeing their nearest bank tasks, and the selector keeps
+about two thirds of the ideas it reviews. Once an idea is developed, it usually becomes a task: 89.7%
+of developed ideas are veriﬁed. Of the tasks that reach the blind solver, 84% pass cleanly on the ﬁrst
+attempt, and 14% of veriﬁed tasks reach the bank only after the judge clears them or a repair ﬁxes
+them.
+
+                                                    9
+Difﬁculty        Before a task is written                            After it is built
+Difﬁculty        Arms and size levels set the kind and scale         A failed blind solve never rejects a task on
+                 of each task; prompts ask for difﬁculty that        its own, so hard but valid tasks can reach the
+                 comes from the idea, not from outside               bank through the judge
+                 knowledge or bookkeeping; the hardest
+                 settings are trimmed when tasks drift too
+                 hard
+Novelty          Each idea call sees the bank tasks nearest its      The selector compares each candidate with
+                 drafts and keeps only what differs                  its bank neighbours and with the ideas
+                                                                     already chosen; accepted tasks pass a
+                                                                     duplicate audit
+Diversity        The allocation spreads idea calls across            The review loop tracks coverage across the
+                 arms; arm texts give no example rules;              bank and adds arms for skills it under-covers,
+                 per-idea draws and a palette allocator vary         so collapse is caught across batches
+                 poses, layouts, colours, and backgrounds
+Ambiguity        The planner names the shortcuts the                 The blind solver names its strongest rival
+                 demonstrations must defeat                          readings; the judge clears a task only when
+                                                                     no rival is comparably supported, and
+                                                                     otherwise orders a repair or rejects it
+Determination    A dedicated arm, a small share of the ﬁnal          The judge checks that the demonstrations
+                 batches, asks for tests that meet a situation       alone settle the intended answer
+                 no demonstration shows
+Veriﬁcation      The plan ﬁxes every pair before any grid is         Test answers are derived twice,
+                 written                                             independently, and compared by code; local
+                                                                     code checks catch malformed grids
+                Table 3: How the ﬁnal pipeline answers each difﬁculty of Section 3.1.
+
+
+                                                                 Share of tasks with
+   Set                              Tasks    no attempt right      some right     every attempt right   pass@2
+   ARC-AGI-2 training               1,000          1.8%               7.0%               91.2%          98.1%
+   ARC-AGI-2 public evaluation        120         12.5%              32.9%               54.6%          82.8%
+   Our bank                         7,699         32.2%              27.4%               40.4%          66.1%
+Table 4: Difﬁculty by teacher solve rate on two attempts per test input (DeepSeek V4.1 Flash 1017,
+maximum reasoning effort, same prompt and temperature). A task’s rate is the share of correct
+attempts, averaged over its test inputs. Training: all 1,000 tasks. Public evaluation: all 120 tasks,
+averaged over the ten pairs of the ﬁve attempts we made; across pairs, 10.0–15.0% of tasks have
+no attempt right and 49.2–57.5% have every attempt right. Bank: the 7,699 tasks of our October
+batches whose two attempts were made under the same settings. Three differences remain. Training
+and bank attempts are the original task and one rotated or recoloured variant, which is a few points
+harder, where both evaluation attempts are originals. Some bank attempts had a lower output cap.
+And tasks with several test inputs, which are more common in the evaluation set, fall more often in
+the middle column.
+
+
+
+Novelty. Conditioning on the bank keeps novelty high as it grows. In a controlled screen of the
+idea step, conditioning together with rewritten idea prompts raised the share of ideas that a blind
+judge rated as needing a fresh insight from 56% to 83% (63% with the conditioning alone), cut
+outright copies from 11 to 3 of 48 ideas, and lowered the similarity of each idea to its nearest bank
+task from 0.69 to 0.52. In the production batches we measured, at most 0.4% of tasks had a bank
+neighbour with embedding similarity above 0.85. Novelty is not perfect: an audit of the October
+batches found a close twin within the same batch for 6–9% of tasks in one family of batches and
+0–1% in the other, and some bank tasks closely resemble public evaluation tasks (Section 3.6).
+
+The checks matter. The judge is the most consequential check. For four days we replaced it, for
+ﬂagged tasks, with a cheaper rule: accept a task if two blind solves agree on the intended answer.
+
+                                                      10
+                                              ARC-AGI-2 training        Our bank      ARC-AGI-2 public eval.
+      Black background                                59.4%               19.8%                 27.5%
+      Background varies across inputs                 26.0%               42.6%                 53.3%
+      Median number of colours                           6                   7                    8.5
+      Two or more test inputs                         6.9%                17.8%                 37.5%
+      Median largest grid side, all grids               15                  24                    26
+      Quality rating by model raters (1–5)             3.28             2.84–3.12                3.41
+Table 5: Surface form and rated quality. Background is the most common colour of each input grid.
+Quality ratings come from four Claude raters reading 16 tasks per source blind, twice each; the
+training tasks rated are those new in ARC-AGI-2, and the range for our bank spans three batches.
+
+
+A comparison with a pre-registered stopping rule showed that, per 100 tasks cleared, this rule let
+through about 45 ambiguous tasks, against about 7 for the judge with repair, and we withdrew it; the
+128 tasks it admitted remain in the bank (Section 3.6). Repairs ordered by the judge succeed in 82%
+of cases. The judge also keeps hard tasks: 568 tasks that the blind solver failed were judged correct
+and kept, and 2.6% of bank tasks carry a credible rival reading that the judge overruled.
+
+Difﬁculty. By our teacher model, DeepSeek V4.1 Flash 1017 at maximum reasoning effort, the
+bank spans the whole range of difﬁculty (Table 4; Figure 2 shows one task from each of four tiers).
+On two attempts per test input, the teacher gets every attempt right on 40% of bank tasks and none
+right on 32%, with the rest in between. The ofﬁcial sets sit toward the easy end: the same shares
+are 91% and 2% for the training set, and 55% and 13% for the public evaluation set. With four
+attempts, which we have for 3,352 bank tasks, the spread is ﬁner: the teacher solved 29% of them
+in no attempt, 27% in all four, and the rest in between. On average the bank is also harder: with the
+same prompt, reasoning effort, and temperature, the teacher’s pass@21 is 98% on the training set,
+83% on the public evaluation set, and 66% on the bank tasks of Table 4. The comparison is close
+but not exact: bank and training attempts include rotated or recoloured variants, which the teacher
+solves a few points less often than originals; bank attempts had an output cap of 170k–384k tokens
+where the others were effectively uncapped, although few correct answers run longer; and the public
+evaluation tasks, released in 2025, may be familiar to the teacher from its own training. ARC Prize
+reports 78% for the same model on the semi-private evaluation set [27], using its own prompt and
+settings. These measurements use an independent model, not the generator, so they are not biased
+by the admission checks.
+
+Form and quality. In surface form, the bank sits between the training and evaluation sets, and
+closer to evaluation (Table 5): its grids are larger, more colourful, and more varied in background
+than the training set’s, and more of its tasks have several test inputs. Model raters reading tasks
+blind scored ours slightly below evaluation and training tasks, and their guesses did not reliably
+separate generated tasks from human-made ones, although with 16 tasks per source this is weak
+evidence. Their clearest criticism was that our tasks with large outputs were tedious, a weakness the
+evaluation tasks do not share. No human panel has solved or rated the bank.
+
+3.6       Development and disclosures
+
+We built the generator while using it. From late July to late October 2026 it went through several
+versions, and we kept the tasks each version produced: most of them were useful, and discarding
+veriﬁed tasks would have wasted them. The technical machinery, building tasks and solving them
+blind, became reliable early, and most of the development went into content: novelty, breadth, and
+difﬁculty.
+Building the generator while using it has side effects, which we disclose here. The most important
+concerns the public evaluation set. We never trained on it, but we used it to calibrate our checks, to
+diagnose gaps in the bank, and, until mid-October, as context during generation. Early idea prompts
+      1
+     Throughout, pass@k is the chance that k of the samples we drew for a test input, picked at random,
+include a correct answer, averaged over a task’s test inputs and then over tasks; this is how ARC Prize scores
+two attempts per test input. It gives partial credit on tasks with several test inputs, unlike the per-task results of
+Section 6.1, which count a task as solved only when every test input is.
+
+
+                                                         11
+  Always solved                teacher 4/4                                                     Hidden relationship (ABS)
+
+
+
+
+               example 1                            example 2                        test             intended ✓
+  Rule: The plug that borders the most separate chambers floods them, and itself, with its colour.
+
+
+  Sometimes solved                   teacher 2/4                                              Wrong first reading (DISC)
+
+
+
+
+               example 1                             example 2                        test            intended ✓
+  Rule: The scattered diagonal marks are pieces of one stroke that bounces off the rim; draw it whole, tip to tip.
+
+
+  Rarely solved                teacher 1/4                                         Structure under interference (SIGNAL)
+
+
+
+
+               example 1                               example 2                       test            intended ✓
+  Rule: A zigzag stain swaps red and light blue; the answer applies that swap to every rectangle the stain touches.
+
+
+  Never solved                teacher 0/4                                             Restore what is missing (RESTORE)
+
+
+
+
+              example 1                              example 2                         test           intended ✓
+  Rule: Under grey lie two drawings, one mirrored left-right, one top-bottom; restore both, red where they overlap.
+
+
+
+
+Figure 2: Four tasks from the bank, one from each of four difﬁculty tiers and each from a different
+arm. Each row shows two demonstration pairs, the test input, and the intended output (green frame).
+The gauge counts how many of four attempts by our teacher model (DeepSeek V4.1 Flash 1017,
+maximum reasoning effort) were correct; the attempts are the original task and three rotated or
+recoloured variants, each scored exactly, and the gauge is a count, not their order. The tasks were
+picked by hand for clear rules and clean visuals from the 3,352 bank tasks on which the teacher
+made four attempts, excluding tasks that resemble public evaluation tasks or were admitted through
+the withdrawn two-solve rule. Rules are paraphrased from each task’s plan.
+
+
+
+included descriptions of a few evaluation tasks as calibration examples, and until 14 October the
+selector compared candidate ideas with evaluation rule texts in order to reject those too close to
+them. In all, about 47% of the bank’s tasks had some evaluation content in at least one generation
+prompt; none has had any since 15 October. Separately, 30 of the 120 public evaluation tasks
+have a close relative in the bank, 2 near-identical and 28 similar, counting only tasks made by mid-
+October, and most of these relatives are in our training data. Checking every prompt involved, we
+found no copying: no idea prompt had described the evaluation task its relative resembles, and
+the resemblances are reinventions of common ARC ideas such as packing, paths, and symmetry,
+although familiarity from pretraining cannot be ruled out. Public-evaluation scores should be read
+
+                                                           12
+                 Discovery worlds                                         Mathematical construction
+ The Differential Drain Gate          time dynamics           A missed meeting point                counterexample
+
+ Goal: ﬁnd out how a hidden device behaves by                 Goal: disprove a claim by building a counterexam-
+ running experiments on it, then predict its readout          ple.
+ for 30 command sequences not yet tried.                      Task: construct a connected graph on 17 vertices
+ Panel: two starting settings x, y ∈ {0, . . . , 8};          with four vertices for which every vertex minimiz-
+ seven unlabelled commands, each advancing time               ing the total distance to all four lies off every short-
+ by one tick; one integer readout after every tick; up        est path between two of them. This disproves the
+ to ten commands per experiment.                              claim that such a meeting vertex can always be
+ Hidden law: two reservoirs drain each tick                   found on one of those paths.
+ through complementary openings, and a shared                 Context: the claim holds in trees and in median
+ gate slides by the difference in their outﬂows, clos-        graphs, so the counterexample must avoid both
+ ing the side that drained more.                              structures.
+ What we saw: allowed 10 experiments, the pi-                 What we saw: the pilot found a valid counterexam-
+ lot predicted none of the 30 readouts correctly; al-         ple both when answering directly and when writing
+ lowed 40, it predicted all of them. The reviewer’s           a search program; our interpreter recomputes every
+ most plausible wrong law would score only 13%,               distance to conﬁrm it.
+ so that shortcut, at least, does not pass.
+                                                              Abundant reversals             structure beats search
+ The Stretching Detour               aliased sensing          Goal: build an object that scores as high as possi-
+                                                              ble on an exactly computed objective.
+ Goal: as above, for a device whose single readout
+                                                              Task: choose 24 distinct 12-element subsets of 24
+ hides most of its state.
+                                                              points, with each point in exactly 12. For each
+ Panel: a start setting in {0, 1, 2}; nine unlabelled
+                                                              point z, count pairs of other points whose member-
+ commands; one readout, the length of the current
+                                                              ship is positively associated overall but negatively
+ shortest route; up to eight commands per experi-
+                                                              associated both given z and given not-z, a form of
+ ment.
+                                                              Simpson’s paradox. The score is the smallest count
+ Hidden law: the commands select a pair of nodes,
+                                                              over all z.
+ pull, or release. A pull stretches each segment
+                                                              What we saw: answering directly, the pilot scored
+ of the selected pair’s shortest route by the com-
+                                                              21 and then 22 after seeing the checker’s verdict;
+ manded amount, preferring the direct route on ties;
+                                                              writing a search program, it also reached 22. The
+ a release shortens the direct segment.
+                                                              planner’s own construction scores 20 and our im-
+ What we saw: the pilot predicted 33% of the read-
+                                                              prover’s 22, while the planner argues that no con-
+ outs after 10 experiments and 63% after 40. It set-
+                                                              struction can exceed 81, so the best possible value
+ tled on a wrong theory, three stored weights with
+                                                              is unknown.
+ the readout the smaller of the selected weight and
+ the sum of the others, which explained all 350 read-
+ outs it had seen; one more well-chosen experiment
+ would have exposed it.
+
+Figure 3: Example tasks from the two pilot domains (Section 3.7). The pilot is a trial run in which
+a strong model, GPT-6.1 Sol, attempts a task as a solver would, without seeing the answer or the
+best known value; pilots check that tasks are solvable and gauge their difﬁculty. Wrong laws for the
+worlds were written by the Opus reviewer to test whether the withheld experiments separate them
+from the truth. The italic label on each card is the property (worlds) or demand (construction) pinned
+on its request. More examples are in Appendix C.
+
+
+with this in mind. The semi-private set, on which our headline results rest, was never available to us.
+Smaller admissions include the 128 tasks accepted under the withdrawn two-solve rule (Section 3.5)
+and 314 early tasks we committed by hand despite similarity ﬂags.
+
+
+3.7   Adapting the method to other domains
+
+To test whether the method transfers, we applied it to two domains outside ARC-AGI, keeping the
+method but not its code. In discovery worlds, a solver probes a hidden deterministic device through
+a ﬁxed panel of actions and integer readouts, runs up to 40 experiments, and must then predict the
+readouts of 30 withheld experiments. In mathematical construction, the solver must build a ﬁnite
+graph or set system that optimizes an objective under constraints, or that disproves a stated claim.
+Every step of the method has a counterpart (Table 6), and unlike ARC, both domains let us build
+
+                                                         13
+Step             ARC                           Discovery worlds                 Mathematical construction
+What a           arms: a kind of task and      a property of the world, e.g.    a demand, e.g. structure must
+request pins     further properties            time-driven dynamics or          beat search, or a
+                                               sensing that hides part of the   counterexample is required
+                                               state
+Novelty          comparison with the nearest   behavioural ﬁngerprints          ﬁngerprints on ﬁxed probes
+                 bank tasks                    against an archive of known      against known problems
+                                               mechanisms and earlier
+                                               worlds
+Shortcuts to     simpler rival rules           rival laws, i.e. natural         executable search baselines
+defeat                                         misconceptions                   that must fail
+Construction     a model writes the grids;     the world compiles to a full   a speciﬁcation run by our
+                 answers re-derived and        transition table; every answer interpreter
+                 compared                      is computed
+Blind check      a blind solve, then a judge   40 experiments must              a blind restatement of the
+                                               separate the true law from       speciﬁcation; blind pilots
+                                               every audited rival; blind
+                                               pilots
+Between          review loop with matched      pre-registered predictions       the same
+rounds           screens                       with matched controls
+               Table 6: How each step of the method carries over to two new domains.
+
+
+
+every task by execution, so answers are computed exactly. Figure 3 shows two examples from each
+domain.
+Building both domains took about three days, with GPT-6.1 Sol as the generator and two models as
+blind reviewers: GPT-6.1 Sol and Claude Opus 5.5, which wrote its own simulator for each world
+to test rival laws. Discovery worlds came out well. Of a ﬁnal set of ten, Opus accepted nine and
+asked for revisions to one, and both reviewers judged all ten fair. Worlds of this kind also separate
+models by ability: on the 20 worlds of an earlier round that every solver answered, GPT-6.1 Sol
+predicted 98%, 91%, and 84% of the critical readouts at high, medium, and low effort, against
+63% for DeepSeek V4.1 Flash 1017 and 53% for Qwen3.8 Flash, in single runs. Properties were
+controllable: three of four pinned properties appeared in all 18 worlds that requested them, against
+at most 3 of 8 controls, and one kind of sensing made all six of its worlds hard for the strongest
+model. Construction problems were valid, with every statement matching its formal speciﬁcation,
+but not hard: strong models reached or beat the best known value on every task, and Opus rated their
+interest 2.7 out of 5.
+These are pilots, and we read them as evidence that the method transfers, not that the tasks are
+useful for training. No model was trained on them, the reviewers are models rather than people,
+the samples are small, and the ﬁnal sets were chosen by a reviewer from a larger number generated.
+They do suggest that the core of the method carries over to tasks of a very different kind: pinning
+properties rather than rules, comparing new tasks against what already exists, and checking each one
+with a solver that never sees its answer. The domain-speciﬁc work lies in choosing the properties
+and building the checks.
+
+
+4 Training and Deployment
+
+Generated tasks become capability only once a model learns from them. The cleanest way to do
+this would be to give a solver a basic level of ARC-AGI skill and then grow it with reinforcement
+learning alone, so that every later gain came from the model’s own experience. That was outside
+our compute budget: reinforcement learning with reasoning traces of more than 100k tokens would
+have taken prohibitively long and cost too much at the scale needed. We did the next best thing:
+we distilled the reasoning of an expert teacher solving our tasks into our models through supervised
+ﬁne-tuning, and applied reinforcement learning on top.
+
+                                                   14
+Stage            Data and method                                             pass@1 pass@2 Kaggle
+4B: development model
+SFT 1           DeepSeek V4.1 Flash and Qwen3.8 Flash traces, about 33k on    33.2     46.3
+                5.8k tasks including 950 ARC-AGI-2 training tasks;
+                grid-reading exercises
+RL 1            ﬂoored MaxRL, 230 steps                                       35.6     48.8
+SFT 2           DeepSeek V4.1 Flash 1017 traces only, 18.6k on 8.8k bank      48.3     62.0
+                tasks
+RL 2            ﬂoored MaxRL, 30 steps, rollouts up to 147k tokens            51.4     64.7
+SFT 3           1017 traces, 24.2k on 11.7k bank tasks; kept at 2.5 epochs    56.8     71.5     69.4
+9B: main model
+SFT            1017 traces only: 32k on 12.3k bank tasks, then a 53k-row      65.7     78.1    72.9∗
+               union
+Average        mean of 21 checkpoints from the end of SFT                     66.3     78.3
+GRPO, step 10 from the average; KL 0.001, 6 rollouts, up to 147k tokens       66.8     79.2    76.1∗
+GRPO, step 34 continued                                                       69.2     80.0    74.0∗
+Table 7: The two training lineages. pass@1 and pass@2 are on the 120 public evaluation tasks,
+from four samples per test input (eight for the ﬁrst three 4B stages); these tasks were used to choose
+checkpoints (Section 3.6). Kaggle is the semi-private score of the best pre-deadline submission; the
+4B used exactly two samples per test input, and ∗ marks submissions that could draw up to four
+samples and vote (Section 4.3).
+
+
+
+4.1     Training data: teacher traces
+
+We turn tasks into training data by having teacher models solve them. A teacher sees a task exactly
+as our models later do, in the prompt format described below. It solves the task blind, from the
+demonstrations alone, at maximum reasoning effort, and we keep a trace only if its ﬁnal grid matches
+the intended answer exactly. Each test input is a separate problem, and repeated attempts on the same
+problem usually use a variant of the task, transformed by a rotation or reﬂection and a permutation
+of colours, so that traces for the same task differ. Our teachers were DeepSeek V4.1 Flash [73],
+ﬁrst its September snapshot and from mid-October its 1017 snapshot [74], and Qwen3.8 Flash, the
+hosted version of the open-weight Qwen3.8-Flash-Next [75]. Over the project they produced 94,580
+correct traces totalling 4.8 billion tokens, covering 994 of the 1,000 ARC-AGI-2 training tasks and
+80% of the bank. The gap in difﬁculty shows here too: per attempt, DeepSeek V4.1 Flash 1017
+solved 95% of training tasks but 53% of bank tasks.
+
+
+Prompt format. Teachers and our models see every task in the same format, which differs from
+a plain listing of grids. Each grid has a size header and numbered rows written as compact strings
+of digits, and is followed by a run listing that restates each row as runs of equal colour with their
+column ranges. The system message also ﬁxes a zero-based coordinate convention for the answer
+and the working; Appendix D shows the full prompt for an example task. The run listing adds no
+information that is not in the grid, but it presents each grid a second time in a form that is easier
+to read, so we disclose it as the main way our evaluation differs from ARC Prize’s protocol. For
+our teacher, the two evaluation setups showed no detectable difference: on the public evaluation set,
+DeepSeek V4.1 Flash 1017 solved 74–80% of tasks outright in our setup, depending on which two
+of its ﬁve samples are counted, and 75.0% in ARC Prize’s own run at maximum effort, which differs
+in prompt and token budget (Section 6.1 describes these per-task results). We chose the format
+in a small study (Appendix D), mainly because it kept the teacher’s own working consistent and
+compact.
+
+
+4.2     Two lineages
+
+Both models start from the released, post-trained Qwen3.5 checkpoints [39], with the vocabulary
+pruned to 128,768 tokens, and train on traces that can exceed 100k tokens; Table 7 summarizes their
+paths, and Appendix E gives the training settings.
+
+                                                   15
+The 4B: a development model. We trained the 4B through a series of setups, one after another,
+each starting from the last and each meant to test something, while the bank grew underneath it.
+Its ﬁrst round of supervised ﬁne-tuning mixed traces from two teachers, DeepSeek V4.1 Flash and
+Qwen3.8 Flash, on about 5,800 tasks, including 950 ARC-AGI-2 training tasks, together with pro-
+cedurally generated grid-reading exercises answered without reasoning (Appendix F). Two rounds
+of reinforcement learning then alternated with two further rounds of ﬁne-tuning on traces from
+DeepSeek V4.1 Flash 1017 alone, on generated tasks only. The reinforcement learning used a vari-
+ant of MaxRL [76], which divides each rollout’s advantage by the group’s success rate rather than its
+standard deviation; we add a ﬂoor to that rate, which limits how much a single success in a mostly
+failing group can count. Reinforcement learning brought the 4B only small gains, about 2.5 points
+of public-evaluation pass@2 per run, within noise. We attribute this mostly to inexperience: it was
+our ﬁrst reinforcement-learning setup, with a recently proposed objective and small batches of about
+100 tasks with 8 rollouts each, and the 4B solved few of them, so each step had only a few groups
+with both successes and failures to learn from. These setups were not designed as a ﬁnal recipe, yet
+the result is strong for a model of this size (Section 5).
+
+
+The 9B: the main model. For the 9B, our main submission, we used a more deliberate recipe. A
+single ﬁne-tuning run used traces from DeepSeek V4.1 Flash 1017 only, on generated tasks only:
+ﬁrst 32k traces on 12.3k tasks, then a 53k-row union that added newer traces and about 3,400 traces
+produced with a hint ruling out one wrong answer. We averaged the weights of 21 checkpoints
+from the end of this run and then applied GRPO [58] with a small KL penalty and much larger
+batches, 272 tasks with 6 rollouts each per step, with rollouts of up to 147k tokens. We could not
+run reinforcement learning for as long as we wanted. We report the ﬁne-tuned model, the step with
+the best leaderboard score (step 10), and the step with the best public-evaluation score (step 34);
+Section 6 examines what reinforcement learning added.
+
+
+4.3   Inference under Kaggle’s limits
+
+Our leaderboard scores come from Kaggle’s ARC Prize 2026 environment [43]: four NVIDIA L4
+GPUs with 24 GB each, twelve hours, and no internet access, for 240 hidden tasks with, by our
+estimate, about 334 test inputs. Each test input is sampled at temperature 1 in the prompt format of
+Section 4.1. At roughly 75k tokens per sample, two samples for each GPU’s share of about 84 test
+inputs come to about 12.5 million generated tokens, with individual samples running up to 147k, so
+the deployment had to be fast without cutting the model’s long reasoning short.
+Each GPU runs its own copy of the model, because the GPUs are connected too slowly for splitting
+one model across them to pay off. Weights are stored in 8-bit ﬂoating point (FP8) and multiplied
+with 16-bit activations. The key-value cache, which grows with every token of a long trace, is the
+main memory cost: the 4B stores it in FP8, while the 9B, which has less memory to spare, stores
+keys in FP8 and values in 4 bits (K8V4). Speculative decoding with a small draft head, which we
+distilled from each model’s own traces, lets the model accept about three tokens per step on average.
+The 9B also computes its output layer over a 64k-token subset of the vocabulary, which misses only
+about 6 in a million of its sampled tokens. A sample that reaches the 147k-token cap, or is still
+running at the deadline, is made to close its reasoning and answer within 1,024 more tokens. These
+choices change speed and memory, not how the model solves tasks: it still reasons in one long chain
+and answers once per sample.
+Quantizing the cache costs some accuracy, and small models like ours generally tolerate quantization
+less well than larger ones [77]. With the 9B ﬁne-tuned model on the public evaluation set, pass@2
+was 78.1% with an FP8 cache and 76.3% with K8V4, a difference within noise, but in simulations of
+a full Kaggle run the 9B never ﬁnished its samples in time with an FP8 cache. Our last submission
+also rotates each value vector with a ﬁxed randomized Hadamard transform before quantizing it,
+which removes part of K8V4’s extra error, and ﬁxes an attention bug in the earlier 9B runs (Table 8);
+Appendix G gives the measurements.
+The 4B submission draws exactly two samples per test input and submits their two answers, match-
+ing ARC Prize’s allowance of two attempts. The 9B submissions also start with two samples per
+input; while time remains, inputs whose samples have not produced two distinct answers receive up
+to two more, and the two most frequent answers are submitted. Ofﬂine and without a time limit,
+
+                                                 16
+Figure 4: ARC-AGI-2 semi-private score against total parameter count. Scores for other models are
+from the ARC Prize leaderboard [27], each at its best reasoning-effort setting (hollow markers: other
+settings); proprietary model sizes are undisclosed. DeepSeek V4.1 Flash is shown at its 1017 snap-
+shot; its September snapshot, also open-weight, scores 72.9%. Our scores are our best pre-deadline
+submissions to the Kaggle public leaderboard, which is scored on the semi-private set, under Kag-
+gle’s compute limits. Ours-4B uses two independent samples per test input. Ours-9B* may draw
+extra samples when time remains and submits the two most frequent answers (Section 4.3).
+
+
+
+
+                             Key-value       Samples per Kaggle         Semi-private Public evaluation
+  Model      Checkpoint      cache           test input    submission    (Kaggle)    pass@1 pass@2
+  Ours, 4B   SFT 3           FP8             exactly 2     57644048        69.4        56.8     71.5
+  Ours, 9B   SFT             K8V4†           2–4, voting   57783574        72.9        65.7     78.1
+  Ours, 9B   GRPO, step 10   K8V4†           2–4, voting   57817869        76.1        66.8     79.2
+  Ours, 9B   GRPO, step 34   K8V4, rotated   2–4, voting   57845907        74.0        69.2     80.0
+  Teacher (DeepSeek V4.1 Flash 1017)         —             —               78.1‡       71.9     82.8
+Table 8: Results on ARC-AGI-2 for the four submissions we report. Semi-private scores are the best
+pre-deadline Kaggle submission of each conﬁguration, with its submission ID. All four ran with FP8
+weights; K8V4 stores cache keys in FP8 and values in 4 bits, and rotated applies the value rotation
+of Section 4.3. 2–4, voting: two samples, then up to two more for test inputs without two distinct
+answers while time remains, submitting the two most frequent answers. Public-evaluation scores
+use our prompt for all rows: our models with four samples per test input, at temperature 1 and a
+147k-token cap, and the teacher with ﬁve samples, at temperature 0.6 and no cap. † These runs had
+an attention bug that distorted about 0.2% of sampled tokens; it was ﬁxed for the last submission.
+‡
+  Reported by ARC Prize [27] at maximum effort, with its own prompt.
+
+
+
+
+extending to three and four samples in this way added 2.4 and 3.3 points of pass@2; on Kaggle,
+with about a third of the time budget to spare, we estimate it added 2–4 points.
+
+                                                    17
+5 Results
+
+5.1   Leaderboard
+
+Table 8 gives our results on the ARC-AGI-2 semi-private set, each the best score a conﬁguration
+reached before the deadline; scores vary by a few points between runs of the same conﬁguration
+(Section 7). All of them come from plain chain-of-thought sampling: the model reads the task,
+reasons in a single chain, and answers, with no tools, program search, test-time training, or ensemble
+of models. This is the protocol ARC Prize uses to benchmark frontier models [40, 41], with three
+differences: our prompt format (Section 4.1), quantized inference, and, for the 9B, voting over up
+to four samples when time allowed (Section 4.3). The 4B, with exactly two attempts per test input,
+scores 69.4%. The 9B scores 72.9% after ﬁne-tuning, and 76.1% and 74.0% after 10 and 34 steps
+of reinforcement learning, with its cache values quantized to 4 bits, which cost about two points in
+our ofﬂine comparison, a difference within noise (Section 4.3).
+Among the models ARC Prize has benchmarked (Figure 4), the 4B scores above every open-weight
+model except three, counting each model at its latest snapshot (Inkling 2 Small at 81.7%, DeepSeek
+V4.1 Flash 1017 at 78.1%, and Dots3-Note Preview at 76.8%), including models with more than
+200 times its parameters, and above proprietary models such as GPT-6 Luna, Claude Haiku 5.5, and
+Grok 4.7, which score 59.3–61.4%. On the public set, gaps of less than about 10 points between
+single runs are within noise (Section 6.1); if the semi-private set behaves alike, that covers the nearest
+of these comparisons.
+Among small models, the strongest previous results on ARC-AGI-2 used specialized machinery:
+NVARC’s 4B model, which ﬁne-tunes on each test task, scored 27.6% on the semi-private set in
+ARC Prize 2025 [32], and TRM, a 7M-parameter recursive network, scores 6.3% [27]. To our
+knowledge, ours are the highest reported ARC-AGI-2 scores for models under 10B parameters that
+answer by chain-of-thought reasoning alone (contemporary competition submissions notwithstand-
+ing), and they come from general-purpose reasoning models evaluated the way frontier models are.
+
+5.2   Public evaluation and the teacher
+
+On the public evaluation set, where we can compare with our teacher using the same prompt, the 9B
+comes close to the model it learned from (Table 8). After reinforcement learning it reaches 80.0%
+pass@2, against 82.8% for DeepSeek V4.1 Flash 1017, while sampling at most 147k tokens per
+answer where the teacher had no limit; the 4B reaches 71.5%. On the ability scale of Section 6.1,
+ﬁtted to ARC Prize’s per-task results on this set, the 9B after reinforcement learning is estimated
+at about the level of ARC Prize’s own run of its teacher at maximum effort, and the 4B at about
+the level of DeepSeek V4.1 Flash at high effort. We chose our checkpoints by their scores on this
+set (Section 3.6). Reinforcement learning raised the 9B’s public-evaluation pass@2 by one to two
+points over the ﬁne-tuned model, within the noise of a 120-task evaluation; Section 6.2 looks at its
+effect on hard generated tasks.
+
+
+6 Analysis
+
+6.1   What does an ARC-AGI score tell you?
+
+An ARC-AGI-2 score is an average over 120 tasks, so what a difference in scores means depends on
+which tasks lie near a model’s level. ARC Prize’s per-model results pages report, for each reasoning-
+effort setting, whether each task of the public evaluation set was solved [27]. Following Sun et al.
+[78], we ﬁt a standard item response model [79, 80] to these results, read on 9 November 2026:
+130 runs of 32 models, one for each model and effort setting. Task difﬁculties are estimated from
+one run per model, its highest-effort setting, and all 130 runs are then placed on the resulting scale
+(Appendix H). In this one-parameter (Rasch) model, a run of ability θ solves a task of difﬁculty b
+with probability 1/(1+e−(θ−b) ), and a task counts as solved when ARC Prize marks it so, which we
+take to mean that every test input is answered correctly within two attempts. The analysis describes
+how the public set behaves; the semi-private set, on which leaderboard scores are reported, was built
+to match it in difﬁculty [26], but has no per-task data we could check.
+
+                                                   18
+                                    100
+                                          expected score T(θ), posterior median
+                                          posterior 90% band
+                                    90
+                                          top-six variant (observed score)
+  ARC-AGI-2 public-eval score (%)         other primary variant
+                                    75    other effort variant                                                     at 95%: +1 logit ≈ +3.6 points
+                                          task difficulty (one tick per task)
+
+
+
+
+                                    50
+
+                                                                                                         at 50%: +1 logit ≈ +15.4 points
+
+
+
+                                    25
+
+
+
+
+                                     0
+
+
+                                          −6                     −4                −2                0                    2                  4
+                                                                        ability θ and task difficulty b (logits)
+
+
+
+Figure 5: How ability maps to score on the ARC-AGI-2 public evaluation set, from a Rasch model
+ﬁtted to the per-task results ARC Prize publishes for 32 models (130 model and effort settings). The
+curve gives the expected score at each ability, with its 90% posterior band; dots are individual runs
+(120 of the 130; ten runs that solve almost nothing are not shown), with the six strongest in orange,
+and ticks along the bottom mark each task’s difﬁculty. Because most tasks sit in the middle of the
+range, one logit of ability is worth about 15 points at a score of 50% but only about 4 points at 95%.
+
+
+
+The resulting score curve is S-shaped (Figure 5). Most tasks sit in the middle of the ability range, so
+the benchmark measures best between scores of about 25% and 75%: its measurement information
+is 18.4 at a score of 50%, against 2.7–4.5 for the six strongest models. The ability needed for each
+extra point therefore varies along the curve: relative to the middle band, a point costs about 1.8 times
+as much ability between 5% and 25%, 1.6 times between 75% and 90%, about 3 times between 90%
+and 95%, and 5 to 10 times above that, where the estimate rests on very few tasks. A second effect
+compounds the ﬁrst: across 88 steps between effort settings of the same model, each step bought
+less ability the stronger the model already was.
+At the top, the public set has little left to measure. Only one of its 120 tasks is harder than the median
+ability of the six strongest models, none of the 15 pairs among those models can be told apart, and
+three of them solve exactly the same number of tasks. By the diagnostics of Sun et al. [78], the
+set is unevenly spread over difﬁculty and has its largest gap in coverage near the frontier; its values
+exceed all three of their diagnostic cutoffs, although each lies close to its cutoff; only one of the
+25 benchmarks they studied exceeded all three. If the gaps between frontier models are as large as
+estimated today, separating a typical pair would take a test of about 3,400 tasks of the current mix,
+but only about 400 added tasks aimed at their level. This is not a ﬂaw in the design of ARC-AGI-2,
+but a consequence of models catching up with it.
+Three consequences matter for reading results, ours included. First, our models’ scores sit near the
+upper end of the range the benchmark measures best, so a clear lead over a lower-scoring model
+reﬂects a real difference in ability. Second, single runs are noisy: by the ﬁtted model, two indepen-
+dently run models in this range need a gap of about 10 points on the public set before it is meaningful
+at the 95% level, so our lead over models within that margin, the differences between our 4B and
+9B, and those between our ﬁne-tuned and reinforcement-learning checkpoints on the leaderboard,
+should be read as suggestive. Third, small but real improvements are hard to see: near a score of
+80%, a gain of 0.2 logits raises the expected score by only about 2 points, well within the noise of
+
+                                                                                     19
+                                                           Public evaluation    Hard bank
+                    Training data       Tasks     Epochs pass@1 pass@2            pass@2
+                    Released checkpoint, before our training
+                    none                —           —        0.4      0.8
+                    Generated tasks, one trace each
+                    bank                375         8       21.1      30.5
+                    bank                1,523       2       16.9      26.6
+                    bank                3,046       2       25.3      35.1
+                    bank                6,093       2       34.3      47.8            4.2
+                    bank                12,191      2       44.3      57.1            6.6
+                    bank                12,191      1       27.6      38.8
+                    bank                12,191      4†      51.5      64.4            9.8
+                    Ofﬁcial ARC-AGI-2 training tasks
+                    1 trace each        979        2         6.7      10.6
+                    about 2 traces each 979        2        15.8      24.1
+                    about 7 traces each 248        2         9.3      14.1
+                    about 7 traces each 497        2        19.3      29.3
+                    about 7 traces each 994        1        15.8      25.4
+                    about 7 traces each 994        2        29.1      41.3            2.6
+                    about 7 traces each 994        4        36.9      51.1            3.0
+                    about 7 traces each 994        8        28.5      40.5            3.4
+Table 9: What the 4B learns from different training data. Each row is one training run, which ﬁne-
+tunes the released 4B checkpoint with the same recipe (Appendix E) on traces from DeepSeek V4.1
+Flash 1017 and is evaluated the same way (four samples per test input); differences under about 4
+points of pass@1 between runs are within noise. Additional traces for a task come from rotated,
+reﬂected, or recoloured variants. Traces on ofﬁcial tasks are about four times shorter than on bank
+tasks (median 18k against 69k tokens), as the teacher solves them more easily. Hard bank: 500
+generated tasks that no run trained on and that the teacher solves at most a quarter of the time, two
+samples each. † Trained and evaluated on B300 rather than H200 GPUs, with otherwise identical
+settings; re-evaluated on B300, the two-pass 12,191-task run scores 44.4 and 58.3, against 44.3 and
+57.1 on H200.
+
+
+                                            Never solved by the teacher      Rarely solved by the teacher
+                                                (1,000 problems)                   (500 problems)
+      Model                                 pass@1         pass@2            pass@1          pass@2
+      9B, ﬁne-tuned                             3.6          6.3               17.1            28.6
+      9B, after RL (step 34)                    4.1          7.5               20.8            34.2
+      Teacher (DeepSeek V4.1 Flash 1017)        7.1          12.1              24.8            37.6
+Table 10: The 9B and its teacher on hard generated problems, each a test input of a bank task, with
+two attempts each. Problems were chosen by the teacher’s earlier attempts: never solved in at least
+three, or solved rarely. None of the never-solved problems had ﬁne-tuning traces; most of the rarely
+solved ones did. Every problem was in the pool reinforcement learning drew from. Our models
+were capped at 220k tokens; the teacher was not capped.
+
+
+
+one run; detecting it takes more tasks near the model’s level, which is what our generated hard sets
+provide (Section 6.2).
+
+
+6.2     Additional experiments
+
+We ran two further sets of experiments: controlled variations of the 4B’s training data (Table 9), and
+evaluations of the 9B on hard generated tasks (Table 10). All of these results describe one way of
+learning from tasks: distilling the reasoning of a strong teacher. Every task the teacher solves then
+yields a complete worked solution, whether or not the student could have solved it, so much of what
+the student learns is the teacher’s way of reasoning, and even easy tasks carry it.
+
+                                                      20
+More experience helps, in breadth and in depth. With the recipe ﬁxed at two passes, perfor-
+mance rises steadily with the number of generated tasks, by about 9 points of pass@1 per doubling
+from 1.5k to 12k tasks, with no sign of saturating. Doubling the number of ofﬁcial training tasks
+gives a similar gain, about 10 points per doubling from 248 to 994 tasks, although each ofﬁcial task
+carries about seven traces, so the two slopes are not directly comparable. Each doubling also doubles
+the amount of training, so these slopes mix breadth with repetition, and where we held the number
+of training steps ﬁxed, repetition did at least as well: 6,000 tasks seen twice beat 12,000 seen once
+by 6.7 points of pass@1, and 375 tasks seen eight times scored at least as well as 1,523 seen twice.
+This agrees with the ﬁnding that, at a ﬁxed number of updates, repeated passes over few reasoning
+examples can beat a single pass over many [68]. Our runs are far from converged, so further passes
+are cheap gains: four passes beat two on both kinds of data, by 7.2 points of pass@1 on the 12,000
+generated tasks and 7.9 on the ofﬁcial tasks. But repetition runs out, and how far it goes depends on
+how many tasks there are: the 994 ofﬁcial tasks peak at four passes and overﬁt at eight, while the
+12,000 generated tasks are still improving at four. On this evidence, repetition is the cheaper way to
+improve at ﬁrst, and breadth sets the level it can reach. These runs are not matched in compute, so
+they do not isolate breadth from the amount of training. We think the unmatched comparison is the
+practical one: the question is usually where more compute keeps paying, and here it keeps paying
+on 12,000 tasks and stops paying on 1,000.
+
+A few hundred tasks already teach a lot. Trained for eight passes on only 375 generated tasks,
+the 4B reaches 30.5% pass@2, up from 0.8% for the released checkpoint. That checkpoint does not
+fail for lack of tokens: it ﬁnishes its reasoning on 68% of samples, against 60% for the 375-task run.
+At the rate we found among the bank tasks we checked (Section 3.6), a random set of 375 would
+contain one or two close relatives of public evaluation tasks, so close analogues of the evaluation
+tasks do not appear to be necessary for a large improvement. The experiment does not tell reusable
+templates apart from more general strategies of inference. It does bear on the concern that training
+data can buy skill [24]: the experience behind this gain is experience of solving new problems, with
+very little of the problems being tested.
+
+The teacher does much of the work, and our tasks take it further. Much of this skill comes
+from the teacher. With traces from DeepSeek V4.1 Flash 1017, the 994 ofﬁcial training tasks alone
+reach 51.1% pass@2 once each has about seven traces and is seen four times. That is the best they
+reached under the recipe we tested: on their eighth pass they fall to 40.5%. How this compares with
+our tasks depends on what is matched, because traces on ofﬁcial tasks are about four times shorter.
+At a similar number of trace presentations, about 28,000 for the ofﬁcial four-pass run and 24,000
+for 12,000 of our tasks seen twice, our tasks reach 57.1%. At a similar number of training tokens,
+0.7 billion against 0.8 billion for 6,000 of our tasks seen twice, they reach 47.8%, slightly below the
+ofﬁcial run. Token for token, then, the ofﬁcial tasks are at least as useful at this scale; what they
+cannot do is go further. More training overﬁts them, while our tasks keep improving, to 64.4% at
+12,000 tasks and four passes, which the ability scale of Section 6.1 separates clearly from the best
+ofﬁcial run. The limit appears to lie in the number of ofﬁcial tasks, not in the teacher, since the
+same teacher’s traces on more tasks keep raising scores; our production models, trained on more
+of our tasks, reach 71.5% (4B) and 78–80% (9B) on this set (Table 7). This is where we would
+expect learning from the model’s own attempts to differ most. Such a learner gets signal from a task
+only while it sometimes solves it and sometimes fails, so the ofﬁcial tasks, which our teacher solves
+on 95% of attempts, would stop teaching soon after the student masters them. We expect that they
+would take a learner trained mainly by reinforcement learning signiﬁcantly less far than they take a
+distilled one, and that the bank’s range of difﬁculty would matter more. We have not tested this. We
+expected the bank’s further gains on the public set to come from its harder tasks. Placing the runs
+on the ability scale of Section 6.1 does not support this: the tasks that only the four-pass 12,000-
+task run solves are easier than those only the best ofﬁcial run solves, in all six pairs of samples and
+signiﬁcantly so in three, and the two-pass run shows the same direction. On the public set, the bank’s
+advantage lies in solving more tasks in the middle of the range, not the hardest ones; its advantage
+on harder problems shows on generated ones.
+
+The difference grows on hard problems. On 500 generated tasks that no run trained on and that
+the teacher solves at most a quarter of the time, the two-pass 12,000-task run solves 33 tasks against
+15 for the best ofﬁcial run (exact McNemar p = 0.0009), although the two are within 6 points on
+the public evaluation set. Further passes widen the gap: with four passes the 12,000-task run solves
+
+                                                  21
+49 (p = 0.03 against two passes), while the ofﬁcial runs solve 13, 15, and 17 at two, four, and
+eight passes. Bank-trained runs also ﬁnish their reasoning on these tasks more often (35–52% of
+samples against 15–21%). These tasks come from the same generator as the bank, so part of this
+lead reﬂects familiarity with its style. The bank also differs from the ofﬁcial tasks in several ways
+at once: it covers more kinds of task, its tasks are harder, and their solutions are about four times
+longer. We cannot separate these, and they are linked, since a wider range of tasks brings harder
+ones with longer solutions; together they teach models to carry long reasoning through to an answer,
+a difference the public score barely registers.
+
+Small gains need many hard tasks to detect. Reinforcement learning illustrates the measurement
+problem of Section 6.1. On the public evaluation set it raised the 9B’s pass@2 by only one to two
+points, within the noise at that level; placed on the ability scale of Section 6.1, the public evaluation
+set cannot tell any of our 9B checkpoints apart from the others. On generated problems the teacher
+rarely solves, pass@2 rose from 28.6% to 34.2% (exact McNemar p = 0.03); on problems the
+teacher never solved, the change was small (6.3% to 7.5%) and not signiﬁcant. This is an interesting
+result but not a clean one: every one of these problems was in the pool that reinforcement learning
+drew from, and the checkpoint probably attempted about half of them during training. It was never
+shown their answers, and group-relative reinforcement learning learns from a problem only when
+some of its own attempts succeed, so any gain came from problems it could already sometimes
+solve. But these are not held-out problems, and we do not yet claim that the gain generalizes; gains
+on unseen problems may appear with more reinforcement learning. Detecting an effect of this size
+on unseen problems would take hundreds of them near the model’s level.
+
+
+7 Discussion and Conclusion
+
+7.1   Discussion
+
+Is ARC-AGI an experience problem? Our results support a qualiﬁed yes. A few hundred novel
+tasks already teach substantial skill, and little of that gain can come from resemblance to the eval-
+uation set (Section 6.2). A strong teacher’s reasoning carries much of that skill, and going beyond
+what about a thousand human-made tasks can teach takes more, and more varied, tasks. We do not
+claim that our models are more intelligent, in the sense of Chollet [24], than larger models that score
+lower: in that framework, our scores reﬂect prior knowledge together with a great deal of experience.
+Our claim is narrower: for language models, much of what ARC-AGI measures is a skill that can
+be learned from broad experience of solving new problems. Models seem to need far more of that
+experience than people do, although the two do not start from the same place: people come to ARC-
+AGI with favourable priors about objects, space, and number [24], and with a lifetime of experience
+applying them.
+
+Covering skills, not puzzles. The aim of our generator is not to ﬁll the space of puzzles with
+near neighbours of the evaluation tasks, but to cover the skills that ARC-AGI calls on. Some tasks
+require a long step-by-step simulation, others noticing which details matter, others reasoning about
+a relationship the grid never draws, and a model that lacks one of these skills fails the tasks that need
+it. Arms are how we steer the generator toward skills the bank under-covers, and the review loop is
+how we ﬁnd them, which is why we value breadth across kinds of task over volume within any one
+kind.
+
+Beyond ARC. Neither half of our approach is restricted to ARC. The solver is a general-purpose
+reasoning model that reads a task as text and answers in one chain of thought. The generator’s core
+steps each had a counterpart in two unrelated domains (Section 3.7): pinning properties rather than
+rules, comparing each new task with what already exists, naming the shortcuts a task must defeat,
+and checking it with a solver that never sees the answer. We built those two pipelines in about three
+days as a demonstration that the method carries over; they are not ﬁnished generators. Our approach
+assumes that every domain gets its own calibration: for ARC, most of our effort went into learning
+what good tasks look like and steering the generator toward them (Section 3.6), and a new domain
+needs the same investment before its tasks are worth training on. What the pilots show is that the
+starting point transfers.
+
+                                                   22
+Generators as evaluation. Section 6.1 shows that the public evaluation set has little resolution
+left at the top, and that separating frontier models would take about 400 tasks aimed at their level. A
+generator that covers the range of difﬁculty, and can be steered toward its hard end, can supply such
+targeted evaluation sets, which is the remedy Sun et al. [78] propose, applied to a benchmark that
+has so far relied on hand-made tasks. Generated sets would need human validation before serving
+as a benchmark in their own right.
+
+Care per task or more tasks? We chose to invest heavily in each task, at about 220k tokens of
+frontier-model calls per accepted task, whereas cheaper generators produce more tasks for the same
+budget. We think the cost is justiﬁed by the bar the tasks must meet, new rules at the difﬁculty of
+ARC-AGI-2, and by the results it supports, although our pilots in other domains have not yet been
+used for training. Our scaling results show that adding tasks keeps helping where repetition runs out,
+and the comparison with ofﬁcial tasks suggests that quality alone cannot make up for too few tasks.
+We have not tested the converse, whether the same compute spent on more, cheaper tasks would
+teach as much. To our knowledge no one has compared the two at equal compute, and our method
+should be read as one end of that trade-off rather than as evidence that it is the better end.
+
+7.2       Open release
+
+We release the materials behind this work. The code covers the task generator, the pipelines for
+our two other domains, the auxiliary grid-reading generators of Appendix F, and the training and
+evaluation code2 . The dataset holds the 17,470 generated tasks, each with its design record: the
+arms it was written under, its plan, the outcome of every check, and ﬂags such as close resemblance
+to a public evaluation task3 . A second dataset holds the correct reasoning traces our teacher models
+produced on these tasks: 87,132 traces on 14,075 tasks, totalling 4.7 billion output tokens, with
+metadata on the teacher, the prompt, and the task variant4 . It leaves out the traces on ofﬁcial ARC-
+AGI-2 tasks, which make up the rest of the 94,580 traces of Section 4.1. The models we submitted,
+as FP8 weights, and the inference code are public on Kaggle with our submissions. The code is
+released under the MIT-0 licence and both datasets under CC0. We hope these help further research
+on ARC-AGI, and on training language models more generally. Tasks with veriﬁed answers across
+a wide range of difﬁculty, paired with long and correct reasoning traces from several teachers, suit
+supervised ﬁne-tuning, reinforcement learning, on-policy distillation [81, 82], and on-policy self-
+distillation [83, 84], and in particular research on long chain-of-thought reasoning.
+
+7.3       Limitations
+
+Dependence on a teacher. Most of our models’ skill came from distilling a stronger open model’s
+reasoning. The cleaner result, and the natural use of a generator like ours, would be to grow a solver
+mainly through reinforcement learning on generated tasks, which supply veriﬁable rewards across
+the whole range of difﬁculty. That was beyond our compute budget, but we think it is within reach.
+
+Frontier models inside the generator. The generator relies on GPT-6.1 Sol and GPT-6 Astra,
+which we used through a ChatGPT Pro subscription in the Codex harness. Three things made them
+suitable: subscription access made a token-hungry pipeline affordable, strong instruction following
+let the pipeline be lighter than it would otherwise need to be, and they know ARC well, an advantage
+that matters less in other domains. Stronger models should make such pipelines simpler; with weaker
+models the same approach would likely work, but would need more detailed stages and checks. We
+have not yet tested the pipeline with open models.
+
+A ﬁrst design. Our pipeline shows what becomes possible when a task generator is built with deep
+work and does deep work on every task it produces; it is not the last word on how to do so. It is
+token-heavy and slow. Its review loop between batches is run by hand, its diversity depends on the
+arms we wrote, and several of its components were tuned by trial rather than tested in isolation. We
+expect better designs to need less of each.
+      2
+        https://github.com/hl3372/arc-agi-experience
+      3
+        https://huggingface.co/datasets/hl3372/arc-agi-task-bank
+      4
+        https://huggingface.co/datasets/hl3372/arc-agi-bank-solver-traces
+
+
+                                                  23
+No human validation. Every check in the pipeline, and every quality rating we report, comes
+from a model. No human panel has solved or rated the bank, and the blind solve uses the same
+model that designed the task (Section 3.2).
+
+Evaluation. Our leaderboard results are the best pre-deadline score of each conﬁguration: single
+runs, which vary by a few points between repeats and which Section 6.1 shows are hard to compare.
+We chose checkpoints on the public evaluation set, which also has close relatives in our bank (Sec-
+tion 3.6). Our hard sets come from our own generator, each ablation run was trained once, and the
+scaling runs are not matched in compute (Section 6.2).
+
+Time and compute. We trained both models on personally rented compute, on a schedule in
+which competition submissions, development of the generator, experiments, and long training runs
+all overlapped. We would have liked cleaner training runs and more controlled experiments, for
+example a recipe for the 4B settled in advance rather than built up stage by stage, and tuned rather
+than default hyperparameters, but the time did not allow it. The same constraint limited the analysis
+we could carry out: several questions that Section 6 raises, such as how a learner trained mainly by
+reinforcement learning would use these tasks, remain untested. We do not believe that either model
+has reached its peak: both results reﬂect what we could achieve under these constraints, and we
+expect both models to improve substantially with further work. One improvement would need no
+change to the training method at all: training and deploying the same models inside a harness, for
+example one that lets them run code to test their hypotheses. We did not do so, in order to keep our
+evaluation comparable with how frontier models are benchmarked.
+
+7.4   Future work and conclusion
+
+Reinforcement learning on generated tasks alone, starting from a model with only a basic level of
+skill, would test the experience view without a teacher. The review loop could be automated, with
+an agent proposing and screening arms from batch statistics, and task difﬁculty could be adapted
+to the learner as it improves, as curricula in open-ended learning do [85, 86]. Training on the tasks
+from our other domains would test whether the method’s tasks are useful beyond ARC, running
+the generator with open models would show how much it depends on frontier ones, and human
+validation of a sample of the bank would put its quality on ﬁrmer ground.
+We argued that ARC-AGI is, to a large extent, an experience problem, and built a task generator to
+supply that experience: one that invests deep work in every task and covers the range of difﬁculty.
+Trained on its tasks, a 4B model reaches 69.4% on the ARC-AGI-2 semi-private set with the protocol
+used for frontier models, and a 9B model reaches 76.1%, using general-purpose chain-of-thought
+reasoning within Kaggle’s compute limits. Adapted to two domains outside ARC, the same method
+built coherent and veriﬁable tasks. Good tasks, made at scale, appear to be a large part of what small
+models need to reason well on problems they have never seen.
+
+Acknowledgements
+I would like to thank my family for their support. I would also like to thank my Master’s advisors,
+Professor Martin Takac, Professor Samuel Horvath, and Professor Salem Lahlou, for their mentor-
+ship and for supporting me on taking something like this on. I would also like to gratefully acknowl-
+edge support from Lium (https://lium.io) for providing me with 1,000 USD in compute credits
+to assist with this project.
+
+Use of AI. AI assistance was used in writing this paper. The author directed the work, reviewed
+the text, and is responsible for all of its content.
+
+References
+ [1] David Silver and Richard S. Sutton.       Welcome to the era of experience. https:
+     //storage.googleapis.com/deepmind-media/Era-of-Experience%20/The%20Era%
+     20of%20Experience%20Paper.pdf, April 2025. Preprint of a chapter in Designing an
+     Intelligence, MIT Press. Accessed 2026-11-07.
+
+                                                 24
+ [2] Long Ouyang, Jeff Wu, Xu Jiang, Diogo Almeida, Carroll L. Wainwright, Pamela Mishkin,
+     Chong Zhang, Sandhini Agarwal, Katarina Slama, Alex Ray, John Schulman, Jacob Hilton,
+     Fraser Kelton, Luke Miller, Maddie Simens, Amanda Askell, Peter Welinder, Paul Christiano,
+     Jan Leike, and Ryan Lowe. Training language models to follow instructions with human
+     feedback. In Advances in Neural Information Processing Systems, volume 35, pages 27730–
+     27744, 2022. doi: 10.52202/068431-2011.
+
+ [3] Daya Guo, Dejian Yang, Haowei Zhang, Junxiao Song, Peiyi Wang, Qihao Zhu, Runxin Xu,
+     Ruoyu Zhang, et al. DeepSeek-R1 incentivizes reasoning in LLMs through reinforcement
+     learning. Nature, 645(8081):633–638, 2025. doi: 10.1038/s41586-025-09422-z.
+
+ [4] Nathan Lambert, Jacob Morrison, Valentina Pyatkin, Shengyi Huang, Hamish Ivison, Faeze
+     Brahman, Lester James V. Miranda, Alisa Liu, Nouha Dziri, Xinxi Lyu, Yuling Gu, Saumya
+     Malik, Victoria Graf, Jena D. Hwang, Jiangjiang Yang, Ronan Le Bras, Oyvind Tafjord, Chris
+     Wilhelm, Luca Soldaini, Noah A. Smith, Yizhong Wang, Pradeep Dasigi, and Hannaneh Ha-
+     jishirzi. Tülu 3: Pushing frontiers in open language model post-training. In Second Confer-
+     ence on Language Modeling (COLM), 2025. URL https://openreview.net/forum?id=
+     i1uGbfHHpH.
+
+ [5] Niklas Muennighoff, Zitong Yang, Weijia Shi, Xiang Lisa Li, Li Fei-Fei, Hannaneh Hajishirzi,
+     Luke Zettlemoyer, Percy Liang, Emmanuel Candès, and Tatsunori Hashimoto. s1: Simple
+     test-time scaling. In Proceedings of the 2025 Conference on Empirical Methods in Natural
+     Language Processing, pages 20275–20321, Suzhou, China, 2025. Association for Computa-
+     tional Linguistics. doi: 10.18653/v1/2025.emnlp-main.1025.
+
+ [6] Etash Guha, Ryan Marten, Sedrick Keh, Negin Raoof, Georgios Smyrnis, Hritik Bansal, Mar-
+     ianna Nezhurina, Jean Mercat, Trung Vu, Zayne Sprague, Ashima Suvarna, Benjamin Feuer,
+     Liangyu Chen, Zaid Khan, Eric Frankel, Sachin Grover, Caroline Choi, Niklas Muennighoff,
+     Shiye Su, Wanjia Zhao, John Yang, Shreyas Pimpalgaonkar, Kartik Sharma, Charlie Cheng-
+     Jie Ji, Yichuan Deng, Sarah Pratt, Vivek Ramanujan, Jon Saad-Falcon, Stutee Acharya, Jef-
+     frey Li, Achal Dave, Alon Albalak, Kushal Arora, Blake Wulfe, Chinmay Hegde, Greg Dur-
+     rett, Sewoong Oh, Mohit Bansal, Saadia Gabriel, Aditya Grover, Kai-Wei Chang, Vaishaal
+     Shankar, Aaron Gokaslan, Mike A. Merrill, Tatsunori Hashimoto, Yejin Choi, Jenia Jitsev,
+     Reinhard Heckel, Maheswaran Sathiamoorthy, Alexandros G. Dimakis, and Ludwig Schmidt.
+     OpenThoughts: Data recipes for reasoning models. In The Fourteenth International Confer-
+     ence on Learning Representations (ICLR), 2026. URL https://openreview.net/forum?
+     id=7xjoTuaNmN.
+
+ [7] Rui Wang, Joel Lehman, Jeff Clune, and Kenneth O. Stanley. POET: Open-ended co-
+     evolution of environments and their optimized solutions. In Proceedings of the Genetic
+     and Evolutionary Computation Conference (GECCO), pages 142–151. ACM, 2019. doi:
+     10.1145/3321707.3321799.
+
+ [8] Yifei Zhou, Sergey Levine, Jason Weston, Xian Li, and Sainbayar Sukhbaatar. Self-challenging
+     language model agents. In Advances in Neural Information Processing Systems, volume 38,
+     pages 126426–126458, 2025. doi: 10.52202/085713-3801. arXiv:2506.01716.
+
+ [9] Alex Havrilla, Andrew Dai, Laura O’Mahony, Koen Oostermeijer, Vera Zisler, Alon Albalak,
+     Fabrizio Milo, Sharath Chandra Raparthy, Kanishk Gandhi, Baber Abbasi, Duy Phung, Maia
+     Iyer, Dakota Mahan, Chase Blagden, Srishti Gureja, Mohammed Hamdy, Wen-Ding Li, Gio-
+     vanni Paolini, Pawan Sasanka Ammanamanchi, and Elliot Meyerson. Surveying the effects of
+     quality, diversity, and complexity in synthetic data from large language models. arXiv preprint
+     arXiv:2412.02980, 2024.
+
+[10] Yizhong Wang, Yeganeh Kordi, Swaroop Mishra, Alisa Liu, Noah A. Smith, Daniel Khashabi,
+     and Hannaneh Hajishirzi. Self-Instruct: Aligning language models with self-generated in-
+     structions. In Proceedings of the 61st Annual Meeting of the Association for Computational
+     Linguistics (Volume 1: Long Papers), pages 13484–13508, Toronto, Canada, 2023. Asso-
+     ciation for Computational Linguistics. doi: 10.18653/v1/2023.acl-long.754. URL https:
+     //aclanthology.org/2023.acl-long.754/.
+
+                                                25
+[11] Chengsong Huang, Wenhao Yu, Xiaoyang Wang, Hongming Zhang, Zongxia Li, Ruosen Li,
+     Jiaxin Huang, Haitao Mi, and Dong Yu. R-Zero: Self-evolving reasoning LLM from zero
+     data. In The Fourteenth International Conference on Learning Representations (ICLR), 2026.
+     arXiv:2508.05004.
+[12] Aryo Pradipta Gema, Joshua Ong Jun Leang, Giwon Hong, Alessio Devoto, Alberto
+     Carlo Maria Mancino, Rohit Saxena, Xuanli He, Yu Zhao, Xiaotang Du, Mohammad Reza
+     Ghasemi Madani, Claire Barale, Robert McHardy, Joshua Harris, Jean Kaddour, Emile van
+     Krieken, and Pasquale Minervini. Are we done with MMLU? In Proceedings of the 2025
+     Conference of the Nations of the Americas Chapter of the Association for Computational Lin-
+     guistics: Human Language Technologies (Volume 1: Long Papers), pages 5069–5096, Albu-
+     querque, New Mexico, 2025. Association for Computational Linguistics. doi: 10.18653/v1/
+     2025.naacl-long.262. URL https://aclanthology.org/2025.naacl-long.262/.
+[13] Neil Chowdhury, James Aung, Chan Jun Shern, Oliver Jaffe, Dane Sherburn, Giulio Starace,
+     Evan Mays, Rachel Dias, Marwan Aljubeh, Mia Glaese, Carlos E. Jimenez, John Yang, Leyton
+     Ho, Tejal Patwardhan, Kevin Liu, and Aleksander Madry. Introducing SWE-bench Veriﬁed.
+     https://openai.com/index/introducing-swe-bench-verified/, August 2024. Ope-
+     nAI blog, 13 August 2024. Accessed 2026-11-08.
+[14] Yuxuan Zhu and Daniel Kang. Noisy data is destructive to reinforcement learning with veriﬁ-
+     able rewards. arXiv preprint arXiv:2603.16140, 2026.
+[15] Mingqi Wu, Zhihao Zhang, Qiaole Dong, Zhiheng Xi, Jun Zhao, Senjie Jin, Xiaoran Fan,
+     Yuhao Zhou, Huijie Lv, Ming Zhang, Yanwei Fu, Qin Liu, Songyang Zhang, and Qi Zhang.
+     Reasoning or memorization? Unreliable results of reinforcement learning due to data contam-
+     ination. In Proceedings of the AAAI Conference on Artiﬁcial Intelligence, volume 40, pages
+     33944–33952, 2026. doi: 10.1609/aaai.v40i40.40687.
+[16] Adam Tauman Kalai, Oﬁr Nachum, Santosh S. Vempala, and Edwin Zhang. Evaluating
+     large language models for accuracy incentivizes hallucinations. Nature, 653(8116):1047–1051,
+     2026. doi: 10.1038/s41586-026-10549-w. Preprint: arXiv:2509.04664, “Why Language Mod-
+     els Hallucinate”.
+[17] Dario Amodei, Chris Olah, Jacob Steinhardt, Paul Christiano, John Schulman, and Dan Mané.
+     Concrete problems in AI safety. arXiv preprint arXiv:1606.06565, 2016.
+[18] Joar Skalse, Nikolaus Howe, Dmitrii Krasheninnikov, and David Krueger. Deﬁning and char-
+     acterizing reward hacking. In Advances in Neural Information Processing Systems, volume 35,
+     pages 9460–9471. Curran Associates, Inc., 2022. doi: 10.52202/068431-0687.
+[19] Bowen Baker, Joost Huizinga, Leo Gao, Zehao Dou, Melody Y. Guan, Aleksander Madry,
+     Wojciech Zaremba, Jakub Pachocki, and David Farhi. Monitoring reasoning models for mis-
+     behavior and the risks of promoting obfuscation. arXiv preprint arXiv:2503.11926, 2025.
+[20] Qiying Yu, Zheng Zhang, Ruofei Zhu, Yufeng Yuan, Xiaochen Zuo, Yu Yue, Weinan Dai,
+     Tiantian Fan, Gaohong Liu, Juncai Liu, Lingjun Liu, Xin Liu, Haibin Lin, Zhiqi Lin, Bole
+     Ma, Guangming Sheng, Yuxuan Tong, Chi Zhang, Mofan Zhang, Ru Zhang, Wang Zhang,
+     Hang Zhu, Jinhua Zhu, Jiaze Chen, Jiangjie Chen, Chengyi Wang, Hongli Yu, Yuxuan Song,
+     Xiangpeng Wei, Hao Zhou, Jingjing Liu, Wei-Ying Ma, Ya-Qin Zhang, Lin Yan, Yonghui Wu,
+     and Mingxuan Wang. DAPO: An open-source LLM reinforcement learning system at scale. In
+     Advances in Neural Information Processing Systems, volume 38, pages 125532–125554, 2025.
+     doi: 10.52202/085713-3775.
+[21] Andrew Zhao, Yiran Wu, Yang Yue, Tong Wu, Quentin Xu, Yang Yue, Matthieu Lin, Shenzhi
+     Wang, Qingyun Wu, Zilong Zheng, and Gao Huang. Absolute zero: Reinforced self-play
+     reasoning with zero data. In Advances in Neural Information Processing Systems, volume 38,
+     pages 117235–117298, 2025. doi: 10.52202/085713-3534.
+[22] Zaﬁr Stojanovski, Oliver Stanley, Joe Sharratt, Richard Jones, Abdulhakeem Adeﬁoye, Jean
+     Kaddour, and Andreas Köpf. Reasoning Gym: Reasoning environments for reinforcement
+     learning with veriﬁable rewards. In Advances in Neural Information Processing Systems
+     (Datasets and Benchmarks Track), volume 38, pages 63612–63655, 2025. doi: 10.52202/
+     085713-1913.
+
+                                               26
+[23] John Yang, Kilian Lieret, Carlos E. Jimenez, Alexander Wettig, Kabir Khandpur, Yanzhe
+     Zhang, Binyuan Hui, Oﬁr Press, Ludwig Schmidt, and Diyi Yang. SWE-smith: Scal-
+     ing data for software engineering agents. In Advances in Neural Information Processing
+     Systems (Datasets and Benchmarks Track), volume 38, pages 107402–107452, 2025. doi:
+     10.52202/085713-3239.
+[24] François Chollet. On the measure of intelligence. arXiv preprint arXiv:1911.01547, 2019.
+[25] François Chollet. OpenAI o3 breakthrough high score on ARC-AGI-Pub. https://
+     arcprize.org/blog/oai-o3-pub-breakthrough, December 2024. ARC Prize blog, 20
+     December 2024. Accessed 2026-11-07.
+[26] François Chollet, Mike Knoop, Gregory Kamradt, Bryan Landers, and Henry Pinkard. ARC-
+     AGI-2: A new challenge for frontier AI reasoning systems. arXiv preprint arXiv:2505.11831,
+     2025.
+[27] ARC Prize Foundation. ARC-AGI leaderboard. https://arcprize.org/leaderboard,
+     2026. Veriﬁed scores on the ARC-AGI-1/2 Semi-Private evaluation sets. Accessed 2026-11-
+     07.
+[28] Michael Hodel. Addressing the abstraction and reasoning corpus via procedural example gen-
+     eration. arXiv preprint arXiv:2404.07353, 2024.
+[29] Michael D. Mofﬁtt. ARC-GEN: A mimetic procedural benchmark generator for the abstraction
+     and reasoning corpus. arXiv preprint arXiv:2511.00162, 2025.
+[30] Jens Lehmann, Syeda Khushbakht, Nikoo Salehfard, Nur A Zarin Nishat, Dhananjay Bhandi-
+     wad, Andrei Aioanei, and Sahar Vahdati. ARC-TGI: Human-validated task generators with
+     reasoning chain templates for ARC-AGI. arXiv preprint arXiv:2603.05099, 2026.
+[31] Wen-Ding Li, Keya Hu, Carter Larsen, Yuqing Wu, Simon Alford, Caleb Woo, Spencer M.
+     Dunn, Hao Tang, Wei-Long Zheng, Yewen Pu, and Kevin Ellis. Combining induction and
+     transduction for abstract reasoning. In The Thirteenth International Conference on Learn-
+     ing Representations (ICLR), 2025. URL https://proceedings.iclr.cc/paper_files/
+     paper/2025/file/35ee921eb17e9b4c3e73b6e2ae0d55ba-Paper-Conference.pdf.
+[32] Ivan Sorokin and Jean-François Puget. NVARC solution to ARC-AGI-2 2025. https://
+     drive.google.com/file/d/1vkEluaaJTzaZiJL69TkZovJUkPSDH5Xc/view, November
+     2025. ARC Prize 2025 ﬁrst-place solution writeup; code at https://github.com/1ytic/
+     NVARC. Accessed 2026-11-07.
+[33] Ekin Akyürek, Mehul Damani, Adam Zweiger, Linlu Qiu, Han Guo, Jyothish Pari, Yoon Kim,
+     and Jacob Andreas. The surprising effectiveness of test-time training for few-shot learning.
+     In Proceedings of the 42nd International Conference on Machine Learning, volume 267 of
+     Proceedings of Machine Learning Research, pages 942–963. PMLR, 2025. URL https://
+     proceedings.mlr.press/v267/akyurek25a.html.
+[34] Daniel Franzen, Jan Disselhoff, and David Hartmann. The LLM ARChitect: Solving ARC-
+     AGI is a matter of perspective. https://github.com/da-fr/arc-prize-2024/blob/
+     main/the_architects.pdf, 2024. ARC Prize 2024 winning solution writeup. Accessed
+     2026-11-07.
+[35] Guan Wang, Jin Li, Yuhao Sun, Xing Chen, Changling Liu, Yue Wu, Meng Lu, Sen Song, and
+     Yasin Abbasi Yadkori. Hierarchical reasoning model. arXiv preprint arXiv:2506.21734, 2025.
+[36] Alexia Jolicoeur-Martineau. Less is more: Recursive reasoning with tiny networks. arXiv
+     preprint arXiv:2510.04871, 2025.
+[37] Karl Cobbe, Oleg Klimov, Chris Hesse, Taehoon Kim, and John Schulman. Quantifying gen-
+     eralization in reinforcement learning. In Proceedings of the 36th International Conference on
+     Machine Learning, volume 97 of Proceedings of Machine Learning Research, pages 1282–
+     1289, 2019.
+
+                                               27
+[38] Open Ended Learning Team, Adam Stooke, Anuj Mahajan, Catarina Barros, Charlie Deck,
+     Jakob Bauer, Jakub Sygnowski, Maja Trebacz, Max Jaderberg, Michael Mathieu, Nat
+     McAleese, Nathalie Bradley-Schmieg, Nathaniel Wong, Nicolas Porcel, Roberta Raileanu,
+     Steph Hughes-Fitt, Valentin Dalibard, and Wojciech Marian Czarnecki. Open-ended learning
+     leads to generally capable agents. arXiv preprint arXiv:2107.12808, 2021.
+[39] Qwen Team. Qwen3.5: Towards native multimodal agents. https://qwen.ai/blog?id=
+     qwen3.5, February 2026. Ofﬁcial release blog; model cards at https://huggingface.co/
+     Qwen/Qwen3.5-9B. Accessed 2026-11-07.
+[40] Greg Kamradt. ARC-AGI-2 + ARC Prize 2025 is live! https://arcprize.org/blog/
+     announcing-arc-agi-2-and-arc-prize-2025, March 2025. ARC Prize blog, 24 March
+     2025. Accessed 2026-11-07.
+[41] ARC Prize Foundation. ARC Prize veriﬁed testing policy. https://arcprize.org/policy,
+     2026. Accessed 2026-11-07.
+[42] Xuezhi Wang, Jason Wei, Dale Schuurmans, Quoc Le, Ed Chi, Sharan Narang, Aakanksha
+     Chowdhery, and Denny Zhou. Self-consistency improves chain of thought reasoning in lan-
+     guage models. In The Eleventh International Conference on Learning Representations (ICLR),
+     2023.
+[43] Francois Chollet, Mike Knoop, Greg Kamradt, Walter Reade, María Cruz, and Addison
+     Howard. ARC Prize 2026 - ARC-AGI-2. https://www.kaggle.com/competitions/
+     arc-prize-2026-arc-agi-2, 2026. Kaggle competition. Accessed 2026-11-07.
+[44] Daniel Franzen, Jan Disselhoff, and David Hartmann. Product of experts with LLMs: Boost-
+     ing performance on ARC is a matter of perspective. In Proceedings of the 42nd Interna-
+     tional Conference on Machine Learning, volume 267 of Proceedings of Machine Learning
+     Research, pages 17657–17671. PMLR, 2025. URL https://proceedings.mlr.press/
+     v267/franzen25a.html.
+[45] Woochang Sim, Hyunseok Ryu, Kyungmin Choi, Sungwon Han, and Sundong Kim. GIFARC:
+     Synthetic dataset for leveraging human-intuitive analogies to elevate AI reasoning. arXiv
+     preprint arXiv:2505.20672, 2025.
+[46] Natasha Butt, Blazej Manczak, Auke Wiggers, Corrado Rainone, David W. Zhang, Michaël
+     Defferrard, and Taco Cohen. CodeIt: Self-improving language models with prioritized hind-
+     sight replay. In Proceedings of the 41st International Conference on Machine Learning, vol-
+     ume 235 of Proceedings of Machine Learning Research, pages 5013–5034. PMLR, 2024. URL
+     https://proceedings.mlr.press/v235/butt24a.html.
+[47] Julien Pourcel, Cédric Colas, and Pierre-Yves Oudeyer. Self-improving language models for
+     evolutionary program synthesis: A case study on ARC-AGI. In Proceedings of the 42nd Inter-
+     national Conference on Machine Learning, volume 267 of Proceedings of Machine Learning
+     Research, pages 49659–49688. PMLR, 2025.
+[48] Maxence Faldor, Jenny Zhang, Antoine Cully, and Jeff Clune. OMNI-EPIC: Open-endedness
+     via models of human notions of interestingness with environments programmed in code. In
+     The Thirteenth International Conference on Learning Representations (ICLR), 2025.
+[49] Jiangjie Chen, Qianyu He, Siyu Yuan, Aili Chen, Zhicheng Cai, Weinan Dai, Hongli Yu, Jiaze
+     Chen, Xuefeng Li, Qiying Yu, Hao Zhou, and Mingxuan Wang. Enigmata: Scaling logical rea-
+     soning in large language models with synthetic veriﬁable puzzles. In Advances in Neural Infor-
+     mation Processing Systems, volume 38, pages 4037–4085, 2025. doi: 10.52202/085713-0128.
+     arXiv:2505.19914.
+[50] Junteng Liu, Yuanxiang Fan, Zhuo Jiang, Han Ding, Yongyi Hu, Chi Zhang, Yiqi Shi, Shi-
+     tong Weng, Aili Chen, Shiqi Chen, Mozhi Zhang, Pengyu Zhao, and Junxian He. SynLogic:
+     Synthesizing veriﬁable reasoning data at scale for learning logical reasoning and beyond. In
+     Advances in Neural Information Processing Systems, volume 38, pages 111997–112018, 2025.
+     doi: 10.52202/085713-3380. arXiv:2505.19641.
+
+                                                28
+[51] Zhiyuan Zeng, Hamish Ivison, Yiping Wang, Lifan Yuan, Shuyue Stella Li, Zhuorui Ye,
+     Siting Li, Jacqueline He, Runlong Zhou, Tong Chen, Chenyang Zhao, Yulia Tsvetkov, Si-
+     mon Shaolei Du, Natasha Jaques, Hao Peng, Pang Wei Koh, and Hannaneh Hajishirzi. RLVE:
+     Scaling up reinforcement learning for language models with adaptive veriﬁable environments.
+     In Proceedings of the 43rd International Conference on Machine Learning, volume 306 of
+     Proceedings of Machine Learning Research, pages 153406–153428. PMLR, 2026. URL
+     https://proceedings.mlr.press/v306/zeng26j.html.
+[52] Arseny Moskvichev, Victor Vikram Odouard, and Melanie Mitchell. The ConceptARC bench-
+     mark: Evaluating understanding and generalization in the ARC domain. Transactions on Ma-
+     chine Learning Research, 2023. URL https://arxiv.org/abs/2305.07141.
+[53] Subin Kim, Prin Phunyaphibarn, Donghyun Ahn, and Sundong Kim. Playgrounds for abstrac-
+     tion and reasoning. In NeurIPS 2022 Workshop on Neuro Causal and Symbolic AI (nCSI),
+     2022. URL https://openreview.net/forum?id=F4RNpByoqP.
+[54] Yudong Xu, Wenhao Li, Pashootan Vaezipoor, Scott Sanner, and Elias B. Khalil. LLMs
+     and the abstraction and reasoning corpus: Successes, failures, and the importance of object-
+     based representations. Transactions on Machine Learning Research, 2024. URL https:
+     //openreview.net/forum?id=E8m8oySvPJ.
+[55] Samuel Acquaviva, Yewen Pu, Marta Kryven, Theodoros Sechopoulos, Catherine Wong,
+     Gabrielle E. Ecanow, Maxwell Nye, Michael Henry Tessler, and Joshua B. Tenenbaum. Com-
+     municating natural programs to humans and machines. In Advances in Neural Information
+     Processing Systems (Datasets and Benchmarks Track), volume 35, pages 3731–3743, 2022.
+     doi: 10.52202/068431-0270.
+[56] Eric Zelikman, Yuhuai Wu, Jesse Mu, and Noah D. Goodman. STaR: Bootstrapping reasoning
+     with reasoning. In Advances in Neural Information Processing Systems, volume 35, pages
+     15476–15488, 2022. doi: 10.52202/068431-1126.
+[57] Avi Singh, John D. Co-Reyes, Rishabh Agarwal, Ankesh Anand, Piyush Patil, Xavier Gar-
+     cia, Peter J. Liu, James Harrison, Jaehoon Lee, Kelvin Xu, Aaron Parisi, Abhishek Kumar,
+     Alex Alemi, Alex Rizkowsky, Azade Nova, Ben Adlam, Bernd Bohnet, Gamaleldin Elsayed,
+     Hanie Sedghi, Igor Mordatch, Isabelle Simpson, Izzeddin Gur, Jasper Snoek, Jeffrey Penning-
+     ton, Jiri Hron, Kathleen Kenealy, Kevin Swersky, Kshiteej Mahajan, Laura Culp, Lechao Xiao,
+     Maxwell L. Bileschi, Noah Constant, Roman Novak, Rosanne Liu, Tris Warkentin, Yundi Qian,
+     Yamini Bansal, Ethan Dyer, Behnam Neyshabur, Jascha Sohl-Dickstein, and Noah Fiedel. Be-
+     yond human data: Scaling self-training for problem-solving with language models. Transac-
+     tions on Machine Learning Research, 2024. URL https://openreview.net/forum?id=
+     lNAyUngGFK.
+[58] Zhihong Shao, Peiyi Wang, Qihao Zhu, Runxin Xu, Junxiao Song, Xiao Bi, Haowei Zhang,
+     Mingchuan Zhang, Y. K. Li, Y. Wu, and Daya Guo. DeepSeekMath: Pushing the limits of
+     mathematical reasoning in open language models. arXiv preprint arXiv:2402.03300, 2024.
+[59] Kimi Team, Angang Du, Bofei Gao, Bowei Xing, Changjiu Jiang, Cheng Chen, Cheng Li,
+     Chenjun Xiao, Chenzhuang Du, Chonghua Liao, et al. Kimi k1.5: Scaling reinforcement
+     learning with LLMs. arXiv preprint arXiv:2501.12599, 2025.
+[60] Yang Yue, Zhiqi Chen, Rui Lu, Andrew Zhao, Zhaokai Wang, Yang Yue, Shiji Song, and Gao
+     Huang. Does reinforcement learning really incentivize reasoning capacity in LLMs beyond
+     the base model? In Advances in Neural Information Processing Systems, volume 38, pages
+     64304–64339, 2025. doi: 10.52202/085713-1933.
+[61] Mingjie Liu, Shizhe Diao, Ximing Lu, Jian Hu, Xin Dong, Yejin Choi, Jan Kautz, and Yi Dong.
+     ProRL: Prolonged reinforcement learning expands reasoning boundaries in large language
+     models. In Advances in Neural Information Processing Systems, volume 38, pages 20475–
+     20508, 2025. doi: 10.52202/085713-0608.
+[62] Yang Chen, Zhuolin Yang, Zihan Liu, Chankyu Lee, Peng Xu, Mohammad Shoeybi, Bryan
+     Catanzaro, and Wei Ping. AceReason-Nemotron: Advancing math and code reasoning through
+     reinforcement learning. In Advances in Neural Information Processing Systems, volume 38,
+     pages 122305–122330, 2025. doi: 10.52202/085713-3685.
+
+                                              29
+[63] Zihan Liu, Zhuolin Yang, Yang Chen, Chankyu Lee, Mohammad Shoeybi, Bryan Catanzaro,
+     and Wei Ping. AceReason-Nemotron 1.1: Advancing math and code reasoning through SFT
+     and RL synergy. In The Fourteenth International Conference on Learning Representations
+     (ICLR), 2026.
+[64] Marah Abdin, Sahaj Agarwal, Ahmed Awadallah, Vidhisha Balachandran, Harkirat Behl,
+     Lingjiao Chen, Gustavo de Rosa, Suriya Gunasekar, Mojan Javaheripi, Neel Joshi, Piero
+     Kauffmann, Yash Lara, Caio César Teodoro Mendes, Arindam Mitra, Besmira Nushi, Dim-
+     itris Papailiopoulos, Olli Saarikivi, Shital Shah, Vaishnavi Shrivastava, Vibhav Vineet, Yue
+     Wu, Safoora Youseﬁ, and Guoqing Zheng. Phi-4-reasoning technical report. arXiv preprint
+     arXiv:2504.21318, 2025.
+[65] Zheng Yuan, Hongyi Yuan, Chengpeng Li, Guanting Dong, Keming Lu, Chuanqi Tan, Chang
+     Zhou, and Jingren Zhou. Scaling relationship on learning mathematical reasoning with large
+     language models. arXiv preprint arXiv:2308.01825, 2023.
+[66] Yuxuan Tong, Xiwen Zhang, Rui Wang, Ruidong Wu, and Junxian He. DART-Math:
+     Difﬁculty-aware rejection tuning for mathematical problem-solving. In Advances in Neu-
+     ral Information Processing Systems, volume 37, pages 7821–7846, 2024. doi: 10.52202/
+     079017-0251.
+[67] Yixin Ye, Zhen Huang, Yang Xiao, Ethan Chern, Shijie Xia, and Pengfei Liu. LIMO: Less is
+     more for reasoning. In Second Conference on Language Modeling (COLM), 2025.
+[68] Dawid J. Kopiczko, Sagar Vaze, Tijmen Blankevoort, and Yuki M. Asano. Data repetition beats
+     data scaling in long-CoT supervised ﬁne-tuning. In Third Conference on Language Modeling
+     (COLM), 2026.
+[69] Can Xu, Qingfeng Sun, Kai Zheng, Xiubo Geng, Pu Zhao, Jiazhan Feng, Chongyang Tao,
+     Qingwei Lin, and Daxin Jiang. WizardLM: Empowering large pre-trained language models to
+     follow complex instructions. In The Twelfth International Conference on Learning Represen-
+     tations (ICLR), 2024.
+[70] Zhaoyang Wang, Canwen Xu, Boyi Liu, Yite Wang, Siwei Han, Zhewei Yao, Huaxiu Yao, and
+     Yuxiong He. Agent world model: Inﬁnity synthetic environments for agentic reinforcement
+     learning. In Proceedings of the 43rd International Conference on Machine Learning, volume
+     306 of Proceedings of Machine Learning Research, pages 131469–131511. PMLR, 2026. URL
+     https://proceedings.mlr.press/v306/wang26jh.html.
+[71] Bo Liu, Simon Yu, Yiding Jiang, Ao Qu, Andrew Zhao, Zichen Liu, Junsu Kim, Zijian Zhou,
+     Seungone Kim, Tongzheng Ren, Mickel Liu, Hanfei Yu, Zhaorun Chen, Weiyan Shi, Paul Pu
+     Liang, Luke Zettlemoyer, Yejin Choi, and Natasha Jaques. SPADE: Self-play in adaptive
+     synthetic executable environments. arXiv preprint arXiv:2608.19197, 2026.
+[72] Jiayi Pan, Xingyao Wang, Graham Neubig, Navdeep Jaitly, Heng Ji, Alane Suhr, and Yizhe
+     Zhang. Training software engineering agents and veriﬁers with SWE-Gym. In Proceedings of
+     the 42nd International Conference on Machine Learning, volume 267 of Proceedings of Ma-
+     chine Learning Research, pages 47717–47737. PMLR, 2025. URL https://proceedings.
+     mlr.press/v267/pan25g.html.
+[73] DeepSeek-AI.     DeepSeek-V4.1-Flash: Pushing the limits of KV cache compres-
+     sion. https://huggingface.co/deepseek-ai/DeepSeek-V4.1-Flash/blob/main/
+     DeepSeek_V41_Tech_Report.pdf, 2026. Technical report; model released 10 September
+     2026. Accessed 2026-11-07.
+[74] DeepSeek-AI. DeepSeek-V4.1-Flash-1017: Wish-driven programming made real. https:
+     //api-docs.deepseek.com/news/news261017, October 2026. Weights: https://
+     huggingface.co/deepseek-ai/DeepSeek-V4.1-Flash-1017. Accessed 2026-11-07.
+[75] Zihan Qiu, Zekun Wang, Xiao Li, Yanpeng Li, Yang Xu, Yixuan Wang, Huaqing Zhang,
+     Rui Men, Bochao Mao, Chengruidong Zhang, Fan Zhou, Hao Luo, Haofeng Huang, Hao-
+     ran Lian, Haoyan Huang, Hongqing Chen, Jianwei Zhang, Jing Xu, Junjie Wang, Langshi
+     Chen, Liangyu Wang, Linlang Jiang, Man Yuan, Minmin Sun, Peng Jin, Siqi Zhang, Siyu
+
+                                               30
+     Wang, Xingzhang Ren, Yakai Wang, Yi Zhang, Yiming Dong, Yizhong Cao, Yubo Ma, Yunfei
+     Mao, Bo Zheng, and Dayiheng Liu. On the design of Qwen3.8-Next architecture: Evaluation,
+     efﬁciency, and training stability. arXiv preprint arXiv:2608.30320, 2026.
+[76] Fahim Tajwar, Guanning Zeng, Yueer Zhou, Yuda Song, Daman Arora, Yiding Jiang, Jeff
+     Schneider, Ruslan Salakhutdinov, Haiwen Feng, and Andrea Zanette. Maximum likelihood
+     reinforcement learning. In Proceedings of the 43rd International Conference on Machine
+     Learning, volume 306 of Proceedings of Machine Learning Research, pages 118190–118245.
+     PMLR, 2026. URL https://proceedings.mlr.press/v306/tajwar26a.html.
+[77] Shiyao Li, Xuefei Ning, Luning Wang, Tengxuan Liu, Xiangsheng Shi, Shengen Yan, Guo-
+     hao Dai, Huazhong Yang, and Yu Wang. Evaluating quantized large language models. In
+     Proceedings of the 41st International Conference on Machine Learning, volume 235 of Pro-
+     ceedings of Machine Learning Research, pages 28480–28524. PMLR, 2024. URL https:
+     //proceedings.mlr.press/v235/li24bb.html.
+[78] Yifan Sun, Naicheng Yu, Jiawen Gong, Jingyan Shen, and Huan Zhang. Your benchmark is
+     an empirical measure over difﬁculty. In Advances in Neural Information Processing Systems
+     (NeurIPS 2026), Track on Evaluations and Datasets, 2026. URL https://arxiv.org/abs/
+     2610.29927. To appear. arXiv:2610.29927.
+[79] Georg Rasch. Probabilistic Models for Some Intelligence and Attainment Tests. Danish Insti-
+     tute for Educational Research, Copenhagen, 1960.
+[80] Felipe Maia Polo, Lucas Weber, Leshem Choshen, Yuekai Sun, Gongjun Xu, and Mikhail
+     Yurochkin. tinyBenchmarks: Evaluating LLMs with fewer examples. In Proceedings of the
+     41st International Conference on Machine Learning, volume 235 of Proceedings of Machine
+     Learning Research, pages 34303–34326. PMLR, 2024. URL https://proceedings.mlr.
+     press/v235/maia-polo24a.html.
+[81] Rishabh Agarwal, Nino Vieillard, Yongchao Zhou, Piotr Stanczyk, Sabela Ramos Garea,
+     Matthieu Geist, and Olivier Bachem. On-policy distillation of language models: Learning
+     from self-generated mistakes. In The Twelfth International Conference on Learning Represen-
+     tations (ICLR), 2024. URL https://openreview.net/forum?id=3zKtaqxLhW.
+[82] Kevin Lu and Thinking Machines Lab. On-policy distillation. Thinking Machines Lab: Con-
+     nectionism. https://thinkingmachines.ai/blog/on-policy-distillation/, Octo-
+     ber 2025. Accessed 2026-11-09.
+[83] Siyan Zhao, Zhihui Xie, Mengchen Liu, Jing Huang, Guan Pang, Feiyu Chen, and Aditya
+     Grover. Self-distilled reasoner: On-policy self-distillation for large language models. In
+     Proceedings of the 43rd International Conference on Machine Learning, volume 306 of
+     Proceedings of Machine Learning Research, pages 162433–162448. PMLR, 2026. URL
+     https://proceedings.mlr.press/v306/zhao26be.html.
+[84] Jonas Hübotter, Frederike Lübeck, Lejs Deen Behric, Anton Baumann, Marco Bagatella,
+     Daniel Marta, Ido Hakimi, Idan Shenfeld, Thomas Kleine Buening, Carlos Guestrin, and An-
+     dreas Krause. Reinforcement learning via self-distillation. In Proceedings of the 43rd Inter-
+     national Conference on Machine Learning, volume 306 of Proceedings of Machine Learning
+     Research, pages 48677–48721. PMLR, 2026. URL https://proceedings.mlr.press/
+     v306/hubotter26a.html.
+[85] Minqi Jiang, Edward Grefenstette, and Tim Rocktäschel. Prioritized level replay. In Pro-
+     ceedings of the 38th International Conference on Machine Learning, volume 139 of Pro-
+     ceedings of Machine Learning Research, pages 4940–4950. PMLR, 2021. URL https:
+     //proceedings.mlr.press/v139/jiang21b.html.
+[86] Jack Parker-Holder, Minqi Jiang, Michael Dennis, Mikayel Samvelyan, Jakob Foerster, Ed-
+     ward Grefenstette, and Tim Rocktäschel. Evolving curricula with regret-based environment
+     design. In Proceedings of the 39th International Conference on Machine Learning, volume
+     162 of Proceedings of Machine Learning Research, pages 17473–17498. PMLR, 2022. URL
+     https://proceedings.mlr.press/v162/parker-holder22a.html.
+
+                                               31
+[87] Martin Marek and Max Ryabinin. Score centering stabilizes off-policy reinforcement learning.
+     arXiv preprint arXiv:2609.20807, 2026.
+
+
+A The pipeline as pseudocode
+Algorithm 1 restates the ﬁnal pipeline of Section 3.2.
+
+Algorithm 1 Generating and admitting tasks (ﬁnal pipeline)
+Require: bank B; batch speciﬁcation S assigning an arm to each idea call
+ 1: for all idea calls c with arm ac ∈ S do
+ 2:     write candidate rules within ac ; for each, retrieve its nearest tasks in B
+ 3:     commit the ideas that differ from their nearest tasks
+ 4: S ELECT: keep ideas judged good and new against their nearest tasks in B and ideas already
+    selected
+ 5: for all selected ideas i do
+ 6:     P ← P LAN(i)                        ▷ rule, invariants, shortcuts to defeat, frozen construction
+ 7:     T ← B UILD(P )                                  ▷ a model writes every grid; local code checks
+ 8:     if R EDERIVE(T, P ) disagrees with T then                ▷ a second call derives the test answers
+ 9:          repair once or seek a second opinion; reject if still failing
+10:     R ← B LIND S OLVE(T )                         ▷ rule hidden; returns answers and rival readings
+11:     if R matches the intended answers and names no serious rival then
+12:          ACCEPT(T )
+13:     else
+14:          v ← J UDGE(T, R)                                          ▷ a different model, given the rule
+15:          if v = clear then
+16:               ACCEPT(T )
+17:          else if v = repair then
+18:              repair T against the named rival; return to R EDERIVE
+19:          else
+20:              reject T
+21: ACCEPT: audit accepted tasks for duplicates, then add them to B
+
+
+
+B Arms
+This appendix lists the arms in use in the ﬁnal batches (Section 3.3). An arm ﬁxes a property of
+the task or of what solving it demands, and never a rule: the model invents the rule within its arms.
+The tables group the arms by how a speciﬁcation uses them: one primary arm, which sets the kind
+of task; up to three property slots; at most one line of each kind (content, structure, and skill), the
+arms drawn from studies of where models fail; usually a size level; and a few per-idea draws. Task
+counts therefore overlap. Arms retired during development are omitted, so the counts do not cover
+the whole bank. Screen results give the share of tasks in which blind model raters found the property,
+for calls given the arm against matched calls without it; they are not causal.
+
+Primary arms
+Each idea call starts from one primary arm.
+
+Arm                     What it ﬁxes about the task                 Range of rules that ﬁt       Bank
+                                                                    (examples)                   tasks
+Spatial geometry        The rule lives in where things are, which   rays stopped by walls; pieces 1,021
+(GEO)                   way they face, how far they reach and       joined by alignment;
+                        what lines up                               reﬂections about a drawn
+                                                                    axis
+
+
+
+
+                                                    32
+Arm                      What it ﬁxes about the task               Range of rules that ﬁt          Bank
+                                                                   (examples)                      tasks
+Small world with laws Things act on one another under              falling and stacking; pushing   1,022
+(WORLD)               consistent laws, and the answer is the       chains; spreading until
+                      state the world reaches                      blocked
+Interacting processes Two or three simple visual processes act     a growing shape meets a         960
+(INTERACT)            at once; the answer is what they make        moving line; two ﬁlls
+                      where they meet                              competing for space
+Seeing organisation   The key step is seeing how a picture is      grouping broken strokes into    905
+(SEE)                 organised: what forms one ﬁgure, what        ﬁgures; same ﬁgure drawn
+                      belongs with what                            differently
+Contextual judgement  Deciding what matters here, which role       choose which of two cues        772
+(JUDG)                something plays, or which priority           wins; which of several
+                      governs competing cues                       look-alikes is the target
+Marks that direct     Marks act on the rest of the picture         arrows send objects; a bar’s    680
+(DIRECT)              through their form: shape or orientation     length sets a distance
+                      says where, which way, how far
+Learned meaning       What a marker, colour or shape means is      a colour means “delete”; a      654
+(SEM)                 learned from how the examples use it         corner mark means “rotate”
+Two levels of         Organisation within parts and among          cells within blocks plus a      644
+organisation (LEVELS) parts both decide the answer                 pattern of blocks; local and
+                                                                   global symmetry
+Open, no direction  No direction: any new idea ARC grids           anything                        596
+(OPEN)              can express
+Reference board     Part of each input is a reference (pairings,     look up each object’s colour 546
+(BOARD)             templates, examples) that the rest is read       in a legend; copy the
+                    against                                          template that matches
+Repetition (RHYTHM) Something repeats, and the insight is the        continue a phrase across      531
+                    true rule of the repetition where it is          rows of unequal length
+                    hidden or changes                                (Figure 1, example 2); repair
+                                                                     an interrupted tiling
+Joint inference over the Part of the solution only emerges from all a parameter ﬁxed only by       510
+examples (J)             the training pairs together, never one      comparing two pairs
+                         alone
+What counts as a unit    Working out which cells form one unit,      objects that touch diagonally 494
+(PER)                    what belongs together, what to ignore       count as one; ignore thin
+                                                                     lines
+Hidden relationship      The answer depends on a relationship the regions kept only if mutually 480
+(ABS)                    pictures never draw but fully determine     chosen (Figure 1, example 1);
+                                                                     hidden pairing by size
+Worked instance in the Each input holds a small worked instance one object shown before and 467
+grid (EXEMPLAR)          of its own transformation, to carry over to after, apply to the others
+                         the rest
+Structure under          A clean structure mixed with systematic remove an overlaid pattern;       457
+interference (SIGNAL) interference; tell them apart by behaviour restore displaced pieces
+Logic puzzle (FORM) A small system of constraints or                 ﬁll a grid so each row        402
+                         deductions taught by the grid, solved step satisﬁes the shown rule;
+                         by step                                     deduce hidden states
+Wrong ﬁrst reading       The obvious reading is wrong or             colour looks like the key but 400
+(DISC)                   incomplete; careful comparison shows        count is
+                         what the picture encodes
+Copies of a template     A small given pattern is reproduced         stamp the motif at each dot, 391
+(TEMPLATE)               elsewhere at places, sizes or orientations scaled by the dot’s size
+                         set by the picture
+Restore what is missing Part of each picture is missing or covered, complete a symmetric           370
+(RESTORE)                and the rest holds enough regularity to ﬁll mosaic; uncover a masked
+                         it                                          tiling
+Build from given         The answer is built from material the       arrange the given pieces as a 326
+material (GEN)           grids supply, placed, repeated or sized by drawn plan says
+                         another part
+Sustained linked work A coherent rule whose application needs multi-step construction              325
+(H_COMPOSE)              substantial linked work; early results      where each step depends on
+                         change later steps                          the last
+
+
+
+                                                    33
+Arm                      What it ﬁxes about the task                  Range of rules that ﬁt         Bank
+                                                                      (examples)                     tasks
+Controlled comparison    The examples include a controlled            two near-identical inputs      319
+(CONTRAST)               comparison that separates the intended       with different outputs
+                         relation from a plausible rival
+Demanding dependent      A clear rule whose application needs         many interacting choices       290
+reasoning                demanding dependent reasoning                after the rule is known
+(H_REASON)
+Two readings at once     The same material supports two               read rows as numbers and       247
+(VIEWS)                  compatible readings, and the answer          columns as positions
+                         needs both
+Derived consequence,     The examples establish premises from         the test needs a case          240
+“logical leap” (T)       which the test needs a new consequence       derivable but never shown
+Accessible (ACC)         A direct route to the rule and manageable    moderate one-idea tasks        236
+                         application, with a real insight
+Exactly one              Exactly one training pair, which must        one pair with several          214
+demonstration (D1)       teach the relation fully                     instances inside
+Reason backwards         The input shows a result; the answer         recover the start position     207
+(INVERSE)                recovers what produced it                    from a trail
+Many pairs, each partial A larger episode (6–9 pairs), each pair      cases and exceptions spread    198
+(SPREAD)                 showing only some parts of a several-part    across pairs
+                         rule
+Chain of states          The training pairs form a chain: each        one step of a growth process   195
+(STAGES)                 output is the next pair’s input              per pair
+Accessible rule,         A clear entry point, with application        simple rule applied over       182
+substantial execution    needing dependent decisions or sustained     many interacting objects
+(EXEC)                   tracking
+One relation, different One relation governs genuinely different      the same pairing shown as      134
+representations          kinds of picture across the pairs            shapes in one pair and as
+(ACROSS)                                                              stripes in another
+Condition selects the    A condition the result must satisfy picks    choose the placement that      118
+answer (AIM)             the answer from alternatives that arise in   closes the loop
+                         the scene
+
+
+Property slots
+A slot adds one property to an idea call; a call carries up to three.
+
+Slot group    Property                      What it ﬁxes                                             Bank
+                                                                                                     tasks
+Output        Build the answer          The answer must be produced, not pointed at; its        2,395
+              (CONSTRUCT)               amount follows from the rule
+Output        Small conclusion (DIGEST) The answer is a small grid stating a conclusion about 303
+                                        a richer input
+Output        Output size from the rule The output’s dimensions come from the same relation 366
+              (EXTENT)                  as its contents
+Output        New scene (SCENE)         The output is a different scene, implied by the input 317
+Scene         Dense pictures (PACKED) Dense inputs whose structure the rule depends on          636
+Scene         Many things (BUSY)        Many separate things (8+) whose organisation is the 546
+                                        insight
+Evidence      Absence as evidence       What is missing, or the shape of empty space, decides 594
+              (VACANCY)                 the answer
+Episode       Key in every input (KEY)  Each input carries part of the rule (a key, legend or   444
+                                        sample) that changes per pair
+Episode       Chain of states (CHAINED) The pairs form a chain of states                        151
+Episode       Controlled comparison     The pairs include a comparison where only what          101
+              (MINIMAL)                 matters differs
+Episode       Distributed rule          A several-part rule spread over a larger episode (6–9 115
+              (DISTRIBUTED)             pairs)
+Episode       Written instructions      Part of each input is an ordered instruction strip read 332
+              (INSTRUCT)                step by step
+
+
+
+                                                     34
+Slot group    Property                     What it ﬁxes                                            Bank
+                                                                                                   tasks
+Relevance    Ignorable material            Substantial plausible material that has no bearing on 897
+             (IGNORE)                      the answer
+Colour       Many colours with jobs        Six or more colours, three or more with different jobs 959
+             (COLOURFUL)
+Colour       Exact multi-coloured          Exact multi-coloured content carried into the answer,   381
+             content (PAYLOAD)             and the rule depends on it
+Colour       One colour (MONO)             Inputs use one colour besides the background; the       409
+                                           rule comes from shape and position
+Demand        Easier (EASIER)              Easier than usual to discover and apply, still with a   1,248
+                                           real insight
+Demand       Light application (LIGHT)     May be hard to discover, but brief to apply             611
+Content      Measured quantity             A quantity measured on the picture helps decide the     309
+             (MEASURE)                     answer
+Structure    Joined rules (JOINED)         Two or three plain rules acting together in one scene   750
+Pairs        One demonstration (ONE)       One example pair instead of several; the rule shows     336
+                                           completely within it
+
+
+Content lines
+A line is a reasoning property chosen from studies of where models fail; an idea carries at most one
+of each kind.
+
+Line                 What it ﬁxes                         Range of rules              Bank    Screen: with
+                                                                                      tasks   vs. control
+Small marks that     A few small marks that look like     stubs set entry sides      512      91% vs. 29%
+steer (MARKS)        noise set a number or choice the     (Figure 1, example 2); a
+                     rule uses                            dot sets a count
+Process to its end   The output is the end state of a     falling, pushing, spending 559      76% vs. 12%
+(PROCESS)            process the examples show            a counter
+Dependent trace      Traces whose every step depends      routes through junctions 323        67% vs. 10%
+(TRACE)              on the step before                   under a taught convention
+Relation decides     What a thing does is set by its      of two identical shapes,   399      72% vs. 29%
+(RELATION)           relation to others, never its own    only the one touching a
+                     looks; look-alikes appear            bar moves
+One example breaks Most examples suggest a simpler        the familiar rule fails on 203      47% vs. 11%
+the easy reading     reading; one shows it wrong          pair 3
+(SETTLE)
+Finished instance in One place in each input is already   one framed object already 279       62% vs. 28%
+the grid (INGRID) done, showing the change                transformed
+Quiet second         Beside the obvious change, a         strays cleaned up; a rim  282       80% vs. 12%
+change (QUIET)       quiet second change that follows     case
+                     its own law
+Test departure       The test meets one situation no      a collision never shown,    313     39% vs. 8%
+(DEPART)             example shows, which the law         settled by the stated law
+                     decides
+Many exact           An easy rule whose answer holds      where each moving thing 269         —
+decisions            many exact local decisions           stops; what happens at
+(PRECISE)                                                 each crossing
+Forced placement     A placement with exactly one         assemble a path piece by 85         64% vs. 0%
+(FORCED)             solution, propagated from a          piece from a ﬁxed start
+                     visible anchor
+Two features         Two features agree in every          colour and size both        20      —
+coincide             example; the test breaks the         predict, until the test
+(COINCIDE)           agreement and shows which
+                     reading holds
+
+
+Structure lines
+Structure lines ﬁx how the evidence is laid out.
+
+
+                                                    35
+Line                         What it ﬁxes                                              Bank           Screen: with
+                                                                                       tasks          vs. control
+Output layout from a         The output’s size, crop or layout is set by a quantity 237               88% vs. 0%
+quantity (SHAPE)             read from the input, which varies across examples
+Which look-alikes matter     Look-alikes are present, and the examples show         175               62% vs. 25%
+(RELEVANCE)                  which ones the rule uses
+
+
+Skill lines
+Skill lines target a whole family of skills. ∗ Share of tasks in which raters found the skill central,
+measured against reference tasks, with no matched control.
+
+Skill                 What it ﬁxes                        Range of rules                 Bank         Screen: with
+                                                                                         tasks        vs. control
+Self-similar     A structure made of copies of            fractal placement; nested      86           94% vs. 12%
+structure        itself decides the answer                copies
+(RECURSE)
+Networks (GRAPH) Nodes joined by links; the answer        reachability from a            90           88% vs. 0%
+                 depends on connectivity                  marked node; degree;
+                                                          paths
+Local rule repeated   A local rule applied everywhere     cellular growth or decay       100          62% vs. 4%
+(AUTOMATON)           at once, step after step            for a set number of steps
+Order decides         An order of a visible quantity      recolour by size rank;         101          56% vs. 17%
+(RANK)                decides the answer                  keep the tallest
+Same shape,           Recognising a shape turned,         pair each piece with its       217          79%∗
+different guises      mirrored, resized or recoloured     rotated twin
+(MATCH)               decides the answer
+Courses from          Courses travel out from sources, rays and bouncing paths           180          75%∗
+sources (EMIT)        each shaped by what it meets       drawn in full
+Quantity by looking   A quantity read by looking (count, the largest object sets the     275          68%∗
+(QUANTITY)            size, the most) decides the answer output colour
+
+
+Size levels
+A size level sets how large the test answer is and at how many places the rule acts.
+
+Level         What it ﬁxes                                                                             Bank tasks
+R1            A large test whose answer is about 150–300 cells, with the laws acting at four or        2,541
+              more places
+R2            An answer of about 300–700 cells at ﬁve or more places; the test is larger than          3,360
+              the training pairs
+R3            An answer of about 450–750 cells decided at many places, with dependent                  1,427
+              judgements
+R4            Full scale: about 30×30, at least 800 cells                                              330
+
+
+Per-idea draws
+Draws vary the presentation without changing the kind of rule.
+
+Draw                           What it ﬁxes                                                   Bank tasks
+Pose                           Where the rule allows, instances appear turned,                3,613
+                               mirrored or resized across examples
+Canvas: square, margin, or     Square inputs and/or open background around the                3,761 / 1,306 / 431
+both                           content
+Border cuts (EDGE)             Some things the rule acts on are cut by the grid border        504
+
+
+
+
+                                                     36
+Draw                          What it ﬁxes                                              Bank tasks
+Colour roles (ROLES)          At least one colour plays different roles in different    826
+                              grids
+
+
+Screened and not adopted
+These arms were screened and then dropped or paused; their earlier tasks remain in the bank. One
+slot in use, Joined rules, was also screened as not distinct from its control (56% against 46%).
+
+Arm                    Kind          What it ﬁxes                           Screen: with Outcome
+                                                                            vs. control
+Reframed coordinates content line The rule is simple only in another        27% vs. 23% needs redesign
+(REFRAME)                         frame (diagonals, distance from a
+                                  marker, a mover’s heading)
+Every pair rules     structure    Each training pair eliminates a           0% vs. 6%    failed: the rivals
+something out        line         rival reading                                          were strawmen
+(ELIMINATE)
+The right unit       structure    The rule acts on a unit the solver        88% vs. 71% not distinct from
+(PARSE)              line         must ﬁnd                                              control
+Same roles, changing structure    The same roles under changing             50% vs. 50% not distinct from
+surfaces (VARY)      line         surface appearance                                    control
+Familiar laws, new   structure    Familiar laws meet in a                   —           paused: 90% of
+combination          line         combination not seen together                         plans declined it
+(RECOMBINE)
+Derived test         property     The test meets a situation of a new       —            paused: 0 of 26
+(DERIVED)            slot         kind that the rule still settles                       tasks clearly met it
+Own-feature cue      skill line   Each thing’s own small feature            25%∗         paused: texts need
+(CUED)                            decides what happens to it alone                       rewriting
+Noisy drawing        skill line   Material drawn imperfectly; seeing        38%∗         paused: texts need
+(NOISY)                           through the imperfection is part of                    rewriting
+                                  the insight
+
+
+
+C Examples from other domains
+These are the ﬁnal demonstration sets for the two pilots in Section 3.7, chosen by the Opus reviewer
+from larger sets generated in the demonstration round. All ten discovery worlds were judged fair by
+both reviewers; Opus accepted nine and asked for revisions to one.
+
+Discovery worlds
+
+Each world is a hidden deterministic device. The solver sees only a panel of commands and integer
+readouts, runs up to 40 experiments, and must then predict the readouts of 30 withheld experiments.
+Below, each world’s pinned property is followed by its hidden law, as written by the generator.
+Suspended Sediment (time-driven dynamics)
+Unbraced beads fall one cell per tick when the cell immediately below is vacant, while beads at
+matching heights in opposite channels brace each other against falling.
+The Stretching Detour (aliased sensing)
+A pull stretches each segment of the selected pair’s shortest route by its commanded amount, prefer-
+ring the direct route on ties, while local releases shorten that direct segment and the probe reports
+the current shortest-route length.
+The Differential Drain Gate (time-driven dynamics)
+Two reservoirs drain each tick through complementary openings whose shared gate slides by the
+difference in outﬂows, closing the side that drained more.
+The Lift-Off Stamp (aliased sensing)
+Aligned cells of two four-cell ﬁlms exchange a lone coating dot but shed both dots when both are
+coated, while cells outside the contact retain their coating.
+
+                                                     37
+The Hunting Crown (cyclic state)
+A head searches clockwise around a four-tooth crown for the ﬁrst tooth higher than its current perch,
+shaves that tooth by one layer and settles there, returning to its old perch if none qualiﬁes.
+The Granular Transfer Plate (cyclic state)
+On a plate of six cyclic sectors, clusters hop synchronously by their number of grains and coalesce
+on landing, while a collector gathers the three grains at a selected sector and an ejector advances one
+grain from that sector.
+The Pair-Fed Take-Up Drum (cyclic state)
+A three-bay braider combines one layer from each ﬂanking bay into one layer in the exposed bay
+until supply or space runs out, then turns the drum one sector per completed pair.
+Cross-Cast Snap Stops (coupled subsystems)
+A release stroke retracts its strip only when its stop is reached, then stamps the strip’s full former
+extension as the companion’s next release threshold. Opus asked for revisions.
+Pair-Reversing Carousel (time-driven dynamics)
+On a four-pad carousel, each tick moves a lone bead clockwise, while a pair leaves one bead seated
+and sends the other counterclockwise, with excess arrivals spilling beyond each pad’s two-bead
+capacity.
+The Transmission Plating Cycle (coupled subsystems)
+Equal simultaneous pulses strip three ﬁlms, after which each pulse’s unspent portion plates the next
+ﬁlm in a directed cycle.
+
+Mathematical construction
+
+Each problem asks for a ﬁnite graph or set system that optimizes an objective or disproves a claim;
+every candidate is checked by our interpreter. Statements are given as the generator wrote them.
+Strong models reached or beat the best known value on every problem.
+Can equally situated vertices be excluded from every optimal pair of facilities?
+For distinct vertices x and y of a connected simple undirected graph, deﬁne their service cost as the
+sum, over all vertices z, of min(dist(x,z), dist(y,z)), using ordinary unweighted graph distance. A
+pair is optimal if its service cost is minimum among all distinct pairs. Consider the claim that, in
+every connected cubic graph where every vertex has the same multiset of distances to all vertices,
+every vertex belongs to an optimal pair. Construct a counterexample on vertices 0 through 35.
+Uniformly rare points with few local union failures
+For odd m, construct a family F of exactly m distinct subsets of {0,...,m-1}, such that every point
+belongs to exactly (m-1)/2 members. Empty sets are allowed. For each A in F, deﬁne its union
+defect as the number of B in F for which A union B does not belong to F. Minimize the maximum
+union defect among members of F. The target is m=15.
+Dense graphs resisting local complementation and edge pivots
+Construct a connected simple undirected graph on vertices 0,...,28 with as many edges as possible,
+subject to the following requirements. A local complementation at a vertex v toggles adjacency
+between every pair of distinct neighbors of v. For an edge uv, deﬁne A = N (u) \ (N (v) ∪ {v}),
+B = N (v) \ (N (u) ∪ {u}), and C = N (u) ∩ N (v). An edge pivot at uv toggles adjacency between
+every pair of vertices lying in two different sets among A, B, C, and then interchanges the labels u
+and v. No local complementation and no edge pivot may decrease the number of edges. Test each
+move separately on the original graph; equality is allowed.
+Uniform abundance of association reversals under conditioning
+Choose 24 distinct 12-element subsets of {0,...,23}, with every point belonging to exactly 12 subsets.
+Select one subset uniformly at random. For each point z, count unordered pairs {x,y} of other points
+whose membership events are strictly positively associated overall, but strictly negatively associated
+both conditional on containing z and conditional on avoiding z. Maximize the smallest count over z.
+Positive association means that the probability of both events exceeds the product of their probabili-
+ties; negative association means the strict reverse inequality, using conditional probabilities for each
+conditional comparison.
+A best meeting point missed by every pairwise shortest route
+Construct a connected simple undirected graph on vertices 0,...,16 that disproves this claim: for every
+
+                                                  38
+set T of four distinct vertices, some vertex minimizing the sum of its distances to T lies on a shortest
+path between two distinct members of T. Thus your graph must have four terminals for which every
+optimal meeting vertex lies outside every shortest path joining any terminal pair. Distances count
+edges, and path endpoints count as lying on the path.
+Many smallest identifying samples through every point
+On the ground set {0,...,18}, construct a family F of distinct ten-element blocks such that every
+point belongs to exactly ten blocks. These requirements force F to contain exactly 19 blocks. A ﬁve-
+element set T is identifying if the traces B ∩ T, for B in F, are all distinct. Maximize the minimum,
+over points x, of the number of identifying ﬁve-element sets containing x. No sample of fewer than
+ﬁve points can distinguish 19 blocks, since 24 < 19. Parametrically, use ground set {0,...,m−1},
+block size and point degree ﬂoor(m/2)+1, and identifying samples of size h, where h is the least
+nonnegative integer satisfying 2h ≥ m.
+Many frozen two-colorings at equal incidence budget
+Construct a family F of distinct four-element subsets of {0,...,11}, with every point belonging to
+exactly four blocks. A red-blue coloring is proper if no block is monochromatic. It is frozen if
+changing the color of any single point makes some block monochromatic. Maximize the number of
+frozen proper colorings, counting a coloring and its color reversal separately. Every frozen proper
+coloring under these assumptions necessarily has six points of each color.
+
+D Prompt format
+Teachers and our models receive every task in the format below (Section 4.1). We show the full
+system message and the user turn for ARC-AGI-2 training task a79310a0, chosen for its small
+grids. Multi-test tasks are split into one prompt per test input. Our models read this prompt through
+their chat template with thinking enabled, so the response begins inside a reasoning block.
+
+System message.
+
+ Solve this ARC grid-transformation task. Infer the transformation from all
+ ,→  training input/output examples and apply it to each test input. Your final
+ ,→  answer must contain only the test output grids, in test order. Write each row
+ ,→  as color digits with no spaces, one row per line. Separate multiple test
+ ,→  outputs with one blank line. Do not include explanations, headings, or code
+ ,→  fences in the final answer.
+
+ Each grid is shown with its size and zero-based row labels (r0 is the top row;
+ ,→  the label and the bar are not part of the grid); each row is written as
+ ,→  consecutive color digits without spaces, and c0 is the leftmost column.
+
+ After each grid, a run listing restates the same grid row by row as color@columns
+ ,→ (zero-based, inclusive). It is a reading aid containing no extra information.
+
+
+ Coordinate and grid-writing convention for the entire solve, including your
+ working/reasoning, not just the final answer:
+
+ - Use zero-based grid coordinates (row, column) from the start. The top-left
+   cell is (0,0); rows increase downward and columns increase rightward. An H by
+   W grid has rows 0 through H-1 and columns 0 through W-1.
+ - Use this convention consistently for every training input/output, every
+   test grid, intermediate grids, and local/cropped grids. A crop's own top-left
+   cell is (0,0); distinguish its local coordinates from full-grid coordinates.
+   Do not switch to one-based grid labels or postpone conversion until the end.
+ - Counts, dimensions, colors, lengths and example numbers are not coordinates.
+   Keep them distinct. If you explore a feature using ordinal position, define
+   it explicitly from the zero-based coordinate, such as row+1 or column+1,
+   rather than silently changing the coordinate basis.
+ - Whenever you write a grid row in your working or answer, write its color
+   digits consecutively without spaces between cells, e.g. 123 rather than
+   1 2 3. Coordinate labels may appear outside the row in your working; the
+   final answer must remain grid-only as instructed above.
+
+
+                                                  39
+ Otherwise solve normally: investigate the public examples, work through
+ computations, and check your reasoning. This instruction supplies notation,
+ not a transformation rule or a hint about the solution.
+
+ The row labels (r0, r1, ...) and column spans (c0, c1, ...) shown with the grids
+ ,→  already follow this zero-based convention; refer to cells with them.
+
+
+User turn.
+
+ Training pair 1 input (3 rows x 3 cols):
+ r0 | 080
+ r1 | 000
+ r2 | 000
+ Runs of the same grid (color@columns):
+ r0: 0@c0 8@c1 0@c2
+ r1: 0@c0-c2
+ r2: 0@c0-c2
+
+ Training pair 1 output (3 rows x 3 cols):
+ r0 | 000
+ r1 | 020
+ r2 | 000
+ Runs of the same grid (color@columns):
+ r0: 0@c0-c2
+ r1: 0@c0 2@c1 0@c2
+ r2: 0@c0-c2
+
+ Training pair 2 input (5 rows x 5 cols):
+ r0 | 88000
+ r1 | 88000
+ r2 | 00000
+ r3 | 00000
+ r4 | 00000
+ Runs of the same grid (color@columns):
+ r0: 8@c0-c1 0@c2-c4
+ r1: 8@c0-c1 0@c2-c4
+ r2: 0@c0-c4
+ r3: 0@c0-c4
+ r4: 0@c0-c4
+
+ Training pair 2 output (5 rows x 5 cols):
+ r0 | 00000
+ r1 | 22000
+ r2 | 22000
+ r3 | 00000
+ r4 | 00000
+ Runs of the same grid (color@columns):
+ r0: 0@c0-c4
+ r1: 2@c0-c1 0@c2-c4
+ r2: 2@c0-c1 0@c2-c4
+ r3: 0@c0-c4
+ r4: 0@c0-c4
+
+ Training pair 3 input (5 rows x 5 cols):
+ r0 | 00000
+ r1 | 08880
+ r2 | 00000
+ r3 | 00000
+ r4 | 00000
+ Runs of the same grid (color@columns):
+ r0: 0@c0-c4
+ r1: 0@c0 8@c1-c3 0@c4
+
+
+                                        40
+ r2: 0@c0-c4
+ r3: 0@c0-c4
+ r4: 0@c0-c4
+
+ Training pair 3 output (5 rows x 5 cols):
+ r0 | 00000
+ r1 | 00000
+ r2 | 02220
+ r3 | 00000
+ r4 | 00000
+ Runs of the same grid (color@columns):
+ r0: 0@c0-c4
+ r1: 0@c0-c4
+ r2: 0@c0 2@c1-c3 0@c4
+ r3: 0@c0-c4
+ r4: 0@c0-c4
+
+ Test input 1 (5 rows x 5 cols):
+ r0 | 00800
+ r1 | 08800
+ r2 | 00800
+ r3 | 00000
+ r4 | 00000
+ Runs of the same grid (color@columns):
+ r0: 0@c0-c1 8@c2 0@c3-c4
+ r1: 0@c0 8@c1-c2 0@c3-c4
+ r2: 0@c0-c1 8@c2 0@c3-c4
+ r3: 0@c0-c4
+ r4: 0@c0-c4
+
+
+
+
+Choosing the format. We chose the format in a small study with DeepSeek V4.1 Flash on 36
+held-out tasks. A version with the run listing and spaced cells solved 25 tasks within three attempts,
+against 18 for a generic prompt, with 23% fewer calls. Our ﬁnal, compact version solved 18 tasks
+on the ﬁrst attempt against 13 for the generic prompt, a difference that is not signiﬁcant. We adopted
+it because it also shaped the teacher’s own working: under it, the teacher kept to zero-based coordi-
+nates on every task, where under the generic prompt 26% of traces drifted to one-based coordinates,
+and it wrote 94% of its working rows in the compact form, which keeps traces short.
+
+
+
+
+E Training details
+
+
+This appendix gives the settings behind the lineages of Section 4.2.
+
+
+
+
+Supervised ﬁne-tuning. Every stage is full ﬁne-tuning, with no adapters, of the vocabulary-
+pruned model. Master weights and optimizer states are kept in 32-bit ﬂoating point and the forward
+and backward passes run in bﬂoat16. We use AdamW (β1 = 0.9, β2 = 0.999, ϵ = 10−8 ), with
+weight decay 0.001 on weight matrices only and gradient-norm clipping at 1.0, and start each stage
+with a fresh optimizer. The learning rate warms up linearly and then follows a cosine schedule down
+to the ﬁnal value in Table 19. Each optimizer step uses 64 traces with no gradient accumulation, and
+the loss is the mean over all label tokens of the step, so longer traces weigh more. Every epoch visits
+every trace once, in a new order. The 4B stages ran on one node of 8 GPUs and the 9B stages on
+two such nodes.
+
+                                                  41
+Stage        Data per epoch                                 Learning rate      Steps       Checkpoint
+                                                                               (epochs)    kept
+4B, SFT 1    33,212 traces (1.66B tokens) on 5,780 tasks, 10−5 to 10−6 ;       5,566 (2)   ﬁnal
+             capped at 131k tokens; plus 144,900 auxiliary 3% warmup
+             exercises (0.99B tokens), each seen once
+4B, SFT 2    18,625 traces (1.32B tokens) on about 8,770 10−5 to 10−6 ;        873 (3)     ﬁnal
+             bank tasks; no length cap                     3% warmup
+4B, SFT 3    24,221 traces (1.76B tokens) on about 11,660 10−4 to 10−6 ;       1,137 (3)   step 948
+             bank tasks; no length cap                     3% warmup
+9B, ﬁrst     31,970 traces (2.22B tokens) on at most        8 × 10−5 peak;     1,250 (2.5) continued
+phase        12,309 bank tasks, capped at 164k tokens       40 warmup steps
+9B, second   53,000 traces (3.68B tokens) on about 13,600   same cosine,       4,140 (5)   step 4,976;
+phase        bank tasks: the ﬁrst-phase traces, 17,674      stretched to end               mean of 21
+             newer ones, and 3,356 with a hint              at 10−6                        snapshots
+Table 19: Settings of the supervised ﬁne-tuning stages. SFT 1 starts from the pruned Qwen3.5 4B,
+and SFT 2 and SFT 3 from the reinforcement-learning checkpoint before them (Table 7). The 9B’s
+two phases are one run of 5,390 steps from the pruned Qwen3.5 9B.
+
+
+The 9B checkpoint we submitted after ﬁne-tuning is step 4,976 of that run. Reinforcement learning
+starts from the uniform mean of 21 snapshots, taken every tenth of an epoch over the last two epochs
+(steps 3,734 to 5,390).
+
+Reinforcement learning: common setup. Rollouts are sampled by inference engines that share
+the trainer’s GPUs and run the current weights in FP8, and the trainer updates the full-precision
+weights once per step. Because sampler and trainer differ in precision, the policy-gradient term is
+weighted by the importance ratio between them, truncated at 2, and combined with score center-
+ing [87], computed from the sampler’s 32 most likely tokens; we use no clipped surrogate objective.
+The optimizer is AdamW without weight decay, with gradient-norm clipping at 1.0 and a constant
+learning rate after 10 warmup steps. The reward is 1 for an exactly correct answer and 0 otherwise,
+and a rollout that reaches the token cap scores 0. Each group of rollouts sees its task under one
+random rotation or reﬂection and one permutation of colours 1 to 9, except for a third of the groups,
+which see the task as given. For a task with several test inputs, a group sees one of them. Groups
+whose rollouts are all right or all wrong are dropped.
+
+4B: ﬂoored MaxRL. Both 4B runs use the advantage A = (R − m)/ max(m, f ), where R is a
+rollout’s reward, m its group’s mean reward, and f a ﬂoor, and average the loss per rollout. Neither
+uses a KL penalty. The ﬁrst run (230 steps) used 96 tasks with 8 rollouts each per step, a learning
+rate of 10−6 , and a ﬂoor of 0.25, lowered to 0.2 at step 85. We changed several settings while it
+ran: the rollout cap rose in stages from 65,536 to 101,376 tokens, the pool grew from 5,311 to 8,485
+bank tasks, capped rollouts were from step 63 made to answer and earned half credit when right, and
+from step 121 a quarter of the groups continued a frozen preﬁx of one of the previous step’s rollouts.
+A term favouring shorter correct rollouts was active for parts of both runs. The second run (30 steps)
+used 110 and later 125 tasks with 8 rollouts each, a learning rate of 1.5×10−6 , a ﬂoor of 0.2, rollouts
+of up to 147,000 tokens, and no credit for forced answers. Its pool held 12,511 and later 13,909 bank
+tasks and was weighted toward recent tasks with few teacher traces. Two side branches of this run
+were tried and discarded, and steps 21 to 28 of the kept path used an experimental reweighting of
+advantages within correct rollouts.
+
+9B: GRPO. The 9B run uses GRPO with advantages standardized within each group and a KL
+penalty of weight 0.001 toward the starting checkpoint, with the loss averaged over all completion
+tokens of the step. Each step uses 272 tasks with 6 rollouts each, 1,632 rollouts of up to 147,000
+tokens sampled at temperature 1, at a learning rate of 2×10−6 and with the input embeddings frozen.
+The pool held 17,908 generated tasks, the bank and 438 later tasks, and a task was not drawn again
+once all six of its rollouts were right. On 425 tasks with a credible second answer, either answer
+counted as correct. From step 23, on every second step, a quarter of the groups continued a frozen
+preﬁx of one of the previous step’s rollouts. One step took about 35 minutes on two nodes of 8
+GPUs. We report steps 10 and 34 of this run.
+
+                                                   42
+Training-data experiments. Every run in Table 9 uses one recipe and differs only in its data and
+number of passes. Each starts from the vocabulary-pruned Qwen3.5 4B, the starting point of the
+4B lineage, and is trained by full ﬁne-tuning with the optimizer settings above. The learning rate
+warms up over the ﬁrst 3% of steps and then follows a cosine schedule from 5 × 10−5 to 2.5 × 10−6 .
+Each step uses 32 traces, and traces longer than 131,072 tokens, prompt included, are left out. The
+checkpoint at the end of training is evaluated as it is, with no averaging and no selection among
+checkpoints, and each run was trained once. The runs used one node of 8 GPUs.
+
+F    Auxiliary grid-reading data
+The 4B’s ﬁrst round of ﬁne-tuning (Section 4.2) included an early set of auxiliary exercises meant
+to improve how the model reads grids. Deterministic generators produce synthetic ARC-like grids
+and ask something speciﬁc about each one, such as counting cells or objects, locating or copying
+an object, or moving an object, with an exact answer. The exercises are answered directly, without
+reasoning. They contain no content from the ARC-AGI-2 evaluation sets, although their grid sizes
+were set to match one summary statistic of the public evaluation set, the share of large grids. That
+round used 144,900 such exercises, about one billion tokens. We dropped them afterwards: the later
+4B rounds and all 9B training use reasoning traces only. We release the generators with the rest of
+the materials.
+
+G Inference measurements
+This appendix gives the measurements behind the cache choices of Section 4.3. With the 9B ﬁne-
+tuned model on the public evaluation set, pass@2 was 78.1% with an FP8 cache, 76.3% with K8V4,
+and 74.4% with keys and values both in 4 bits; these are point estimates from separate runs, and the
+differences are within noise. An FP8 cache would not have ﬁt the time budget: in simulations of a
+full Kaggle run, the 9B ﬁnished all its samples in none of 96 runs with an FP8 cache and in all 96 with
+K8V4. Because K8V4’s extra error comes almost entirely from its 4-bit values, our last submission
+rotates each value vector with a ﬁxed randomized Hadamard transform before quantizing it, which
+spreads outlying values across dimensions. Measured in the engine against an unquantized cache,
+this removed 46–61% of K8V4’s excess divergence over FP8, depending on how it is measured; we
+estimate, but did not measure, that it is worth about 0.7 points of pass@2. The same submission
+ﬁxed an attention bug that distorted about 0.2% of sampled tokens in the earlier 9B runs (Table 8),
+which probably cost them a little accuracy. We also tested 4-bit weights for the 9B and rejected
+them, because they changed the model’s outputs far more than the 4-bit cache did.
+
+H Item response analysis
+Model       and     estimation. We        ﬁt    a    one-parameter      logistic   (Rasch)      model,
+logit P (run r solves task t) = θr − bt , to ARC Prize’s per-task results on the 120 tasks of
+the ARC-AGI-2 public evaluation set, read from its results pages on 9 November 2026. Estimation
+is Bayesian. Abilities have prior θr ∼ N (0, σθ2 ) with σθ ∼ HalfNormal(3), and difﬁculties
+have a hierarchical prior bt ∼ N (µb , σb2 ) with µb ∼ N (0, 32 ) and σb ∼ HalfNormal(3). The
+zero-mean prior on abilities ﬁxes the location of the scale, and unit discrimination ﬁxes its unit. We
+sampled with the No-U-Turn Sampler in PyMC, with 4 chains of 2,000 warm-up and 2,000 retained
+iterations and a target acceptance of 0.95. All convergence checks passed: R̂ at most 1.006, bulk
+effective sample size at least 447, and no divergent transitions.
+
+Data. The data cover 130 runs of 32 models, one run per model and effort setting, with no missing
+outcomes. Three models with per-task pages were left out: Gemini 3.5 Flash-Lite and Nemotron
+3.5 Super VL, which scored very low, and an older checkpoint of GPT-5.6 Luna. Claude Fable 5.2
+is not in the panel. A task counts as solved when ARC Prize marks it so, which we take to mean
+that every test input is answered correctly within two attempts; the pages do not document this.
+Difﬁculties were estimated from one run per model, its highest-effort setting, so that models with
+many settings do not count several times. All 130 runs were then placed on the scale with the
+difﬁculties held at 1,000 posterior draws, which carries the uncertainty in the difﬁculties into every
+ability and allows runs to be compared pair by pair. We say that two runs can be told apart when
+
+                                                  43
+the posterior probability that one is abler than the other is at least 0.95. No task was failed by all
+32 difﬁculty-deﬁning runs; four were solved by all of them and are retained, with their difﬁculties
+bounded by the hierarchical prior.
+
+Checks. A two-parameter model did not predict better (difference in expected log predictive den-
+sity +4.2, standard error 8.2). Posterior predictive checks reproduce every run’s score and every
+task’s number of solvers, although outcomes are somewhat more extreme than the logistic curve
+predicts. We computed no per-task ﬁt statistics. Our conclusions were unchanged under the two-
+parameter model, when each model was left out in turn (rank correlation of difﬁculties at least 0.99),
+when all runs deﬁned difﬁculty (0.96), and when the prior scales were halved or doubled.
+
+Our runs. Our own runs were placed the same way, without reﬁtting, counting a task as solved
+if every test input was correct within the ﬁrst two samples we drew. This whole-task score is lower
+than pass@2, which gives partial credit and averages over all samples: the 9B after 34 steps of
+reinforcement learning scores 75.0% by the ﬁrst measure and 80.0% by the second. The 4B was
+placed from a separate run with two samples per test input. This placement was added after the
+main analysis.
+
+
+
+
+                                                 44
+

@@ -1,28 +1,52 @@
 <!doctype html>
-<html lang="en" data-track="foundations">
+<!-- A specimen page: data-demo keeps its learning state apart from the reader's real one. -->
+<html lang="en" data-demo>
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
-<title>viz.js worked examples · Frontier AI Handbook</title>
+<title>Component demo · Frontier AI Handbook</title>
 <link rel="stylesheet" href="../assets/style.css">
 <script src="../assets/core.js"></script>
+<script src="demo-data.js"></script>
 <script src="../assets/viz.js"></script>
+<script src="../assets/lesson.js"></script>
+<script src="../assets/chapter.js"></script>
 </head>
 <body>
-<main class="chapter-main">
-<article class="prose">
+<article class="chapter">
   <header>
-    <p class="eyebrow">For chapter writers</p>
-    <h1>viz.js worked examples</h1>
-    <p class="lede">Three complete widgets built with <code>assets/viz.js</code>. Read the source of this page and copy the pattern: a <code>&lt;figure&gt;</code>, a state object, one <code>draw</code> function, controls bound to the state.</p>
+    <h1>Component demo: figures that ask first</h1>
+    <p class="lede">Worked examples for chapter writers: three widgets built with <code>assets/viz.js</code>, each one opened by a prediction, plus the other lesson components in a figure-heavy setting. Read the source of this page and copy the patterns.</p>
   </header>
 
-  <p>This page is not handbook content. It exists so that every widget in the handbook is built the same way. The rules are in <code>CONTRACT.md</code>, section "Visualizations".</p>
+  <section id="how">
+    <h2>How to read this page</h2>
+    <p>This page is not handbook content. It is registered as a specimen chapter (in <code>examples/demo-data.js</code>) so that everything a real chapter gets is visible here: the warm-up prompts from its prerequisite (the <a class="node" data-node="foundations.template-step"></a> node of the chapter template, once you have answered its prompts there), the recall prompts, and the mixed check at the end. Its progress is kept apart from your real progress.</p>
+    <p>The pattern for a figure never changes: a <code>&lt;figure&gt;</code> with an id, a state object, one <code>draw</code> function, controls bound to the state. What is new is what comes before it: a <code>&lt;div class="predict"&gt;</code> that makes the reader commit to an answer. Moving a slider is not learning; predicting what the slider will do, and then seeing it, is closer. The rules are in <code>CONTRACT.md</code>, sections "Lesson anatomy" and "Visualizations".</p>
+    <aside class="callout key">
+      <strong>Key idea</strong>
+      <p>The default view of a figure must make its point to a reader who never touches a control. The prediction comes first, the controls come last.</p>
+    </aside>
+  </section>
 
-  <h2>1. Gradient descent on a loss surface</h2>
-  <p>Drag the dot to choose a starting point, then press Play or Step. Each step moves the point against the gradient, scaled by the learning rate. Try the ravine with a learning rate of 0.95, then add momentum.</p>
+  <section id="descent">
+    <h2>A choice, then the figure opens</h2>
+    <p>The surface below is a ravine: a long valley that is steep across and almost flat along. The point starts on one wall. The learning rate is set to 0.95.</p>
 
-  <figure id="gd" data-caption="The colour shows the loss (see the legend). The thin curves are lines of equal loss. The arrow is the next step: minus the learning rate times the gradient (plus momentum, if any)."></figure>
+    <!-- Pattern 1: options, tied to a figure with data-for. The figure is veiled until the reader commits or skips. -->
+    <div class="predict" id="predict-ravine" data-for="gd">
+      <p class="ask">When you press Play, what will the point do?</p>
+      <ul class="options">
+        <li>Slide down the wall and along the floor in a smooth curve</li>
+        <li data-correct>Jump from wall to wall, creeping along the floor</li>
+        <li>Fly out of the picture</li>
+      </ul>
+      <div class="reveal">
+        <p>Press Play. Across the valley the slope is steep, so each step overshoots the floor and lands on the opposite wall, a little lower. Along the valley the slope is slight, so progress there is slow. Now lower the learning rate to 0.3, press Reset and Play again; then try 0.95 with momentum.</p>
+      </div>
+    </div>
+
+    <figure id="gd" data-caption="The colour shows the loss (see the legend). The thin curves are lines of equal loss. The arrow is the next step: minus the learning rate times the gradient (plus momentum, if any). Drag the dot to choose another starting point."></figure>
 
   <script>
   (function () {
@@ -38,7 +62,7 @@
     var START = { x: -2.4, y: 1.3 };
 
     // 2. State. Assigning to a field schedules one redraw on the next frame.
-    var s = Viz.state({ surface: 'ravine', lr: 0.3, momentum: 0, x: START.x, y: START.y, step: 0 });
+    var s = Viz.state({ surface: 'ravine', lr: 0.95, momentum: 0, x: START.x, y: START.y, step: 0 });
     var vel = [0, 0], path = [[s.x, s.y]], range = null, shown = null;
 
     function restart(x, y) {
@@ -120,10 +144,80 @@
   })();
   </script>
 
-  <h2>2. A matrix transforming a grid</h2>
-  <p>A 2×2 matrix is fully described by where it sends the two unit arrows. Drag the tips of the arrows, or type into the matrix. The first column is where <span class="math">î</span> lands, the second where <span class="math">ĵ</span> lands.</p>
 
-  <figure id="mat" data-caption="The shaded shape is the image of the unit square; its area is the absolute value of the determinant. Play animates from the identity to the matrix."></figure>
+    <div class="recall" data-prompt="training.demo-descent.zigzag"></div>
+  </section>
+
+  <section id="tap">
+    <h2>A prediction made inside the figure</h2>
+    <p>Some predictions are a place, not a choice. Here the reader taps the plot, sees the guess, and locks it in; only then does the figure draw what really happens. The loss is <span class="math">L(w) = w<sup>2</sup></span> (illustrative), the start is <span class="math">w = 1</span>, and the learning rate is 1.1.</p>
+
+    <!-- Pattern 2: data-input="figure". The figure's script calls HANDBOOK.lesson.propose() when the reader
+         places a guess, and draws the truth when the predict block fires handbook:predict. -->
+    <div class="predict" id="predict-tap" data-input="figure">
+      <p class="ask">Tap the plot where <span class="math">w</span> will be after three steps of gradient descent.</p>
+      <div class="reveal">
+        <p>Each step multiplies <span class="math">w</span> by 1 − 2 × 1.1 = −1.2: it changes side and moves a fifth further out. After three steps it is at −1.728, higher than where it began. Use the stepper to replay the steps.</p>
+      </div>
+    </div>
+
+    <figure id="fig-tap" data-caption="Tap to place your guess (it snaps to tenths). The hollow marker is your prediction; the solid dots are the real steps, drawn once you have locked it in."></figure>
+    <script>
+    (function () {
+      var TRUE = [1, -1.2, 1.44, -1.728];
+      function L(w) { return w * w; }
+      var s = Viz.state({ guess: null, shown: 0 });
+      var locked = false;
+      var f = Viz.figure('#fig-tap', { title: 'Three steps with learning rate 1.1' });
+      var c = Viz.canvas(f.stage, { height: 290, label: 'The parabola w squared, the reader\'s guess, and three gradient-descent steps that move away from the minimum' });
+      var p = Viz.plot(c, { x: [-2.6, 2.6], y: [-0.6, 6.8] });
+      c.draw = function () {
+        var t = Viz.theme(), i;
+        p.grid().axes({ xLabel: 'w', yLabel: 'loss' });
+        p.fn(L, { color: t.series[0], width: 2.5 });
+        if (s.guess != null) p.dot(s.guess, L(s.guess), { r: 8, hollow: true, label: locked ? 'your prediction' : 'your guess' });
+        p.dot(TRUE[0], L(TRUE[0]), { r: 6, color: t.series[1], label: s.shown ? '' : 'start' });
+        for (i = 1; i <= s.shown; i++) {
+          p.arrow(TRUE[i - 1], L(TRUE[i - 1]), TRUE[i], L(TRUE[i]), { color: t.ink, width: 2 });
+          p.dot(TRUE[i], L(TRUE[i]), { r: 6, color: t.series[1], label: 'step ' + i });
+        }
+        f.readout.textContent = (s.guess == null ? 'no guess yet' : 'your guess: w = ' + Viz.fmt(s.guess, 1)) +
+          (s.shown ? '   after ' + s.shown + (s.shown === 1 ? ' step' : ' steps') + ': w = ' + Viz.fmt(TRUE[s.shown], 3) + ', loss = ' + Viz.fmt(L(TRUE[s.shown]), 3) : '');
+      };
+      s.$on(c.redraw);
+      Viz.pointer(c, {
+        plot: p,
+        click: function (x) {
+          if (locked) return;
+          var g = Math.round(Viz.clamp(x, -2.5, 2.5) * 10) / 10;
+          s.guess = g;
+          // label shown to the reader, the stored value, and whether it counts as right
+          HANDBOOK.lesson.propose('predict-tap', 'w = ' + Viz.fmt(g, 1), g, Math.abs(g - TRUE[3]) <= 0.3);
+        }
+      });
+      document.getElementById('predict-tap').addEventListener('handbook:predict', function (e) {
+        locked = true;
+        if (e.detail.value != null) s.guess = e.detail.value;
+        s.shown = 3;
+        Viz.stepper(f.controls, { label: 'Steps shown', min: 0, max: 3, step: 1, state: s, key: 'shown' });
+      });
+    })();
+    </script>
+  </section>
+
+  <section id="matrix">
+    <h2>A number, then the figure opens</h2>
+    <p>A 2×2 matrix is fully described by where it sends the two unit arrows. The first column is where <span class="math">î</span> lands, the second where <span class="math">ĵ</span> lands. The <span class="term">determinant</span> is the factor by which the matrix scales areas.</p>
+
+    <!-- Pattern 3: a number, chosen with a slider and steppers (never a decimal typed on a phone keyboard). -->
+    <div class="predict" id="predict-det" data-for="mat" data-answer="1.25" data-tolerance="0.13" data-min="0" data-max="4" data-step="0.25">
+      <p class="ask">The matrix in the figure sends <span class="math">î</span> to (1.5, 0.5) and <span class="math">ĵ</span> to (0.5, 1). The unit square has area 1. What is the area of its image?</p>
+      <div class="reveal">
+        <p>1.5 × 1 − 0.5 × 0.5 = 1.25. The readout under the figure shows the determinant for any matrix: drag the arrow tips, or pick the "Collapse" preset and watch the area go to zero.</p>
+      </div>
+    </div>
+
+    <figure id="mat" data-caption="The shaded shape is the image of the unit square; its area is the absolute value of the determinant. Drag the tips of the arrows, or type into the matrix. Play animates from the identity to the matrix."></figure>
 
   <script>
   (function () {
@@ -209,10 +303,24 @@
   })();
   </script>
 
-  <h2>3. A heatmap with a tooltip</h2>
-  <p>Take <span class="math">n</span> arrows of length 1, spread evenly over half a turn. Cell (<span class="math">i</span>, <span class="math">j</span>) is the cosine of the angle between arrow <span class="math">i</span> and arrow <span class="math">j</span>: 1 when they point the same way, 0 at a right angle, −1 when opposite. The values are computed, not sampled.</p>
 
-  <figure id="heat" data-caption="A diverging scale: blue for negative, red for positive, grey at zero. Hover a cell for its value."></figure>
+    <div class="recall" data-prompt="training.demo-matrix.columns"></div>
+
+    <div class="explain" id="explain-det">
+      <p class="ask">Pick the "Collapse" preset. Why can no matrix undo what this one did?</p>
+      <div class="model">
+        <p>It sends the whole plane onto one line, so many different points land on the same point. An "undo" would have to send that one point back to all of them at once, and a function gives one output per input. That is what a determinant of 0 means: area is lost, and with it the information about where each point came from.</p>
+      </div>
+    </div>
+
+    <div class="recall" data-prompt="training.demo-matrix.det-zero"></div>
+  </section>
+
+  <section id="heat">
+    <h2>A heatmap with a readout you can pin</h2>
+    <p>Take <span class="math">n</span> arrows of length 1, spread evenly over half a turn. Cell (<span class="math">i</span>, <span class="math">j</span>) is the cosine of the angle between arrow <span class="math">i</span> and arrow <span class="math">j</span>: 1 when they point the same way, 0 at a right angle, −1 when opposite. The values are computed, not sampled. On a phone there is no hover: a tap on a cell shows its value, and every value is also printed in the cell.</p>
+
+    <figure id="heat" data-caption="A diverging scale: one hue for negative, another for positive, neutral at zero (see the legend). Tap or hover a cell for its value."></figure>
 
   <script>
   (function () {
@@ -235,39 +343,41 @@
     };
     s.$on(c.redraw);
 
-    Viz.pointer(c, {
-      move: function (x, y, px, py) {
-        var cell = map && map.hit(px, py);
-        s.hover = cell ? { i: cell.i, j: cell.j } : null;   // a new object each time, so the state always redraws
-        if (cell) tip.show(px, py, [['angle between', Math.abs(cell.i - cell.j) * 180 / s.n + '°'], ['cosine', Viz.fmt(cell.value, 3)]]);
-        else tip.hide();
-      },
-      leave: function () { s.hover = null; tip.hide(); }
-    });
+    // One function serves hover (mouse) and tap (touch): on a phone there is no hover, so every
+    // tooltip must also open on a tap, and the same numbers go into the readout.
+    function inspect(x, y, px, py) {
+      var cell = map && map.hit(px, py);
+      s.hover = cell ? { i: cell.i, j: cell.j } : null;   // a new object each time, so the state always redraws
+      if (cell) {
+        var angle = Math.abs(cell.i - cell.j) * 180 / s.n;
+        tip.show(px, py, [['angle between', Viz.fmt(angle, 1) + '°'], ['cosine', Viz.fmt(cell.value, 3)]]);
+        f.readout.textContent = 'angle between = ' + Viz.fmt(angle, 1) + '°   cosine = ' + Viz.fmt(cell.value, 3);
+      } else tip.hide();
+    }
+    Viz.pointer(c, { move: inspect, click: inspect, leave: function () { tip.hide(); } });
 
     Viz.stepper(f.controls, { label: 'Vectors', min: 3, max: 12, step: 1, state: s, key: 'n' });
     Viz.legend(f.controls, { scale: Viz.scale.diverging, domain: [-1, 1], label: 'cosine' });
   })();
   </script>
 
-  <h2>4. The lab card</h2>
-  <p>Not part of viz.js, but shown here so that one page has every component. The markup is in <code>CONTRACT.md</code>, section "Lab cards".</p>
-
-  <section class="lab" data-tier="laptop-cpu" data-time="1 min" data-tested="no" data-script="labs/foundations/example.py">
-    <h3>Example card: a script on the laptop</h3>
-    <p>This card is a specimen. The file it names does not exist.</p>
-    <pre data-lang="shell"><code>python3 labs/foundations/example.py</code></pre>
   </section>
 
-  <section class="lab" data-tier="colab-h100" data-time="25 min" data-tested="2026-12-10 · Colab H100" data-notebook="labs/training/example.ipynb">
-    <h3>Example card: a Colab notebook</h3>
-    <p>This card is a specimen. The notebook it names does not exist.</p>
+  <section id="labcard">
+    <h2>The lab card</h2>
+    <p>Not part of viz.js, but shown here so that one page has every component. The markup is in <code>CONTRACT.md</code>, section "Lab cards". Ticking "I ran this lab" takes the lab off the "Labs waiting" list on the home screen.</p>
+
+    <section class="lab" data-tier="laptop-cpu" data-time="1 min" data-tested="no" data-script="labs/foundations/example.py">
+      <h3>Example card: a script on the laptop</h3>
+      <p>This card is a specimen. The file it names does not exist.</p>
+      <pre data-lang="shell"><code>python3 labs/foundations/example.py</code></pre>
+    </section>
+
+    <section class="lab" data-tier="colab-h100" data-time="25 min" data-tested="2026-12-10 · Colab H100" data-notebook="labs/training/example.ipynb">
+      <h3>Example card: a Colab notebook</h3>
+      <p>This card is a specimen. The notebook it names does not exist, and nobody ran it: the "tested" stamp is here only to show how one looks.</p>
+    </section>
   </section>
 </article>
-</main>
-<script>
-  HANDBOOK.topbar({});
-  HANDBOOK.enhance(document);
-</script>
 </body>
 </html>

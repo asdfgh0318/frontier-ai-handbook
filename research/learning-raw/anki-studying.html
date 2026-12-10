@@ -1,0 +1,1011 @@
+<!doctype html>
+<html
+  class="dark"
+  data-banner-state="visible"
+  data-assistant-state="closed"
+  data-page-mode="none"
+  data-current-path="/" lang="en">
+  <head>
+    <!-- AI agents: this page is available as Markdown at /manual/studying.md. Request it directly or send "Accept: text/markdown". The site index is at /llms.txt. -->
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover" />
+    <title>Studying - Anki Docs</title>
+    <script>(function(c){var P=c.primary,F=c.fallbacks,found,probes={},checks={},down,reported;window.__mintAssets=P;function owned(el){return !el.closest('#root')&&!el.hasAttribute('data-precedence')}function type(r){return (r.headers.get('content-type')||'').toLowerCase()}function fits(r,rest){var t=type(r),f=rest.split('?')[0];return r.ok&&(/\.css$/.test(f)?t.indexOf('text/css')>=0:/\.m?js$/.test(f)?/javascript|ecmascript/.test(t):t.indexOf('text/html')<0)}function broken(rest){return down?Promise.resolve(true):checks[rest]||(checks[rest]=fetch(P+rest).then(function(r){return !fits(r,rest)&&(!r.headers.has('x-mintlify-client-version')||type(r).indexOf('text/html')>=0)},function(){return false}).then(function(yes){if(yes)down=true;else delete checks[rest];return yes}))}function adopt(b){found=b;window.__mintAssets=b;var s=document.querySelectorAll('style');for(var i=0;i<s.length;i++)if(owned(s[i])&&s[i].textContent.indexOf(P)>=0)s[i].textContent=s[i].textContent.split(P).join(b);var l=document.querySelectorAll('link[href^="'+P+'"]');for(var j=0;j<l.length;j++)l[j].setAttribute('href',b+l[j].getAttribute('href').slice(P.length))}function pick(rest){if(found)return Promise.resolve(found);return probes[rest]||(probes[rest]=F.reduce(function(p,b){return p.then(function(hit){return hit||fetch(b+rest).then(function(r){return fits(r,rest)?b:null},function(){return null})})},Promise.resolve(null)).then(function(b){if(b&&!found)adopt(b);if(!b)delete probes[rest];return found||null}))}function report(b,rest){if(reported)return;reported=true;console.error('[mintlify] /_mintlify/* is not reachable, so the reverse proxy for this site is likely misconfigured. Site owner? See https://www.mintlify.com/docs/deploy/reverse-proxy#pages-load-without-styles. Otherwise, let the owner know.');var sent=null;try{sent=sessionStorage.getItem('mint-proxy-status')}catch(e){}if(!c.report||sent)return;try{fetch(c.report,{method:'POST',keepalive:true,headers:{'content-type':'text/plain'},body:JSON.stringify({hostname:location.host,pathname:location.pathname,asset:rest,fallback:b,guard:2})}).then(function(r){if(r.ok)try{sessionStorage.setItem('mint-proxy-status','1')}catch(e){}},function(){})}catch(e){}}function swap(el,url){if(el.tagName==='LINK')return el.setAttribute('href',url);if(!owned(el)||!el.parentNode)return;var n=document.createElement('script');if(el.type)n.type=el.type;if(el.crossOrigin!==null)n.crossOrigin=el.crossOrigin;n.src=url;el.parentNode.replaceChild(n,el)}addEventListener('error',function(e){var el=e.target,attr=el&&el.tagName==='LINK'?'href':el&&el.tagName==='SCRIPT'?'src':null;if(!attr)return;var u=el.getAttribute(attr);if(!u||u.lastIndexOf(P,0)!==0)return;var rest=u.slice(P.length);broken(rest).then(function(yes){if(yes)pick(rest).then(function(b){if(b)swap(el,b+rest);report(b,rest)})})},true)})({"primary":"/_mintlify/assets/","fallbacks":["/mintlify-assets/_next/static/_mintlify/assets/"],"report":"https://anki.mintlify.site/_mintlify/api/proxy-status"})</script><script type="text/javascript">!function(){var b="";
+function a(p){if(p==null)return"/";p=""+p;if(""===p)return"/";return"/"===p.charAt(0)?p:"/"+p}
+function u(p){if(p==null)return p;p=""+p;if(!p||p.charAt(p.length-1)==="/")return p.slice(0,-1);return p}
+function i(p){if(p==null)return p;p=""+p;if(6<=p.length&&p.substring(p.length-6)==="/index")return p.substring(0,p.length-6);if("index"===p)return"";return p}
+var p=(location.pathname||"").split("?")[0].split("#")[0]||"";
+if(b)if(p===b)p="";else if(0===p.indexOf(b+"/"))p=p.substring(b.length);
+p=a(p);p=u(p);p=i(p);p=""===p||"index"===p?"/":a(p);
+document.documentElement.setAttribute("data-current-path",p);
+}();</script><script type="text/javascript">(() => {
+  const isIOS =
+    /iP(hone|ad|od)/.test(navigator.userAgent) ||
+    (/Macintosh/.test(navigator.userAgent) && navigator.maxTouchPoints > 1);
+  if (!isIOS) return;
+  const apply = () => {
+    for (const meta of document.querySelectorAll('meta[name="viewport"]')) {
+      const content = meta.getAttribute('content') || '';
+      if (!content.includes('maximum-scale')) {
+        meta.setAttribute('content', content + ', maximum-scale=1');
+      }
+    }
+  };
+  apply();
+  new MutationObserver(apply).observe(document.head, {
+    childList: true,
+    subtree: true,
+    attributes: true,
+    attributeFilter: ['content'],
+  });
+})();</script><script type="text/javascript">!function(){
+function read(){try{
+var e=performance.getEntriesByType?performance.getEntriesByType("navigation"):[];
+var st=(e[0]&&e[0].serverTiming)||[];
+var g={};
+for(var i=0;i<st.length;i++){var n=st[i].name,d=st[i].description;if(!d)continue;try{d=decodeURIComponent(d)}catch(x){}
+if(n==="country")g.country=d;else if(n==="region")g.region=d;else if(n==="continent")g.continent=d;}
+var w=window;w.mintlify=w.mintlify||{};w.mintlify.geo=g;
+}catch(x){}}
+read();document.addEventListener("DOMContentLoaded",read);
+}();</script><script type="text/javascript">!function(){try{
+var w=window;w.mintlify=w.mintlify||{};
+var q=w.mintlify.__apiPlaygroundInputsQueue;
+if(!Array.isArray(q)){q=[];w.mintlify.__apiPlaygroundInputsQueue=q;}
+w.mintlify.api=w.mintlify.api||{};
+w.mintlify.api.playground=w.mintlify.api.playground||{};
+if(typeof w.mintlify.api.playground.setServerVariables!=="function"){
+w.mintlify.api.playground.setServerVariables=function(v){q.push({type:"set",variables:v});};
+}
+if(typeof w.mintlify.api.playground.clearServerVariables!=="function"){
+w.mintlify.api.playground.clearServerVariables=function(){q.push({type:"clear"});};
+}
+}catch(e){}}();</script><script type="text/javascript">(function(){
+if(typeof CSS==="undefined"||!("registerProperty" in CSS))return;
+if(CSS.supports&&CSS.supports("-webkit-backdrop-filter:none"))return;
+var n=["--scroll-area-overflow-x-start","--scroll-area-overflow-x-end","--scroll-area-overflow-y-start","--scroll-area-overflow-y-end"];
+var d={"syntax":"<length>","inherits":false,"initialValue":"0px"};
+for(var i=0;i<n.length;i++){try{CSS.registerProperty({name:n[i],syntax:d.syntax,inherits:d.inherits,initialValue:d.initialValue})}catch(e){}}
+})();</script><script type="text/javascript">(function genericBannerScriptFn(bannerDismissedKey, attr) {
+	try {
+		const bannerText = document.querySelector("div#banner")?.innerText;
+		if (!!bannerText) {
+			for (let i = 0; i < localStorage.length; i++) {
+				const key = localStorage.key(i);
+				if (!key?.endsWith(bannerDismissedKey)) continue;
+				if (localStorage.getItem(key) !== bannerText) continue;
+				document.documentElement.setAttribute(attr, "hidden");
+				return;
+			}
+			document.documentElement.setAttribute(attr, "visible");
+			return;
+		}
+		for (let i = 0; i < localStorage.length; i++) {
+			const key = localStorage.key(i);
+			if (!key?.endsWith(bannerDismissedKey)) continue;
+			if (!localStorage.getItem(key)) continue;
+			document.documentElement.setAttribute(attr, "hidden");
+			return;
+		}
+		document.documentElement.setAttribute(attr, "visible");
+	} catch (e) {
+		document.documentElement.setAttribute(attr, "hidden");
+	}
+})(
+  "bannerDismissed",
+  "data-banner-state",
+)</script><script data-mint-head>(function(){var d=document.documentElement,p=null;if(!p){try{p=localStorage.getItem("isDarkMode")}catch(e){}if(p==='true')p='dark';else if(p==='false')p='light';if(p!=='light'&&p!=='dark'&&p!=='system')p="system"}var r=p==='system'?(matchMedia("(prefers-color-scheme: dark)").matches?'dark':'light'):p;d.classList.remove(r==='dark'?'light':'dark');d.classList.add(r);d.setAttribute("data-theme-preference",p)})();</script><meta data-mint-head name="application-name" content="Anki Docs"><meta data-mint-head name="generator" content="Mintlify"><link data-mint-head rel="icon" type="image/png" sizes="192x192" href="/mintlify-assets/_mintlify/favicons/anki/kxar50kkuAlF42Oy/_generated/favicon/android-chrome-192x192.png" media="(prefers-color-scheme: light)"><link data-mint-head rel="apple-touch-icon" type="image/png" sizes="180x180" href="/mintlify-assets/_mintlify/favicons/anki/kxar50kkuAlF42Oy/_generated/favicon/apple-touch-icon.png"><link data-mint-head rel="icon" type="image/png" sizes="16x16" href="/mintlify-assets/_mintlify/favicons/anki/kxar50kkuAlF42Oy/_generated/favicon/favicon-16x16.png" media="(prefers-color-scheme: light)"><link data-mint-head rel="icon" type="image/png" sizes="32x32" href="/mintlify-assets/_mintlify/favicons/anki/kxar50kkuAlF42Oy/_generated/favicon/favicon-32x32.png" media="(prefers-color-scheme: light)"><link data-mint-head rel="shortcut icon" type="image/x-icon" href="/mintlify-assets/_mintlify/favicons/anki/kxar50kkuAlF42Oy/_generated/favicon/favicon.ico" media="(prefers-color-scheme: light)"><link data-mint-head rel="icon" type="image/png" sizes="192x192" href="/mintlify-assets/_mintlify/favicons/anki/kxar50kkuAlF42Oy/_generated/favicon-dark/android-chrome-192x192.png" media="(prefers-color-scheme: dark)"><link data-mint-head rel="icon" type="image/png" sizes="16x16" href="/mintlify-assets/_mintlify/favicons/anki/kxar50kkuAlF42Oy/_generated/favicon-dark/favicon-16x16.png" media="(prefers-color-scheme: dark)"><link data-mint-head rel="icon" type="image/png" sizes="32x32" href="/mintlify-assets/_mintlify/favicons/anki/kxar50kkuAlF42Oy/_generated/favicon-dark/favicon-32x32.png" media="(prefers-color-scheme: dark)"><link data-mint-head rel="shortcut icon" type="image/x-icon" href="/mintlify-assets/_mintlify/favicons/anki/kxar50kkuAlF42Oy/_generated/favicon-dark/favicon.ico" media="(prefers-color-scheme: dark)"><meta data-mint-head property="og:title" content="Studying - Anki Docs"><meta data-mint-head property="og:site_name" content="Anki Docs"><meta data-mint-head property="og:url" content="https://docs.ankiweb.net/manual/studying"><meta data-mint-head property="og:type" content="website"><meta data-mint-head property="og:image" content="https://anki.mintlify.site/_mintlify/api/og/v2?division=Desktop+Manual&amp;title=Studying&amp;theme=2650dd725c5bcd88e4c7344c&amp;signature=4c76a0b6cbce548ef21266f9e270156575de6e9e31fa000393b7a65d3a2d5f6e"><meta data-mint-head property="og:image:width" content="1200"><meta data-mint-head property="og:image:height" content="630"><meta data-mint-head name="twitter:card" content="summary_large_image"><meta data-mint-head name="twitter:title" content="Studying - Anki Docs"><meta data-mint-head name="twitter:image" content="https://anki.mintlify.site/_mintlify/api/og/v2?division=Desktop+Manual&amp;title=Studying&amp;theme=2650dd725c5bcd88e4c7344c&amp;signature=4c76a0b6cbce548ef21266f9e270156575de6e9e31fa000393b7a65d3a2d5f6e"><meta data-mint-head name="twitter:image:width" content="1200"><meta data-mint-head name="twitter:image:height" content="630"><meta data-mint-head name="msapplication-config" content="/mintlify-assets/_mintlify/favicons/anki/kxar50kkuAlF42Oy/_generated/favicon/browserconfig.xml"><meta data-mint-head name="apple-mobile-web-app-title" content="Anki Docs"><meta data-mint-head name="msapplication-TileColor" content="#4B94D8"><link data-mint-head rel="canonical" href="https://docs.ankiweb.net/manual/studying"><link data-mint-head rel="alternate" type="application/xml" href="/sitemap.xml"><link data-mint-head rel="alternate" type="text/markdown" href="/manual/studying.md"><link data-mint-head rel="alternate" hreflang="en" href="https://docs.ankiweb.net/manual/studying"><link data-mint-head rel="alternate" hreflang="ar" href="https://docs.ankiweb.net/ar/manual/studying"><link data-mint-head rel="alternate" hreflang="ja" href="https://docs.ankiweb.net/ja/manual/studying"><link data-mint-head rel="alternate" hreflang="x-default" href="https://docs.ankiweb.net/manual/studying"><script data-mint-head type="application/ld+json">{"@context":"https://schema.org","@graph":[{"@type":"Organization","@id":"https://docs.ankiweb.net/#organization","name":"Anki Docs","url":"https://docs.ankiweb.net","logo":{"@type":"ImageObject","url":"https://mintcdn.com/anki/4yLyWj6_UVW-sSDI/media/anki-logo.svg?fit=max&auto=format&n=4yLyWj6_UVW-sSDI&q=85&s=6d1dc6938946ebdf46b57afa43c45a91"}},{"@type":"WebSite","@id":"https://docs.ankiweb.net#website","name":"Anki Docs","url":"https://docs.ankiweb.net","publisher":{"@id":"https://docs.ankiweb.net/#organization"}},{"@type":"WebPage","@id":"https://docs.ankiweb.net/manual/studying#webpage","url":"https://docs.ankiweb.net/manual/studying","name":"Studying","dateModified":"2026-10-09T15:26:59.964Z","isPartOf":{"@id":"https://docs.ankiweb.net#website"},"breadcrumb":{"@id":"https://docs.ankiweb.net/manual/studying#breadcrumb"}},{"@type":"BreadcrumbList","@id":"https://docs.ankiweb.net/manual/studying#breadcrumb","itemListElement":[{"@type":"ListItem","position":1,"name":"Desktop Manual","item":"https://docs.ankiweb.net/manual/intro"},{"@type":"ListItem","position":2,"name":"Studying","item":"https://docs.ankiweb.net/manual/studying"}]},{"@type":["Article","TechArticle"],"@id":"https://docs.ankiweb.net/manual/studying#article","headline":"Studying","name":"Studying","url":"https://docs.ankiweb.net/manual/studying","mainEntityOfPage":{"@id":"https://docs.ankiweb.net/manual/studying#webpage"},"dateModified":"2026-10-09T15:26:59.964Z","publisher":{"@id":"https://docs.ankiweb.net/#organization"},"isPartOf":{"@id":"https://docs.ankiweb.net#website"}}]}</script><script data-mint-head type="application/ld+json">{"@context":"https://schema.org","@type":"WebSite","name":"Anki Docs","publisher":{"@type":"Organization","name":"Anki Docs"},"provider":{"@type":"Organization","name":"Mintlify","url":"https://mintlify.com"}}</script><link rel="preload" as="font" type="font/woff2" crossorigin href="/_mintlify/assets/fonts/google/s/hankengrotesk/v12/ieVn2YZDLWuGJpnzaiwFXS9tYtpd59A.woff2"><style data-mint-fonts>/* cyrillic-ext */
+@font-face {
+  font-family: 'Hanken Grotesk';
+  font-style: italic;
+  font-weight: 400;
+  font-display: swap;
+  src: url(/_mintlify/assets/fonts/google/s/hankengrotesk/v12/ieVl2YZDLWuGJpnzaiwFXS9tYtpY19-7DRs5.woff2) format('woff2');
+  unicode-range: U+0460-052F, U+1C80-1C8A, U+20B4, U+2DE0-2DFF, U+A640-A69F, U+FE2E-FE2F;
+}
+/* vietnamese */
+@font-face {
+  font-family: 'Hanken Grotesk';
+  font-style: italic;
+  font-weight: 400;
+  font-display: swap;
+  src: url(/_mintlify/assets/fonts/google/s/hankengrotesk/v12/ieVl2YZDLWuGJpnzaiwFXS9tYtpY1927DRs5.woff2) format('woff2');
+  unicode-range: U+0102-0103, U+0110-0111, U+0128-0129, U+0168-0169, U+01A0-01A1, U+01AF-01B0, U+0300-0301, U+0303-0304, U+0308-0309, U+0323, U+0329, U+1EA0-1EF9, U+20AB;
+}
+/* latin-ext */
+@font-face {
+  font-family: 'Hanken Grotesk';
+  font-style: italic;
+  font-weight: 400;
+  font-display: swap;
+  src: url(/_mintlify/assets/fonts/google/s/hankengrotesk/v12/ieVl2YZDLWuGJpnzaiwFXS9tYtpY19y7DRs5.woff2) format('woff2');
+  unicode-range: U+0100-02BA, U+02BD-02C5, U+02C7-02CC, U+02CE-02D7, U+02DD-02FF, U+0304, U+0308, U+0329, U+1D00-1DBF, U+1E00-1E9F, U+1EF2-1EFF, U+2020, U+20A0-20AB, U+20AD-20C4, U+2113, U+2C60-2C7F, U+A720-A7FF;
+}
+/* latin */
+@font-face {
+  font-family: 'Hanken Grotesk';
+  font-style: italic;
+  font-weight: 400;
+  font-display: swap;
+  src: url(/_mintlify/assets/fonts/google/s/hankengrotesk/v12/ieVl2YZDLWuGJpnzaiwFXS9tYtpY19K7DQ.woff2) format('woff2');
+  unicode-range: U+0000-00FF, U+0131, U+0152-0153, U+02BB-02BC, U+02C6, U+02DA, U+02DC, U+0304, U+0308, U+0329, U+2000-206F, U+20AC, U+2122, U+2191, U+2193, U+2212, U+2215, U+FEFF, U+FFFD;
+}
+/* cyrillic-ext */
+@font-face {
+  font-family: 'Hanken Grotesk';
+  font-style: italic;
+  font-weight: 500;
+  font-display: swap;
+  src: url(/_mintlify/assets/fonts/google/s/hankengrotesk/v12/ieVl2YZDLWuGJpnzaiwFXS9tYtpY19-7DRs5.woff2) format('woff2');
+  unicode-range: U+0460-052F, U+1C80-1C8A, U+20B4, U+2DE0-2DFF, U+A640-A69F, U+FE2E-FE2F;
+}
+/* vietnamese */
+@font-face {
+  font-family: 'Hanken Grotesk';
+  font-style: italic;
+  font-weight: 500;
+  font-display: swap;
+  src: url(/_mintlify/assets/fonts/google/s/hankengrotesk/v12/ieVl2YZDLWuGJpnzaiwFXS9tYtpY1927DRs5.woff2) format('woff2');
+  unicode-range: U+0102-0103, U+0110-0111, U+0128-0129, U+0168-0169, U+01A0-01A1, U+01AF-01B0, U+0300-0301, U+0303-0304, U+0308-0309, U+0323, U+0329, U+1EA0-1EF9, U+20AB;
+}
+/* latin-ext */
+@font-face {
+  font-family: 'Hanken Grotesk';
+  font-style: italic;
+  font-weight: 500;
+  font-display: swap;
+  src: url(/_mintlify/assets/fonts/google/s/hankengrotesk/v12/ieVl2YZDLWuGJpnzaiwFXS9tYtpY19y7DRs5.woff2) format('woff2');
+  unicode-range: U+0100-02BA, U+02BD-02C5, U+02C7-02CC, U+02CE-02D7, U+02DD-02FF, U+0304, U+0308, U+0329, U+1D00-1DBF, U+1E00-1E9F, U+1EF2-1EFF, U+2020, U+20A0-20AB, U+20AD-20C4, U+2113, U+2C60-2C7F, U+A720-A7FF;
+}
+/* latin */
+@font-face {
+  font-family: 'Hanken Grotesk';
+  font-style: italic;
+  font-weight: 500;
+  font-display: swap;
+  src: url(/_mintlify/assets/fonts/google/s/hankengrotesk/v12/ieVl2YZDLWuGJpnzaiwFXS9tYtpY19K7DQ.woff2) format('woff2');
+  unicode-range: U+0000-00FF, U+0131, U+0152-0153, U+02BB-02BC, U+02C6, U+02DA, U+02DC, U+0304, U+0308, U+0329, U+2000-206F, U+20AC, U+2122, U+2191, U+2193, U+2212, U+2215, U+FEFF, U+FFFD;
+}
+/* cyrillic-ext */
+@font-face {
+  font-family: 'Hanken Grotesk';
+  font-style: italic;
+  font-weight: 600;
+  font-display: swap;
+  src: url(/_mintlify/assets/fonts/google/s/hankengrotesk/v12/ieVl2YZDLWuGJpnzaiwFXS9tYtpY19-7DRs5.woff2) format('woff2');
+  unicode-range: U+0460-052F, U+1C80-1C8A, U+20B4, U+2DE0-2DFF, U+A640-A69F, U+FE2E-FE2F;
+}
+/* vietnamese */
+@font-face {
+  font-family: 'Hanken Grotesk';
+  font-style: italic;
+  font-weight: 600;
+  font-display: swap;
+  src: url(/_mintlify/assets/fonts/google/s/hankengrotesk/v12/ieVl2YZDLWuGJpnzaiwFXS9tYtpY1927DRs5.woff2) format('woff2');
+  unicode-range: U+0102-0103, U+0110-0111, U+0128-0129, U+0168-0169, U+01A0-01A1, U+01AF-01B0, U+0300-0301, U+0303-0304, U+0308-0309, U+0323, U+0329, U+1EA0-1EF9, U+20AB;
+}
+/* latin-ext */
+@font-face {
+  font-family: 'Hanken Grotesk';
+  font-style: italic;
+  font-weight: 600;
+  font-display: swap;
+  src: url(/_mintlify/assets/fonts/google/s/hankengrotesk/v12/ieVl2YZDLWuGJpnzaiwFXS9tYtpY19y7DRs5.woff2) format('woff2');
+  unicode-range: U+0100-02BA, U+02BD-02C5, U+02C7-02CC, U+02CE-02D7, U+02DD-02FF, U+0304, U+0308, U+0329, U+1D00-1DBF, U+1E00-1E9F, U+1EF2-1EFF, U+2020, U+20A0-20AB, U+20AD-20C4, U+2113, U+2C60-2C7F, U+A720-A7FF;
+}
+/* latin */
+@font-face {
+  font-family: 'Hanken Grotesk';
+  font-style: italic;
+  font-weight: 600;
+  font-display: swap;
+  src: url(/_mintlify/assets/fonts/google/s/hankengrotesk/v12/ieVl2YZDLWuGJpnzaiwFXS9tYtpY19K7DQ.woff2) format('woff2');
+  unicode-range: U+0000-00FF, U+0131, U+0152-0153, U+02BB-02BC, U+02C6, U+02DA, U+02DC, U+0304, U+0308, U+0329, U+2000-206F, U+20AC, U+2122, U+2191, U+2193, U+2212, U+2215, U+FEFF, U+FFFD;
+}
+/* cyrillic-ext */
+@font-face {
+  font-family: 'Hanken Grotesk';
+  font-style: italic;
+  font-weight: 700;
+  font-display: swap;
+  src: url(/_mintlify/assets/fonts/google/s/hankengrotesk/v12/ieVl2YZDLWuGJpnzaiwFXS9tYtpY19-7DRs5.woff2) format('woff2');
+  unicode-range: U+0460-052F, U+1C80-1C8A, U+20B4, U+2DE0-2DFF, U+A640-A69F, U+FE2E-FE2F;
+}
+/* vietnamese */
+@font-face {
+  font-family: 'Hanken Grotesk';
+  font-style: italic;
+  font-weight: 700;
+  font-display: swap;
+  src: url(/_mintlify/assets/fonts/google/s/hankengrotesk/v12/ieVl2YZDLWuGJpnzaiwFXS9tYtpY1927DRs5.woff2) format('woff2');
+  unicode-range: U+0102-0103, U+0110-0111, U+0128-0129, U+0168-0169, U+01A0-01A1, U+01AF-01B0, U+0300-0301, U+0303-0304, U+0308-0309, U+0323, U+0329, U+1EA0-1EF9, U+20AB;
+}
+/* latin-ext */
+@font-face {
+  font-family: 'Hanken Grotesk';
+  font-style: italic;
+  font-weight: 700;
+  font-display: swap;
+  src: url(/_mintlify/assets/fonts/google/s/hankengrotesk/v12/ieVl2YZDLWuGJpnzaiwFXS9tYtpY19y7DRs5.woff2) format('woff2');
+  unicode-range: U+0100-02BA, U+02BD-02C5, U+02C7-02CC, U+02CE-02D7, U+02DD-02FF, U+0304, U+0308, U+0329, U+1D00-1DBF, U+1E00-1E9F, U+1EF2-1EFF, U+2020, U+20A0-20AB, U+20AD-20C4, U+2113, U+2C60-2C7F, U+A720-A7FF;
+}
+/* latin */
+@font-face {
+  font-family: 'Hanken Grotesk';
+  font-style: italic;
+  font-weight: 700;
+  font-display: swap;
+  src: url(/_mintlify/assets/fonts/google/s/hankengrotesk/v12/ieVl2YZDLWuGJpnzaiwFXS9tYtpY19K7DQ.woff2) format('woff2');
+  unicode-range: U+0000-00FF, U+0131, U+0152-0153, U+02BB-02BC, U+02C6, U+02DA, U+02DC, U+0304, U+0308, U+0329, U+2000-206F, U+20AC, U+2122, U+2191, U+2193, U+2212, U+2215, U+FEFF, U+FFFD;
+}
+/* cyrillic-ext */
+@font-face {
+  font-family: 'Hanken Grotesk';
+  font-style: italic;
+  font-weight: 800;
+  font-display: swap;
+  src: url(/_mintlify/assets/fonts/google/s/hankengrotesk/v12/ieVl2YZDLWuGJpnzaiwFXS9tYtpY19-7DRs5.woff2) format('woff2');
+  unicode-range: U+0460-052F, U+1C80-1C8A, U+20B4, U+2DE0-2DFF, U+A640-A69F, U+FE2E-FE2F;
+}
+/* vietnamese */
+@font-face {
+  font-family: 'Hanken Grotesk';
+  font-style: italic;
+  font-weight: 800;
+  font-display: swap;
+  src: url(/_mintlify/assets/fonts/google/s/hankengrotesk/v12/ieVl2YZDLWuGJpnzaiwFXS9tYtpY1927DRs5.woff2) format('woff2');
+  unicode-range: U+0102-0103, U+0110-0111, U+0128-0129, U+0168-0169, U+01A0-01A1, U+01AF-01B0, U+0300-0301, U+0303-0304, U+0308-0309, U+0323, U+0329, U+1EA0-1EF9, U+20AB;
+}
+/* latin-ext */
+@font-face {
+  font-family: 'Hanken Grotesk';
+  font-style: italic;
+  font-weight: 800;
+  font-display: swap;
+  src: url(/_mintlify/assets/fonts/google/s/hankengrotesk/v12/ieVl2YZDLWuGJpnzaiwFXS9tYtpY19y7DRs5.woff2) format('woff2');
+  unicode-range: U+0100-02BA, U+02BD-02C5, U+02C7-02CC, U+02CE-02D7, U+02DD-02FF, U+0304, U+0308, U+0329, U+1D00-1DBF, U+1E00-1E9F, U+1EF2-1EFF, U+2020, U+20A0-20AB, U+20AD-20C4, U+2113, U+2C60-2C7F, U+A720-A7FF;
+}
+/* latin */
+@font-face {
+  font-family: 'Hanken Grotesk';
+  font-style: italic;
+  font-weight: 800;
+  font-display: swap;
+  src: url(/_mintlify/assets/fonts/google/s/hankengrotesk/v12/ieVl2YZDLWuGJpnzaiwFXS9tYtpY19K7DQ.woff2) format('woff2');
+  unicode-range: U+0000-00FF, U+0131, U+0152-0153, U+02BB-02BC, U+02C6, U+02DA, U+02DC, U+0304, U+0308, U+0329, U+2000-206F, U+20AC, U+2122, U+2191, U+2193, U+2212, U+2215, U+FEFF, U+FFFD;
+}
+/* cyrillic-ext */
+@font-face {
+  font-family: 'Hanken Grotesk';
+  font-style: normal;
+  font-weight: 400;
+  font-display: swap;
+  src: url(/_mintlify/assets/fonts/google/s/hankengrotesk/v12/ieVn2YZDLWuGJpnzaiwFXS9tYtpQ59CjCQ.woff2) format('woff2');
+  unicode-range: U+0460-052F, U+1C80-1C8A, U+20B4, U+2DE0-2DFF, U+A640-A69F, U+FE2E-FE2F;
+}
+/* vietnamese */
+@font-face {
+  font-family: 'Hanken Grotesk';
+  font-style: normal;
+  font-weight: 400;
+  font-display: swap;
+  src: url(/_mintlify/assets/fonts/google/s/hankengrotesk/v12/ieVn2YZDLWuGJpnzaiwFXS9tYtpS59CjCQ.woff2) format('woff2');
+  unicode-range: U+0102-0103, U+0110-0111, U+0128-0129, U+0168-0169, U+01A0-01A1, U+01AF-01B0, U+0300-0301, U+0303-0304, U+0308-0309, U+0323, U+0329, U+1EA0-1EF9, U+20AB;
+}
+/* latin-ext */
+@font-face {
+  font-family: 'Hanken Grotesk';
+  font-style: normal;
+  font-weight: 400;
+  font-display: swap;
+  src: url(/_mintlify/assets/fonts/google/s/hankengrotesk/v12/ieVn2YZDLWuGJpnzaiwFXS9tYtpT59CjCQ.woff2) format('woff2');
+  unicode-range: U+0100-02BA, U+02BD-02C5, U+02C7-02CC, U+02CE-02D7, U+02DD-02FF, U+0304, U+0308, U+0329, U+1D00-1DBF, U+1E00-1E9F, U+1EF2-1EFF, U+2020, U+20A0-20AB, U+20AD-20C4, U+2113, U+2C60-2C7F, U+A720-A7FF;
+}
+/* latin */
+@font-face {
+  font-family: 'Hanken Grotesk';
+  font-style: normal;
+  font-weight: 400;
+  font-display: swap;
+  src: url(/_mintlify/assets/fonts/google/s/hankengrotesk/v12/ieVn2YZDLWuGJpnzaiwFXS9tYtpd59A.woff2) format('woff2');
+  unicode-range: U+0000-00FF, U+0131, U+0152-0153, U+02BB-02BC, U+02C6, U+02DA, U+02DC, U+0304, U+0308, U+0329, U+2000-206F, U+20AC, U+2122, U+2191, U+2193, U+2212, U+2215, U+FEFF, U+FFFD;
+}
+/* cyrillic-ext */
+@font-face {
+  font-family: 'Hanken Grotesk';
+  font-style: normal;
+  font-weight: 500;
+  font-display: swap;
+  src: url(/_mintlify/assets/fonts/google/s/hankengrotesk/v12/ieVn2YZDLWuGJpnzaiwFXS9tYtpQ59CjCQ.woff2) format('woff2');
+  unicode-range: U+0460-052F, U+1C80-1C8A, U+20B4, U+2DE0-2DFF, U+A640-A69F, U+FE2E-FE2F;
+}
+/* vietnamese */
+@font-face {
+  font-family: 'Hanken Grotesk';
+  font-style: normal;
+  font-weight: 500;
+  font-display: swap;
+  src: url(/_mintlify/assets/fonts/google/s/hankengrotesk/v12/ieVn2YZDLWuGJpnzaiwFXS9tYtpS59CjCQ.woff2) format('woff2');
+  unicode-range: U+0102-0103, U+0110-0111, U+0128-0129, U+0168-0169, U+01A0-01A1, U+01AF-01B0, U+0300-0301, U+0303-0304, U+0308-0309, U+0323, U+0329, U+1EA0-1EF9, U+20AB;
+}
+/* latin-ext */
+@font-face {
+  font-family: 'Hanken Grotesk';
+  font-style: normal;
+  font-weight: 500;
+  font-display: swap;
+  src: url(/_mintlify/assets/fonts/google/s/hankengrotesk/v12/ieVn2YZDLWuGJpnzaiwFXS9tYtpT59CjCQ.woff2) format('woff2');
+  unicode-range: U+0100-02BA, U+02BD-02C5, U+02C7-02CC, U+02CE-02D7, U+02DD-02FF, U+0304, U+0308, U+0329, U+1D00-1DBF, U+1E00-1E9F, U+1EF2-1EFF, U+2020, U+20A0-20AB, U+20AD-20C4, U+2113, U+2C60-2C7F, U+A720-A7FF;
+}
+/* latin */
+@font-face {
+  font-family: 'Hanken Grotesk';
+  font-style: normal;
+  font-weight: 500;
+  font-display: swap;
+  src: url(/_mintlify/assets/fonts/google/s/hankengrotesk/v12/ieVn2YZDLWuGJpnzaiwFXS9tYtpd59A.woff2) format('woff2');
+  unicode-range: U+0000-00FF, U+0131, U+0152-0153, U+02BB-02BC, U+02C6, U+02DA, U+02DC, U+0304, U+0308, U+0329, U+2000-206F, U+20AC, U+2122, U+2191, U+2193, U+2212, U+2215, U+FEFF, U+FFFD;
+}
+/* cyrillic-ext */
+@font-face {
+  font-family: 'Hanken Grotesk';
+  font-style: normal;
+  font-weight: 600;
+  font-display: swap;
+  src: url(/_mintlify/assets/fonts/google/s/hankengrotesk/v12/ieVn2YZDLWuGJpnzaiwFXS9tYtpQ59CjCQ.woff2) format('woff2');
+  unicode-range: U+0460-052F, U+1C80-1C8A, U+20B4, U+2DE0-2DFF, U+A640-A69F, U+FE2E-FE2F;
+}
+/* vietnamese */
+@font-face {
+  font-family: 'Hanken Grotesk';
+  font-style: normal;
+  font-weight: 600;
+  font-display: swap;
+  src: url(/_mintlify/assets/fonts/google/s/hankengrotesk/v12/ieVn2YZDLWuGJpnzaiwFXS9tYtpS59CjCQ.woff2) format('woff2');
+  unicode-range: U+0102-0103, U+0110-0111, U+0128-0129, U+0168-0169, U+01A0-01A1, U+01AF-01B0, U+0300-0301, U+0303-0304, U+0308-0309, U+0323, U+0329, U+1EA0-1EF9, U+20AB;
+}
+/* latin-ext */
+@font-face {
+  font-family: 'Hanken Grotesk';
+  font-style: normal;
+  font-weight: 600;
+  font-display: swap;
+  src: url(/_mintlify/assets/fonts/google/s/hankengrotesk/v12/ieVn2YZDLWuGJpnzaiwFXS9tYtpT59CjCQ.woff2) format('woff2');
+  unicode-range: U+0100-02BA, U+02BD-02C5, U+02C7-02CC, U+02CE-02D7, U+02DD-02FF, U+0304, U+0308, U+0329, U+1D00-1DBF, U+1E00-1E9F, U+1EF2-1EFF, U+2020, U+20A0-20AB, U+20AD-20C4, U+2113, U+2C60-2C7F, U+A720-A7FF;
+}
+/* latin */
+@font-face {
+  font-family: 'Hanken Grotesk';
+  font-style: normal;
+  font-weight: 600;
+  font-display: swap;
+  src: url(/_mintlify/assets/fonts/google/s/hankengrotesk/v12/ieVn2YZDLWuGJpnzaiwFXS9tYtpd59A.woff2) format('woff2');
+  unicode-range: U+0000-00FF, U+0131, U+0152-0153, U+02BB-02BC, U+02C6, U+02DA, U+02DC, U+0304, U+0308, U+0329, U+2000-206F, U+20AC, U+2122, U+2191, U+2193, U+2212, U+2215, U+FEFF, U+FFFD;
+}
+/* cyrillic-ext */
+@font-face {
+  font-family: 'Hanken Grotesk';
+  font-style: normal;
+  font-weight: 700;
+  font-display: swap;
+  src: url(/_mintlify/assets/fonts/google/s/hankengrotesk/v12/ieVn2YZDLWuGJpnzaiwFXS9tYtpQ59CjCQ.woff2) format('woff2');
+  unicode-range: U+0460-052F, U+1C80-1C8A, U+20B4, U+2DE0-2DFF, U+A640-A69F, U+FE2E-FE2F;
+}
+/* vietnamese */
+@font-face {
+  font-family: 'Hanken Grotesk';
+  font-style: normal;
+  font-weight: 700;
+  font-display: swap;
+  src: url(/_mintlify/assets/fonts/google/s/hankengrotesk/v12/ieVn2YZDLWuGJpnzaiwFXS9tYtpS59CjCQ.woff2) format('woff2');
+  unicode-range: U+0102-0103, U+0110-0111, U+0128-0129, U+0168-0169, U+01A0-01A1, U+01AF-01B0, U+0300-0301, U+0303-0304, U+0308-0309, U+0323, U+0329, U+1EA0-1EF9, U+20AB;
+}
+/* latin-ext */
+@font-face {
+  font-family: 'Hanken Grotesk';
+  font-style: normal;
+  font-weight: 700;
+  font-display: swap;
+  src: url(/_mintlify/assets/fonts/google/s/hankengrotesk/v12/ieVn2YZDLWuGJpnzaiwFXS9tYtpT59CjCQ.woff2) format('woff2');
+  unicode-range: U+0100-02BA, U+02BD-02C5, U+02C7-02CC, U+02CE-02D7, U+02DD-02FF, U+0304, U+0308, U+0329, U+1D00-1DBF, U+1E00-1E9F, U+1EF2-1EFF, U+2020, U+20A0-20AB, U+20AD-20C4, U+2113, U+2C60-2C7F, U+A720-A7FF;
+}
+/* latin */
+@font-face {
+  font-family: 'Hanken Grotesk';
+  font-style: normal;
+  font-weight: 700;
+  font-display: swap;
+  src: url(/_mintlify/assets/fonts/google/s/hankengrotesk/v12/ieVn2YZDLWuGJpnzaiwFXS9tYtpd59A.woff2) format('woff2');
+  unicode-range: U+0000-00FF, U+0131, U+0152-0153, U+02BB-02BC, U+02C6, U+02DA, U+02DC, U+0304, U+0308, U+0329, U+2000-206F, U+20AC, U+2122, U+2191, U+2193, U+2212, U+2215, U+FEFF, U+FFFD;
+}
+/* cyrillic-ext */
+@font-face {
+  font-family: 'Hanken Grotesk';
+  font-style: normal;
+  font-weight: 800;
+  font-display: swap;
+  src: url(/_mintlify/assets/fonts/google/s/hankengrotesk/v12/ieVn2YZDLWuGJpnzaiwFXS9tYtpQ59CjCQ.woff2) format('woff2');
+  unicode-range: U+0460-052F, U+1C80-1C8A, U+20B4, U+2DE0-2DFF, U+A640-A69F, U+FE2E-FE2F;
+}
+/* vietnamese */
+@font-face {
+  font-family: 'Hanken Grotesk';
+  font-style: normal;
+  font-weight: 800;
+  font-display: swap;
+  src: url(/_mintlify/assets/fonts/google/s/hankengrotesk/v12/ieVn2YZDLWuGJpnzaiwFXS9tYtpS59CjCQ.woff2) format('woff2');
+  unicode-range: U+0102-0103, U+0110-0111, U+0128-0129, U+0168-0169, U+01A0-01A1, U+01AF-01B0, U+0300-0301, U+0303-0304, U+0308-0309, U+0323, U+0329, U+1EA0-1EF9, U+20AB;
+}
+/* latin-ext */
+@font-face {
+  font-family: 'Hanken Grotesk';
+  font-style: normal;
+  font-weight: 800;
+  font-display: swap;
+  src: url(/_mintlify/assets/fonts/google/s/hankengrotesk/v12/ieVn2YZDLWuGJpnzaiwFXS9tYtpT59CjCQ.woff2) format('woff2');
+  unicode-range: U+0100-02BA, U+02BD-02C5, U+02C7-02CC, U+02CE-02D7, U+02DD-02FF, U+0304, U+0308, U+0329, U+1D00-1DBF, U+1E00-1E9F, U+1EF2-1EFF, U+2020, U+20A0-20AB, U+20AD-20C4, U+2113, U+2C60-2C7F, U+A720-A7FF;
+}
+/* latin */
+@font-face {
+  font-family: 'Hanken Grotesk';
+  font-style: normal;
+  font-weight: 800;
+  font-display: swap;
+  src: url(/_mintlify/assets/fonts/google/s/hankengrotesk/v12/ieVn2YZDLWuGJpnzaiwFXS9tYtpd59A.woff2) format('woff2');
+  unicode-range: U+0000-00FF, U+0131, U+0152-0153, U+02BB-02BC, U+02C6, U+02DA, U+02DC, U+0304, U+0308, U+0329, U+2000-206F, U+20AC, U+2122, U+2191, U+2193, U+2212, U+2215, U+FEFF, U+FFFD;
+}
+</style><link rel="modulepreload" fetchpriority="low" href="/_mintlify/assets/index-CvljiHZq.js?dpl=dpl_DsoxmcsWcywEZXU4d3uv7PgK5sod"><link rel="modulepreload" fetchpriority="low" href="/_mintlify/assets/rolldown-runtime-Bjp52BOI.js?dpl=dpl_DsoxmcsWcywEZXU4d3uv7PgK5sod"><link rel="modulepreload" fetchpriority="low" href="/_mintlify/assets/initial-vendor-Dq8AJd8T.js?dpl=dpl_DsoxmcsWcywEZXU4d3uv7PgK5sod"><link rel="modulepreload" fetchpriority="low" href="/_mintlify/assets/zoom-image-lightbox-BIumaWD5.js?dpl=dpl_DsoxmcsWcywEZXU4d3uv7PgK5sod"><link rel="modulepreload" fetchpriority="low" href="/_mintlify/assets/lightbox-item-C3LVAAxY.js?dpl=dpl_DsoxmcsWcywEZXU4d3uv7PgK5sod"><link rel="modulepreload" fetchpriority="low" href="/_mintlify/assets/lightbox-data-attributes-DZaKYR4C.js?dpl=dpl_DsoxmcsWcywEZXU4d3uv7PgK5sod"><link rel="modulepreload" fetchpriority="low" href="/_mintlify/assets/lightbox-handle-r17bVUz3.js?dpl=dpl_DsoxmcsWcywEZXU4d3uv7PgK5sod"><link rel="modulepreload" fetchpriority="low" href="/_mintlify/assets/lightbox-style-sheets-DA37BuWF.js?dpl=dpl_DsoxmcsWcywEZXU4d3uv7PgK5sod"><link rel="modulepreload" fetchpriority="low" href="/_mintlify/assets/lightbox-css-vars-DTPUijJw.js?dpl=dpl_DsoxmcsWcywEZXU4d3uv7PgK5sod"><link rel="preload" as="script" fetchpriority="low" href="/_mintlify/custom/anki/77981acb4281d76b/rtl.js">
+    <style>@font-face{font-family:Inter;font-style:normal;font-weight:100 900;font-display:swap;src:url(/_mintlify/assets/fonts/inter/Inter-latin.woff2)format("woff2");unicode-range:U+??,U+131,U+152-153,U+2BB-2BC,U+2C6,U+2DA,U+2DC,U+304,U+308,U+329,U+2000-206F,U+20AC,U+2122,U+2191,U+2193,U+2212,U+2215,U+FEFF,U+FFFD}@font-face{font-family:Inter;font-style:normal;font-weight:100 900;font-display:swap;src:url(/_mintlify/assets/fonts/inter/Inter-latin-ext.woff2)format("woff2");unicode-range:U+100-2BA,U+2BD-2C5,U+2C7-2CC,U+2CE-2D7,U+2DD-2FF,U+304,U+308,U+329,U+1D00-1DBF,U+1E00-1E9F,U+1EF2-1EFF,U+2020,U+20A0-20AB,U+20AD-20C0,U+2113,U+2C60-2C7F,U+A720-A7FF}@font-face{font-family:Inter;font-style:normal;font-weight:100 900;font-display:swap;src:url(/_mintlify/assets/fonts/inter/Inter-vietnamese.woff2)format("woff2");unicode-range:U+102-103,U+110-111,U+128-129,U+168-169,U+1A0-1A1,U+1AF-1B0,U+300-301,U+303-304,U+308-309,U+323,U+329,U+1EA0-1EF9,U+20AB}@font-face{font-family:Inter;font-style:normal;font-weight:100 900;font-display:swap;src:url(/_mintlify/assets/fonts/inter/Inter-cyrillic.woff2)format("woff2");unicode-range:U+301,U+400-45F,U+490-491,U+4B0-4B1,U+2116}@font-face{font-family:Inter;font-style:normal;font-weight:100 900;font-display:swap;src:url(/_mintlify/assets/fonts/inter/Inter-cyrillic-ext.woff2)format("woff2");unicode-range:U+460-52F,U+1C80-1C8A,U+20B4,U+2DE0-2DFF,U+A640-A69F,U+FE2E-FE2F}@font-face{font-family:Inter;font-style:normal;font-weight:100 900;font-display:swap;src:url(/_mintlify/assets/fonts/inter/Inter-greek.woff2)format("woff2");unicode-range:U+370-377,U+37A-37F,U+384-38A,U+38C,U+38E-3A1,U+3A3-3FF}@font-face{font-family:Inter;font-style:normal;font-weight:100 900;font-display:swap;src:url(/_mintlify/assets/fonts/inter/Inter-greek-ext.woff2)format("woff2");unicode-range:U+1F??}@font-face{font-family:Paper Mono;src:url(/_mintlify/assets/fonts/PaperMono-Variable.woff2)format("woff2");font-weight:100 800;font-display:swap}:root{--font-inter:"Inter";--font-paper-mono:"Paper Mono", ui-monospace, SFMono-Regular, Menlo, Monaco, Consolas, "Liberation Mono", "Courier New", monospace}@font-face{font-family:Inter;font-style:italic;font-weight:100 900;font-display:swap;src:url(/_mintlify/assets/fonts/inter/Inter-italic-cyrillic-ext.woff2)format("woff2");unicode-range:U+460-52F,U+1C80-1C8A,U+20B4,U+2DE0-2DFF,U+A640-A69F,U+FE2E-FE2F}@font-face{font-family:Inter;font-style:italic;font-weight:100 900;font-display:swap;src:url(/_mintlify/assets/fonts/inter/Inter-italic-cyrillic.woff2)format("woff2");unicode-range:U+301,U+400-45F,U+490-491,U+4B0-4B1,U+2116}@font-face{font-family:Inter;font-style:italic;font-weight:100 900;font-display:swap;src:url(/_mintlify/assets/fonts/inter/Inter-italic-greek-ext.woff2)format("woff2");unicode-range:U+1F??}@font-face{font-family:Inter;font-style:italic;font-weight:100 900;font-display:swap;src:url(/_mintlify/assets/fonts/inter/Inter-italic-greek.woff2)format("woff2");unicode-range:U+370-377,U+37A-37F,U+384-38A,U+38C,U+38E-3A1,U+3A3-3FF}@font-face{font-family:Inter;font-style:italic;font-weight:100 900;font-display:swap;src:url(/_mintlify/assets/fonts/inter/Inter-italic-vietnamese.woff2)format("woff2");unicode-range:U+102-103,U+110-111,U+128-129,U+168-169,U+1A0-1A1,U+1AF-1B0,U+300-301,U+303-304,U+308-309,U+323,U+329,U+1EA0-1EF9,U+20AB}@font-face{font-family:Inter;font-style:italic;font-weight:100 900;font-display:swap;src:url(/_mintlify/assets/fonts/inter/Inter-italic-latin-ext.woff2)format("woff2");unicode-range:U+100-2BA,U+2BD-2C5,U+2C7-2CC,U+2CE-2D7,U+2DD-2FF,U+304,U+308,U+329,U+1D00-1DBF,U+1E00-1E9F,U+1EF2-1EFF,U+2020,U+20A0-20AB,U+20AD-20C0,U+2113,U+2C60-2C7F,U+A720-A7FF}@font-face{font-family:Inter;font-style:italic;font-weight:100 900;font-display:swap;src:url(/_mintlify/assets/fonts/inter/Inter-italic-latin.woff2)format("woff2");unicode-range:U+??,U+131,U+152-153,U+2BB-2BC,U+2C6,U+2DA,U+2DC,U+304,U+308,U+329,U+2000-206F,U+20AC,U+2122,U+2191,U+2193,U+2212,U+2215,U+FEFF,U+FFFD}</style>
+    <style data-mint-fonts>:root {
+  --font-family-headings-custom: "Hanken Grotesk", -apple-system, BlinkMacSystemFont, "Segoe UI", system-ui, sans-serif;
+  
+  --font-family-body-custom: "Hanken Grotesk", -apple-system, BlinkMacSystemFont, "Segoe UI", system-ui, sans-serif;
+  
+  
+}</style>
+    <script>
+      window.process = window.process || { env: {} };
+    </script>
+    <script id="mint-entry">(function(){var ran=false;function run(){if(ran)return;ran=true;var s=document.createElement('script');s.type='module';s.crossOrigin='';s.fetchPriority='low';s.src=(globalThis.__mintAssets||"/_mintlify/assets/")+"index-CvljiHZq.js?dpl=dpl_DsoxmcsWcywEZXU4d3uv7PgK5sod";document.head.appendChild(s)}function arm(){if(document.visibilityState==='hidden')return run();requestAnimationFrame(run);document.addEventListener('visibilitychange',run,{once:true});setTimeout(run,5000)}if(document.readyState==='loading')document.addEventListener('DOMContentLoaded',arm,{once:true});else arm()})()</script>
+    <link rel="stylesheet" crossorigin href="/_mintlify/assets/index-BlN1nVN5.css?dpl=dpl_DsoxmcsWcywEZXU4d3uv7PgK5sod">
+  </head>
+  <body class="antialiased">
+    <svg aria-hidden="true" style="position:absolute;width:0;height:0;overflow:hidden"><symbol id="mi-mint-1-ChevronRight" overflow="visible"><svg xmlns="http://www.w3.org/2000/svg" width="100%" height="100%" viewBox="0 0 18 18" fill="none" stroke="currentColor" stroke-width="inherit" stroke-linecap="round" stroke-linejoin="round" style="overflow:visible"><path d="M6.5 2.75L12.75 9L6.5 15.25" stroke="currentColor"></path></svg></symbol><symbol id="mi-mint-1-Search" overflow="visible"><svg xmlns="http://www.w3.org/2000/svg" width="100%" height="100%" viewBox="0 0 18 18" fill="none" stroke="currentColor" stroke-width="inherit" stroke-linecap="round" stroke-linejoin="round" style="overflow:visible"><path d="M15.25 15.25L11.285 11.285" stroke="currentColor"></path><path d="M7.75 12.75C10.5114 12.75 12.75 10.5114 12.75 7.75C12.75 4.98858 10.5114 2.75 7.75 2.75C4.98858 2.75 2.75 4.98858 2.75 7.75C2.75 10.5114 4.98858 12.75 7.75 12.75Z" stroke="currentColor"></path></svg></symbol><symbol id="mi-mint-1-ThemeSystem" overflow="visible"><svg xmlns="http://www.w3.org/2000/svg" width="100%" height="100%" viewBox="0 0 18 18" fill="none" stroke="currentColor" stroke-width="inherit" stroke-linecap="round" stroke-linejoin="round" style="overflow:visible"><path d="M4.5 15.5L9 14.5L13.5 15.5" stroke="currentColor"></path><path d="M9 11.75V14.5" stroke="currentColor"></path><path d="M14.25 2.75H3.75C2.64543 2.75 1.75 3.64543 1.75 4.75V9.75C1.75 10.8546 2.64543 11.75 3.75 11.75H14.25C15.3546 11.75 16.25 10.8546 16.25 9.75V4.75C16.25 3.64543 15.3546 2.75 14.25 2.75Z" stroke="currentColor"></path></svg></symbol><symbol id="mi-mint-1-ThemeLight" overflow="visible"><svg xmlns="http://www.w3.org/2000/svg" width="100%" height="100%" viewBox="0 0 18 18" fill="none" stroke="currentColor" stroke-width="inherit" stroke-linecap="round" stroke-linejoin="round" style="overflow:visible"><path d="M9 1.25V2.25" stroke="currentColor"></path><path d="M14.48 3.52002L13.773 4.22702" stroke="currentColor"></path><path d="M16.75 9H15.75" stroke="currentColor"></path><path d="M14.48 14.4799L13.773 13.7729" stroke="currentColor"></path><path d="M9 16.75V15.75" stroke="currentColor"></path><path d="M3.52 14.4799L4.227 13.7729" stroke="currentColor"></path><path d="M1.25 9H2.25" stroke="currentColor"></path><path d="M3.52 3.52002L4.227 4.22702" stroke="currentColor"></path><path d="M9 13.25C11.3472 13.25 13.25 11.3472 13.25 9C13.25 6.65279 11.3472 4.75 9 4.75C6.65279 4.75 4.75 6.65279 4.75 9C4.75 11.3472 6.65279 13.25 9 13.25Z" stroke="currentColor"></path></svg></symbol><symbol id="mi-mint-1-ThemeDark" overflow="visible"><svg xmlns="http://www.w3.org/2000/svg" width="100%" height="100%" viewBox="0 0 18 18" fill="none" stroke="currentColor" stroke-width="inherit" stroke-linecap="round" stroke-linejoin="round" style="overflow:visible"><path d="M13 11.75C9.548 11.75 6.75 8.95201 6.75 5.50001C6.75 4.14801 7.183 2.90101 7.912 1.87801C4.548 2.50601 2 5.45301 2 9.00001C2 13.004 5.246 16.25 9.25 16.25C12.622 16.25 15.448 13.944 16.259 10.826C15.309 11.409 14.196 11.75 13 11.75Z" stroke="currentColor"></path></svg></symbol><symbol id="mi-mint-1-Menu" overflow="visible"><svg xmlns="http://www.w3.org/2000/svg" width="100%" height="100%" viewBox="0 0 18 18" fill="none" stroke="currentColor" stroke-width="inherit" stroke-linecap="round" stroke-linejoin="round" style="overflow:visible"><path d="M2.25 9H15.75" stroke="currentColor"></path><path d="M2.25 3.75H15.75" stroke="currentColor"></path><path d="M2.25 14.25H15.75" stroke="currentColor"></path></svg></symbol><symbol id="mi-mint-1-TableOfContents" overflow="visible"><svg xmlns="http://www.w3.org/2000/svg" width="100%" height="100%" viewBox="0 0 18 18" fill="none" stroke="currentColor" stroke-width="inherit" stroke-linecap="round" stroke-linejoin="round" style="overflow:visible"><path d="M2.75 14.25H15.25" stroke="currentColor"></path><path d="M2.75 3.75H15.25" stroke="currentColor"></path><path d="M2.75 9H8.25" stroke="currentColor"></path></svg></symbol><symbol id="mi-mint-1-Expand" overflow="visible"><svg xmlns="http://www.w3.org/2000/svg" width="100%" height="100%" viewBox="0 0 18 18" fill="none" stroke="currentColor" stroke-width="inherit" stroke-linecap="round" stroke-linejoin="round" style="overflow:visible"><path d="M10.75 2.75H15.25V7.25" stroke="currentColor"></path><path d="M15.25 2.75L10.75 7.25" stroke="currentColor"></path><path d="M2.75 10.75V15.25H7.25" stroke="currentColor"></path><path d="M2.75 15.25L7.25 10.75" stroke="currentColor"></path></svg></symbol><symbol id="mi-mint-1-ThumbsUp" overflow="visible"><svg xmlns="http://www.w3.org/2000/svg" width="100%" height="100%" viewBox="0 0 18 18" fill="none" stroke="currentColor" stroke-width="inherit" stroke-linecap="round" stroke-linejoin="round" style="overflow:visible"><path d="M5.25 7.494C5.25 7.014 5.423 6.55 5.736 6.187L10 1.25C10.854 1.677 11.25 2.678 10.92 3.574L9.75 6.75H14.152C15.465 6.75 16.421 7.993 16.085 9.262L14.894 13.762C14.662 14.639 13.868 15.25 12.961 15.25H7.25C6.145 15.25 5.25 14.355 5.25 13.25" stroke="currentColor"></path><path d="M4.25 6.75H2.75C2.19772 6.75 1.75 7.19772 1.75 7.75V14.25C1.75 14.8023 2.19772 15.25 2.75 15.25H4.25C4.80228 15.25 5.25 14.8023 5.25 14.25V7.75C5.25 7.19772 4.80228 6.75 4.25 6.75Z" stroke="currentColor"></path></svg></symbol><symbol id="mi-mint-1-ThumbsDown" overflow="visible"><svg xmlns="http://www.w3.org/2000/svg" width="100%" height="100%" viewBox="0 0 18 18" fill="none" stroke="currentColor" stroke-width="inherit" stroke-linecap="round" stroke-linejoin="round" style="overflow:visible"><path d="M5.25 10.506C5.25 10.986 5.423 11.45 5.736 11.813L10 16.75C10.854 16.323 11.25 15.322 10.92 14.426L9.75 11.25H14.152C15.465 11.25 16.421 10.007 16.085 8.738L14.894 4.238C14.662 3.361 13.868 2.75 12.961 2.75H7.25C6.145 2.75 5.25 3.645 5.25 4.75" stroke="currentColor"></path><path d="M4.25 2.75H2.75C2.19772 2.75 1.75 3.19772 1.75 3.75V10.25C1.75 10.8023 2.19772 11.25 2.75 11.25H4.25C4.80228 11.25 5.25 10.8023 5.25 10.25V3.75C5.25 3.19772 4.80228 2.75 4.25 2.75Z" stroke="currentColor"></path></svg></symbol><symbol id="mi-mint-1-Send" overflow="visible"><svg xmlns="http://www.w3.org/2000/svg" width="100%" height="100%" viewBox="0 0 18 18" fill="none" stroke="currentColor" stroke-width="inherit" stroke-linecap="round" stroke-linejoin="round" style="overflow:visible"><path d="M9.0 1.5754L8.9999 16.4171" stroke="currentColor"></path><path d="M2.2563 8.319L8.9999 1.5754L15.7435 8.3191" stroke="currentColor"></path></svg></symbol></svg>
+    <div id="root"><link rel="preload" as="image" href="https://mintcdn.com/anki/4yLyWj6_UVW-sSDI/media/anki-logo.svg?fit=max&amp;auto=format&amp;n=4yLyWj6_UVW-sSDI&amp;q=85&amp;s=6d1dc6938946ebdf46b57afa43c45a91"/><style data-precedence="base-ui:low" data-href="base-ui-disable-scrollbar">.base-ui-disable-scrollbar{scrollbar-width:none}.base-ui-disable-scrollbar::-webkit-scrollbar{display:none}</style><link rel="preload" href="/_mintlify/assets/katex-CIi4fOUz.css?dpl=dpl_DsoxmcsWcywEZXU4d3uv7PgK5sod" as="style" fetchPriority="low" data-mint-katex=""/><script>(function(){var d=document.documentElement,p=null;if(!p){try{p=localStorage.getItem("isDarkMode")}catch(e){}if(p==='true')p='dark';else if(p==='false')p='light';if(p!=='light'&&p!=='dark'&&p!=='system')p="system"}var r=p==='system'?(matchMedia("(prefers-color-scheme: dark)").matches?'dark':'light'):p;d.classList.remove(r==='dark'?'light':'dark');d.classList.add(r);d.setAttribute("data-theme-preference",p)})();</script><blockquote class="sr-only select-none" data-agent-docs-index="true" aria-hidden="true"><h2>Documentation Index</h2><p>Fetch the complete documentation index at:<!-- --> <a href="/llms.txt" tabindex="-1">/llms.txt</a></p><p>Use this file to discover all available pages before exploring further.</p></blockquote><style>:root{--banner-height:0px!important}</style><script id="_mintlify-banner-script">(function bannerScriptFn(bannerByLocale, defaultLang, validLangs, attr, bannerDismissedKey) {
+	try {
+		let pathSegments = [];
+		try {
+			pathSegments = window.location.pathname.split("/").filter((segment) => segment !== "" && segment !== "global").slice(0, 2);
+		} catch {
+			pathSegments = [];
+		}
+		const matchedLang = pathSegments.map((seg) => validLangs.find((lang) => lang.toLowerCase() === seg.toLowerCase())).find((lang) => lang !== void 0);
+		const candidates = [];
+		if (matchedLang) candidates.push(matchedLang);
+		else candidates.push(defaultLang);
+		candidates.push("global");
+		let content = void 0;
+		let usedLang = void 0;
+		for (const key of candidates) {
+			if (!key) continue;
+			const banner = bannerByLocale[key];
+			if (!banner?.content) continue;
+			content = banner.content;
+			usedLang = key;
+			break;
+		}
+		if (!content) {
+			document.documentElement.setAttribute(attr, "hidden");
+			return;
+		}
+		let shouldShow = true;
+		let i = 0;
+		while (i < localStorage.length) {
+			const key = localStorage.key(i);
+			i++;
+			if (!key?.endsWith(bannerDismissedKey)) continue;
+			const langSpecificDismissal = localStorage.getItem(key);
+			if (!!langSpecificDismissal && langSpecificDismissal === content) {
+				shouldShow = false;
+				break;
+				//!key.startsWith("lang:")) makes this backwards compatible with removing legacy local storage
+			} else if (usedLang && (key.startsWith(`lang:${usedLang}_`) || !key.startsWith("lang:"))) {
+				localStorage.removeItem(key);
+				i--;
+			}
+		}
+		document.documentElement.setAttribute(attr, shouldShow ? "visible" : "hidden");
+	} catch (e) {
+		console.error(e);
+		document.documentElement.setAttribute(attr, "hidden");
+	}
+})(
+  {},
+  "en",
+  ["en","de","es","fr","it","id","uz","pl","pt","ru","uk","ar","ja","zh-Hans"],
+  "data-banner-state",
+  "bannerDismissed",
+)</script><style>:root {
+  --font-family-headings-custom: "Hanken Grotesk", -apple-system, BlinkMacSystemFont, "Segoe UI", system-ui, sans-serif;
+  
+  --font-family-body-custom: "Hanken Grotesk", -apple-system, BlinkMacSystemFont, "Segoe UI", system-ui, sans-serif;
+  
+  
+}</style><style>:root {
+    --primary: 75 148 216;
+    --primary-light: 107 173 232;
+    --primary-dark: 47 117 181;
+    --tooltip-foreground: 255 255 255;
+    --background-light: 255 255 255;
+    --background-dark: 11 12 15;
+    --gray-50: 245 247 249;
+    --gray-100: 240 242 244;
+    --gray-200: 224 227 229;
+    --gray-300: 208 210 212;
+    --gray-400: 160 163 165;
+    --gray-500: 114 116 118;
+    --gray-600: 82 84 86;
+    --gray-700: 64 67 69;
+    --gray-800: 39 41 43;
+    --gray-900: 25 27 29;
+    --gray-950: 12 14 16;
+  }</style><script type="text/javascript">
+          (function() {
+            function loadKatex() {
+              const link = document.querySelector('link[data-mint-katex]');
+              if (link) link.rel = 'stylesheet';
+            }
+            if (document.readyState === 'loading') {
+              document.addEventListener('DOMContentLoaded', loadKatex);
+            } else {
+              loadKatex();
+            }
+          })();
+        </script><div class="relative antialiased text-gray-500 dark:text-gray-400"><script id="_mintlify-navbar-transition-script">(function applyNavbarTransition(navbarTransitionId) {
+	function setIsOpaque() {
+		const offset = 50;
+		let isOpaque = false;
+		if (window.scrollY > offset) isOpaque = true;
+		else isOpaque = false;
+		const el = document.getElementById(navbarTransitionId);
+		if (!el || !el.hasAttribute("data-is-opaque")) return;
+		el.setAttribute("data-is-opaque", `${!!isOpaque}`);
+	}
+	/** https://github.com/pacocoursey/next-themes/blob/a7eeabc39cfb37d74ea3d82eac674d0e1851b1cb/next-themes/src/index.tsx#L234-L253 */
+	function disableAnimation() {
+		const css = document.createElement("style");
+		const scope = `#${navbarTransitionId}`;
+		css.appendChild(document.createTextNode(`${scope},${scope} *,${scope} *::before,${scope} *::after{-webkit-transition:none!important;-moz-transition:none!important;-o-transition:none!important;-ms-transition:none!important;transition:none!important}`));
+		document.head.appendChild(css);
+		return function() {
+			window.getComputedStyle(document.body);
+			setTimeout(() => {
+				document.head.removeChild(css);
+			}, 1);
+		};
+	}
+	const restoreAnimation = disableAnimation();
+	function done() {
+		window.removeEventListener("scroll", setIsOpaque);
+		document.removeEventListener("DOMContentLoaded", setIsOpaque);
+		setIsOpaque();
+		restoreAnimation();
+	}
+	window.addEventListener("scroll", setIsOpaque, { passive: true });
+	document.addEventListener("DOMContentLoaded", setIsOpaque);
+	("requestAnimationFrame" in globalThis ? requestAnimationFrame : setTimeout)(setIsOpaque);
+	if (document.readyState === "complete") done();
+	else window.addEventListener("load", done, { once: true });
+})("navbar-transition")</script><script id="_mintlify-scroll-margin-script">(function () {
+  var measure = function measureScrollMarginTop() {
+	const chromeElements = document.querySelectorAll("header#navbar, [data-top-chrome]");
+	let chromeBottom = 0;
+	chromeElements.forEach((element) => {
+		const rect = element.getBoundingClientRect();
+		if (rect.height > 0) chromeBottom = Math.max(chromeBottom, rect.bottom);
+	});
+	let containerTop = 0;
+	const contentContainer = document.getElementById("content-container");
+	if (contentContainer) {
+		const { overflowY } = getComputedStyle(contentContainer);
+		if (overflowY === "auto" || overflowY === "scroll") containerTop = Math.max(0, contentContainer.getBoundingClientRect().top);
+	}
+	const scrollMt = `${Math.round(Math.max(0, chromeBottom - containerTop)) + 40}px`;
+	const rootStyle = document.documentElement.style;
+	if (rootStyle.getPropertyValue("--scroll-mt") !== scrollMt) rootStyle.setProperty("--scroll-mt", scrollMt);
+};
+  (function watchScrollMarginTop(measure) {
+	let observed = [];
+	let frame = 0;
+	const resizeObserver = typeof ResizeObserver === "undefined" ? null : new ResizeObserver(schedule);
+	function run() {
+		const elements = Array.from(document.querySelectorAll("header#navbar, [data-top-chrome]"));
+		if ((elements.length !== observed.length || elements.some((element, index) => element !== observed[index])) && resizeObserver) {
+			resizeObserver.disconnect();
+			elements.forEach((element) => resizeObserver.observe(element));
+		}
+		observed = elements;
+		measure();
+	}
+	function schedule() {
+		if (frame) return;
+		frame = requestAnimationFrame(() => {
+			frame = 0;
+			run();
+		});
+	}
+	const chromeSelector = "header#navbar, [data-top-chrome]";
+	function touchesChrome(mutation) {
+		const target = mutation.target;
+		if (target instanceof Element && target.closest(chromeSelector)) return true;
+		for (const node of mutation.addedNodes) if (node instanceof Element && (node.matches(chromeSelector) || node.querySelector(chromeSelector))) return true;
+		for (const node of mutation.removedNodes) if (node instanceof Element && (node.matches(chromeSelector) || node.querySelector(chromeSelector))) return true;
+		return false;
+	}
+	new MutationObserver((mutations) => {
+		if (mutations.some(touchesChrome)) schedule();
+	}).observe(document.documentElement, {
+		childList: true,
+		subtree: true
+	});
+	window.addEventListener("resize", schedule);
+	if (document.readyState === "loading") document.addEventListener("DOMContentLoaded", run);
+	run();
+})(measure);
+  (function pinInitialHash(measure) {
+	const hash = window.location.hash.slice(1);
+	if (!hash) return;
+	function isSmooth() {
+		return getComputedStyle(document.documentElement).scrollBehavior === "smooth";
+	}
+	function pin(behavior) {
+		const target = document.getElementById(hash);
+		if (!target) return false;
+		measure();
+		target.scrollIntoView(behavior ? { behavior } : void 0);
+		return true;
+	}
+	if (document.readyState === "complete") {
+		pin();
+		return;
+	}
+	const observer = new MutationObserver(() => {
+		if (!isSmooth() && pin("instant")) stop();
+	});
+	function stop() {
+		observer.disconnect();
+		window.removeEventListener("load", onLoad);
+	}
+	function settle() {
+		const inputEvents = [
+			"wheel",
+			"touchstart",
+			"keydown",
+			"pointerdown"
+		];
+		let ticks = 0;
+		let lastY = window.scrollY;
+		const interval = setInterval(() => {
+			ticks += 1;
+			const target = document.getElementById(hash);
+			if (!target || ticks >= 6) return done();
+			const scrolling = Math.abs(window.scrollY - lastY) > 1;
+			lastY = window.scrollY;
+			if (scrolling) return;
+			const margin = parseFloat(getComputedStyle(target).scrollMarginTop) || 0;
+			if (Math.abs(target.getBoundingClientRect().top - margin) > 4) pin();
+		}, 350);
+		function done() {
+			clearInterval(interval);
+			inputEvents.forEach((event) => window.removeEventListener(event, done));
+		}
+		inputEvents.forEach((event) => window.addEventListener(event, done, { passive: true }));
+	}
+	function onLoad() {
+		const smooth = isSmooth();
+		stop();
+		if (smooth) requestAnimationFrame(() => {
+			pin();
+			settle();
+		});
+	}
+	window.addEventListener("load", onLoad);
+	observer.observe(document.documentElement, {
+		childList: true,
+		subtree: true
+	});
+	if (!isSmooth() && pin("instant")) stop();
+})(measure);
+})();</script><a href="#content-area" class="sr-only focus:not-sr-only focus:fixed focus:top-2 focus:left-2 focus:z-50 focus:p-2 focus:text-sm focus:bg-background-light dark:focus:bg-background-dark focus:rounded-md focus:outline-primary dark:focus:outline-primary-light">Skip to main content</a><script>(function assistantScriptFn(storageKey, widthKey, cssVar, hasChatPermissions, gatedAttribute) {
+  var defaultWidth = 368;
+  try {
+    var isMobile = window.matchMedia('(max-width: 1024px)').matches;
+    var isGated = document.documentElement.hasAttribute(gatedAttribute);
+    if (isMobile || !hasChatPermissions || isGated) {
+      document.documentElement.style.setProperty(cssVar, '0px');
+      document.documentElement.setAttribute('data-assistant-state', 'closed');
+      if (!hasChatPermissions) localStorage.setItem(storageKey, 'false');
+      return;
+    }
+    var raw = localStorage.getItem(storageKey);
+    if (raw === null) {
+      document.documentElement.style.setProperty(cssVar, '0px');
+      document.documentElement.setAttribute('data-assistant-state', 'closed');
+      return;
+    }
+    var isOpen = JSON.parse(raw);
+    var widthRaw = localStorage.getItem(widthKey);
+    var width = widthRaw !== null ? JSON.parse(widthRaw) : defaultWidth;
+    document.documentElement.style.setProperty(cssVar, isOpen ? width + 'px' : '0px');
+    document.documentElement.setAttribute('data-assistant-state', isOpen ? 'open' : 'closed');
+  } catch (e) {
+    document.documentElement.style.setProperty(cssVar, '0px');
+    document.documentElement.setAttribute('data-assistant-state', 'closed');
+  }
+})(
+    "chat-assistant-sheet-open",
+    "chat-assistant-sheet-width",
+    "--assistant-sheet-width",
+    false,
+    "data-assistant-gated"
+  )</script><style>html{--assistant-sheet-width:0px!important}</style><div class="max-lg:contents lg:flex lg:w-full" data-docs-theme="mint"><div class="max-lg:contents lg:flex-1 lg:min-w-0 lg:overflow-x-clip"><style data-custom-css-index="0" data-custom-css-path="style.css">:root{--anki-foreground: hsl(248 8% 20%);--anki-subtle: hsl(0 1% 33%);--anki-background: hsl(0 0% 100%);--anki-primary: hsl(208 65% 55%);--anki-primary-darker: hsl(208 65% 52%);--anki-subtle-surface: hsl(0 1% 33% / 8%)}.dark{--anki-foreground: hsl(0 0% 100%);--anki-subtle: hsl(0 0% 85%);--anki-background: hsl(0 0% 3%);--anki-primary: hsl(205 67% 62%);--anki-primary-darker: hsl(205 67% 54%);--anki-subtle-surface: hsl(0 0% 85% / 10%)}html{scroll-behavior:smooth}body{background:var(--anki-background);color:var(--anki-foreground)}#navbar{border-bottom:1px solid hsl(0 1% 33% / 12%);background:color-mix(in srgb, var(--anki-background) 92%, transparent);backdrop-filter:blur(16px)}nav-logo,#page-title,mdx-content h1,mdx-content h2,mdx-content h3{letter-spacing:0}#page-title,mdx-content h1{color:var(--anki-foreground)}mdx-content p,mdx-content li{color:color-mix(in srgb, var(--anki-foreground) 82%, var(--anki-subtle))}card{border:1px solid hsl(0 1% 33% / 14%);border-radius:8px;background:var(--anki-subtle-surface)}card:hover{border-color:var(--anki-primary)}#search-bar-entry,#search-bar-entry-mobile{border-radius:6px}#sidebar-content li[data-active],.nav-tabs-item[data-active]{color:var(--anki-primary)}.is-rtl #content-area{direction:rtl;text-align:right}.is-rtl #sidebar-content{text-align:right}.is-rtl #sidebar{direction:rtl}.is-rtl #content code,.is-rtl #content pre,.is-rtl #content kbd{direction:ltr;unicode-bidi:embed}.is-rtl #pagination a.ml-auto{margin-left:0;margin-right:auto}.is-rtl #pagination a.ml-auto svg{transform:none}.is-rtl #pagination a:not(.ml-auto) svg{transform:rotate(180deg)}.is-rtl #pagination a{gap:0.75rem}.is-rtl #pagination a>*{margin-left:0;margin-right:0}</style><style data-custom-css-index="1" data-custom-css-path="media/custom.css">html[data-theme="light"]{--pst-color-primary: #2563eb;--pst-color-primary-text: #fff;--pst-color-primary-highlight: #1d4ed8;--pst-color-link: #2563eb;--pst-color-link-hover: #1d4ed8}html[data-theme="dark"]{--pst-color-primary: #60a5fa;--pst-color-primary-text: #14181e;--pst-color-primary-highlight: #93c5fd;--pst-color-link: #60a5fa;--pst-color-link-hover: #93c5fd}</style><header id="navbar" data-layout-item="topbar" class="z-30 fixed lg:sticky top-0 w-full peer is-not-custom peer is-not-center peer is-not-wide peer is-not-frame"><div id="navbar-transition" class="absolute w-full h-full flex-none transition-colors duration-500 border-b border-gray-500/5 dark:border-gray-300/[0.06] bg-background-light dark:bg-background-dark" data-is-opaque="false"></div><div class="max-w-8xl mx-auto relative"><div><div class="relative"><div class="flex items-center lg:px-12 h-16 min-w-0 mx-4 lg:mx-0"><div class="h-full relative flex-1 flex items-center gap-x-4 min-w-0 border-b border-gray-500/5 dark:border-gray-300/[0.06]"><div class="flex-1 flex items-center gap-x-4"><a href="/manual/intro" class="select-none" style="-webkit-touch-callout:none"><span class="sr-only">Anki Docs<!-- --> home page</span><img class="nav-logo w-auto h-7 relative object-contain shrink-0 block dark:hidden" src="https://mintcdn.com/anki/4yLyWj6_UVW-sSDI/media/anki-logo.svg?fit=max&amp;auto=format&amp;n=4yLyWj6_UVW-sSDI&amp;q=85&amp;s=6d1dc6938946ebdf46b57afa43c45a91" alt="light logo"/><img class="nav-logo w-auto h-7 relative object-contain shrink-0 hidden dark:block" src="https://mintcdn.com/anki/4yLyWj6_UVW-sSDI/media/anki-logo.svg?fit=max&amp;auto=format&amp;n=4yLyWj6_UVW-sSDI&amp;q=85&amp;s=6d1dc6938946ebdf46b57afa43c45a91" alt="dark logo"/></a><div class="hidden lg:flex items-center gap-x-2"><button type="button" tabindex="0" aria-haspopup="menu" aria-expanded="false" id="localization-select-trigger" data-component-part="localization-select-trigger" class="group disabled:pointer-events-none [&amp;&gt;span]:line-clamp-1 overflow-hidden group focus-visible:outline-2 focus-visible:-outline-offset-2 group-hover:text-gray-950/70 dark:group-hover:text-white/70 py-1.5 px-2.5 rounded-xl hover:bg-gray-600/5! dark:hover:bg-gray-200/5! aria-[expanded=true]:bg-gray-600/5 dark:aria-[expanded=true]:bg-gray-200/5 text-sm font-medium text-gray-900 h-8 focus-visible:outline-primary dark:focus-visible:outline-primary-light dark:text-gray-300 group/trigger flex items-center gap-2 whitespace-nowrap"><span class="truncate max-w-[12.5rem]">English</span><svg aria-hidden="true" width="18" height="18" stroke-width="2" focusable="false" class="size-3 transition-transform text-gray-400 group-hover:text-gray-600 dark:text-gray-600 dark:group-hover:text-gray-400 shrink-0 rotate-90 group-aria-[expanded=true]/trigger:rotate-[270deg] ml-auto"><use href="#mi-mint-1-ChevronRight"></use></svg></button></div></div><div class="relative hidden lg:flex items-center flex-1 z-20 justify-center"><button type="button" data-layout-item="search-entry" data-search-item="trigger" class="group/search flex pointer-events-auto rounded-xl w-full items-center text-sm leading-6 h-9 pl-3.5 pr-3 text-gray-500 dark:text-white/50 bg-background-light dark:bg-background-dark dark:brightness-[1.1] dark:ring-1 dark:hover:brightness-[1.25] ring-1 ring-gray-400/30 hover:ring-gray-600/30 dark:ring-gray-600/30 dark:hover:ring-gray-500/30 justify-between truncate gap-2" id="search-bar-entry" aria-label="Search..."><div class="flex items-center gap-2"><svg aria-hidden="true" width="18" height="18" stroke-width="1.5" data-search-item="trigger-icon" focusable="false" class="size-4 min-w-4 flex-none text-gray-700 group-hover/search:text-gray-800 dark:text-gray-400 dark:group-hover/search:text-gray-200"><use href="#mi-mint-1-Search"></use></svg><div data-search-item="trigger-label" class="truncate min-w-0">Search...</div></div><span data-search-item="trigger-hint" class="flex-none text-xs font-semibold">⌘<!-- -->K</span></button></div><div class="flex-1 relative hidden lg:flex items-center ml-auto justify-end space-x-4"><nav aria-label="Main" class="text-sm"><ul class="flex space-x-6 items-center"></ul></nav><div class="flex items-center"><button type="button" tabindex="0" aria-haspopup="menu" aria-expanded="false" id="theme-preference-menu-trigger" aria-label="Change theme preference" data-component-name="theme-preference-menu" data-component-part="theme-preference-menu-trigger" data-testid="theme-preference-menu-trigger" class="group disabled:pointer-events-none rounded-lg overflow-hidden gap-1 text-sm text-gray-950/50 dark:text-white/50 group-hover:text-gray-950/70 dark:group-hover:text-white/70 theme-preference-menu-trigger group p-2 flex items-center justify-center"><span data-theme-preference-icon="system"><svg aria-hidden="true" width="18" height="18" stroke-width="1.5" class="size-4 text-gray-500 dark:text-gray-400 group-hover:text-gray-700 dark:group-hover:text-gray-200"><use href="#mi-mint-1-ThemeSystem"></use></svg></span><span data-theme-preference-icon="light"><svg aria-hidden="true" width="18" height="18" stroke-width="1.5" class="size-4 text-gray-500 dark:text-gray-400 group-hover:text-gray-700 dark:group-hover:text-gray-200"><use href="#mi-mint-1-ThemeLight"></use></svg></span><span data-theme-preference-icon="dark"><svg aria-hidden="true" width="18" height="18" stroke-width="1.5" class="size-4 text-gray-500 dark:text-gray-400 group-hover:text-gray-700 dark:group-hover:text-gray-200"><use href="#mi-mint-1-ThemeDark"></use></svg></span></button></div></div><div class="flex lg:hidden items-center gap-3"><button type="button" data-layout-item="search-entry" data-search-item="trigger" class="text-gray-500 w-8 h-8 flex items-center justify-center hover:text-gray-600 dark:text-gray-400 dark:hover:text-gray-300" id="search-bar-entry-mobile"><span class="sr-only">Search...</span><svg data-search-item="trigger-icon" class="forced-colors:forced-color-adjust-none forced-colors:bg-[color:CanvasText]! h-4 w-4 bg-gray-500 dark:bg-gray-400 hover:bg-gray-600 dark:hover:bg-gray-300" aria-hidden="true" focusable="false" style="-webkit-mask-image:url(&quot;https://d3gk2c5xim1je2.cloudfront.net/fontawesome/v7.2.0/solid/magnifying-glass.svg&quot;);-webkit-mask-repeat:no-repeat;-webkit-mask-position:center;mask-image:url(&quot;https://d3gk2c5xim1je2.cloudfront.net/fontawesome/v7.2.0/solid/magnifying-glass.svg&quot;);mask-repeat:no-repeat;mask-position:center"></svg></button></div></div></div><button type="button" class="flex items-center h-14 py-4 px-5 lg:hidden focus:outline-0 w-full text-left"><div class="text-gray-500 hover:text-gray-600 dark:text-gray-400 dark:hover:text-gray-300"><span class="sr-only">Navigation</span><svg aria-hidden="true" width="18" height="18" stroke-width="2" class="size-4 shrink-0"><use href="#mi-mint-1-Menu"></use></svg></div><div class="ml-4 flex text-sm leading-6 whitespace-nowrap min-w-0 space-x-3 overflow-hidden"><div class="flex items-center space-x-3 shrink-0"><span>Desktop Manual</span><svg aria-hidden="true" width="18" height="18" stroke-width="2" class="size-3 text-gray-400 shrink-0"><use href="#mi-mint-1-ChevronRight"></use></svg></div><div class="font-semibold text-gray-900 truncate dark:text-gray-200 min-w-0 flex-1">Studying</div></div></button></div><div class="hidden lg:flex px-12 h-12"><div class="nav-tabs h-full flex text-sm gap-x-6"><a href="/manual/intro" class="link nav-tabs-item group relative h-full gap-2 flex items-center font-medium hover:text-gray-800 dark:hover:text-gray-300 text-gray-800 dark:text-gray-200 [text-shadow:-0.2px_0_0_currentColor,0.2px_0_0_currentColor]" data-active="true" aria-current="location">Manual<div class="absolute bottom-0 h-[1.5px] w-full left-0 bg-primary dark:bg-primary-light"></div></a><a href="/ankimobile/intro" class="link nav-tabs-item group relative h-full gap-2 flex items-center font-medium text-gray-600 dark:text-gray-400 hover:text-gray-800 dark:hover:text-gray-300">AnkiMobile<div class="absolute bottom-0 h-[1.5px] w-full left-0 group-hover:bg-gray-200 dark:group-hover:bg-gray-700"></div></a><a href="/faqs/intro" class="link nav-tabs-item group relative h-full gap-2 flex items-center font-medium text-gray-600 dark:text-gray-400 hover:text-gray-800 dark:hover:text-gray-300">FAQs<div class="absolute bottom-0 h-[1.5px] w-full left-0 group-hover:bg-gray-200 dark:group-hover:bg-gray-700"></div></a><a href="/addons/intro" class="link nav-tabs-item group relative h-full gap-2 flex items-center font-medium text-gray-600 dark:text-gray-400 hover:text-gray-800 dark:hover:text-gray-300">Add-ons<div class="absolute bottom-0 h-[1.5px] w-full left-0 group-hover:bg-gray-200 dark:group-hover:bg-gray-700"></div></a><a href="/developers/development" class="link nav-tabs-item group relative h-full gap-2 flex items-center font-medium text-gray-600 dark:text-gray-400 hover:text-gray-800 dark:hover:text-gray-300">Developers<div class="absolute bottom-0 h-[1.5px] w-full left-0 group-hover:bg-gray-200 dark:group-hover:bg-gray-700"></div></a><a href="/translators/intro" class="link nav-tabs-item group relative h-full gap-2 flex items-center font-medium text-gray-600 dark:text-gray-400 hover:text-gray-800 dark:hover:text-gray-300">Translators<div class="absolute bottom-0 h-[1.5px] w-full left-0 group-hover:bg-gray-200 dark:group-hover:bg-gray-700"></div></a><a href="/releases/betas/intro" class="link nav-tabs-item group relative h-full gap-2 flex items-center font-medium text-gray-600 dark:text-gray-400 hover:text-gray-800 dark:hover:text-gray-300">Releases<div class="absolute bottom-0 h-[1.5px] w-full left-0 group-hover:bg-gray-200 dark:group-hover:bg-gray-700"></div></a></div></div><style>:root{--topbar-tabs-height:3rem}</style></div></div></header><div class="scroll-mt-(--scroll-mt) peer-[.is-custom]:max-w-none peer-[.is-center]:max-w-3xl peer-[.is-not-custom]:peer-[.is-not-center]:max-w-8xl peer-[.is-not-custom]:px-4 peer-[.is-not-custom]:mx-auto peer-[.is-not-custom]:lg:px-8 peer-[.is-wide]:lg:*:last:max-w-216 peer-[.is-not-custom]:peer-[.is-not-center]:lg:flex peer-[.is-custom]:[&amp;&gt;:first-child]:hidden! peer-[.is-custom]:[&amp;&gt;:first-child]:sm:hidden! peer-[.is-custom]:[&amp;&gt;:first-child]:md:hidden! peer-[.is-custom]:[&amp;&gt;:first-child]:lg:hidden! peer-[.is-custom]:[&amp;&gt;:first-child]:xl:hidden! peer-[.is-center]:[&amp;&gt;:first-child]:hidden! peer-[.is-center]:[&amp;&gt;:first-child]:sm:hidden! peer-[.is-center]:[&amp;&gt;:first-child]:md:hidden! peer-[.is-center]:[&amp;&gt;:first-child]:lg:hidden! peer-[.is-center]:[&amp;&gt;:first-child]:xl:hidden!"><nav aria-label="Pages" class="z-20 hidden lg:block sticky self-start shrink-0 w-(--sidebar-width,18rem) top-[calc(var(--mintlify-slot-header-height,calc(4rem+var(--topbar-tabs-height,0rem)))+var(--banner-height,0px))] h-[calc(100dvh-var(--mintlify-slot-header-height,calc(4rem+var(--topbar-tabs-height,0rem)))-var(--banner-height,0px))]" id="sidebar" data-layout-item="sidebar"><div role="presentation" style="position:relative;--scroll-area-corner-height:0px;--scroll-area-corner-width:0px" data-component-part="scroll-area" id="sidebar-content" class="min-w-0 absolute! inset-0 z-10"><div data-id="base-ui-_R_1ehld74t9_-viewport" tabindex="-1" class="size-full rounded-[inherit] [--scroll-area-fade-size:32px] pr-8 pb-10 base-ui-disable-scrollbar" style="overflow:scroll" data-component-part="scroll-area-viewport"><div role="presentation" style="min-width:fit-content" data-component-part="scroll-area-content" class="min-w-0! w-full"><div class="relative lg:text-sm lg:leading-6"><div class="sticky top-0 h-8 pointer-events-none z-10 bg-linear-to-b from-background-light dark:from-background-dark"></div><div id="navigation-items"><ul class="list-none"><li class="list-none"><a href="https://apps.ankiweb.net" class="link nav-anchor ml-4 group flex items-center lg:text-sm lg:leading-6 mb-5 sm:mb-4 font-medium outline-offset-4 text-gray-600 hover:text-gray-900 dark:text-gray-400 dark:hover:text-gray-300" target="_blank" rel="noreferrer"><div class="mr-4 rounded-md p-1 text-gray-400 dark:text-white/50 dark:bg-background-dark dark:brightness-[1.35] dark:ring-1 dark:hover:brightness-150 group-hover:brightness-100 group-hover:ring-0 ring-1 ring-gray-950/[0.07] dark:ring-gray-700/40"><svg class="forced-colors:forced-color-adjust-none forced-colors:bg-[color:CanvasText]! h-4 w-4 secondary-opacity group-hover:fill-primary-dark group-hover:bg-white dark:group-hover:bg-white bg-gray-400 dark:bg-gray-500" aria-hidden="true" focusable="false" style="-webkit-mask-image:url(&quot;https://d3gk2c5xim1je2.cloudfront.net/fontawesome/v7.2.0/duotone/house.svg&quot;);-webkit-mask-repeat:no-repeat;-webkit-mask-position:center;mask-image:url(&quot;https://d3gk2c5xim1je2.cloudfront.net/fontawesome/v7.2.0/duotone/house.svg&quot;);mask-repeat:no-repeat;mask-position:center"></svg></div>Anki</a></li><li class="list-none"><a href="https://github.com/ankitects/anki" class="link nav-anchor ml-4 group flex items-center lg:text-sm lg:leading-6 mb-5 sm:mb-4 font-medium outline-offset-4 text-gray-600 hover:text-gray-900 dark:text-gray-400 dark:hover:text-gray-300" target="_blank" rel="noreferrer"><div class="mr-4 rounded-md p-1 text-gray-400 dark:text-white/50 dark:bg-background-dark dark:brightness-[1.35] dark:ring-1 dark:hover:brightness-150 group-hover:brightness-100 group-hover:ring-0 ring-1 ring-gray-950/[0.07] dark:ring-gray-700/40"><svg class="forced-colors:forced-color-adjust-none forced-colors:bg-[color:CanvasText]! h-4 w-4 secondary-opacity group-hover:fill-primary-dark group-hover:bg-white dark:group-hover:bg-white bg-gray-400 dark:bg-gray-500" aria-hidden="true" focusable="false" style="-webkit-mask-image:url(&quot;https://d3gk2c5xim1je2.cloudfront.net/fontawesome/v7.2.0/brands/github.svg&quot;);-webkit-mask-repeat:no-repeat;-webkit-mask-position:center;mask-image:url(&quot;https://d3gk2c5xim1je2.cloudfront.net/fontawesome/v7.2.0/brands/github.svg&quot;);mask-repeat:no-repeat;mask-position:center"></svg></div>GitHub</a></li></ul><div class="mt-6 lg:mt-8"><div class="sidebar-group-header flex items-center gap-2.5 pl-4 mb-3.5 lg:mb-2.5 font-semibold text-gray-900 dark:text-gray-200"><h3 class="sidebar-title text-[length:inherit] font-[inherit] leading-[inherit]"><span>Desktop Manual</span></h3></div><ul class="sidebar-group space-y-px"><li id="/manual/intro" class="relative scroll-m-4 first:scroll-m-20" data-title="Introduction"><a href="/manual/intro" class="group flex items-start pr-3 py-1.5 cursor-pointer gap-x-3 text-left focus-visible:-outline-offset-2 break-words hyphens-auto rounded-xl w-full outline-offset-[-1px] hover:bg-gray-600/5 dark:hover:bg-gray-200/5 text-gray-700 hover:text-gray-900 dark:text-gray-400 dark:hover:text-gray-300" style="padding-left:1rem"><div class="flex-1 flex min-w-0 items-start gap-x-2.5"><div class="flex min-w-0 flex-1 flex-wrap items-center gap-1.5 [word-break:break-word]"><span class="min-w-0 max-w-full break-words hyphens-auto">Introduction</span></div></div></a></li><li id="/manual/getting-started" class="relative scroll-m-4 first:scroll-m-20" data-title="Getting Started"><a href="/manual/getting-started" class="group flex items-start pr-3 py-1.5 cursor-pointer gap-x-3 text-left focus-visible:-outline-offset-2 rounded-xl w-full outline-offset-[-1px] hover:bg-gray-600/5 dark:hover:bg-gray-200/5 text-gray-700 hover:text-gray-900 dark:text-gray-400 dark:hover:text-gray-300" style="padding-left:1rem"><div class="flex-1 flex min-w-0 items-start gap-x-2.5"><div class="flex min-w-0 flex-1 flex-wrap items-center gap-1.5 [word-break:break-word]"><span class="min-w-0 max-w-full break-words hyphens-auto">Getting Started</span></div></div></a></li><li id="/manual/background" class="relative scroll-m-4 first:scroll-m-20" data-title="Background"><a href="/manual/background" class="group flex items-start pr-3 py-1.5 cursor-pointer gap-x-3 text-left focus-visible:-outline-offset-2 break-words hyphens-auto rounded-xl w-full outline-offset-[-1px] hover:bg-gray-600/5 dark:hover:bg-gray-200/5 text-gray-700 hover:text-gray-900 dark:text-gray-400 dark:hover:text-gray-300" style="padding-left:1rem"><div class="flex-1 flex min-w-0 items-start gap-x-2.5"><div class="flex min-w-0 flex-1 flex-wrap items-center gap-1.5 [word-break:break-word]"><span class="min-w-0 max-w-full break-words hyphens-auto">Background</span></div></div></a></li><li data-title="Platform Notes" data-group-tag="" class="space-y-px"><button class="group flex items-start pr-3 py-1.5 cursor-pointer gap-x-3 text-left focus-visible:-outline-offset-2 rounded-xl w-full outline-offset-[-1px] hover:bg-gray-600/5 dark:hover:bg-gray-200/5 text-gray-700 hover:text-gray-900 dark:text-gray-400 dark:hover:text-gray-300" style="padding-left:1rem" data-nav-href="/manual/platform/intro" aria-expanded="false"><div class="h-[1lh] flex items-center shrink-0"><svg class="forced-colors:forced-color-adjust-none forced-colors:bg-[color:CanvasText]! size-4 bg-gray-400 dark:bg-gray-500" aria-hidden="true" focusable="false" style="-webkit-mask-image:url(&quot;https://d3gk2c5xim1je2.cloudfront.net/fontawesome/v7.2.0/regular/computer.svg&quot;);-webkit-mask-repeat:no-repeat;-webkit-mask-position:center;mask-image:url(&quot;https://d3gk2c5xim1je2.cloudfront.net/fontawesome/v7.2.0/regular/computer.svg&quot;);mask-repeat:no-repeat;mask-position:center"></svg></div><div class=""><span>Platform Notes</span></div><div class="h-[1lh] flex items-center shrink-0"><svg aria-hidden="true" width="18" height="18" stroke-width="2" focusable="false" class="size-3 transition-transform text-gray-400 group-hover:text-gray-600 dark:text-gray-600 dark:group-hover:text-gray-400 shrink-0 w-2 h-[1lh] -mr-0.5"><use href="#mi-mint-1-ChevronRight"></use></svg></div></button></li><li id="/manual/getting-help" class="relative scroll-m-4 first:scroll-m-20" data-title="Getting help"><a href="/manual/getting-help" class="group flex items-start pr-3 py-1.5 cursor-pointer gap-x-3 text-left focus-visible:-outline-offset-2 rounded-xl w-full outline-offset-[-1px] hover:bg-gray-600/5 dark:hover:bg-gray-200/5 text-gray-700 hover:text-gray-900 dark:text-gray-400 dark:hover:text-gray-300" style="padding-left:1rem"><div class="flex-1 flex min-w-0 items-start gap-x-2.5"><div class="flex min-w-0 flex-1 flex-wrap items-center gap-1.5 [word-break:break-word]"><span class="min-w-0 max-w-full break-words hyphens-auto">Getting help</span></div></div></a></li><li id="/manual/studying" class="relative scroll-m-4 first:scroll-m-20" data-title="Studying" data-active="true" data-active-nav-item="true"><a href="/manual/studying" class="group flex items-start pr-3 py-1.5 cursor-pointer gap-x-3 text-left focus-visible:-outline-offset-2 break-words hyphens-auto rounded-xl w-full outline-offset-[-1px] bg-primary/10 text-primary [text-shadow:-0.2px_0_0_currentColor,0.2px_0_0_currentColor] dark:text-primary-light dark:bg-primary-light/10" style="padding-left:1rem" aria-current="page"><div class="flex-1 flex min-w-0 items-start gap-x-2.5"><div class="flex min-w-0 flex-1 flex-wrap items-center gap-1.5 [word-break:break-word]"><span class="min-w-0 max-w-full break-words hyphens-auto">Studying</span></div></div></a></li><li id="/manual/editing" class="relative scroll-m-4 first:scroll-m-20" data-title="Adding/Editing"><a href="/manual/editing" class="group flex items-start pr-3 py-1.5 cursor-pointer gap-x-3 text-left focus-visible:-outline-offset-2 break-words hyphens-auto rounded-xl w-full outline-offset-[-1px] hover:bg-gray-600/5 dark:hover:bg-gray-200/5 text-gray-700 hover:text-gray-900 dark:text-gray-400 dark:hover:text-gray-300" style="padding-left:1rem"><div class="flex-1 flex min-w-0 items-start gap-x-2.5"><div class="flex min-w-0 flex-1 flex-wrap items-center gap-1.5 [word-break:break-word]"><span class="min-w-0 max-w-full break-words hyphens-auto">Adding/Editing</span></div></div></a></li><li data-title="Card Templates" data-group-tag="" class="space-y-px"><button class="group flex items-start pr-3 py-1.5 cursor-pointer gap-x-3 text-left focus-visible:-outline-offset-2 rounded-xl w-full outline-offset-[-1px] hover:bg-gray-600/5 dark:hover:bg-gray-200/5 text-gray-700 hover:text-gray-900 dark:text-gray-400 dark:hover:text-gray-300" style="padding-left:1rem" data-nav-href="/manual/templates/intro" aria-expanded="false"><div class="h-[1lh] flex items-center shrink-0"><svg class="forced-colors:forced-color-adjust-none forced-colors:bg-[color:CanvasText]! size-4 bg-gray-400 dark:bg-gray-500" aria-hidden="true" focusable="false" style="-webkit-mask-image:url(&quot;https://d3gk2c5xim1je2.cloudfront.net/fontawesome/v7.2.0/regular/cards-blank.svg&quot;);-webkit-mask-repeat:no-repeat;-webkit-mask-position:center;mask-image:url(&quot;https://d3gk2c5xim1je2.cloudfront.net/fontawesome/v7.2.0/regular/cards-blank.svg&quot;);mask-repeat:no-repeat;mask-position:center"></svg></div><div class=""><span>Card Templates</span></div><div class="h-[1lh] flex items-center shrink-0"><svg aria-hidden="true" width="18" height="18" stroke-width="2" focusable="false" class="size-3 transition-transform text-gray-400 group-hover:text-gray-600 dark:text-gray-600 dark:group-hover:text-gray-400 shrink-0 w-2 h-[1lh] -mr-0.5"><use href="#mi-mint-1-ChevronRight"></use></svg></div></button></li><li id="/manual/preferences" class="relative scroll-m-4 first:scroll-m-20" data-title="Preferences"><a href="/manual/preferences" class="group flex items-start pr-3 py-1.5 cursor-pointer gap-x-3 text-left focus-visible:-outline-offset-2 break-words hyphens-auto rounded-xl w-full outline-offset-[-1px] hover:bg-gray-600/5 dark:hover:bg-gray-200/5 text-gray-700 hover:text-gray-900 dark:text-gray-400 dark:hover:text-gray-300" style="padding-left:1rem"><div class="flex-1 flex min-w-0 items-start gap-x-2.5"><div class="flex min-w-0 flex-1 flex-wrap items-center gap-1.5 [word-break:break-word]"><span class="min-w-0 max-w-full break-words hyphens-auto">Preferences</span></div></div></a></li><li id="/manual/deck-options" class="relative scroll-m-4 first:scroll-m-20" data-title="Deck Options"><a href="/manual/deck-options" class="group flex items-start pr-3 py-1.5 cursor-pointer gap-x-3 text-left focus-visible:-outline-offset-2 rounded-xl w-full outline-offset-[-1px] hover:bg-gray-600/5 dark:hover:bg-gray-200/5 text-gray-700 hover:text-gray-900 dark:text-gray-400 dark:hover:text-gray-300" style="padding-left:1rem"><div class="flex-1 flex min-w-0 items-start gap-x-2.5"><div class="flex min-w-0 flex-1 flex-wrap items-center gap-1.5 [word-break:break-word]"><span class="min-w-0 max-w-full break-words hyphens-auto">Deck Options</span></div></div></a></li><li id="/manual/syncing" class="relative scroll-m-4 first:scroll-m-20" data-title="Syncing with AnkiWeb"><a href="/manual/syncing" class="group flex items-start pr-3 py-1.5 cursor-pointer gap-x-3 text-left focus-visible:-outline-offset-2 rounded-xl w-full outline-offset-[-1px] hover:bg-gray-600/5 dark:hover:bg-gray-200/5 text-gray-700 hover:text-gray-900 dark:text-gray-400 dark:hover:text-gray-300" style="padding-left:1rem"><div class="flex-1 flex min-w-0 items-start gap-x-2.5"><div class="flex min-w-0 flex-1 flex-wrap items-center gap-1.5 [word-break:break-word]"><span class="min-w-0 max-w-full break-words hyphens-auto">Syncing with AnkiWeb</span></div></div></a></li><li id="/manual/profiles" class="relative scroll-m-4 first:scroll-m-20" data-title="Profiles"><a href="/manual/profiles" class="group flex items-start pr-3 py-1.5 cursor-pointer gap-x-3 text-left focus-visible:-outline-offset-2 break-words hyphens-auto rounded-xl w-full outline-offset-[-1px] hover:bg-gray-600/5 dark:hover:bg-gray-200/5 text-gray-700 hover:text-gray-900 dark:text-gray-400 dark:hover:text-gray-300" style="padding-left:1rem"><div class="flex-1 flex min-w-0 items-start gap-x-2.5"><div class="flex min-w-0 flex-1 flex-wrap items-center gap-1.5 [word-break:break-word]"><span class="min-w-0 max-w-full break-words hyphens-auto">Profiles</span></div></div></a></li><li id="/manual/browsing" class="relative scroll-m-4 first:scroll-m-20" data-title="Browsing"><a href="/manual/browsing" class="group flex items-start pr-3 py-1.5 cursor-pointer gap-x-3 text-left focus-visible:-outline-offset-2 break-words hyphens-auto rounded-xl w-full outline-offset-[-1px] hover:bg-gray-600/5 dark:hover:bg-gray-200/5 text-gray-700 hover:text-gray-900 dark:text-gray-400 dark:hover:text-gray-300" style="padding-left:1rem"><div class="flex-1 flex min-w-0 items-start gap-x-2.5"><div class="flex min-w-0 flex-1 flex-wrap items-center gap-1.5 [word-break:break-word]"><span class="min-w-0 max-w-full break-words hyphens-auto">Browsing</span></div></div></a></li><li id="/manual/filtered-decks" class="relative scroll-m-4 first:scroll-m-20" data-title="Filtered Decks"><a href="/manual/filtered-decks" class="group flex items-start pr-3 py-1.5 cursor-pointer gap-x-3 text-left focus-visible:-outline-offset-2 rounded-xl w-full outline-offset-[-1px] hover:bg-gray-600/5 dark:hover:bg-gray-200/5 text-gray-700 hover:text-gray-900 dark:text-gray-400 dark:hover:text-gray-300" style="padding-left:1rem"><div class="flex-1 flex min-w-0 items-start gap-x-2.5"><div class="flex min-w-0 flex-1 flex-wrap items-center gap-1.5 [word-break:break-word]"><span class="min-w-0 max-w-full break-words hyphens-auto">Filtered Decks</span></div></div></a></li><li id="/manual/searching" class="relative scroll-m-4 first:scroll-m-20" data-title="Searching"><a href="/manual/searching" class="group flex items-start pr-3 py-1.5 cursor-pointer gap-x-3 text-left focus-visible:-outline-offset-2 break-words hyphens-auto rounded-xl w-full outline-offset-[-1px] hover:bg-gray-600/5 dark:hover:bg-gray-200/5 text-gray-700 hover:text-gray-900 dark:text-gray-400 dark:hover:text-gray-300" style="padding-left:1rem"><div class="flex-1 flex min-w-0 items-start gap-x-2.5"><div class="flex min-w-0 flex-1 flex-wrap items-center gap-1.5 [word-break:break-word]"><span class="min-w-0 max-w-full break-words hyphens-auto">Searching</span></div></div></a></li><li data-title="Importing" data-group-tag="" class="space-y-px"><button class="group flex items-start pr-3 py-1.5 cursor-pointer gap-x-3 text-left focus-visible:-outline-offset-2 break-words hyphens-auto rounded-xl w-full outline-offset-[-1px] hover:bg-gray-600/5 dark:hover:bg-gray-200/5 text-gray-700 hover:text-gray-900 dark:text-gray-400 dark:hover:text-gray-300" style="padding-left:1rem" data-nav-href="/manual/importing/intro" aria-expanded="false"><div class="h-[1lh] flex items-center shrink-0"><svg class="forced-colors:forced-color-adjust-none forced-colors:bg-[color:CanvasText]! size-4 bg-gray-400 dark:bg-gray-500" aria-hidden="true" focusable="false" style="-webkit-mask-image:url(&quot;https://d3gk2c5xim1je2.cloudfront.net/fontawesome/v7.2.0/regular/down-from-bracket.svg&quot;);-webkit-mask-repeat:no-repeat;-webkit-mask-position:center;mask-image:url(&quot;https://d3gk2c5xim1je2.cloudfront.net/fontawesome/v7.2.0/regular/down-from-bracket.svg&quot;);mask-repeat:no-repeat;mask-position:center"></svg></div><div class=""><span>Importing</span></div><div class="h-[1lh] flex items-center shrink-0"><svg aria-hidden="true" width="18" height="18" stroke-width="2" focusable="false" class="size-3 transition-transform text-gray-400 group-hover:text-gray-600 dark:text-gray-600 dark:group-hover:text-gray-400 shrink-0 w-2 h-[1lh] -mr-0.5"><use href="#mi-mint-1-ChevronRight"></use></svg></div></button></li><li id="/manual/exporting" class="relative scroll-m-4 first:scroll-m-20" data-title="Exporting"><a href="/manual/exporting" class="group flex items-start pr-3 py-1.5 cursor-pointer gap-x-3 text-left focus-visible:-outline-offset-2 break-words hyphens-auto rounded-xl w-full outline-offset-[-1px] hover:bg-gray-600/5 dark:hover:bg-gray-200/5 text-gray-700 hover:text-gray-900 dark:text-gray-400 dark:hover:text-gray-300" style="padding-left:1rem"><div class="flex-1 flex min-w-0 items-start gap-x-2.5"><div class="flex min-w-0 flex-1 flex-wrap items-center gap-1.5 [word-break:break-word]"><span class="min-w-0 max-w-full break-words hyphens-auto">Exporting</span></div></div></a></li><li id="/manual/backups" class="relative scroll-m-4 first:scroll-m-20" data-title="Backups"><a href="/manual/backups" class="group flex items-start pr-3 py-1.5 cursor-pointer gap-x-3 text-left focus-visible:-outline-offset-2 break-words hyphens-auto rounded-xl w-full outline-offset-[-1px] hover:bg-gray-600/5 dark:hover:bg-gray-200/5 text-gray-700 hover:text-gray-900 dark:text-gray-400 dark:hover:text-gray-300" style="padding-left:1rem"><div class="flex-1 flex min-w-0 items-start gap-x-2.5"><div class="flex min-w-0 flex-1 flex-wrap items-center gap-1.5 [word-break:break-word]"><span class="min-w-0 max-w-full break-words hyphens-auto">Backups</span></div></div></a></li><li id="/manual/files" class="relative scroll-m-4 first:scroll-m-20" data-title="Managing Files"><a href="/manual/files" class="group flex items-start pr-3 py-1.5 cursor-pointer gap-x-3 text-left focus-visible:-outline-offset-2 rounded-xl w-full outline-offset-[-1px] hover:bg-gray-600/5 dark:hover:bg-gray-200/5 text-gray-700 hover:text-gray-900 dark:text-gray-400 dark:hover:text-gray-300" style="padding-left:1rem"><div class="flex-1 flex min-w-0 items-start gap-x-2.5"><div class="flex min-w-0 flex-1 flex-wrap items-center gap-1.5 [word-break:break-word]"><span class="min-w-0 max-w-full break-words hyphens-auto">Managing Files</span></div></div></a></li><li id="/manual/stats" class="relative scroll-m-4 first:scroll-m-20" data-title="Statistics"><a href="/manual/stats" class="group flex items-start pr-3 py-1.5 cursor-pointer gap-x-3 text-left focus-visible:-outline-offset-2 break-words hyphens-auto rounded-xl w-full outline-offset-[-1px] hover:bg-gray-600/5 dark:hover:bg-gray-200/5 text-gray-700 hover:text-gray-900 dark:text-gray-400 dark:hover:text-gray-300" style="padding-left:1rem"><div class="flex-1 flex min-w-0 items-start gap-x-2.5"><div class="flex min-w-0 flex-1 flex-wrap items-center gap-1.5 [word-break:break-word]"><span class="min-w-0 max-w-full break-words hyphens-auto">Statistics</span></div></div></a></li><li id="/manual/media" class="relative scroll-m-4 first:scroll-m-20" data-title="Media"><a href="/manual/media" class="group flex items-start pr-3 py-1.5 cursor-pointer gap-x-3 text-left focus-visible:-outline-offset-2 break-words hyphens-auto rounded-xl w-full outline-offset-[-1px] hover:bg-gray-600/5 dark:hover:bg-gray-200/5 text-gray-700 hover:text-gray-900 dark:text-gray-400 dark:hover:text-gray-300" style="padding-left:1rem"><div class="flex-1 flex min-w-0 items-start gap-x-2.5"><div class="flex min-w-0 flex-1 flex-wrap items-center gap-1.5 [word-break:break-word]"><span class="min-w-0 max-w-full break-words hyphens-auto">Media</span></div></div></a></li><li id="/manual/math" class="relative scroll-m-4 first:scroll-m-20" data-title="Math &amp; Symbols"><a href="/manual/math" class="group flex items-start pr-3 py-1.5 cursor-pointer gap-x-3 text-left focus-visible:-outline-offset-2 rounded-xl w-full outline-offset-[-1px] hover:bg-gray-600/5 dark:hover:bg-gray-200/5 text-gray-700 hover:text-gray-900 dark:text-gray-400 dark:hover:text-gray-300" style="padding-left:1rem"><div class="flex-1 flex min-w-0 items-start gap-x-2.5"><div class="flex min-w-0 flex-1 flex-wrap items-center gap-1.5 [word-break:break-word]"><span class="min-w-0 max-w-full break-words hyphens-auto">Math &amp; Symbols</span></div></div></a></li><li id="/manual/leeches" class="relative scroll-m-4 first:scroll-m-20" data-title="Leeches"><a href="/manual/leeches" class="group flex items-start pr-3 py-1.5 cursor-pointer gap-x-3 text-left focus-visible:-outline-offset-2 break-words hyphens-auto rounded-xl w-full outline-offset-[-1px] hover:bg-gray-600/5 dark:hover:bg-gray-200/5 text-gray-700 hover:text-gray-900 dark:text-gray-400 dark:hover:text-gray-300" style="padding-left:1rem"><div class="flex-1 flex min-w-0 items-start gap-x-2.5"><div class="flex min-w-0 flex-1 flex-wrap items-center gap-1.5 [word-break:break-word]"><span class="min-w-0 max-w-full break-words hyphens-auto">Leeches</span></div></div></a></li><li id="/manual/addons" class="relative scroll-m-4 first:scroll-m-20" data-title="Add-ons"><a href="/manual/addons" class="group flex items-start pr-3 py-1.5 cursor-pointer gap-x-3 text-left focus-visible:-outline-offset-2 break-words hyphens-auto rounded-xl w-full outline-offset-[-1px] hover:bg-gray-600/5 dark:hover:bg-gray-200/5 text-gray-700 hover:text-gray-900 dark:text-gray-400 dark:hover:text-gray-300" style="padding-left:1rem"><div class="flex-1 flex min-w-0 items-start gap-x-2.5"><div class="flex min-w-0 flex-1 flex-wrap items-center gap-1.5 [word-break:break-word]"><span class="min-w-0 max-w-full break-words hyphens-auto">Add-ons</span></div></div></a></li><li id="/manual/troubleshooting" class="relative scroll-m-4 first:scroll-m-20" data-title="Troubleshooting"><a href="/manual/troubleshooting" class="group flex items-start pr-3 py-1.5 cursor-pointer gap-x-3 text-left focus-visible:-outline-offset-2 break-words hyphens-auto rounded-xl w-full outline-offset-[-1px] hover:bg-gray-600/5 dark:hover:bg-gray-200/5 text-gray-700 hover:text-gray-900 dark:text-gray-400 dark:hover:text-gray-300" style="padding-left:1rem"><div class="flex-1 flex min-w-0 items-start gap-x-2.5"><div class="flex min-w-0 flex-1 flex-wrap items-center gap-1.5 [word-break:break-word]"><span class="min-w-0 max-w-full break-words hyphens-auto">Troubleshooting</span></div></div></a></li><li id="/manual/sync-server" class="relative scroll-m-4 first:scroll-m-20" data-title="Sync Server"><a href="/manual/sync-server" class="group flex items-start pr-3 py-1.5 cursor-pointer gap-x-3 text-left focus-visible:-outline-offset-2 rounded-xl w-full outline-offset-[-1px] hover:bg-gray-600/5 dark:hover:bg-gray-200/5 text-gray-700 hover:text-gray-900 dark:text-gray-400 dark:hover:text-gray-300" style="padding-left:1rem"><div class="flex-1 flex min-w-0 items-start gap-x-2.5"><div class="flex min-w-0 flex-1 flex-wrap items-center gap-1.5 [word-break:break-word]"><span class="min-w-0 max-w-full break-words hyphens-auto">Sync Server</span></div></div></a></li><li id="/manual/misc" class="relative scroll-m-4 first:scroll-m-20" data-title="Miscellaneous"><a href="/manual/misc" class="group flex items-start pr-3 py-1.5 cursor-pointer gap-x-3 text-left focus-visible:-outline-offset-2 break-words hyphens-auto rounded-xl w-full outline-offset-[-1px] hover:bg-gray-600/5 dark:hover:bg-gray-200/5 text-gray-700 hover:text-gray-900 dark:text-gray-400 dark:hover:text-gray-300" style="padding-left:1rem"><div class="flex-1 flex min-w-0 items-start gap-x-2.5"><div class="flex min-w-0 flex-1 flex-wrap items-center gap-1.5 [word-break:break-word]"><span class="min-w-0 max-w-full break-words hyphens-auto">Miscellaneous</span></div></div></a></li><li id="/manual/contrib" class="relative scroll-m-4 first:scroll-m-20" data-title="Contributing"><a href="/manual/contrib" class="group flex items-start pr-3 py-1.5 cursor-pointer gap-x-3 text-left focus-visible:-outline-offset-2 break-words hyphens-auto rounded-xl w-full outline-offset-[-1px] hover:bg-gray-600/5 dark:hover:bg-gray-200/5 text-gray-700 hover:text-gray-900 dark:text-gray-400 dark:hover:text-gray-300" style="padding-left:1rem"><div class="flex-1 flex min-w-0 items-start gap-x-2.5"><div class="flex min-w-0 flex-1 flex-wrap items-center gap-1.5 [word-break:break-word]"><span class="min-w-0 max-w-full break-words hyphens-auto">Contributing</span></div></div></a></li><li id="/manual/resources" class="relative scroll-m-4 first:scroll-m-20" data-title="Resources"><a href="/manual/resources" class="group flex items-start pr-3 py-1.5 cursor-pointer gap-x-3 text-left focus-visible:-outline-offset-2 break-words hyphens-auto rounded-xl w-full outline-offset-[-1px] hover:bg-gray-600/5 dark:hover:bg-gray-200/5 text-gray-700 hover:text-gray-900 dark:text-gray-400 dark:hover:text-gray-300" style="padding-left:1rem"><div class="flex-1 flex min-w-0 items-start gap-x-2.5"><div class="flex min-w-0 flex-1 flex-wrap items-center gap-1.5 [word-break:break-word]"><span class="min-w-0 max-w-full break-words hyphens-auto">Resources</span></div></div></a></li></ul></div><script>(function () {
+  try {
+    if (window.__mintlifyInitialSidebarScrollDone) return;
+
+    var items = document.querySelectorAll('#sidebar [data-active-nav-item], #sidebar-content [data-active-nav-item], [data-layout-item="sidebar"] [data-active-nav-item]');
+    var item = null;
+    for (var i = 0; i < items.length; i++) {
+      if (items[i].getClientRects().length) {
+        item = items[i];
+        break;
+      }
+    }
+    if (!item) return;
+    window.__mintlifyInitialSidebarScrollDone = true;
+
+    var parent = item.closest('[data-component-part="scroll-area-viewport"]');
+    if (!parent) {
+      parent = item.parentElement;
+      while (parent) {
+        var style = getComputedStyle(parent);
+        if (style.overflowY === 'auto' || style.overflowY === 'scroll') break;
+        parent = parent.parentElement;
+      }
+    }
+    if (!parent) return;
+
+    var parentRect = parent.getBoundingClientRect();
+    var itemRect = item.getBoundingClientRect();
+    if (itemRect.top < parentRect.top || itemRect.bottom > parentRect.bottom) {
+      var itemTopRelative = itemRect.top - parentRect.top + parent.scrollTop;
+      parent.scrollTop = itemTopRelative - parentRect.height / 2 + itemRect.height / 2;
+    }
+    var fade = parent.closest('[data-edge-fade]');
+    if (fade) {
+      fade.style.setProperty('--fade-start', parent.scrollTop + 'px');
+      fade.style.setProperty(
+        '--fade-end',
+        Math.max(0, parent.scrollHeight - parent.clientHeight - parent.scrollTop) + 'px'
+      );
+    }
+  } catch (e) {}
+})();</script></div></div></div></div></div></nav><main id="content-container" class="lg:flex-1 lg:min-w-0"><script>document.documentElement.setAttribute('data-page-mode', "none");</script><style>html{background:rgb(var(--background-light))!important}html.dark{background:rgb(var(--background-dark))!important}html body{background:transparent!important}</style><span class="fixed inset-0 -z-10 pointer-events-none" id="background-color"></span><!--$--><!--/$--><div class="flex flex-row-reverse gap-12 box-border w-full pt-[calc(10rem+var(--banner-height,2.5rem))] lg:pt-10"><div class="hidden xl:flex self-start sticky xl:flex-col max-w-[28rem] z-21 h-[calc(100vh-9.5rem)] top-[9.5rem] [[data-banner-state=visible]_&amp;]:h-[calc(100vh-12rem)] [[data-banner-state=visible]_&amp;]:top-[12rem]" id="content-side-layout" data-layout-item="side-panel"><div class="z-10 hidden xl:flex box-border max-h-full pl-10 w-[19rem]" id="table-of-contents-layout" data-layout-item="toc"><div role="presentation" style="position:relative;--scroll-area-corner-height:0px;--scroll-area-corner-width:0px" data-component-part="scroll-area" id="table-of-contents" data-layout-item="toc-content" data-shell="panel" data-marker="none" data-look="default" class="min-w-0 text-gray-600 text-sm leading-6 w-[16.5rem] -mt-10 group/toc"><div data-id="base-ui-_R_beehld74t9_-viewport" tabindex="-1" class="size-full rounded-[inherit] [--scroll-area-fade-size:32px] pt-10 pb-4 base-ui-disable-scrollbar" style="overflow:scroll" data-component-part="scroll-area-viewport"><div role="presentation" style="min-width:fit-content" data-component-part="scroll-area-content" class="min-w-0! w-full space-y-2"><nav aria-labelledby="_R_3eehld74t9_"><h2 id="_R_3eehld74t9_" data-layout-item="toc-title"><button type="button" aria-describedby="_R_3eehld74t9H1_"><svg aria-hidden="true" width="18" height="18" stroke-width="2" class="size-3 shrink-0"><use href="#mi-mint-1-TableOfContents"></use></svg><span>On this page</span></button></h2><span id="_R_3eehld74t9H1_" hidden="">Back to top</span><ul id="table-of-contents-content" class="toc" data-layout-item="toc-list"><li class="toc-item" data-layout-item="toc-item" data-depth="0"><a data-layout-item="toc-item-link" href="#decks">Decks</a></li><li class="toc-item" data-layout-item="toc-item" data-depth="0"><a data-layout-item="toc-item-link" href="#study-overview">Study Overview</a></li><li class="toc-item" data-layout-item="toc-item" data-depth="0"><a data-layout-item="toc-item-link" href="#questions">Questions</a></li><li class="toc-item" data-layout-item="toc-item" data-depth="0"><a data-layout-item="toc-item-link" href="#answer-buttons">Answer Buttons</a></li><li class="toc-item" data-layout-item="toc-item" data-depth="0"><a data-layout-item="toc-item-link" href="#fuzz-factor">Fuzz Factor</a></li><li class="toc-item" data-layout-item="toc-item" data-depth="0"><a data-layout-item="toc-item-link" href="#editing-and-more">Editing and More</a></li><li class="toc-item" data-layout-item="toc-item" data-depth="0"><a data-layout-item="toc-item-link" href="#display-order">Display Order</a></li><li class="toc-item" data-layout-item="toc-item" data-depth="0"><a data-layout-item="toc-item-link" href="#siblings-and-burying">Siblings and Burying</a></li><li class="toc-item" data-layout-item="toc-item" data-depth="0"><a data-layout-item="toc-item-link" href="#keyboard-shortcuts">Keyboard Shortcuts</a></li><li class="toc-item" data-layout-item="toc-item" data-depth="0"><a data-layout-item="toc-item-link" href="#falling-behind">Falling Behind</a></li></ul></nav></div></div></div></div></div><div class="relative grow box-border flex-col w-full mx-auto px-1 lg:pl-[5.7rem] lg:-ml-12 xl:w-[calc(100%-28rem)] lg:max-w-[calc(var(--content-width,100vw)+5.95rem)]" data-empty-page-layout="" id="content-area" data-layout-item="content"><header id="header" data-layout-item="page-header" class="relative leading-none @container/page-header"><div class="mt-0.5 space-y-2.5"><div class="eyebrow h-5 text-primary dark:text-primary-light text-sm font-semibold">Desktop Manual</div><div class="flex flex-col sm:flex-row items-start sm:items-center relative gap-2 min-w-0"><h1 id="page-title" class="text-3xl sm:text-4xl text-gray-900 tracking-tight dark:text-gray-200 [overflow-wrap:anywhere] break-all font-semibold">Studying</h1></div></div></header><div class="mdx-content @container/columns-container relative mt-8 prose prose-gray dark:prose-invert [contain:inline-size] isolate empty:hidden mb-14" data-page-title="Studying" data-page-href="/manual/studying" id="content"><span data-as="p">When you have found a deck you like or entered some notes in, it’s time
+to start studying.</span>
+<h2 class="flex whitespace-pre-wrap group font-semibold" id="decks" aria-labelledby="_R_39deehld74t9_"><a href="#decks" class="anchor-link" aria-label="Navigate to header: Decks"></a><span id="_R_39deehld74t9_" class="min-w-0 break-words cursor-pointer">Decks</span></h2>
+<span data-as="p">Study in Anki is limited to the currently selected deck as well as any
+subdecks it contains.</span>
+<span data-as="p">On the decks screen, your decks and subdecks will be displayed in a list. <a href="/manual/getting-started#card-states" class="link">New, Learn, and Due (To Review)</a>
+cards for that day will be also displayed here.</span>
+<span data-ramka-trigger="" class="zoom-image-trigger contents cursor-zoom-in"><span class="contents"><picture class="contents"><img data-path="media/decks_screen.png" src="https://mintcdn.com/anki/4yLyWj6_UVW-sSDI/media/decks_screen.png?fit=max&amp;auto=format&amp;n=4yLyWj6_UVW-sSDI&amp;q=85&amp;s=0aeb856cb609d012ea7037643f58bfaf" alt="Decks screen" class="object-contain" width="578" height="465" decoding="async" sizes="(max-width: 1024px) 100vw, 1024px" srcSet="https://mintcdn.com/anki/4yLyWj6_UVW-sSDI/media/decks_screen.png?w=280&amp;fit=max&amp;auto=format&amp;n=4yLyWj6_UVW-sSDI&amp;q=85&amp;s=727bdbd8ce985fc8605245a7251af57f 280w, https://mintcdn.com/anki/4yLyWj6_UVW-sSDI/media/decks_screen.png?w=560&amp;fit=max&amp;auto=format&amp;n=4yLyWj6_UVW-sSDI&amp;q=85&amp;s=4dc7a1cc8fb68d87ed21773ccd4a5237 560w, https://mintcdn.com/anki/4yLyWj6_UVW-sSDI/media/decks_screen.png?w=840&amp;fit=max&amp;auto=format&amp;n=4yLyWj6_UVW-sSDI&amp;q=85&amp;s=f111dd8e2e9e866147d17212cbb92c2b 840w, https://mintcdn.com/anki/4yLyWj6_UVW-sSDI/media/decks_screen.png?w=1100&amp;fit=max&amp;auto=format&amp;n=4yLyWj6_UVW-sSDI&amp;q=85&amp;s=5f9e9d9cd5381c89fe237e1ae28d26be 1100w, https://mintcdn.com/anki/4yLyWj6_UVW-sSDI/media/decks_screen.png?w=1650&amp;fit=max&amp;auto=format&amp;n=4yLyWj6_UVW-sSDI&amp;q=85&amp;s=4557b633ae5ea5e4c8fcd84a3616ac11 1650w, https://mintcdn.com/anki/4yLyWj6_UVW-sSDI/media/decks_screen.png?w=2500&amp;fit=max&amp;auto=format&amp;n=4yLyWj6_UVW-sSDI&amp;q=85&amp;s=2c78b02ba4cc6fead55f80ea3ea9e908 2500w" data-optimize="true" style="aspect-ratio:578 / 465"/></picture></span></span><button type="button" aria-haspopup="dialog" aria-expanded="false" data-ramka-trigger="" aria-label="Expand image" class="inline-flex shrink-0 cursor-pointer items-center justify-center rounded-full border border-black/20 bg-white/55 text-neutral-900 shadow-[0_0.5px_1px_rgb(0_0_0/0.12),0_1px_2px_rgb(0_0_0/0.08),inset_0_0.5px_0_rgb(255_255_255/0.65)] backdrop-blur-[40px] backdrop-saturate-150 transition-[background-color,box-shadow,scale,opacity,color] duration-150 ease-out hover:bg-white/65 active:scale-[0.96] active:bg-white/75 focus:outline-hidden focus-visible:shadow-[0_0_0_2px_rgb(0_0_0/0.25),0_0.5px_1px_rgb(0_0_0/0.12),0_1px_2px_rgb(0_0_0/0.08),inset_0_0.5px_0_rgb(255_255_255/0.65)] disabled:cursor-not-allowed disabled:opacity-30 disabled:active:scale-100 dark:border-white/25 dark:bg-neutral-900/45 dark:text-white dark:shadow-[0_0_0_0.5px_#000,0_0.5px_1px_rgb(0_0_0/0.45),0_1px_2px_rgb(0_0_0/0.35),inset_0_0.5px_0_rgb(255_255_255/0.14)] dark:hover:bg-neutral-900/55 dark:active:bg-neutral-900/65 dark:focus-visible:shadow-[0_0_0_2px_rgb(255_255_255/0.4),0_0_0_0.5px_#000,0_0.5px_1px_rgb(0_0_0/0.45),0_1px_2px_rgb(0_0_0/0.35),inset_0_0.5px_0_rgb(255_255_255/0.14)] absolute z-10 size-px overflow-hidden whitespace-nowrap [clip-path:inset(50%)] pointer-events-none focus-visible:size-9 focus-visible:overflow-visible focus-visible:[clip-path:none] focus-visible:pointer-events-auto in-[a]:hidden"><svg aria-hidden="true" width="18" height="18" stroke-width="2" class="size-4 shrink-0"><use href="#mi-mint-1-Expand"></use></svg></button>
+<span data-as="p">When you click on a deck, it will become the “current deck”, and Anki
+will change to the study screen. You can return to the deck list at any time by clicking on “Decks” at
+the top of the main window. (You can also use the Study
+Deck action in the menu to select a new deck from the keyboard, or you
+can press the <kbd>S</kbd> key to study the currently selected deck.)</span>
+<span data-as="p">You can click the gears button to the right of a deck to rename or
+delete the deck, change its <a href="/manual/deck-options" class="link">options</a>, or <a href="/manual/exporting" class="link">export</a> it.</span>
+<h2 class="flex whitespace-pre-wrap group font-semibold" id="study-overview" aria-labelledby="_R_f9deehld74t9_"><a href="#study-overview" class="anchor-link" aria-label="Navigate to header: Study Overview"></a><span id="_R_f9deehld74t9_" class="cursor-pointer">Study Overview</span></h2>
+<span data-as="p">After clicking on a deck to study, you’ll see a screen that shows you
+how many cards are due today. This is called the “deck overview” screen:</span>
+<span data-ramka-trigger="" class="zoom-image-trigger contents cursor-zoom-in"><span class="contents"><picture class="contents"><img data-path="media/study_overview.png" src="https://mintcdn.com/anki/4yLyWj6_UVW-sSDI/media/study_overview.png?fit=max&amp;auto=format&amp;n=4yLyWj6_UVW-sSDI&amp;q=85&amp;s=958c889c78ddd52dd3f902c9d4ac51fa" alt="Overview screen" class="object-contain" width="389" height="248" decoding="async" sizes="(max-width: 1024px) 100vw, 1024px" srcSet="https://mintcdn.com/anki/4yLyWj6_UVW-sSDI/media/study_overview.png?w=280&amp;fit=max&amp;auto=format&amp;n=4yLyWj6_UVW-sSDI&amp;q=85&amp;s=900556a6a8873fba0af07a65d95e18b5 280w, https://mintcdn.com/anki/4yLyWj6_UVW-sSDI/media/study_overview.png?w=560&amp;fit=max&amp;auto=format&amp;n=4yLyWj6_UVW-sSDI&amp;q=85&amp;s=3d4e14e5fcc3eb3ccb096ff316f082ed 560w, https://mintcdn.com/anki/4yLyWj6_UVW-sSDI/media/study_overview.png?w=840&amp;fit=max&amp;auto=format&amp;n=4yLyWj6_UVW-sSDI&amp;q=85&amp;s=798044c8797729be929030503c7f314e 840w, https://mintcdn.com/anki/4yLyWj6_UVW-sSDI/media/study_overview.png?w=1100&amp;fit=max&amp;auto=format&amp;n=4yLyWj6_UVW-sSDI&amp;q=85&amp;s=2d87a18ac9f88eda0ed285cb0b0810e8 1100w, https://mintcdn.com/anki/4yLyWj6_UVW-sSDI/media/study_overview.png?w=1650&amp;fit=max&amp;auto=format&amp;n=4yLyWj6_UVW-sSDI&amp;q=85&amp;s=c907111dd0dec1b5f749a1ef257a6354 1650w, https://mintcdn.com/anki/4yLyWj6_UVW-sSDI/media/study_overview.png?w=2500&amp;fit=max&amp;auto=format&amp;n=4yLyWj6_UVW-sSDI&amp;q=85&amp;s=2a0c588f2549154c5beeb5efa985313b 2500w" data-optimize="true" style="aspect-ratio:389 / 248"/></picture></span></span><button type="button" aria-haspopup="dialog" aria-expanded="false" data-ramka-trigger="" aria-label="Expand image" class="inline-flex shrink-0 cursor-pointer items-center justify-center rounded-full border border-black/20 bg-white/55 text-neutral-900 shadow-[0_0.5px_1px_rgb(0_0_0/0.12),0_1px_2px_rgb(0_0_0/0.08),inset_0_0.5px_0_rgb(255_255_255/0.65)] backdrop-blur-[40px] backdrop-saturate-150 transition-[background-color,box-shadow,scale,opacity,color] duration-150 ease-out hover:bg-white/65 active:scale-[0.96] active:bg-white/75 focus:outline-hidden focus-visible:shadow-[0_0_0_2px_rgb(0_0_0/0.25),0_0.5px_1px_rgb(0_0_0/0.12),0_1px_2px_rgb(0_0_0/0.08),inset_0_0.5px_0_rgb(255_255_255/0.65)] disabled:cursor-not-allowed disabled:opacity-30 disabled:active:scale-100 dark:border-white/25 dark:bg-neutral-900/45 dark:text-white dark:shadow-[0_0_0_0.5px_#000,0_0.5px_1px_rgb(0_0_0/0.45),0_1px_2px_rgb(0_0_0/0.35),inset_0_0.5px_0_rgb(255_255_255/0.14)] dark:hover:bg-neutral-900/55 dark:active:bg-neutral-900/65 dark:focus-visible:shadow-[0_0_0_2px_rgb(255_255_255/0.4),0_0_0_0.5px_#000,0_0.5px_1px_rgb(0_0_0/0.45),0_1px_2px_rgb(0_0_0/0.35),inset_0_0.5px_0_rgb(255_255_255/0.14)] absolute z-10 size-px overflow-hidden whitespace-nowrap [clip-path:inset(50%)] pointer-events-none focus-visible:size-9 focus-visible:overflow-visible focus-visible:[clip-path:none] focus-visible:pointer-events-auto in-[a]:hidden"><svg aria-hidden="true" width="18" height="18" stroke-width="2" class="size-4 shrink-0"><use href="#mi-mint-1-Expand"></use></svg></button>
+<span data-as="p">The cards are split into <a href="/manual/getting-started#card-states" class="link">three types</a>: New, Learning, and To Review.
+If you have <a href="/manual/#siblings-and-burying" class="link">Bury siblings</a> activated in your deck options, you
+may see how many cards will be buried in grey:</span>
+<span data-ramka-trigger="" class="zoom-image-trigger contents cursor-zoom-in"><span class="contents"><picture class="contents"><img data-path="media/study_overview_buried_cards.png" src="https://mintcdn.com/anki/4yLyWj6_UVW-sSDI/media/study_overview_buried_cards.png?fit=max&amp;auto=format&amp;n=4yLyWj6_UVW-sSDI&amp;q=85&amp;s=d9900b5a6c532cf761f5513507fb22e2" alt="Buried cards in the Overview screen" class="object-contain" width="360" height="114" decoding="async" sizes="(max-width: 1024px) 100vw, 1024px" srcSet="https://mintcdn.com/anki/4yLyWj6_UVW-sSDI/media/study_overview_buried_cards.png?w=280&amp;fit=max&amp;auto=format&amp;n=4yLyWj6_UVW-sSDI&amp;q=85&amp;s=a0eba03206fa57f30889f25f9578cc84 280w, https://mintcdn.com/anki/4yLyWj6_UVW-sSDI/media/study_overview_buried_cards.png?w=560&amp;fit=max&amp;auto=format&amp;n=4yLyWj6_UVW-sSDI&amp;q=85&amp;s=7531e16d61787a0830d555d254ac8bff 560w, https://mintcdn.com/anki/4yLyWj6_UVW-sSDI/media/study_overview_buried_cards.png?w=840&amp;fit=max&amp;auto=format&amp;n=4yLyWj6_UVW-sSDI&amp;q=85&amp;s=9c13eff7c77c67068229cc7dcd4c88e5 840w, https://mintcdn.com/anki/4yLyWj6_UVW-sSDI/media/study_overview_buried_cards.png?w=1100&amp;fit=max&amp;auto=format&amp;n=4yLyWj6_UVW-sSDI&amp;q=85&amp;s=0e6c45abdb8932889d727ce6597777ee 1100w, https://mintcdn.com/anki/4yLyWj6_UVW-sSDI/media/study_overview_buried_cards.png?w=1650&amp;fit=max&amp;auto=format&amp;n=4yLyWj6_UVW-sSDI&amp;q=85&amp;s=544c820a356e5c24d8696dad343c9c60 1650w, https://mintcdn.com/anki/4yLyWj6_UVW-sSDI/media/study_overview_buried_cards.png?w=2500&amp;fit=max&amp;auto=format&amp;n=4yLyWj6_UVW-sSDI&amp;q=85&amp;s=99d925b86cb712658426e15ed53bdc7a 2500w" data-optimize="true" style="aspect-ratio:360 / 114"/></picture></span></span><button type="button" aria-haspopup="dialog" aria-expanded="false" data-ramka-trigger="" aria-label="Expand image" class="inline-flex shrink-0 cursor-pointer items-center justify-center rounded-full border border-black/20 bg-white/55 text-neutral-900 shadow-[0_0.5px_1px_rgb(0_0_0/0.12),0_1px_2px_rgb(0_0_0/0.08),inset_0_0.5px_0_rgb(255_255_255/0.65)] backdrop-blur-[40px] backdrop-saturate-150 transition-[background-color,box-shadow,scale,opacity,color] duration-150 ease-out hover:bg-white/65 active:scale-[0.96] active:bg-white/75 focus:outline-hidden focus-visible:shadow-[0_0_0_2px_rgb(0_0_0/0.25),0_0.5px_1px_rgb(0_0_0/0.12),0_1px_2px_rgb(0_0_0/0.08),inset_0_0.5px_0_rgb(255_255_255/0.65)] disabled:cursor-not-allowed disabled:opacity-30 disabled:active:scale-100 dark:border-white/25 dark:bg-neutral-900/45 dark:text-white dark:shadow-[0_0_0_0.5px_#000,0_0.5px_1px_rgb(0_0_0/0.45),0_1px_2px_rgb(0_0_0/0.35),inset_0_0.5px_0_rgb(255_255_255/0.14)] dark:hover:bg-neutral-900/55 dark:active:bg-neutral-900/65 dark:focus-visible:shadow-[0_0_0_2px_rgb(255_255_255/0.4),0_0_0_0.5px_#000,0_0.5px_1px_rgb(0_0_0/0.45),0_1px_2px_rgb(0_0_0/0.35),inset_0_0.5px_0_rgb(255_255_255/0.14)] absolute z-10 size-px overflow-hidden whitespace-nowrap [clip-path:inset(50%)] pointer-events-none focus-visible:size-9 focus-visible:overflow-visible focus-visible:[clip-path:none] focus-visible:pointer-events-auto in-[a]:hidden"><svg aria-hidden="true" width="18" height="18" stroke-width="2" class="size-4 shrink-0"><use href="#mi-mint-1-Expand"></use></svg></button>
+<span data-as="p">To start a study session, click the <strong>Study Now</strong> button. Anki will
+proceed to show you cards until the cards to be shown for the day have
+run out.</span>
+<span data-as="p">While studying, you can return to the overview by pressing the <kbd>S</kbd> key
+on your keyboard.</span>
+<h2 class="flex whitespace-pre-wrap group font-semibold" id="questions" aria-labelledby="_R_t9deehld74t9_"><a href="#questions" class="anchor-link" aria-label="Navigate to header: Questions"></a><span id="_R_t9deehld74t9_" class="min-w-0 break-words cursor-pointer">Questions</span></h2>
+<span data-as="p">When a card is shown, only the question is shown at first. After
+thinking about the answer, either click the <strong>Show Answer</strong> button, or
+press the <kbd>Space</kbd>. The answer will then be shown. It’s okay if it takes
+you a little while to recall the answer, but as a general rule if you
+can’t answer within about 10 seconds, it’s probably better to move on
+and show the answer than keep struggling to remember.</span>
+<h2 class="flex whitespace-pre-wrap group font-semibold" id="answer-buttons" aria-labelledby="_R_119deehld74t9_"><a href="#answer-buttons" class="anchor-link" aria-label="Navigate to header: Answer Buttons"></a><span id="_R_119deehld74t9_" class="cursor-pointer">Answer Buttons</span></h2>
+<span data-as="p">After the answer is shown, compare the answer you thought of
+with the answer that is shown and select any of the following buttons.</span>
+<ul>
+<li>
+<span data-as="p"><strong>Again</strong>: Select this when your answer is incorrect or when you couldn’t recall the answer. If your answer is partially correct, you should be strict with yourself: if it counts as a fail in a real-life context outside of Anki, then it counts as a fail in Anki as well. You’ll typically use this button about 5-20% of the time.</span>
+<span data-as="p">Keyboard Shortcut: <kbd>1</kbd></span>
+</li>
+<li>
+<span data-as="p"><strong>Hard</strong>: Select this button when your answer is correct, but you had doubts about it or it took a long time to recall.</span>
+<span data-as="p">Keyboard Shortcut: <kbd>2</kbd></span>
+</li>
+<li>
+<span data-as="p"><strong>Good</strong>: Select this when your answer is correct, but it took some mental effort to recall it. When Anki is used properly, this should be the most commonly used button. You’ll typically use this button about 80-95% of the time.</span>
+<span data-as="p">Keyboard Shortcut: <kbd>3</kbd>, <kbd>Space</kbd>, <kbd>Enter</kbd></span>
+</li>
+<li>
+<span data-as="p"><strong>Easy</strong>: Select this if your answer is correct and it took no mental effort to recall it.</span>
+<span data-as="p">Keyboard Shortcut: <kbd>4</kbd></span>
+</li>
+</ul>
+<span data-as="p">If you find it hard to use four answer buttons, you can also use only <strong>Again</strong> and <strong>Good</strong> buttons. Use <strong>Again</strong> for incorrect answers and use <strong>Good</strong> for correct answers.</span>
+<span data-as="p">Each answer button shows the next time a card will be reviewed again if you select that button. To learn about the settings that control the next review intervals, see the topics <a href="/manual/deck-options#learning-steps" class="link">Learning Steps</a>, <a href="/manual/deck-options#lapses" class="link">Lapses</a>, <a href="/manual/deck-options#fsrs" class="link">FSRS</a> and <a href="/manual/deck-options#advanced" class="link">Advanced</a> in the Deck Options section.</span>
+<h2 class="flex whitespace-pre-wrap group font-semibold" id="fuzz-factor" aria-labelledby="_R_1b9deehld74t9_"><a href="#fuzz-factor" class="anchor-link" aria-label="Navigate to header: Fuzz Factor"></a><span id="_R_1b9deehld74t9_" class="cursor-pointer">Fuzz Factor</span></h2>
+<span data-as="p">When you select an answer button on a review card, Anki also applies a small amount of random “fuzz”
+to prevent cards that were introduced at the same time and given the same ratings
+from sticking together and always coming up for review on the same day.</span>
+<span data-as="p">Learning cards are also given up to 5 minutes of extra delay so that they
+don’t always appear in the same order, but answer buttons won’t reflect that. It
+is not possible to turn this feature off.</span>
+<h2 class="flex whitespace-pre-wrap group font-semibold" id="editing-and-more" aria-labelledby="_R_1h9deehld74t9_"><a href="#editing-and-more" class="anchor-link" aria-label="Navigate to header: Editing and More"></a><span id="_R_1h9deehld74t9_" class="cursor-pointer">Editing and More</span></h2>
+<span data-as="p">You can click the <strong>Edit</strong> button in the bottom left to edit the current
+note. When you finish editing, you’ll be returned to study. The editing
+screen works very similarly to the <a href="/manual/editing" class="link">add notes</a> screen.</span>
+<span data-as="p">At the bottom right of the study screen is a button labeled <strong>More</strong>.
+This button provides some other operations you can do on the current
+card or note:</span>
+<ul>
+<li>
+<span data-as="p"><a href="/manual/editing#using-flags" class="link"><strong>Flag Card</strong></a>: Adds a colored marker to the card, or toggles it off. Flags will appear during
+study, and you can search for flagged cards in the Browse screen. This is useful
+when you want to take some action on the card at a later date, such as looking
+up a word when you get home. If you’re using Anki 2.1.45+, you can also rename flags
+from the <a href="/manual/browsing" class="link">browser</a>.</span>
+</li>
+<li>
+<span data-as="p"><strong>Bury Card / Note</strong>: Hides a card or all of the note’s cards from review until the next day.
+(If you want to unbury cards before then, you can click the “unbury”
+button on the <a href="/manual/studying#study-overview" class="link">deck overview</a> screen.) This is useful if
+you cannot answer the card at the moment or you want to come back to it
+another time. Burying can also <a href="/manual/studying#siblings-and-burying" class="link">happen automatically</a> for
+cards of the same note.</span>
+</li>
+<li>
+<span data-as="p"><strong>Reset card</strong>: Moves the current card to <a href="/manual/browsing#cards" class="link">the end of the new queue</a>.</span>
+<span data-as="p">The “Restore original position” option allows you to reset the card back to its original position when you reset it.</span>
+<span data-as="p">The “Reset repetition and lapse count” option, if enabled, will set the review and failure counters
+for the card back to zero. It does not remove the review history that is shown at the bottom of the
+card info screen.</span>
+</li>
+<li>
+<span data-as="p"><strong>Set Due Date</strong>: Puts cards in the review queue, and <a href="/manual/browsing#cards" class="link">makes them due on a certain date.</a></span>
+</li>
+<li>
+<span data-as="p"><strong>Suspend Card / Note</strong>: Hides a card or all of the note’s cards from review until they are
+manually unsuspended (by clicking the suspend button in the browser).
+This is useful if you want to avoid reviewing the note for some time,
+but don’t want to delete it.</span>
+</li>
+<li>
+<span data-as="p"><strong>Options</strong>: Edit the <a href="/manual/deck-options" class="link">options</a> for the current deck.</span>
+</li>
+<li>
+<span data-as="p"><strong>Card Info</strong>: Displays <a href="/manual/stats#card-info" class="link">statistical information</a> about the card.</span>
+</li>
+<li>
+<span data-as="p"><strong>Previous Card Info</strong>: Displays <a href="/manual/stats#card-info" class="link">statistical information</a> about the previous card.</span>
+</li>
+<li>
+<span data-as="p"><a href="/manual/editing#the-marked-tag" class="link"><strong>Mark Note</strong></a>: Adds a “marked” tag to the current note, so it can be easily found in the
+browser. This is similar to flagging individual cards, but works with a tag
+instead, so if the note has multiple cards, all cards will appear in a search
+for the marked tag. Most users will want to use flags instead.</span>
+</li>
+<li>
+<span data-as="p"><strong>Create Copy</strong>: Opens a <a href="/manual/browsing#finding-duplicates" class="link">duplicate</a> of the current
+note in the editor, which can be slightly modified to easily obtain variations of your cards.
+By default, the duplicate card will be created in the same deck as the original.</span>
+</li>
+<li>
+<span data-as="p"><strong>Delete Note</strong>: Deletes the note and all of its cards.</span>
+</li>
+<li>
+<span data-as="p"><strong>Replay Audio</strong>: If the card has audio on the front or back, play it again.</span>
+</li>
+<li>
+<span data-as="p"><strong>Pause Audio</strong>: Pauses the audio if it is playing.</span>
+</li>
+<li>
+<span data-as="p"><strong>Audio -5s / +5s</strong>: Jump backwards / forward 5 seconds in the currently playing audio.</span>
+</li>
+<li>
+<span data-as="p"><strong>Record Own Voice</strong>: Record from your microphone for the purposes of checking your
+pronunciation. This recording is temporary and will go away when you
+move to the next card. If you want to add audio to a card permanently,
+you can do that in the edit window.</span>
+</li>
+<li>
+<span data-as="p"><strong>Replay Own Voice</strong>: Replay the previous recording of your voice (presumably after showing
+the answer).</span>
+</li>
+</ul>
+<h2 class="flex whitespace-pre-wrap group font-semibold" id="display-order" aria-labelledby="_R_1p9deehld74t9_"><a href="#display-order" class="anchor-link" aria-label="Navigate to header: Display Order"></a><span id="_R_1p9deehld74t9_" class="cursor-pointer">Display Order</span></h2>
+<span data-as="p">Studying will show cards from the selected deck and any decks it
+contains. Thus, if you select your “French” deck, the subdecks
+“French::Vocab” and “French::My Textbook::Lesson 1” will be shown as
+well.</span>
+<span data-as="p">By default, for new cards, Anki gathers cards from the decks in
+alphabetical order. So in the above example, you would get cards first
+from “French”, then “My Textbook”, and finally “Vocab”. You can use this
+to control the order cards appear in, placing high priority cards in
+decks that appear higher in the list. When computers sort text
+alphabetically, the “-” character comes before alphabetical characters,
+and “~” comes after them. So you could call the deck “-Vocab” to make
+them appear first, and you could call the other deck “~My Textbook” to
+force it to appear after everything else.</span>
+<span data-as="p">New cards and reviews are gathered separately, and Anki won’t wait until
+both queues are empty before moving on to the next deck, so it’s
+possible you’ll be exposed to new cards from one deck while seeing
+reviews from another deck, or vice versa. If you don’t want this, click
+directly on the deck you want to study instead of one of the parent
+decks.</span>
+<span data-as="p">Since cards in learning are somewhat time-critical, they are fetched
+from all decks at once and shown in the order they are due.</span>
+<span data-as="p">To control the order cards appear in, see <a href="/manual/deck-options#display-order" class="link">Display Order</a>. For more fine-grained ordering of new cards, you
+can change the order in the <a href="/manual/browsing" class="link">browser</a>.</span>
+<h2 class="flex whitespace-pre-wrap group font-semibold" id="siblings-and-burying" aria-labelledby="_R_259deehld74t9_"><a href="#siblings-and-burying" class="anchor-link" aria-label="Navigate to header: Siblings and Burying"></a><span id="_R_259deehld74t9_" class="cursor-pointer">Siblings and Burying</span></h2>
+<span data-as="p">Recall from <a href="/manual/getting-started" class="link">the basics</a> that Anki can create more than one
+card for each thing you input, such as a front→back card and a
+back→front card, or two different cloze deletions from the same text.
+These related cards are called “siblings”.</span>
+<span data-as="p">When you answer a card that has siblings, Anki can prevent the card’s
+siblings from being shown in the same session by automatically “burying”
+them. Buried cards are hidden from review until the clock rolls over to
+a new day or you manually unbury them using the “Unbury” button that’s
+visible at the bottom of the <a href="/manual/studying#study-overview" class="link">deck overview</a> screen. Anki
+will bury siblings even if the siblings are not in the same deck (for
+instance, if you use the <a href="/manual/templates/intro" class="link">deck override</a> feature).</span>
+<span data-as="p">You can enable burying from the <a href="/manual/deck-options" class="link">deck options</a> screen -
+there are separate settings for new cards and reviews.</span>
+<span data-as="p">Anki will only bury siblings that are new or review cards. It will not
+hide cards in learning, as time is of the essence for those cards. On
+the other hand, when you study a learning card, any new/review siblings
+will be buried.</span>
+<span data-as="p">Also note that a card cannot be buried and suspended at the same time. Suspending a
+buried card will unbury it. Suspended cards can’t be buried.</span>
+<h2 class="flex whitespace-pre-wrap group font-semibold" id="keyboard-shortcuts" aria-labelledby="_R_2h9deehld74t9_"><a href="#keyboard-shortcuts" class="anchor-link" aria-label="Navigate to header: Keyboard Shortcuts"></a><span id="_R_2h9deehld74t9_" class="cursor-pointer">Keyboard Shortcuts</span></h2>
+<span data-as="p">Most of the common operations in Anki have keyboard shortcuts. Most of
+them are discoverable in the interface: menu items list their shortcuts
+next to them, and hovering the mouse cursor over a button will generally
+show its shortcut in a tooltip.</span>
+<span data-as="p">When studying, either <kbd>Space</kbd> or <kbd>Enter</kbd> will show the answer. When the
+answer is shown, you can use <kbd>Space</kbd> or <kbd>Enter</kbd> to select the Good button.
+You can use the <kbd>1</kbd>-<kbd>4</kbd> keys to select a specific ease button. Many people
+find it convenient to answer most cards with <kbd>Space</kbd> and keep one finger
+on <kbd>1</kbd> for when they forget.</span>
+<span data-as="p">The “Study Deck” item in the Tools menu allows you to quickly switch to
+a deck with the keyboard. You can trigger it with the <kbd>/</kbd> key. When
+opened, it will display all of your decks and show a filter area at the
+top. As you type characters, Anki will display only decks matching the
+characters you type. You can add a space to separate multiple search
+terms, and Anki will show only decks that match all the terms. So “ja 1”
+or “on1 ja” would both match a deck called “Japanese::Lesson1”.</span>
+<h2 class="flex whitespace-pre-wrap group font-semibold" id="falling-behind" aria-labelledby="_R_2p9deehld74t9_"><a href="#falling-behind" class="anchor-link" aria-label="Navigate to header: Falling Behind"></a><span id="_R_2p9deehld74t9_" class="cursor-pointer">Falling Behind</span></h2>
+<span data-as="p">When you fall behind in your reviews, Anki by default prioritizes cards that have
+been waiting the longest. This ordering ensures that no cards will
+be left waiting indefinitely, but it means that if you introduce new
+cards, their reviews won’t appear until you’ve gotten through your
+backlog.</span>
+<span data-as="p">When you answer cards that have been waiting for a while, Anki factors
+in that delay when determining the next time a card should be shown. This means if you are returning to Anki after a long break, you don’t have to start anew and can just start back from where you left.</span></div><div class="feedback-toolbar pb-16 w-full flex flex-col gap-y-8"><div class="flex flex-row flex-wrap gap-4 items-center justify-between"><p class="inline-block text-sm text-gray-600 dark:text-gray-400 whitespace-nowrap">Was this page helpful?</p><div class="flex flex-wrap grow gap-3 items-center justify-end"><div class="flex gap-3 items-center"><button id="feedback-thumbs-up" class="px-3.5 py-2 flex flex-row gap-3 items-center border-standard rounded-xl text-gray-600 dark:text-gray-400 hover:text-gray-700 dark:hover:text-gray-300 bg-white/50 dark:bg-codeblock/50 hover:border-gray-500 hover:dark:border-gray-500 focus-visible:outline-2 focus-visible:-outline-offset-2 focus-visible:outline-primary dark:focus-visible:outline-primary-light"><svg aria-hidden="true" width="18" height="18" stroke-width="1.5" class="size-4 shrink-0 text-current"><use href="#mi-mint-1-ThumbsUp"></use></svg><small class="text-sm font-normal leading-4">Yes</small></button><button id="feedback-thumbs-down" class="px-3.5 py-2 flex flex-row gap-3 items-center border-standard rounded-xl text-gray-600 dark:text-gray-400 hover:text-gray-700 dark:hover:text-gray-300 bg-white/50 dark:bg-codeblock/50 hover:border-gray-500 hover:dark:border-gray-500 focus-visible:outline-2 focus-visible:-outline-offset-2 focus-visible:outline-primary dark:focus-visible:outline-primary-light"><svg aria-hidden="true" width="18" height="18" stroke-width="1.5" class="size-4 shrink-0 text-current"><use href="#mi-mint-1-ThumbsDown"></use></svg><small class="text-sm font-normal leading-4">No</small></button></div><div class="flex gap-3"></div></div></div></div><nav id="pagination" data-layout-item="pagination" aria-label="Pagination" class="px-0.5 flex items-center gap-6 text-sm font-semibold text-gray-700 dark:text-gray-200"><a href="/manual/getting-help" rel="prev" aria-label="Previous: Getting help" data-component-part="pagination-prev" class="group flex items-center min-w-0 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-primary dark:focus-visible:outline-primary-light gap-3 rounded-sm pagination-prev"><svg viewBox="0 0 3 6" aria-hidden="true" data-component-part="pagination-chevron" class="h-1.5 shrink-0 stroke-gray-400 overflow-visible group-hover:stroke-gray-600 dark:group-hover:stroke-gray-300"><path d="M3 0L0 3L3 6" fill="none" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"></path></svg><div class="truncate group-hover:text-gray-900 dark:group-hover:text-white" data-component-part="pagination-title">Getting help</div></a><a href="/manual/editing" rel="next" aria-label="Next: Adding/Editing" data-component-part="pagination-next" class="group flex items-center min-w-0 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-primary dark:focus-visible:outline-primary-light gap-3 rounded-sm ml-auto pagination-next"><div class="truncate group-hover:text-gray-900 dark:group-hover:text-white" data-component-part="pagination-title">Adding/Editing</div><svg viewBox="0 0 3 6" aria-hidden="true" data-component-part="pagination-chevron" class="h-1.5 shrink-0 stroke-gray-400 overflow-visible group-hover:stroke-gray-600 dark:group-hover:stroke-gray-300 rotate-180"><path d="M3 0L0 3L3 6" fill="none" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"></path></svg></a></nav><div data-assistant-bar="" class="left-0 right-0 sticky bottom-0 w-full overflow-hidden z-20 pointer-events-none print:hidden invisible" aria-hidden="true" inert=""><div class="chat-assistant-floating-input w-full group/assistant-bar relative before:content-[&quot;&quot;] before:absolute before:left-0 before:right-0 before:top-[calc(50%-0.5rem)] sm:before:top-[calc(50%-0.75rem)] before:h-[200px] before:bg-background-light dark:before:bg-background-dark translate-y-0 opacity-100"><div class="relative pb-4 sm:pb-6"><div class="flex flex-col w-full rounded-2xl pointer-events-auto bg-background-light dark:bg-background-dark border border-gray-200 dark:border-white/10 focus-within:border-primary dark:focus-within:border-primary-light transition-colors cursor-pointer"><div class="relative flex items-end"><textarea id="chat-assistant-textarea" aria-label="Ask a question" autoComplete="off" placeholder="Ask a question" class="chat-assistant-input w-full bg-transparent border-0 peer/input text-gray-900 dark:text-gray-100 placeholder-gray-600 dark:placeholder-gray-300 outline-hidden! focus:outline-hidden! focus:ring-0 py-2.5 pl-3.5 pr-10 font-bodyWeight text-sm pointer-events-none" readOnly="" style="resize:none" rows="2"></textarea><button class="chat-assistant-send-button flex justify-center items-center rounded-full p-1 size-6 bg-primary/30 dark:bg-primary-dark/30 absolute right-2.5 bottom-2" aria-label="Send message" disabled=""><svg aria-hidden="true" width="18" height="18" stroke-width="2" class="size-2.5 shrink-0 text-white dark:text-white"><use href="#mi-mint-1-Send"></use></svg></button></div></div></div></div></div><footer id="footer" data-layout-item="footer" class="flex gap-12 justify-between pt-10 border-t border-gray-100 sm:flex dark:border-gray-800/50 pb-28"><div class="flex items-center justify-between"><div class="sm:flex"><a href="https://www.mintlify.com?utm_campaign=poweredBy&amp;utm_medium=referral&amp;utm_source=anki" target="_blank" rel="noreferrer" class="group flex items-baseline gap-1 text-sm text-gray-400 dark:text-gray-500 hover:text-gray-600 dark:hover:text-gray-300 text-nowrap"><span>Powered by</span><svg width="1274" height="367" viewBox="0 0 1274 367" fill="none" xmlns="http://www.w3.org/2000/svg" class="h-3.5 w-auto translate-y-0.75"><path d="M1154.38 366.038H1097.86L1137.69 276.14L1058.04 97.1046H1114.93L1161.35 209.337C1162.97 213.26 1168.53 213.253 1170.14 209.325L1216.21 97.1046H1273.49L1154.38 366.038Z" fill="currentColor"></path><path d="M982.714 286.761V142.622H944.403V97.1041H982.714V72.4488C982.714 49.9429 989.542 32.2416 1003.2 19.345C1016.85 6.44832 1034.17 0 1055.16 0C1068.06 0 1079.06 1.39081 1088.16 4.17244V50.0693C1082.09 47.7934 1075.01 46.6555 1066.92 46.6555C1055.54 46.6555 1047.32 49.1843 1042.27 54.2418C1037.21 59.0464 1034.68 67.2648 1034.68 78.8971V97.1041H1088.16V142.622H1034.68V286.761H982.714Z" fill="currentColor"></path><path d="M897.916 66.0005C889.066 66.0005 881.353 62.8395 874.778 56.5176C868.203 49.9429 864.916 42.1037 864.916 33.0002C864.916 23.8967 868.203 16.184 874.778 9.86215C881.353 3.28738 889.066 0 897.916 0C907.273 0 915.112 3.28738 921.434 9.86215C928.008 16.184 931.296 23.8967 931.296 33.0002C931.296 42.1037 928.008 49.9429 921.434 56.5176C915.112 62.8395 907.273 66.0005 897.916 66.0005ZM872.123 286.761V97.1041H924.089V286.761H872.123Z" fill="currentColor"></path><path d="M781.638 286.761V2.27609H833.604V286.761H781.638Z" fill="currentColor"></path><path d="M722.934 289.037C701.693 289.037 684.244 283.221 670.589 271.588C657.187 259.703 650.485 242.634 650.485 220.381V142.622H612.175V97.1044H650.485V44.3799H702.451V97.1044H755.934V142.622H702.451V210.14C702.451 221.772 704.98 230.117 710.038 235.174C715.095 239.979 723.313 242.381 734.693 242.381C742.785 242.381 749.865 241.243 755.934 238.967V284.864C746.831 287.646 735.831 289.037 722.934 289.037Z" fill="currentColor"></path><path d="M417.674 286.761V97.1041H469.64V110.967C469.64 113.311 472.83 114.347 474.382 112.591C485.967 99.4848 502.467 92.9317 523.881 92.9317C546.64 92.9317 564.468 100.518 577.365 115.69C590.514 130.61 597.089 150.587 597.089 175.622V286.761H545.123V184.346C545.123 170.438 542.215 159.691 536.399 152.105C530.583 144.265 522.364 140.346 511.743 140.346C499.1 140.346 488.858 144.898 481.019 154.001C473.433 163.105 469.64 176.507 469.64 194.208V286.761H417.674Z" fill="currentColor"></path><path d="M352.981 66.0005C344.13 66.0005 336.417 62.8395 329.843 56.5176C323.268 49.9429 319.98 42.1037 319.98 33.0002C319.98 23.8967 323.268 16.184 329.843 9.86215C336.417 3.28738 344.13 0 352.981 0C362.337 0 370.176 3.28738 376.498 9.86215C383.073 16.184 386.36 23.8967 386.36 33.0002C386.36 42.1037 383.073 49.9429 376.498 56.5176C370.176 62.8395 362.337 66.0005 352.981 66.0005ZM327.187 286.761V97.1041H379.153V286.761H327.187Z" fill="currentColor"></path><path d="M238.967 286.761V185.484C238.967 155.392 229.105 140.346 209.381 140.346C198.001 140.346 188.898 144.645 182.07 153.242C175.495 161.84 171.955 174.61 171.449 191.553V286.761H119.484V185.484C119.484 155.392 109.621 140.346 89.8972 140.346C78.2649 140.346 69.035 144.898 62.2073 154.001C55.3797 163.105 51.9659 176.507 51.9659 194.208V286.761H0V97.1041H51.9659V111.103C51.9659 113.435 55.1014 114.462 56.633 112.704C68.1136 99.5223 83.3741 92.9317 102.415 92.9317C127.436 92.9317 146.283 103.262 158.953 123.923C159.953 125.553 162.412 125.527 163.406 123.894C168.884 114.891 176.496 107.731 186.243 102.415C197.369 96.0926 208.622 92.9317 220.002 92.9317C242.507 92.9317 259.956 100.392 272.347 115.311C284.738 130.231 290.933 150.714 290.933 176.76V286.761H238.967Z" fill="currentColor"></path></svg><span class="sr-only">This documentation is built and hosted on Mintlify, a developer documentation platform</span></a></div></div></footer></div></div></main></div></div></div></div></div>
+    <template id="mint-config" data-mint="config">{"docsConfig":{"theme":"mint","$schema":"https://mintlify.com/docs.json","name":"Anki Docs","colors":{"primary":"#4B94D8","light":"#6BADE8","dark":"#2F75B5"},"logo":{"light":"https://mintcdn.com/anki/4yLyWj6_UVW-sSDI/media/anki-logo.svg?fit=max\u0026auto=format\u0026n=4yLyWj6_UVW-sSDI\u0026q=85\u0026s=6d1dc6938946ebdf46b57afa43c45a91","dark":"https://mintcdn.com/anki/4yLyWj6_UVW-sSDI/media/anki-logo.svg?fit=max\u0026auto=format\u0026n=4yLyWj6_UVW-sSDI\u0026q=85\u0026s=6d1dc6938946ebdf46b57afa43c45a91"},"favicon":"https://mintcdn.com/anki/4yLyWj6_UVW-sSDI/media/anki-logo.svg?fit=max\u0026auto=format\u0026n=4yLyWj6_UVW-sSDI\u0026q=85\u0026s=6d1dc6938946ebdf46b57afa43c45a91","fonts":{"family":"Hanken Grotesk"},"styling":{"latex":true},"navigation":{"global":{"anchors":[{"anchor":"Anki","icon":"house","href":"https://apps.ankiweb.net"},{"anchor":"GitHub","icon":"github","href":"https://github.com/ankitects/anki"}]},"languages":[{"language":"en","href":"manual/intro"},{"language":"de","href":"de/manual/intro"},{"language":"es","href":"es/manual/intro"},{"language":"fr","href":"fr/manual/intro"},{"language":"it","href":"it/manual/intro"},{"language":"id","href":"id/manual/intro"},{"language":"uz","href":"uz/manual/intro"},{"language":"pl","href":"pl/manual/intro"},{"language":"pt","href":"pt/manual/intro"},{"language":"ru","href":"ru/manual/intro"},{"language":"uk","href":"uk/manual/intro"},{"language":"ar","href":"ar/manual/intro"},{"language":"ja","href":"ja/manual/intro"},{"language":"zh-Hans","href":"zh-Hans/manual/intro"}]}},"deployment":{"deploymentMetadataValue":{"subdomain":"anki","hasAudioNarration":false,"actualSubdomain":"anki","customDomains":["docs.ankiweb.net"],"gitSource":{"type":"github","owner":"ankitects","repo":"anki","deployBranch":"mintlify-docs","contentDirectory":"docs-site","isPrivate":false,"mountPath":"","label":"","_id":"6b10eabc9ffae5051c4152e2"},"feedback":{"thumbs":true},"entitlements":{"AI_CHAT":{"status":"DISABLED"}},"buildId":"6b198cd6c73eb5d04379f0ea","clientVersion":"0.0.4497","searchFilterCounts":[{"language":"en","tag":"FAQs","count":71},{"language":"en","tag":"Support FAQs","count":71},{"language":"ja","tag":"FAQs","count":71},{"language":"ja","tag":"Support FAQs","count":71},{"language":"ar","tag":"FAQs","count":64},{"language":"ar","tag":"Support FAQs","count":64},{"language":"en","tag":"Manual","count":55},{"language":"en","tag":"Desktop Manual","count":55},{"language":"ja","tag":"Manual","count":55},{"language":"ja","tag":"Desktop Manual","count":55},{"language":"ar","tag":"Manual","count":47},{"language":"ar","tag":"Desktop Manual","count":47},{"language":"en","tag":"Releases","count":34},{"language":"en","tag":"Release Notes","count":34},{"language":"en","tag":"Add-ons","count":21},{"language":"en","tag":"Add-on Development","count":21},{"language":"en","tag":"Developers","count":21},{"language":"en","tag":"Core Development","count":21},{"language":"ja","tag":"Add-ons","count":21},{"language":"ja","tag":"Add-on Development","count":21},{"language":"ja","tag":"Developers","count":21},{"language":"ja","tag":"Core Development","count":21},{"language":"ja","tag":"Platform Notes","count":21},{"language":"ja","tag":"AnkiMobile","count":19},{"language":"ar","tag":"Platform Notes","count":18},{"language":"ar","tag":"Cards and Notes","count":16},{"language":"ar","tag":"Scheduling","count":11},{"language":"ar","tag":"Synchronising and Ankiweb","count":11},{"language":"ar","tag":"Decks","count":8},{"language":"ar","tag":"Anki Desktop","count":8},{"language":"de","tag":"Manual","count":1},{"language":"de","tag":"Desktop Manual","count":1},{"language":"es","tag":"Manual","count":1},{"language":"es","tag":"Desktop Manual","count":1},{"language":"fr","tag":"Manual","count":1},{"language":"fr","tag":"Desktop Manual","count":1},{"language":"id","tag":"Manual","count":1},{"language":"id","tag":"Desktop Manual","count":1},{"language":"it","tag":"Manual","count":1},{"language":"it","tag":"Desktop Manual","count":1},{"language":"pl","tag":"Manual","count":1},{"language":"pl","tag":"Desktop Manual","count":1},{"language":"pt","tag":"Manual","count":1},{"language":"pt","tag":"Desktop Manual","count":1},{"language":"ru","tag":"Manual","count":1},{"language":"ru","tag":"Desktop Manual","count":1},{"language":"uk","tag":"Manual","count":1},{"language":"uk","tag":"Desktop Manual","count":1},{"language":"uz","tag":"Manual","count":1},{"language":"uz","tag":"Desktop Manual","count":1},{"language":"zh-Hans","tag":"Manual","count":1},{"language":"zh-Hans","tag":"Desktop Manual","count":1}],"searchSettings":{"maxResults":10,"showContentSnippets":true,"fullPageSearch":true}},"assistantConfig":{"enableAskAiButton":false,"enableStarterQuestions":false,"enableContextualStarterQuestions":false,"enableAskAiSearchBar":true},"basePath":"","hasChatPermissions":false,"hasWebMcpPermissions":false,"toggles":[{"name":"kill-isr","enabled":true,"variant":{"name":"disabled","enabled":false,"feature_enabled":true},"impressionData":false},{"name":"agent-mintlify-slack","enabled":true,"variant":{"name":"disabled","enabled":false,"feature_enabled":true},"impressionData":false},{"name":"agent-integrations-settings","enabled":true,"variant":{"name":"disabled","enabled":false,"feature_enabled":true},"impressionData":false},{"name":"rbac-expansion","enabled":true,"variant":{"name":"disabled","enabled":false,"feature_enabled":true},"impressionData":false},{"name":"automations-pr-grouping","enabled":true,"variant":{"name":"disabled","enabled":false,"feature_enabled":true},"impressionData":false},{"name":"custom-prefix","enabled":true,"variant":{"name":"disabled","enabled":false,"feature_enabled":true},"impressionData":false},{"name":"analytics-v7","enabled":true,"variant":{"name":"disabled","enabled":false,"feature_enabled":true},"impressionData":false},{"name":"user-flows-analytics","enabled":true,"variant":{"name":"disabled","enabled":false,"feature_enabled":true},"impressionData":false},{"name":"no-publish-flow","enabled":true,"variant":{"name":"disabled","enabled":false,"feature_enabled":true},"impressionData":false},{"name":"snapshot-serving-live","enabled":true,"variant":{"name":"disabled","enabled":false,"feature_enabled":true},"impressionData":false},{"name":"stripTemperatureMiddleware","enabled":true,"variant":{"name":"disabled","enabled":false,"feature_enabled":true},"impressionData":false},{"name":"support-platform-pylon-zendesk","enabled":true,"variant":{"name":"disabled","enabled":false,"feature_enabled":true},"impressionData":false},{"name":"snapshot-serving","enabled":true,"variant":{"name":"disabled","enabled":false,"feature_enabled":true},"impressionData":false},{"name":"instant-rollback","enabled":true,"variant":{"name":"disabled","enabled":false,"feature_enabled":true},"impressionData":false},{"name":"granular-notifications-server","enabled":true,"variant":{"name":"disabled","enabled":false,"feature_enabled":true},"impressionData":false},{"name":"granular-notifications","enabled":true,"variant":{"name":"disabled","enabled":false,"feature_enabled":true},"impressionData":false},{"name":"automations-fable","enabled":true,"variant":{"name":"disabled","enabled":false,"feature_enabled":true},"impressionData":false},{"name":"fixed-ai-action-pricing","enabled":true,"variant":{"name":"disabled","enabled":false,"feature_enabled":true},"impressionData":false},{"name":"automation-resolve-merge-conflict","enabled":true,"variant":{"name":"disabled","enabled":false,"feature_enabled":true},"impressionData":false},{"name":"scoped-publishing","enabled":true,"variant":{"name":"disabled","enabled":false,"feature_enabled":true},"impressionData":false},{"name":"mintql","enabled":true,"variant":{"name":"disabled","enabled":false,"feature_enabled":true},"impressionData":false},{"name":"page-level-analytics","enabled":true,"variant":{"name":"disabled","enabled":false,"feature_enabled":true},"impressionData":false},{"name":"editor-version-history-v2","enabled":true,"variant":{"name":"disabled","enabled":false,"feature_enabled":true},"impressionData":false},{"name":"billing-page-v2","enabled":true,"variant":{"name":"disabled","enabled":false,"feature_enabled":true},"impressionData":false},{"name":"full-page-search","enabled":true,"variant":{"name":"disabled","enabled":false,"feature_enabled":true},"impressionData":false},{"name":"workspace-projects","enabled":true,"variant":{"name":"disabled","enabled":false,"feature_enabled":true},"impressionData":false},{"name":"fork-pr-previews","enabled":true,"variant":{"name":"disabled","enabled":false,"feature_enabled":true},"impressionData":false},{"name":"revalidation-jwt","enabled":true,"variant":{"name":"disabled","enabled":false,"feature_enabled":true},"impressionData":false},{"name":"hobby-abuse-scan","enabled":true,"variant":{"name":"disabled","enabled":false,"feature_enabled":true},"impressionData":false},{"name":"dashboard-inbox","enabled":true,"variant":{"name":"disabled","enabled":false,"feature_enabled":true},"impressionData":false},{"name":"turbopuffer-dual-write","enabled":true,"variant":{"name":"disabled","enabled":false,"feature_enabled":true},"impressionData":false},{"name":"approve-review-flow","enabled":true,"variant":{"name":"disabled","enabled":false,"feature_enabled":true},"impressionData":false},{"name":"editor-metadata","enabled":true,"variant":{"name":"disabled","enabled":false,"feature_enabled":true},"impressionData":false},{"name":"turbopuffer-serve","enabled":true,"variant":{"name":"disabled","enabled":false,"feature_enabled":true},"impressionData":false},{"name":"live-agents","enabled":true,"variant":{"name":"disabled","enabled":false,"feature_enabled":true},"impressionData":false},{"name":"starter-pricing","enabled":true,"variant":{"name":"control","enabled":true,"payload":{"type":"string","value":"control"},"feature_enabled":true},"impressionData":false},{"name":"llms-txt-v2","enabled":true,"variant":{"name":"disabled","enabled":false,"feature_enabled":true},"impressionData":false},{"name":"auth-vite-origin","enabled":true,"variant":{"name":"disabled","enabled":false,"feature_enabled":true},"impressionData":false},{"name":"dashboard-guests","enabled":true,"variant":{"name":"disabled","enabled":false,"feature_enabled":true},"impressionData":false},{"name":"docs-fs-sandbox-scan","enabled":true,"variant":{"name":"disabled","enabled":false,"feature_enabled":true},"impressionData":false}],"starterQuestions":[],"googleFontsInlined":true},"customCss":[{"filePath":"style.css","content":":root{--anki-foreground: hsl(248 8% 20%);--anki-subtle: hsl(0 1% 33%);--anki-background: hsl(0 0% 100%);--anki-primary: hsl(208 65% 55%);--anki-primary-darker: hsl(208 65% 52%);--anki-subtle-surface: hsl(0 1% 33% / 8%)}.dark{--anki-foreground: hsl(0 0% 100%);--anki-subtle: hsl(0 0% 85%);--anki-background: hsl(0 0% 3%);--anki-primary: hsl(205 67% 62%);--anki-primary-darker: hsl(205 67% 54%);--anki-subtle-surface: hsl(0 0% 85% / 10%)}html{scroll-behavior:smooth}body{background:var(--anki-background);color:var(--anki-foreground)}#navbar{border-bottom:1px solid hsl(0 1% 33% / 12%);background:color-mix(in srgb, var(--anki-background) 92%, transparent);backdrop-filter:blur(16px)}nav-logo,#page-title,mdx-content h1,mdx-content h2,mdx-content h3{letter-spacing:0}#page-title,mdx-content h1{color:var(--anki-foreground)}mdx-content p,mdx-content li{color:color-mix(in srgb, var(--anki-foreground) 82%, var(--anki-subtle))}card{border:1px solid hsl(0 1% 33% / 14%);border-radius:8px;background:var(--anki-subtle-surface)}card:hover{border-color:var(--anki-primary)}#search-bar-entry,#search-bar-entry-mobile{border-radius:6px}#sidebar-content li[data-active],.nav-tabs-item[data-active]{color:var(--anki-primary)}.is-rtl #content-area{direction:rtl;text-align:right}.is-rtl #sidebar-content{text-align:right}.is-rtl #sidebar{direction:rtl}.is-rtl #content code,.is-rtl #content pre,.is-rtl #content kbd{direction:ltr;unicode-bidi:embed}.is-rtl #pagination a.ml-auto{margin-left:0;margin-right:auto}.is-rtl #pagination a.ml-auto svg{transform:none}.is-rtl #pagination a:not(.ml-auto) svg{transform:rotate(180deg)}.is-rtl #pagination a{gap:0.75rem}.is-rtl #pagination a>*{margin-left:0;margin-right:0}"},{"filePath":"media/custom.css","content":"html[data-theme=\"light\"]{--pst-color-primary: #2563eb;--pst-color-primary-text: #fff;--pst-color-primary-highlight: #1d4ed8;--pst-color-link: #2563eb;--pst-color-link-hover: #1d4ed8}html[data-theme=\"dark\"]{--pst-color-primary: #60a5fa;--pst-color-primary-text: #14181e;--pst-color-primary-highlight: #93c5fd;--pst-color-link: #60a5fa;--pst-color-link-hover: #93c5fd}"}]}</template>
+    <template data-mint="manifest">{"page":{"pagePath":"manual/studying","slug":"/manual/studying","pageMetadata":{"title":"Studying","description":null,"href":"/manual/studying"},"pageType":"default","mdx":{"mdxSource":{"compiledSource":"\"use strict\";const{Fragment:_Fragment,jsx:_jsx,jsxs:_jsxs}=arguments[0];const{useMDXComponents:_provideComponents}=arguments[0];function _createMdxContent(props){const _components={a:`a`,li:`li`,p:`p`,strong:`strong`,ul:`ul`,..._provideComponents(),...props.components},{Heading,OptimizedImage}=_components;if(!Heading)_missingMdxReference(`Heading`,true);if(!OptimizedImage)_missingMdxReference(`OptimizedImage`,true);return _jsxs(_Fragment,{children:[_jsx(_components.p,{children:`When you have found a deck you like or entered some notes in, it’s time\nto start studying.`}),`\n`,_jsx(Heading,{level:`2`,id:`decks`,children:`Decks`}),`\n`,_jsx(_components.p,{children:`Study in Anki is limited to the currently selected deck as well as any\nsubdecks it contains.`}),`\n`,_jsxs(_components.p,{children:[`On the decks screen, your decks and subdecks will be displayed in a list. `,_jsx(_components.a,{href:`/manual/getting-started#card-states`,children:`New, Learn, and Due (To Review)`}),`\ncards for that day will be also displayed here.`]}),`\n`,_jsx(OptimizedImage,{src:`https://mintcdn.com/anki/4yLyWj6_UVW-sSDI/media/decks_screen.png?fit=max\u0026auto=format\u0026n=4yLyWj6_UVW-sSDI\u0026q=85\u0026s=0aeb856cb609d012ea7037643f58bfaf`,alt:`Decks screen`,\"data-og-width\":`578`,width:`578`,\"data-og-height\":`465`,height:`465`,\"data-path\":`media/decks_screen.png`,\"data-optimize\":`true`,\"data-opv\":`3`,srcset:`https://mintcdn.com/anki/4yLyWj6_UVW-sSDI/media/decks_screen.png?w=280\u0026fit=max\u0026auto=format\u0026n=4yLyWj6_UVW-sSDI\u0026q=85\u0026s=727bdbd8ce985fc8605245a7251af57f 280w, https://mintcdn.com/anki/4yLyWj6_UVW-sSDI/media/decks_screen.png?w=560\u0026fit=max\u0026auto=format\u0026n=4yLyWj6_UVW-sSDI\u0026q=85\u0026s=4dc7a1cc8fb68d87ed21773ccd4a5237 560w, https://mintcdn.com/anki/4yLyWj6_UVW-sSDI/media/decks_screen.png?w=840\u0026fit=max\u0026auto=format\u0026n=4yLyWj6_UVW-sSDI\u0026q=85\u0026s=f111dd8e2e9e866147d17212cbb92c2b 840w, https://mintcdn.com/anki/4yLyWj6_UVW-sSDI/media/decks_screen.png?w=1100\u0026fit=max\u0026auto=format\u0026n=4yLyWj6_UVW-sSDI\u0026q=85\u0026s=5f9e9d9cd5381c89fe237e1ae28d26be 1100w, https://mintcdn.com/anki/4yLyWj6_UVW-sSDI/media/decks_screen.png?w=1650\u0026fit=max\u0026auto=format\u0026n=4yLyWj6_UVW-sSDI\u0026q=85\u0026s=4557b633ae5ea5e4c8fcd84a3616ac11 1650w, https://mintcdn.com/anki/4yLyWj6_UVW-sSDI/media/decks_screen.png?w=2500\u0026fit=max\u0026auto=format\u0026n=4yLyWj6_UVW-sSDI\u0026q=85\u0026s=2c78b02ba4cc6fead55f80ea3ea9e908 2500w`}),`\n`,_jsxs(_components.p,{children:[`When you click on a deck, it will become the “current deck”, and Anki\nwill change to the study screen. You can return to the deck list at any time by clicking on “Decks” at\nthe top of the main window. (You can also use the Study\nDeck action in the menu to select a new deck from the keyboard, or you\ncan press the `,_jsx(`kbd`,{children:`S`}),` key to study the currently selected deck.)`]}),`\n`,_jsxs(_components.p,{children:[`You can click the gears button to the right of a deck to rename or\ndelete the deck, change its `,_jsx(_components.a,{href:`/manual/deck-options`,children:`options`}),`, or `,_jsx(_components.a,{href:`/manual/exporting`,children:`export`}),` it.`]}),`\n`,_jsx(Heading,{level:`2`,id:`study-overview`,children:`Study Overview`}),`\n`,_jsx(_components.p,{children:`After clicking on a deck to study, you’ll see a screen that shows you\nhow many cards are due today. This is called the “deck overview” screen:`}),`\n`,_jsx(OptimizedImage,{src:`https://mintcdn.com/anki/4yLyWj6_UVW-sSDI/media/study_overview.png?fit=max\u0026auto=format\u0026n=4yLyWj6_UVW-sSDI\u0026q=85\u0026s=958c889c78ddd52dd3f902c9d4ac51fa`,alt:`Overview screen`,\"data-og-width\":`389`,width:`389`,\"data-og-height\":`248`,height:`248`,\"data-path\":`media/study_overview.png`,\"data-optimize\":`true`,\"data-opv\":`3`,srcset:`https://mintcdn.com/anki/4yLyWj6_UVW-sSDI/media/study_overview.png?w=280\u0026fit=max\u0026auto=format\u0026n=4yLyWj6_UVW-sSDI\u0026q=85\u0026s=900556a6a8873fba0af07a65d95e18b5 280w, https://mintcdn.com/anki/4yLyWj6_UVW-sSDI/media/study_overview.png?w=560\u0026fit=max\u0026auto=format\u0026n=4yLyWj6_UVW-sSDI\u0026q=85\u0026s=3d4e14e5fcc3eb3ccb096ff316f082ed 560w, https://mintcdn.com/anki/4yLyWj6_UVW-sSDI/media/study_overview.png?w=840\u0026fit=max\u0026auto=format\u0026n=4yLyWj6_UVW-sSDI\u0026q=85\u0026s=798044c8797729be929030503c7f314e 840w, https://mintcdn.com/anki/4yLyWj6_UVW-sSDI/media/study_overview.png?w=1100\u0026fit=max\u0026auto=format\u0026n=4yLyWj6_UVW-sSDI\u0026q=85\u0026s=2d87a18ac9f88eda0ed285cb0b0810e8 1100w, https://mintcdn.com/anki/4yLyWj6_UVW-sSDI/media/study_overview.png?w=1650\u0026fit=max\u0026auto=format\u0026n=4yLyWj6_UVW-sSDI\u0026q=85\u0026s=c907111dd0dec1b5f749a1ef257a6354 1650w, https://mintcdn.com/anki/4yLyWj6_UVW-sSDI/media/study_overview.png?w=2500\u0026fit=max\u0026auto=format\u0026n=4yLyWj6_UVW-sSDI\u0026q=85\u0026s=2a0c588f2549154c5beeb5efa985313b 2500w`}),`\n`,_jsxs(_components.p,{children:[`The cards are split into `,_jsx(_components.a,{href:`/manual/getting-started#card-states`,children:`three types`}),`: New, Learning, and To Review.\nIf you have `,_jsx(_components.a,{href:`/manual/#siblings-and-burying`,children:`Bury siblings`}),` activated in your deck options, you\nmay see how many cards will be buried in grey:`]}),`\n`,_jsx(OptimizedImage,{src:`https://mintcdn.com/anki/4yLyWj6_UVW-sSDI/media/study_overview_buried_cards.png?fit=max\u0026auto=format\u0026n=4yLyWj6_UVW-sSDI\u0026q=85\u0026s=d9900b5a6c532cf761f5513507fb22e2`,alt:`Buried cards in the Overview screen`,\"data-og-width\":`360`,width:`360`,\"data-og-height\":`114`,height:`114`,\"data-path\":`media/study_overview_buried_cards.png`,\"data-optimize\":`true`,\"data-opv\":`3`,srcset:`https://mintcdn.com/anki/4yLyWj6_UVW-sSDI/media/study_overview_buried_cards.png?w=280\u0026fit=max\u0026auto=format\u0026n=4yLyWj6_UVW-sSDI\u0026q=85\u0026s=a0eba03206fa57f30889f25f9578cc84 280w, https://mintcdn.com/anki/4yLyWj6_UVW-sSDI/media/study_overview_buried_cards.png?w=560\u0026fit=max\u0026auto=format\u0026n=4yLyWj6_UVW-sSDI\u0026q=85\u0026s=7531e16d61787a0830d555d254ac8bff 560w, https://mintcdn.com/anki/4yLyWj6_UVW-sSDI/media/study_overview_buried_cards.png?w=840\u0026fit=max\u0026auto=format\u0026n=4yLyWj6_UVW-sSDI\u0026q=85\u0026s=9c13eff7c77c67068229cc7dcd4c88e5 840w, https://mintcdn.com/anki/4yLyWj6_UVW-sSDI/media/study_overview_buried_cards.png?w=1100\u0026fit=max\u0026auto=format\u0026n=4yLyWj6_UVW-sSDI\u0026q=85\u0026s=0e6c45abdb8932889d727ce6597777ee 1100w, https://mintcdn.com/anki/4yLyWj6_UVW-sSDI/media/study_overview_buried_cards.png?w=1650\u0026fit=max\u0026auto=format\u0026n=4yLyWj6_UVW-sSDI\u0026q=85\u0026s=544c820a356e5c24d8696dad343c9c60 1650w, https://mintcdn.com/anki/4yLyWj6_UVW-sSDI/media/study_overview_buried_cards.png?w=2500\u0026fit=max\u0026auto=format\u0026n=4yLyWj6_UVW-sSDI\u0026q=85\u0026s=99d925b86cb712658426e15ed53bdc7a 2500w`}),`\n`,_jsxs(_components.p,{children:[`To start a study session, click the `,_jsx(_components.strong,{children:`Study Now`}),` button. Anki will\nproceed to show you cards until the cards to be shown for the day have\nrun out.`]}),`\n`,_jsxs(_components.p,{children:[`While studying, you can return to the overview by pressing the `,_jsx(`kbd`,{children:`S`}),` key\non your keyboard.`]}),`\n`,_jsx(Heading,{level:`2`,id:`questions`,children:`Questions`}),`\n`,_jsxs(_components.p,{children:[`When a card is shown, only the question is shown at first. After\nthinking about the answer, either click the `,_jsx(_components.strong,{children:`Show Answer`}),` button, or\npress the `,_jsx(`kbd`,{children:`Space`}),`. The answer will then be shown. It’s okay if it takes\nyou a little while to recall the answer, but as a general rule if you\ncan’t answer within about 10 seconds, it’s probably better to move on\nand show the answer than keep struggling to remember.`]}),`\n`,_jsx(Heading,{level:`2`,id:`answer-buttons`,children:`Answer Buttons`}),`\n`,_jsx(_components.p,{children:`After the answer is shown, compare the answer you thought of\nwith the answer that is shown and select any of the following buttons.`}),`\n`,_jsxs(_components.ul,{children:[`\n`,_jsxs(_components.li,{children:[`\n`,_jsxs(_components.p,{children:[_jsx(_components.strong,{children:`Again`}),`: Select this when your answer is incorrect or when you couldn’t recall the answer. If your answer is partially correct, you should be strict with yourself: if it counts as a fail in a real-life context outside of Anki, then it counts as a fail in Anki as well. You’ll typically use this button about 5-20% of the time.`]}),`\n`,_jsxs(_components.p,{children:[`Keyboard Shortcut: `,_jsx(`kbd`,{children:`1`})]}),`\n`]}),`\n`,_jsxs(_components.li,{children:[`\n`,_jsxs(_components.p,{children:[_jsx(_components.strong,{children:`Hard`}),`: Select this button when your answer is correct, but you had doubts about it or it took a long time to recall.`]}),`\n`,_jsxs(_components.p,{children:[`Keyboard Shortcut: `,_jsx(`kbd`,{children:`2`})]}),`\n`]}),`\n`,_jsxs(_components.li,{children:[`\n`,_jsxs(_components.p,{children:[_jsx(_components.strong,{children:`Good`}),`: Select this when your answer is correct, but it took some mental effort to recall it. When Anki is used properly, this should be the most commonly used button. You’ll typically use this button about 80-95% of the time.`]}),`\n`,_jsxs(_components.p,{children:[`Keyboard Shortcut: `,_jsx(`kbd`,{children:`3`}),`, `,_jsx(`kbd`,{children:`Space`}),`, `,_jsx(`kbd`,{children:`Enter`})]}),`\n`]}),`\n`,_jsxs(_components.li,{children:[`\n`,_jsxs(_components.p,{children:[_jsx(_components.strong,{children:`Easy`}),`: Select this if your answer is correct and it took no mental effort to recall it.`]}),`\n`,_jsxs(_components.p,{children:[`Keyboard Shortcut: `,_jsx(`kbd`,{children:`4`})]}),`\n`]}),`\n`]}),`\n`,_jsxs(_components.p,{children:[`If you find it hard to use four answer buttons, you can also use only `,_jsx(_components.strong,{children:`Again`}),` and `,_jsx(_components.strong,{children:`Good`}),` buttons. Use `,_jsx(_components.strong,{children:`Again`}),` for incorrect answers and use `,_jsx(_components.strong,{children:`Good`}),` for correct answers.`]}),`\n`,_jsxs(_components.p,{children:[`Each answer button shows the next time a card will be reviewed again if you select that button. To learn about the settings that control the next review intervals, see the topics `,_jsx(_components.a,{href:`/manual/deck-options#learning-steps`,children:`Learning Steps`}),`, `,_jsx(_components.a,{href:`/manual/deck-options#lapses`,children:`Lapses`}),`, `,_jsx(_components.a,{href:`/manual/deck-options#fsrs`,children:`FSRS`}),` and `,_jsx(_components.a,{href:`/manual/deck-options#advanced`,children:`Advanced`}),` in the Deck Options section.`]}),`\n`,_jsx(Heading,{level:`2`,id:`fuzz-factor`,children:`Fuzz Factor`}),`\n`,_jsx(_components.p,{children:`When you select an answer button on a review card, Anki also applies a small amount of random “fuzz”\nto prevent cards that were introduced at the same time and given the same ratings\nfrom sticking together and always coming up for review on the same day.`}),`\n`,_jsx(_components.p,{children:`Learning cards are also given up to 5 minutes of extra delay so that they\ndon’t always appear in the same order, but answer buttons won’t reflect that. It\nis not possible to turn this feature off.`}),`\n`,_jsx(Heading,{level:`2`,id:`editing-and-more`,children:`Editing and More`}),`\n`,_jsxs(_components.p,{children:[`You can click the `,_jsx(_components.strong,{children:`Edit`}),` button in the bottom left to edit the current\nnote. When you finish editing, you’ll be returned to study. The editing\nscreen works very similarly to the `,_jsx(_components.a,{href:`/manual/editing`,children:`add notes`}),` screen.`]}),`\n`,_jsxs(_components.p,{children:[`At the bottom right of the study screen is a button labeled `,_jsx(_components.strong,{children:`More`}),`.\nThis button provides some other operations you can do on the current\ncard or note:`]}),`\n`,_jsxs(_components.ul,{children:[`\n`,_jsxs(_components.li,{children:[`\n`,_jsxs(_components.p,{children:[_jsx(_components.a,{href:`/manual/editing#using-flags`,children:_jsx(_components.strong,{children:`Flag Card`})}),`: Adds a colored marker to the card, or toggles it off. Flags will appear during\nstudy, and you can search for flagged cards in the Browse screen. This is useful\nwhen you want to take some action on the card at a later date, such as looking\nup a word when you get home. If you’re using Anki 2.1.45+, you can also rename flags\nfrom the `,_jsx(_components.a,{href:`/manual/browsing`,children:`browser`}),`.`]}),`\n`]}),`\n`,_jsxs(_components.li,{children:[`\n`,_jsxs(_components.p,{children:[_jsx(_components.strong,{children:`Bury Card / Note`}),`: Hides a card or all of the note’s cards from review until the next day.\n(If you want to unbury cards before then, you can click the “unbury”\nbutton on the `,_jsx(_components.a,{href:`/manual/studying#study-overview`,children:`deck overview`}),` screen.) This is useful if\nyou cannot answer the card at the moment or you want to come back to it\nanother time. Burying can also `,_jsx(_components.a,{href:`/manual/studying#siblings-and-burying`,children:`happen automatically`}),` for\ncards of the same note.`]}),`\n`]}),`\n`,_jsxs(_components.li,{children:[`\n`,_jsxs(_components.p,{children:[_jsx(_components.strong,{children:`Reset card`}),`: Moves the current card to `,_jsx(_components.a,{href:`/manual/browsing#cards`,children:`the end of the new queue`}),`.`]}),`\n`,_jsx(_components.p,{children:`The “Restore original position” option allows you to reset the card back to its original position when you reset it.`}),`\n`,_jsx(_components.p,{children:`The “Reset repetition and lapse count” option, if enabled, will set the review and failure counters\nfor the card back to zero. It does not remove the review history that is shown at the bottom of the\ncard info screen.`}),`\n`]}),`\n`,_jsxs(_components.li,{children:[`\n`,_jsxs(_components.p,{children:[_jsx(_components.strong,{children:`Set Due Date`}),`: Puts cards in the review queue, and `,_jsx(_components.a,{href:`/manual/browsing#cards`,children:`makes them due on a certain date.`})]}),`\n`]}),`\n`,_jsxs(_components.li,{children:[`\n`,_jsxs(_components.p,{children:[_jsx(_components.strong,{children:`Suspend Card / Note`}),`: Hides a card or all of the note’s cards from review until they are\nmanually unsuspended (by clicking the suspend button in the browser).\nThis is useful if you want to avoid reviewing the note for some time,\nbut don’t want to delete it.`]}),`\n`]}),`\n`,_jsxs(_components.li,{children:[`\n`,_jsxs(_components.p,{children:[_jsx(_components.strong,{children:`Options`}),`: Edit the `,_jsx(_components.a,{href:`/manual/deck-options`,children:`options`}),` for the current deck.`]}),`\n`]}),`\n`,_jsxs(_components.li,{children:[`\n`,_jsxs(_components.p,{children:[_jsx(_components.strong,{children:`Card Info`}),`: Displays `,_jsx(_components.a,{href:`/manual/stats#card-info`,children:`statistical information`}),` about the card.`]}),`\n`]}),`\n`,_jsxs(_components.li,{children:[`\n`,_jsxs(_components.p,{children:[_jsx(_components.strong,{children:`Previous Card Info`}),`: Displays `,_jsx(_components.a,{href:`/manual/stats#card-info`,children:`statistical information`}),` about the previous card.`]}),`\n`]}),`\n`,_jsxs(_components.li,{children:[`\n`,_jsxs(_components.p,{children:[_jsx(_components.a,{href:`/manual/editing#the-marked-tag`,children:_jsx(_components.strong,{children:`Mark Note`})}),`: Adds a “marked” tag to the current note, so it can be easily found in the\nbrowser. This is similar to flagging individual cards, but works with a tag\ninstead, so if the note has multiple cards, all cards will appear in a search\nfor the marked tag. Most users will want to use flags instead.`]}),`\n`]}),`\n`,_jsxs(_components.li,{children:[`\n`,_jsxs(_components.p,{children:[_jsx(_components.strong,{children:`Create Copy`}),`: Opens a `,_jsx(_components.a,{href:`/manual/browsing#finding-duplicates`,children:`duplicate`}),` of the current\nnote in the editor, which can be slightly modified to easily obtain variations of your cards.\nBy default, the duplicate card will be created in the same deck as the original.`]}),`\n`]}),`\n`,_jsxs(_components.li,{children:[`\n`,_jsxs(_components.p,{children:[_jsx(_components.strong,{children:`Delete Note`}),`: Deletes the note and all of its cards.`]}),`\n`]}),`\n`,_jsxs(_components.li,{children:[`\n`,_jsxs(_components.p,{children:[_jsx(_components.strong,{children:`Replay Audio`}),`: If the card has audio on the front or back, play it again.`]}),`\n`]}),`\n`,_jsxs(_components.li,{children:[`\n`,_jsxs(_components.p,{children:[_jsx(_components.strong,{children:`Pause Audio`}),`: Pauses the audio if it is playing.`]}),`\n`]}),`\n`,_jsxs(_components.li,{children:[`\n`,_jsxs(_components.p,{children:[_jsx(_components.strong,{children:`Audio -5s / +5s`}),`: Jump backwards / forward 5 seconds in the currently playing audio.`]}),`\n`]}),`\n`,_jsxs(_components.li,{children:[`\n`,_jsxs(_components.p,{children:[_jsx(_components.strong,{children:`Record Own Voice`}),`: Record from your microphone for the purposes of checking your\npronunciation. This recording is temporary and will go away when you\nmove to the next card. If you want to add audio to a card permanently,\nyou can do that in the edit window.`]}),`\n`]}),`\n`,_jsxs(_components.li,{children:[`\n`,_jsxs(_components.p,{children:[_jsx(_components.strong,{children:`Replay Own Voice`}),`: Replay the previous recording of your voice (presumably after showing\nthe answer).`]}),`\n`]}),`\n`]}),`\n`,_jsx(Heading,{level:`2`,id:`display-order`,children:`Display Order`}),`\n`,_jsx(_components.p,{children:`Studying will show cards from the selected deck and any decks it\ncontains. Thus, if you select your “French” deck, the subdecks\n“French::Vocab” and “French::My Textbook::Lesson 1” will be shown as\nwell.`}),`\n`,_jsx(_components.p,{children:`By default, for new cards, Anki gathers cards from the decks in\nalphabetical order. So in the above example, you would get cards first\nfrom “French”, then “My Textbook”, and finally “Vocab”. You can use this\nto control the order cards appear in, placing high priority cards in\ndecks that appear higher in the list. When computers sort text\nalphabetically, the “-” character comes before alphabetical characters,\nand “~” comes after them. So you could call the deck “-Vocab” to make\nthem appear first, and you could call the other deck “~My Textbook” to\nforce it to appear after everything else.`}),`\n`,_jsx(_components.p,{children:`New cards and reviews are gathered separately, and Anki won’t wait until\nboth queues are empty before moving on to the next deck, so it’s\npossible you’ll be exposed to new cards from one deck while seeing\nreviews from another deck, or vice versa. If you don’t want this, click\ndirectly on the deck you want to study instead of one of the parent\ndecks.`}),`\n`,_jsx(_components.p,{children:`Since cards in learning are somewhat time-critical, they are fetched\nfrom all decks at once and shown in the order they are due.`}),`\n`,_jsxs(_components.p,{children:[`To control the order cards appear in, see `,_jsx(_components.a,{href:`/manual/deck-options#display-order`,children:`Display Order`}),`. For more fine-grained ordering of new cards, you\ncan change the order in the `,_jsx(_components.a,{href:`/manual/browsing`,children:`browser`}),`.`]}),`\n`,_jsx(Heading,{level:`2`,id:`siblings-and-burying`,children:`Siblings and Burying`}),`\n`,_jsxs(_components.p,{children:[`Recall from `,_jsx(_components.a,{href:`/manual/getting-started`,children:`the basics`}),` that Anki can create more than one\ncard for each thing you input, such as a front→back card and a\nback→front card, or two different cloze deletions from the same text.\nThese related cards are called “siblings”.`]}),`\n`,_jsxs(_components.p,{children:[`When you answer a card that has siblings, Anki can prevent the card’s\nsiblings from being shown in the same session by automatically “burying”\nthem. Buried cards are hidden from review until the clock rolls over to\na new day or you manually unbury them using the “Unbury” button that’s\nvisible at the bottom of the `,_jsx(_components.a,{href:`/manual/studying#study-overview`,children:`deck overview`}),` screen. Anki\nwill bury siblings even if the siblings are not in the same deck (for\ninstance, if you use the `,_jsx(_components.a,{href:`/manual/templates/intro`,children:`deck override`}),` feature).`]}),`\n`,_jsxs(_components.p,{children:[`You can enable burying from the `,_jsx(_components.a,{href:`/manual/deck-options`,children:`deck options`}),` screen -\nthere are separate settings for new cards and reviews.`]}),`\n`,_jsx(_components.p,{children:`Anki will only bury siblings that are new or review cards. It will not\nhide cards in learning, as time is of the essence for those cards. On\nthe other hand, when you study a learning card, any new/review siblings\nwill be buried.`}),`\n`,_jsx(_components.p,{children:`Also note that a card cannot be buried and suspended at the same time. Suspending a\nburied card will unbury it. Suspended cards can’t be buried.`}),`\n`,_jsx(Heading,{level:`2`,id:`keyboard-shortcuts`,children:`Keyboard Shortcuts`}),`\n`,_jsx(_components.p,{children:`Most of the common operations in Anki have keyboard shortcuts. Most of\nthem are discoverable in the interface: menu items list their shortcuts\nnext to them, and hovering the mouse cursor over a button will generally\nshow its shortcut in a tooltip.`}),`\n`,_jsxs(_components.p,{children:[`When studying, either `,_jsx(`kbd`,{children:`Space`}),` or `,_jsx(`kbd`,{children:`Enter`}),` will show the answer. When the\nanswer is shown, you can use `,_jsx(`kbd`,{children:`Space`}),` or `,_jsx(`kbd`,{children:`Enter`}),` to select the Good button.\nYou can use the `,_jsx(`kbd`,{children:`1`}),`-`,_jsx(`kbd`,{children:`4`}),` keys to select a specific ease button. Many people\nfind it convenient to answer most cards with `,_jsx(`kbd`,{children:`Space`}),` and keep one finger\non `,_jsx(`kbd`,{children:`1`}),` for when they forget.`]}),`\n`,_jsxs(_components.p,{children:[`The “Study Deck” item in the Tools menu allows you to quickly switch to\na deck with the keyboard. You can trigger it with the `,_jsx(`kbd`,{children:`/`}),` key. When\nopened, it will display all of your decks and show a filter area at the\ntop. As you type characters, Anki will display only decks matching the\ncharacters you type. You can add a space to separate multiple search\nterms, and Anki will show only decks that match all the terms. So “ja 1”\nor “on1 ja” would both match a deck called “Japanese::Lesson1”.`]}),`\n`,_jsx(Heading,{level:`2`,id:`falling-behind`,children:`Falling Behind`}),`\n`,_jsx(_components.p,{children:`When you fall behind in your reviews, Anki by default prioritizes cards that have\nbeen waiting the longest. This ordering ensures that no cards will\nbe left waiting indefinitely, but it means that if you introduce new\ncards, their reviews won’t appear until you’ve gotten through your\nbacklog.`}),`\n`,_jsx(_components.p,{children:`When you answer cards that have been waiting for a while, Anki factors\nin that delay when determining the next time a card should be shown. This means if you are returning to Anki after a long break, you don’t have to start anew and can just start back from where you left.`})]})}function MDXContent(props={}){const{wrapper:MDXLayout}={..._provideComponents(),...props.components};return MDXLayout?_jsx(MDXLayout,{...props,children:_jsx(_createMdxContent,{...props})}):_createMdxContent(props)}return{default:MDXContent};function _missingMdxReference(id,component){throw new Error(`Expected `+(component?`component`:`object`)+\" `\"+id+\"` to be defined: you likely forgot to import, pass, or provide it.\")}","frontmatter":{},"scope":{"config":{},"pageMetadata":{"title":"Studying","description":null,"href":"/manual/studying"}}},"mdxSourceWithNoJs":null},"mdxExtracts":{"tableOfContents":[{"title":"Decks","slug":"decks","depth":2,"children":[]},{"title":"Study Overview","slug":"study-overview","depth":2,"children":[]},{"title":"Questions","slug":"questions","depth":2,"children":[]},{"title":"Answer Buttons","slug":"answer-buttons","depth":2,"children":[]},{"title":"Fuzz Factor","slug":"fuzz-factor","depth":2,"children":[]},{"title":"Editing and More","slug":"editing-and-more","depth":2,"children":[]},{"title":"Display Order","slug":"display-order","depth":2,"children":[]},{"title":"Siblings and Burying","slug":"siblings-and-burying","depth":2,"children":[]},{"title":"Keyboard Shortcuts","slug":"keyboard-shortcuts","depth":2,"children":[]},{"title":"Falling Behind","slug":"falling-behind","depth":2,"children":[]}],"codeExamples":{}},"jsLinks":["/_mintlify/custom/anki/77981acb4281d76b/rtl.js"],"subdomain":"anki","siteName":"Anki Docs","title":"Studying - Anki Docs","contextualStarterQuestions":[],"navMaps":{"firstHrefInVersion":{},"firstHrefInLanguage":{"en":{"href":"/manual/studying","matchLevel":0},"de":{"href":"/de/manual/studying","matchLevel":1,"noindex":true},"es":{"href":"/es/manual/studying","matchLevel":1,"noindex":true},"fr":{"href":"/fr/manual/studying","matchLevel":1,"noindex":true},"it":{"href":"/it/manual/studying","matchLevel":1,"noindex":true},"id":{"href":"/id/manual/studying","matchLevel":1,"noindex":true},"uz":{"href":"/uz/manual/studying","matchLevel":1,"noindex":true},"pl":{"href":"/pl/manual/studying","matchLevel":1,"noindex":true},"pt":{"href":"/pt/manual/studying","matchLevel":1,"noindex":true},"ru":{"href":"/ru/manual/studying","matchLevel":1,"noindex":true},"uk":{"href":"/uk/manual/studying","matchLevel":1,"noindex":true},"ar":{"href":"/ar/manual/studying","matchLevel":1},"ja":{"href":"/ja/manual/studying","matchLevel":1},"zh-Hans":{"href":"/zh-Hans/manual/studying","matchLevel":1,"noindex":true}}},"lastModified":"2026-10-09T15:26:59.964Z","originalFileLocation":"manual/studying.mdx","locale":"en"},"headHtml":"\u003cscript data-mint-head>(function(){var d=document.documentElement,p=null;if(!p){try{p=localStorage.getItem(\"isDarkMode\")}catch(e){}if(p==='true')p='dark';else if(p==='false')p='light';if(p!=='light'\u0026\u0026p!=='dark'\u0026\u0026p!=='system')p=\"system\"}var r=p==='system'?(matchMedia(\"(prefers-color-scheme: dark)\").matches?'dark':'light'):p;d.classList.remove(r==='dark'?'light':'dark');d.classList.add(r);d.setAttribute(\"data-theme-preference\",p)})();\u003c/script>\u003cmeta data-mint-head name=\"application-name\" content=\"Anki Docs\">\u003cmeta data-mint-head name=\"generator\" content=\"Mintlify\">\u003clink data-mint-head rel=\"icon\" type=\"image/png\" sizes=\"192x192\" href=\"/mintlify-assets/_mintlify/favicons/anki/kxar50kkuAlF42Oy/_generated/favicon/android-chrome-192x192.png\" media=\"(prefers-color-scheme: light)\">\u003clink data-mint-head rel=\"apple-touch-icon\" type=\"image/png\" sizes=\"180x180\" href=\"/mintlify-assets/_mintlify/favicons/anki/kxar50kkuAlF42Oy/_generated/favicon/apple-touch-icon.png\">\u003clink data-mint-head rel=\"icon\" type=\"image/png\" sizes=\"16x16\" href=\"/mintlify-assets/_mintlify/favicons/anki/kxar50kkuAlF42Oy/_generated/favicon/favicon-16x16.png\" media=\"(prefers-color-scheme: light)\">\u003clink data-mint-head rel=\"icon\" type=\"image/png\" sizes=\"32x32\" href=\"/mintlify-assets/_mintlify/favicons/anki/kxar50kkuAlF42Oy/_generated/favicon/favicon-32x32.png\" media=\"(prefers-color-scheme: light)\">\u003clink data-mint-head rel=\"shortcut icon\" type=\"image/x-icon\" href=\"/mintlify-assets/_mintlify/favicons/anki/kxar50kkuAlF42Oy/_generated/favicon/favicon.ico\" media=\"(prefers-color-scheme: light)\">\u003clink data-mint-head rel=\"icon\" type=\"image/png\" sizes=\"192x192\" href=\"/mintlify-assets/_mintlify/favicons/anki/kxar50kkuAlF42Oy/_generated/favicon-dark/android-chrome-192x192.png\" media=\"(prefers-color-scheme: dark)\">\u003clink data-mint-head rel=\"icon\" type=\"image/png\" sizes=\"16x16\" href=\"/mintlify-assets/_mintlify/favicons/anki/kxar50kkuAlF42Oy/_generated/favicon-dark/favicon-16x16.png\" media=\"(prefers-color-scheme: dark)\">\u003clink data-mint-head rel=\"icon\" type=\"image/png\" sizes=\"32x32\" href=\"/mintlify-assets/_mintlify/favicons/anki/kxar50kkuAlF42Oy/_generated/favicon-dark/favicon-32x32.png\" media=\"(prefers-color-scheme: dark)\">\u003clink data-mint-head rel=\"shortcut icon\" type=\"image/x-icon\" href=\"/mintlify-assets/_mintlify/favicons/anki/kxar50kkuAlF42Oy/_generated/favicon-dark/favicon.ico\" media=\"(prefers-color-scheme: dark)\">\u003cmeta data-mint-head property=\"og:title\" content=\"Studying - Anki Docs\">\u003cmeta data-mint-head property=\"og:site_name\" content=\"Anki Docs\">\u003cmeta data-mint-head property=\"og:url\" content=\"https://docs.ankiweb.net/manual/studying\">\u003cmeta data-mint-head property=\"og:type\" content=\"website\">\u003cmeta data-mint-head property=\"og:image\" content=\"https://anki.mintlify.site/_mintlify/api/og/v2?division=Desktop+Manual\u0026amp;title=Studying\u0026amp;theme=2650dd725c5bcd88e4c7344c\u0026amp;signature=4c76a0b6cbce548ef21266f9e270156575de6e9e31fa000393b7a65d3a2d5f6e\">\u003cmeta data-mint-head property=\"og:image:width\" content=\"1200\">\u003cmeta data-mint-head property=\"og:image:height\" content=\"630\">\u003cmeta data-mint-head name=\"twitter:card\" content=\"summary_large_image\">\u003cmeta data-mint-head name=\"twitter:title\" content=\"Studying - Anki Docs\">\u003cmeta data-mint-head name=\"twitter:image\" content=\"https://anki.mintlify.site/_mintlify/api/og/v2?division=Desktop+Manual\u0026amp;title=Studying\u0026amp;theme=2650dd725c5bcd88e4c7344c\u0026amp;signature=4c76a0b6cbce548ef21266f9e270156575de6e9e31fa000393b7a65d3a2d5f6e\">\u003cmeta data-mint-head name=\"twitter:image:width\" content=\"1200\">\u003cmeta data-mint-head name=\"twitter:image:height\" content=\"630\">\u003cmeta data-mint-head name=\"msapplication-config\" content=\"/mintlify-assets/_mintlify/favicons/anki/kxar50kkuAlF42Oy/_generated/favicon/browserconfig.xml\">\u003cmeta data-mint-head name=\"apple-mobile-web-app-title\" content=\"Anki Docs\">\u003cmeta data-mint-head name=\"msapplication-TileColor\" content=\"#4B94D8\">\u003clink data-mint-head rel=\"canonical\" href=\"https://docs.ankiweb.net/manual/studying\">\u003clink data-mint-head rel=\"alternate\" type=\"application/xml\" href=\"/sitemap.xml\">\u003clink data-mint-head rel=\"alternate\" type=\"text/markdown\" href=\"/manual/studying.md\">\u003clink data-mint-head rel=\"alternate\" hreflang=\"en\" href=\"https://docs.ankiweb.net/manual/studying\">\u003clink data-mint-head rel=\"alternate\" hreflang=\"ar\" href=\"https://docs.ankiweb.net/ar/manual/studying\">\u003clink data-mint-head rel=\"alternate\" hreflang=\"ja\" href=\"https://docs.ankiweb.net/ja/manual/studying\">\u003clink data-mint-head rel=\"alternate\" hreflang=\"x-default\" href=\"https://docs.ankiweb.net/manual/studying\">\u003cscript data-mint-head type=\"application/ld+json\">{\"@context\":\"https://schema.org\",\"@graph\":[{\"@type\":\"Organization\",\"@id\":\"https://docs.ankiweb.net/#organization\",\"name\":\"Anki Docs\",\"url\":\"https://docs.ankiweb.net\",\"logo\":{\"@type\":\"ImageObject\",\"url\":\"https://mintcdn.com/anki/4yLyWj6_UVW-sSDI/media/anki-logo.svg?fit=max\u0026auto=format\u0026n=4yLyWj6_UVW-sSDI\u0026q=85\u0026s=6d1dc6938946ebdf46b57afa43c45a91\"}},{\"@type\":\"WebSite\",\"@id\":\"https://docs.ankiweb.net#website\",\"name\":\"Anki Docs\",\"url\":\"https://docs.ankiweb.net\",\"publisher\":{\"@id\":\"https://docs.ankiweb.net/#organization\"}},{\"@type\":\"WebPage\",\"@id\":\"https://docs.ankiweb.net/manual/studying#webpage\",\"url\":\"https://docs.ankiweb.net/manual/studying\",\"name\":\"Studying\",\"dateModified\":\"2026-10-09T15:26:59.964Z\",\"isPartOf\":{\"@id\":\"https://docs.ankiweb.net#website\"},\"breadcrumb\":{\"@id\":\"https://docs.ankiweb.net/manual/studying#breadcrumb\"}},{\"@type\":\"BreadcrumbList\",\"@id\":\"https://docs.ankiweb.net/manual/studying#breadcrumb\",\"itemListElement\":[{\"@type\":\"ListItem\",\"position\":1,\"name\":\"Desktop Manual\",\"item\":\"https://docs.ankiweb.net/manual/intro\"},{\"@type\":\"ListItem\",\"position\":2,\"name\":\"Studying\",\"item\":\"https://docs.ankiweb.net/manual/studying\"}]},{\"@type\":[\"Article\",\"TechArticle\"],\"@id\":\"https://docs.ankiweb.net/manual/studying#article\",\"headline\":\"Studying\",\"name\":\"Studying\",\"url\":\"https://docs.ankiweb.net/manual/studying\",\"mainEntityOfPage\":{\"@id\":\"https://docs.ankiweb.net/manual/studying#webpage\"},\"dateModified\":\"2026-10-09T15:26:59.964Z\",\"publisher\":{\"@id\":\"https://docs.ankiweb.net/#organization\"},\"isPartOf\":{\"@id\":\"https://docs.ankiweb.net#website\"}}]}\u003c/script>\u003cscript data-mint-head type=\"application/ld+json\">{\"@context\":\"https://schema.org\",\"@type\":\"WebSite\",\"name\":\"Anki Docs\",\"publisher\":{\"@type\":\"Organization\",\"name\":\"Anki Docs\"},\"provider\":{\"@type\":\"Organization\",\"name\":\"Mintlify\",\"url\":\"https://mintlify.com\"}}\u003c/script>","agentPointerHref":"/manual/studying.md","siteName":"Anki Docs","nav":{"global":{"anchors":[{"anchor":"Anki","icon":"house","href":"https://apps.ankiweb.net"},{"anchor":"GitHub","icon":"github","href":"https://github.com/ankitects/anki"}]},"languages":[{"language":"en","tabs":[{"tab":"Manual","groups":[{"group":"Desktop Manual","expanded":true,"pages":[{"title":"Introduction","href":"/manual/intro"},{"title":"Getting Started","href":"/manual/getting-started"},{"title":"Background","href":"/manual/background"},{"group":"Platform Notes","icon":"computer","pages":[{"title":"Platform Notes","href":"/manual/platform/intro"},{"group":"Windows","icon":"microsoft","pages":[{"title":"Windows","href":"/manual/platform/windows/intro"},{"title":"Installing \u0026 Upgrading Anki on Windows","sidebarTitle":"Install \u0026 Upgrade","href":"/manual/platform/windows/installing"},{"title":"Windows installation issues","sidebarTitle":"Installation Issues","href":"/manual/platform/windows/installation-issues"},{"title":"Windows startup issues","sidebarTitle":"Startup Issues","href":"/manual/platform/windows/startup-issues"},{"title":"Windows Display Issues","sidebarTitle":"Display Issues","href":"/manual/platform/windows/display-issues"},{"title":"Copy and paste issues","href":"/manual/platform/windows/copy-and-paste"},{"title":"Text Size","href":"/manual/platform/windows/text-size"},{"title":"Windows permission problems","sidebarTitle":"Permission Problems","href":"/manual/platform/windows/permission-problems"}]},{"group":"MacOS","icon":"apple","pages":[{"title":"macOS","href":"/manual/platform/mac/intro"},{"title":"Installing \u0026 Upgrading Anki on macOS","sidebarTitle":"Install \u0026 Upgrade","href":"/manual/platform/mac/installing"},{"title":"Display Issues on macOS","sidebarTitle":"Display Issues","href":"/manual/platform/mac/display-issues"}]},{"group":"Linux","icon":"linux","pages":[{"title":"Linux","href":"/manual/platform/linux/intro"},{"title":"Installing \u0026 Upgrading Anki on Linux","sidebarTitle":"Install \u0026 Upgrade","href":"/manual/platform/linux/installing"},{"title":"Missing Libraries","href":"/manual/platform/linux/missing-libraries"},{"title":"Display Issues on Linux","sidebarTitle":"Display Issues","href":"/manual/platform/linux/display-issues"},{"title":"Blank Main Window","href":"/manual/platform/linux/blank-window"},{"title":"Packages Distributed by Linux Distributions","sidebarTitle":"Linux Distro Packages","href":"/manual/platform/linux/distro-packages"},{"title":"Anki not picking up GTK theme on Gnome/Linux","sidebarTitle":"Incorrect GTK Theme","href":"/manual/platform/linux/gtk-theme"},{"title":"Wayland","href":"/manual/platform/linux/wayland"},{"title":"Input Methods on Linux","sidebarTitle":"Input Methods","href":"/manual/platform/linux/input-methods"}]}]},{"title":"Getting help","description":null,"href":"/manual/getting-help"},{"title":"Studying","href":"/manual/studying"},{"title":"Adding/Editing","description":null,"href":"/manual/editing"},{"group":"Card Templates","icon":"cards-blank","pages":[{"title":"Card Templates","href":"/manual/templates/intro"},{"title":"Field Replacements","href":"/manual/templates/fields"},{"title":"Card Generation","href":"/manual/templates/generation"},{"title":"Styling \u0026 HTML","href":"/manual/templates/styling"},{"title":"Checks and Errors","href":"/manual/templates/errors"}]},{"title":"Preferences","href":"/manual/preferences"},{"title":"Deck Options","href":"/manual/deck-options"},{"title":"Syncing with AnkiWeb","href":"/manual/syncing"},{"title":"Profiles","href":"/manual/profiles"},{"title":"Browsing","href":"/manual/browsing"},{"title":"Filtered Decks \u0026 Cramming","sidebarTitle":"Filtered Decks","href":"/manual/filtered-decks"},{"title":"Searching","href":"/manual/searching"},{"group":"Importing","icon":"down-from-bracket","pages":[{"title":"Importing","href":"/manual/importing/intro"},{"title":"Text Files","href":"/manual/importing/text-files"},{"title":"Packaged Decks","href":"/manual/importing/packaged-decks"}]},{"title":"Exporting","href":"/manual/exporting"},{"title":"Backups","href":"/manual/backups"},{"title":"Managing Files and Your Collection","sidebarTitle":"Managing Files","href":"/manual/files"},{"title":"Card Info, Graphs and Statistics","sidebarTitle":"Statistics","href":"/manual/stats"},{"title":"Media","href":"/manual/media"},{"title":"Math and Symbols","sidebarTitle":"Math \u0026 Symbols","href":"/manual/math"},{"title":"Leeches","href":"/manual/leeches"},{"title":"Add-ons","href":"/manual/addons"},{"title":"Troubleshooting","href":"/manual/troubleshooting"},{"title":"Self-Hosted Sync Server","sidebarTitle":"Sync Server","href":"/manual/sync-server"},{"title":"Miscellanea","sidebarTitle":"Miscellaneous","href":"/manual/misc"},{"title":"Contributing","href":"/manual/contrib"},{"title":"Resources","href":"/manual/resources"}]}]},{"tab":"AnkiMobile","pages":[{"title":"AnkiMobile","href":"/ankimobile/intro"}]},{"tab":"FAQs","pages":[{"title":"FAQs","href":"/faqs/intro"}]},{"tab":"Add-ons","pages":[{"title":"Add-ons","href":"/addons/intro"}]},{"tab":"Developers","pages":[{"title":"Developers","href":"/developers/development"}]},{"tab":"Translators","pages":[{"title":"Translators","href":"/translators/intro"}]},{"tab":"Releases","pages":[{"title":"Releases","href":"/releases/betas/intro"}]}]},{"language":"de","pages":[{"title":"de","href":"/de/manual/studying"}]},{"language":"es","pages":[{"title":"es","href":"/es/manual/studying"}]},{"language":"fr","pages":[{"title":"fr","href":"/fr/manual/studying"}]},{"language":"it","pages":[{"title":"it","href":"/it/manual/studying"}]},{"language":"id","pages":[{"title":"id","href":"/id/manual/studying"}]},{"language":"uz","pages":[{"title":"uz","href":"/uz/manual/studying"}]},{"language":"pl","pages":[{"title":"pl","href":"/pl/manual/studying"}]},{"language":"pt","pages":[{"title":"pt","href":"/pt/manual/studying"}]},{"language":"ru","pages":[{"title":"ru","href":"/ru/manual/studying"}]},{"language":"uk","pages":[{"title":"uk","href":"/uk/manual/studying"}]},{"language":"ar","pages":[{"title":"ar","href":"/ar/manual/studying"}]},{"language":"ja","pages":[{"title":"ja","href":"/ja/manual/studying"}]},{"language":"zh-Hans","pages":[{"title":"zh-Hans","href":"/zh-Hans/manual/studying"}]}]},"basePath":"","title":"Studying - Anki Docs","deploymentId":"dpl_DsoxmcsWcywEZXU4d3uv7PgK5sod","buildId":"dpl_DsoxmcsWcywEZXU4d3uv7PgK5sod","dynamics":["a74be98ba7"],"chunks":["zoom-image-lightbox-BIumaWD5.js","lightbox-item-C3LVAAxY.js","lightbox-data-attributes-DZaKYR4C.js","lightbox-handle-r17bVUz3.js","lightbox-style-sheets-DA37BuWF.js","lightbox-css-vars-DTPUijJw.js"]}</template>
+  </body>
+</html>

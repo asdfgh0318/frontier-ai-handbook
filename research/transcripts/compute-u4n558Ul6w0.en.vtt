@@ -1,0 +1,241 @@
+WEBVTT
+Kind: captions
+Language: en-US
+
+00:00:00.000 --> 00:00:05.247
+Hi, I'm Rob, and in this video I'll give you a quick tour of TorchTPU,
+
+00:00:05.247 --> 00:00:08.045
+a new open-source project from Google that runs
+
+00:00:08.045 --> 00:00:10.844
+your PyTorch code natively on Google Cloud TPUs.
+
+00:00:10.844 --> 00:00:13.642
+We'll learn what it is, how it works,
+
+00:00:13.642 --> 00:00:17.140
+and where it fits with the tools you already use.
+
+00:00:17.350 --> 00:00:22.363
+TPUs are chips designed specifically for machine learning, available on Google Cloud.
+
+00:00:22.363 --> 00:00:25.704
+Teams inside and outside Google use them to
+
+00:00:25.704 --> 00:00:28.628
+train and serve large models at scale.
+
+00:00:28.628 --> 00:00:31.970
+They have benefits in performance, energy, and cost.
+
+00:00:32.850 --> 00:00:38.593
+And now, with the release of TorchTPU, the TPU is a native PyTorch device,
+
+00:00:38.593 --> 00:00:43.515
+so Cloud TPUs join other accelerators as a native option for PyTorch.
+
+00:00:43.515 --> 00:00:48.028
+TorchTPU was built by Google alongside the PyTorch team at Meta,
+
+00:00:48.028 --> 00:00:52.950
+and as of today, it's open source and publicly available on GitHub.
+
+00:00:53.850 --> 00:00:56.428
+The main idea of TorchTPU is simple.
+
+00:00:56.428 --> 00:00:59.006
+You keep writing your normal PyTorch code,
+
+00:00:59.006 --> 00:01:02.320
+and then just change the torch device to tpu.
+
+00:01:02.320 --> 00:01:06.003
+Or alternatively, you can just ask PyTorch to use the
+
+00:01:06.003 --> 00:01:09.686
+current accelerator and let the process group pick the backend.
+
+00:01:09.686 --> 00:01:13.000
+This way, the same file runs across different devices.
+
+00:01:13.000 --> 00:01:15.460
+Everything else in your codebase stays the same.
+
+00:01:15.460 --> 00:01:18.690
+From there, the path is the one you already know:
+
+00:01:18.690 --> 00:01:22.567
+debug in eager mode, speed up with torch.compile, and scale with torch.distributed.
+
+00:01:22.567 --> 00:01:26.120
+Peak performance on TPU can take a little bit more tuning,
+
+00:01:26.120 --> 00:01:29.350
+but we'll talk about that a little bit later on.
+
+00:01:30.250 --> 00:01:32.026
+So under the hood,
+
+00:01:32.026 --> 00:01:36.464
+TorchTPU is a C++ backend plugged into the PyTorch dispatcher.
+
+00:01:36.464 --> 00:01:42.235
+Every PyTorch operation is lowered to StableHLO and compiled by the XLA compiler,
+
+00:01:42.235 --> 00:01:46.230
+which has been building programs for TPUs for years.
+
+00:01:46.230 --> 00:01:50.603
+You have the flexibility to choose how much gets compiled at once.
+
+00:01:50.603 --> 00:01:53.883
+In eager mode, it's one op at a time.
+
+00:01:53.883 --> 00:01:58.620
+And torch.compile with the tpu backend compiles the whole graph in one go.
+
+00:01:59.200 --> 00:02:01.803
+Okay, let's take a look at a real
+
+00:02:01.803 --> 00:02:04.080
+example running on one Trillium TPU chip.
+
+00:02:04.400 --> 00:02:08.694
+This example script just has a small PyTorch model, a timing loop,
+
+00:02:08.694 --> 00:02:12.630
+and the device is set to tpu like we discussed before.
+
+00:02:16.400 --> 00:02:17.380
+Let's run it.
+
+00:02:20.900 --> 00:02:22.359
+This is eager mode.
+
+00:02:22.359 --> 00:02:27.100
+Every op is dispatched to the TPU as it's called, step after step.
+
+00:02:29.600 --> 00:02:32.157
+Now we can see the time per step per loop,
+
+00:02:32.157 --> 00:02:34.970
+and the output shows that it was run on the TPU.
+
+00:02:37.600 --> 00:02:41.493
+Now let's run the same file with one more line:
+
+00:02:41.493 --> 00:02:43.440
+torch.compile with the tpu backend.
+
+00:02:46.100 --> 00:02:52.107
+When we run it again, the first step compiles the whole model into one program for the chip,
+
+00:02:52.107 --> 00:02:55.110
+and from then on, every step runs that program.
+
+00:02:57.600 --> 00:02:59.498
+It's the same model in the same loop,
+
+00:02:59.498 --> 00:03:01.870
+and you can see both step times on the screen.
+
+00:03:02.400 --> 00:03:05.215
+This is how TorchTPU gives you the
+
+00:03:05.215 --> 00:03:08.030
+flexibility depending on what you're working on.
+
+00:03:08.850 --> 00:03:12.175
+But what about running TorchTPU at scale?
+
+00:03:12.175 --> 00:03:16.450
+Distributed work goes through the standard PyTorch ProcessGroup API.
+
+00:03:16.450 --> 00:03:19.951
+TorchTPU implements the TPU collectives at that level.
+
+00:03:19.951 --> 00:03:26.078
+So DTensor, FSDP2, and DDP work the same way they do on other accelerators,
+
+00:03:26.078 --> 00:03:31.330
+and the same code scales from one chip to a multi-host slice.
+
+00:03:32.150 --> 00:03:36.232
+Because TorchTPU plugs in at the dispatcher and the process group,
+
+00:03:36.232 --> 00:03:39.200
+the rest of the PyTorch ecosystem comes along.
+
+00:03:39.200 --> 00:03:45.296
+You can run popular models from the Hugging Face Hub, TorchTitan handles large-scale training,
+
+00:03:45.296 --> 00:03:49.650
+and for serving, vLLM and SGLang both run on TorchTPU.
+
+00:03:49.650 --> 00:03:52.861
+Ray brings training and serving across hosts,
+
+00:03:52.861 --> 00:03:56.530
+and llm-d serves across a fleet on Kubernetes.
+
+00:03:57.350 --> 00:04:00.610
+And if you're someone interested in more than out-of-the-box performance,
+
+00:04:00.610 --> 00:04:02.240
+the tools are all there.
+
+00:04:02.240 --> 00:04:08.288
+You can write a custom TPU kernel in Pallas and call it like any other PyTorch function,
+
+00:04:08.288 --> 00:04:11.490
+with Helion on the way as an experimental option.
+
+00:04:11.490 --> 00:04:15.070
+The tooling from the TPU ecosystem comes over too.
+
+00:04:15.070 --> 00:04:18.340
+torch.profiler traces open in XProf.
+
+00:04:18.340 --> 00:04:22.360
+And runtime and compiler errors are written to be actionable.
+
+00:04:22.360 --> 00:04:25.160
+And if you train with TorchTitan,
+
+00:04:25.160 --> 00:04:30.760
+TorchTitan on TPU comes with recipes for various models and TPU generations,
+
+00:04:30.760 --> 00:04:33.539
+as well as a model optimization playbook for
+
+00:04:33.539 --> 00:04:35.970
+getting good utilization out of your chip.
+
+00:04:36.600 --> 00:04:39.608
+So that's TorchTPU: native PyTorch on Cloud TPUs.
+
+00:04:39.608 --> 00:04:43.744
+You can debug in eager mode, or speed up with torch.compile,
+
+00:04:43.744 --> 00:04:46.753
+and you can scale from one chip to
+
+00:04:46.753 --> 00:04:49.385
+thousands with the ecosystem you already use.
+
+00:04:49.385 --> 00:04:52.393
+It's open source today under google-pytorch on GitHub,
+
+00:04:52.393 --> 00:04:55.777
+and the docs take you from a first run
+
+00:04:55.777 --> 00:04:59.162
+on a single chip through distributed training and serving.
+
+00:04:59.162 --> 00:05:04.050
+If you write PyTorch code, then you already know how to get started.
+
+00:05:04.050 --> 00:05:05.930
+Links are in the description.
+

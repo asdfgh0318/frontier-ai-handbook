@@ -1,0 +1,89 @@
+<!DOCTYPE html>
+<html lang="en-US">
+  <head>
+    <meta charset="UTF-8">
+    <meta http-equiv="X-UA-Compatible" content="IE=edge">
+    <meta name="viewport" content="width=device-width, initial-scale=1">
+
+<!-- Begin Jekyll SEO tag v2.8.0 -->
+<title>How we generated ARC3 games | Tufa Labs ARC Prize 2026</title>
+<meta name="generator" content="Jekyll v3.10.0" />
+<meta property="og:title" content="How we generated ARC3 games" />
+<meta property="og:locale" content="en_US" />
+<meta name="description" content="Supplementary material for our ARC Prize 2026 writeups and paper" />
+<meta property="og:description" content="Supplementary material for our ARC Prize 2026 writeups and paper" />
+<link rel="canonical" href="https://tufalabs.github.io/arc-writeups/supplementary/game_generation/game_generation.html" />
+<meta property="og:url" content="https://tufalabs.github.io/arc-writeups/supplementary/game_generation/game_generation.html" />
+<meta property="og:site_name" content="Tufa Labs ARC Prize 2026" />
+<meta property="og:type" content="website" />
+<meta name="twitter:card" content="summary" />
+<meta property="twitter:title" content="How we generated ARC3 games" />
+<script type="application/ld+json">
+{"@context":"https://schema.org","@type":"WebPage","description":"Supplementary material for our ARC Prize 2026 writeups and paper","headline":"How we generated ARC3 games","url":"https://tufalabs.github.io/arc-writeups/supplementary/game_generation/game_generation.html"}</script>
+<!-- End Jekyll SEO tag -->
+
+    <link rel="stylesheet" href="/arc-writeups/assets/css/style.css?v=2680c7ecd448b4b31dba1a66078fa675fa12313f">
+    <!-- start custom head snippets, customize with your own _includes/head-custom.html file -->
+
+<!-- Setup Google Analytics -->
+
+
+
+<!-- You can set your favicon here -->
+<!-- link rel="shortcut icon" type="image/x-icon" href="/arc-writeups/favicon.ico" -->
+
+<!-- end custom head snippets -->
+
+  </head>
+  <body>
+    <div class="container-lg px-3 my-5 markdown-body">
+      
+      <h1><a href="https://tufalabs.github.io/arc-writeups/">Tufa Labs ARC Prize 2026</a></h1>
+      
+
+      <h1 id="how-we-generated-arc3-games">How we generated ARC3 games</h1>
+
+<p>Supplementary material for our <a href="https://www.kaggle.com/competitions/arc-prize-2026-arc-agi-3/writeups/general-approaches-now-beat-domain-specific-tricks">ARC3 writeup</a> and <a href="https://www.kaggle.com/competitions/arc-prize-2026-paper-track/writeups/general-approaches-now-beat-domain-specific-tricks">paper</a>. This material was written by AI agents and human reviewed. An <a href="https://tufalabs.github.io/arc-writeups/supplementary/overview.html">overview</a> lists all our supplementary material.</p>
+
+<p>When we asked Codex to design and implement a game from a brief or an example, it tended to reuse the example’s structure or choose mechanics that were quick to implement. We separated design from implementation so we could vary the mechanics before writing any code. The prompts were where we spent most of our design effort. By the time Codex saw a game, the specification already defined its rules, visuals, and levels.</p>
+
+<h2 id="from-seed-to-playable-game">From seed to playable game</h2>
+
+<ol>
+  <li><strong>Generate and expand ideas.</strong> Start with a short seed that names a player action, a rule, and a goal. For larger batches, we sampled combinations across dimensions such as movement, interaction, and objectives. An expansion prompt developed each seed into a distinct game idea with a coherent central mechanic. <a href="https://tufalabs.github.io/arc-writeups/supplementary/game_generation/prompts/sample_from_axis.html">Seed sampling prompt</a> · <a href="https://tufalabs.github.io/arc-writeups/supplementary/game_generation/prompts/idea_prompt.html">Idea prompt</a></li>
+  <li><strong>Write a specification.</strong> We used a reasoning model to define controls, visible state, exact rules, level layouts, win conditions, and example solutions. The spec prompt asks for early levels where a player can test a rule and see its effect. Later levels reuse the same rules in new combinations that require planning. <a href="https://tufalabs.github.io/arc-writeups/supplementary/game_generation/prompts/spec_prompt.html">Specification prompt</a></li>
+  <li><strong>Implement and review.</strong> Codex built the environment and a scripted solver. The worker validated that the solver could complete the game and produced replays. We used replays and playtesting to check whether a first-time player could read the board, discover the rules, and see a progression in difficulty. For selected games we also revised layouts, visuals, and solutions by hand. <a href="https://tufalabs.github.io/arc-writeups/supplementary/game_generation/prompts/codex_check_visual_prompt.html">Implementation prompt</a></li>
+</ol>
+
+<p>The <a href="https://tufalabs.github.io/arc-writeups/supplementary/game_generation/prompts/prompts.html">full set of prompts</a> is copied unchanged from our game generation repository, released as <a href="https://github.com/Tufalabs/arc-prize-2026/tree/main/re-arc-3">re-arc-3</a>.</p>
+
+<h2 id="how-we-tuned-the-prompts">How we tuned the prompts</h2>
+
+<p>We distilled official games into short descriptions, ran those descriptions through the pipeline, and played or watched the resulting games. We compared how the original and generated games taught their rules, reused mechanics, and increased difficulty. When a generated game introduced too many rules at once or made later levels feel like errands, we revised the specification prompt and tried again. For example, the prompt now asks for an early obstacle that invites a simple experiment with a visible result, then asks later levels to make the same rule matter in different ways.</p>
+
+<p><img src="/arc-writeups/supplementary/game_generation/ghost_0001.gif" alt="Solver replay of a generated Ghost game" /></p>
+
+<p><em>Ghost came from a description of official task <a href="https://tufalabs.github.io/arc-writeups/supplementary/arc3_harness_in_action/arc3_harness_in_action.html#game-g50t-5849a774-level-2">g50t</a>. The seed asked for recorded paths that replay as ghosts and can hold pressure plates while the player takes a new route.</em> <a href="https://tufalabs.github.io/arc-writeups/supplementary/game_generation/prompts/g50t_ghost.html">Source description</a></p>
+
+<p><img src="/arc-writeups/supplementary/game_generation/paint_snakes_0001.gif" alt="Solver replay of Paint Snakes after manual refinement" /></p>
+
+<p><em>Paint Snakes is an example of selective manual refinement. We revised the visuals and level layouts to clarify the mechanics and make later puzzles require more planning.</em></p>
+
+<h2 id="hackathon-games">Hackathon games</h2>
+
+<p>We built Talos Beams in about a day at a hackathon and then had people playtest it. Players reposition connectors and reroute laser beams to open doors. As our models began solving most of the existing games, harder games like this gave us a way to see where they still got stuck and to distinguish stronger models.</p>
+
+<p><img src="/arc-writeups/supplementary/game_generation/talos_beams_0001.gif" alt="Solver replay of the first four levels of Talos Beams" /></p>
+
+<p><em>Talos Beams, levels 1–4 of 6, played by its scripted solver.</em></p>
+
+<p>Our collection of ARC3-style games, <a href="https://github.com/Tufalabs/arc-prize-2026/tree/main/re-arc-3">re-arc-3</a>, contains <strong>270 games</strong> in total, including <strong>25 tagged as official ARC3 games</strong>. The count comes from the unique game IDs in the library’s environment metadata. The <a href="https://github.com/Tufalabs/arc-prize-2026/tree/main/re-arc-3/pipeline">pipeline</a> that generated them is in the same directory.</p>
+
+
+
+      
+    </div>
+    <script src="https://cdnjs.cloudflare.com/ajax/libs/anchor-js/4.1.0/anchor.min.js" integrity="sha256-lZaRhKri35AyJSypXXs4o6OPFTbTmUoltBbDCbdzegg=" crossorigin="anonymous"></script>
+    <script>anchors.add();</script>
+  </body>
+</html>

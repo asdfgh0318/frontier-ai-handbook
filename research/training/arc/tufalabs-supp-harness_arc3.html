@@ -1,0 +1,690 @@
+<!DOCTYPE html>
+<html lang="en-US">
+  <head>
+    <meta charset="UTF-8">
+    <meta http-equiv="X-UA-Compatible" content="IE=edge">
+    <meta name="viewport" content="width=device-width, initial-scale=1">
+
+<!-- Begin Jekyll SEO tag v2.8.0 -->
+<title>The ARC3 harness | Tufa Labs ARC Prize 2026</title>
+<meta name="generator" content="Jekyll v3.10.0" />
+<meta property="og:title" content="The ARC3 harness" />
+<meta property="og:locale" content="en_US" />
+<meta name="description" content="Supplementary material for our ARC Prize 2026 writeups and paper" />
+<meta property="og:description" content="Supplementary material for our ARC Prize 2026 writeups and paper" />
+<link rel="canonical" href="https://tufalabs.github.io/arc-writeups/supplementary/harness_arc3/harness_arc3.html" />
+<meta property="og:url" content="https://tufalabs.github.io/arc-writeups/supplementary/harness_arc3/harness_arc3.html" />
+<meta property="og:site_name" content="Tufa Labs ARC Prize 2026" />
+<meta property="og:type" content="website" />
+<meta name="twitter:card" content="summary" />
+<meta property="twitter:title" content="The ARC3 harness" />
+<script type="application/ld+json">
+{"@context":"https://schema.org","@type":"WebPage","description":"Supplementary material for our ARC Prize 2026 writeups and paper","headline":"The ARC3 harness","url":"https://tufalabs.github.io/arc-writeups/supplementary/harness_arc3/harness_arc3.html"}</script>
+<!-- End Jekyll SEO tag -->
+
+    <link rel="stylesheet" href="/arc-writeups/assets/css/style.css?v=2680c7ecd448b4b31dba1a66078fa675fa12313f">
+    <!-- start custom head snippets, customize with your own _includes/head-custom.html file -->
+
+<!-- Setup Google Analytics -->
+
+
+
+<!-- You can set your favicon here -->
+<!-- link rel="shortcut icon" type="image/x-icon" href="/arc-writeups/favicon.ico" -->
+
+<!-- end custom head snippets -->
+
+  </head>
+  <body>
+    <div class="container-lg px-3 my-5 markdown-body">
+      
+      <h1><a href="https://tufalabs.github.io/arc-writeups/">Tufa Labs ARC Prize 2026</a></h1>
+      
+
+      <h1 id="the-arc3-harness">The ARC3 harness</h1>
+
+<p>Supplementary material for our <a href="https://www.kaggle.com/competitions/arc-prize-2026-arc-agi-3/writeups/general-approaches-now-beat-domain-specific-tricks">ARC3 writeup</a>. This material was written by AI agents and human reviewed. An <a href="https://tufalabs.github.io/arc-writeups/supplementary/overview.html">overview</a> lists all our supplementary material.</p>
+
+<p>This page specifies the agent we submitted to ARC3, the <em>seal</em>, in enough detail to rebuild it. It assumes the <a href="https://tufalabs.github.io/arc-writeups/supplementary/harness_common/harness_common.html">common architecture</a>. The frame descriptions it shows the model are specified in <a href="https://tufalabs.github.io/arc-writeups/supplementary/harness_framediff/harness_framediff.html">framediff</a>, and serving in <a href="https://tufalabs.github.io/arc-writeups/supplementary/throughput_and_serving/throughput_and_serving.html">Throughput and serving</a>. The system prompt and tool schemas are shown in full on the <a href="https://tufalabs.github.io/arc-writeups/supplementary/arc3_example_trace/arc3_example_trace.html">example trace</a>. The rest of the prompt text is in <a href="#appendix-the-rest-of-the-model-visible-text">the appendix</a>.</p>
+
+<p>The code is in <a href="https://github.com/Tufalabs/arc-prize-2026/tree/main/arc3/packages/seal"><code class="language-plaintext highlighter-rouge">arc3/packages/seal</code></a>: the submitted settings in <a href="https://github.com/Tufalabs/arc-prize-2026/blob/main/arc3/packages/seal/src/seal/presets.py"><code class="language-plaintext highlighter-rouge">presets.py</code></a>, the model-visible text in <a href="https://github.com/Tufalabs/arc-prize-2026/blob/main/arc3/packages/seal/src/seal/prompts.py"><code class="language-plaintext highlighter-rouge">prompts.py</code></a>, the control loop in <a href="https://github.com/Tufalabs/arc-prize-2026/blob/main/arc3/packages/seal/src/seal/agent.py"><code class="language-plaintext highlighter-rouge">agent.py</code></a>, the kernel in <a href="https://github.com/Tufalabs/arc-prize-2026/blob/main/arc3/packages/seal/src/seal/repl.py"><code class="language-plaintext highlighter-rouge">repl.py</code></a>, what the model’s code sees of the game in <a href="https://github.com/Tufalabs/arc-prize-2026/blob/main/arc3/packages/seal/src/seal/harness/game.py"><code class="language-plaintext highlighter-rouge">harness/game.py</code></a>, the world model in <a href="https://github.com/Tufalabs/arc-prize-2026/blob/main/arc3/packages/seal/src/seal/model.py"><code class="language-plaintext highlighter-rouge">model.py</code></a> and <a href="https://github.com/Tufalabs/arc-prize-2026/blob/main/arc3/packages/seal/src/seal/py_model.py"><code class="language-plaintext highlighter-rouge">py_model.py</code></a>, the search in <a href="https://github.com/Tufalabs/arc-prize-2026/blob/main/arc3/packages/seal/src/seal/search.py"><code class="language-plaintext highlighter-rouge">search.py</code></a> and <a href="https://github.com/Tufalabs/arc-prize-2026/blob/main/arc3/packages/seal/src/seal/planner.py"><code class="language-plaintext highlighter-rouge">planner.py</code></a>, and the frame descriptions in <a href="https://github.com/Tufalabs/arc-prize-2026/blob/main/arc3/packages/seal/src/seal/frame_delta.py"><code class="language-plaintext highlighter-rouge">frame_delta.py</code></a>.</p>
+
+<h2 id="the-shape-of-a-game">The shape of a game</h2>
+
+<p>A game is several levels, played as one conversation with one persistent Python kernel per level. The model reads the board as an image and through Python objects, plays by calling <code class="language-plaintext highlighter-rouge">submit_action</code> from inside Python, and can optionally write a world model of the game that the harness then uses to check and search its moves.</p>
+
+<table>
+  <thead>
+    <tr>
+      <th>Resets at a new level</th>
+      <th>Survives the level</th>
+    </tr>
+  </thead>
+  <tbody>
+    <tr>
+      <td>The Python namespace (the session is cleared)</td>
+      <td>The conversation</td>
+    </tr>
+    <tr>
+      <td><code class="language-plaintext highlighter-rouge">history</code>, which is always per level</td>
+      <td>The files in the working directory</td>
+    </tr>
+  </tbody>
+</table>
+
+<p>Levels of one game share their mechanics, not their trajectory. A world model is a claim about the game and has to outlive the level that taught it, which is why files survive. A turn list is a claim about one level’s board, which is why <code class="language-plaintext highlighter-rouge">history</code> does not.</p>
+
+<h2 id="the-submitted-configuration">The submitted configuration</h2>
+
+<p>The agent is <code class="language-plaintext highlighter-rouge">SealAgent.build(environment="kaggle-rtx")</code>, unmodified.</p>
+
+<table>
+  <thead>
+    <tr>
+      <th>Setting</th>
+      <th>Value</th>
+    </tr>
+  </thead>
+  <tbody>
+    <tr>
+      <td>Model and effort</td>
+      <td>Qwen3.8-Flash-Next (the joint205 cut), <code class="language-plaintext highlighter-rouge">xhigh</code></td>
+    </tr>
+    <tr>
+      <td>Sampling, all phases</td>
+      <td>temperature 0.6, top-p 1.0, top-k 194, no presence penalty</td>
+    </tr>
+    <tr>
+      <td>Reply cap</td>
+      <td>32,768 tokens</td>
+    </tr>
+    <tr>
+      <td>Context window</td>
+      <td>181,184 tokens</td>
+    </tr>
+    <tr>
+      <td>Prompt budget</td>
+      <td>147,904 (window − reply cap − 512)</td>
+    </tr>
+    <tr>
+      <td>Compaction</td>
+      <td><code class="language-plaintext highlighter-rouge">summarize</code>, target 11,324 tokens, no thinking, tail without reasoning, chronological restart</td>
+    </tr>
+    <tr>
+      <td>Engine context</td>
+      <td>262,144 tokens</td>
+    </tr>
+    <tr>
+      <td>Slots, game start gap</td>
+      <td>80, 30 s</td>
+    </tr>
+    <tr>
+      <td>Slot ranking</td>
+      <td><code class="language-plaintext highlighter-rouge">least_game_tokens</code></td>
+    </tr>
+    <tr>
+      <td>Token budget per level or game</td>
+      <td>None on Kaggle; the clock and the ranking bound it</td>
+    </tr>
+    <tr>
+      <td>Python call time limit</td>
+      <td>180 s</td>
+    </tr>
+    <tr>
+      <td>Tool output cap</td>
+      <td>4,000 tokens</td>
+    </tr>
+    <tr>
+      <td>Board image</td>
+      <td>Every user prompt, upscaled 8×, no axis labels</td>
+    </tr>
+    <tr>
+      <td><code class="language-plaintext highlighter-rouge">ascii_grid</code></td>
+      <td>One letter per colour, rows numbered</td>
+    </tr>
+    <tr>
+      <td>World model</td>
+      <td><code class="language-plaintext highlighter-rouge">optional</code>, starting pixel tolerance 0, tolerance offered, energy loose</td>
+    </tr>
+    <tr>
+      <td>Search</td>
+      <td>On, 130 s and 2 GiB per search, at most 12 at once on the machine</td>
+    </tr>
+    <tr>
+      <td>Frame descriptions</td>
+      <td>Settled deltas on, animations on request, animated moves marked, each move’s changes listed</td>
+    </tr>
+    <tr>
+      <td>Segmentation</td>
+      <td>On</td>
+    </tr>
+    <tr>
+      <td>Level reflection</td>
+      <td><code class="language-plaintext highlighter-rouge">verbose</code>, extra window 40,000</td>
+    </tr>
+    <tr>
+      <td>Strategy audit</td>
+      <td><code class="language-plaintext highlighter-rouge">concise</code>, at 300,000 tokens on a level, extra window 40,000</td>
+    </tr>
+    <tr>
+      <td>UNDO</td>
+      <td>Not offered</td>
+    </tr>
+    <tr>
+      <td>Filesystem confinement</td>
+      <td>Off on Kaggle</td>
+    </tr>
+    <tr>
+      <td>Malformed retries, nudges</td>
+      <td>3, 1</td>
+    </tr>
+    <tr>
+      <td>Engine stall watchdog</td>
+      <td>600 s</td>
+    </tr>
+    <tr>
+      <td>Game process memory limit</td>
+      <td>32 GiB</td>
+    </tr>
+  </tbody>
+</table>
+
+<h2 id="the-control-loop">The control loop</h2>
+
+<p>Each observation from the game is one <code class="language-plaintext highlighter-rouge">do_move</code>.</p>
+
+<div class="language-text highlighter-rouge"><div class="highlight"><pre class="highlight"><code>do_move(observation):
+    record the observation
+    if a level was just won: return (delivery only)
+    run analyzer turns until the model has executed at least one action
+    if the move won a level (not the game's last): run the reflection turn
+    apply any kernel reset owed by a level change
+
+analyzer turns until acted:
+    while no action has been executed in this move:
+        build a fresh state prompt from what the last move did
+        run an analyzer entry
+
+analyzer entry:
+    prompt = the state prompt
+    loop:
+        run one turn block (model and tools)
+        if the model acted: end
+        if a strategy audit is due: run it; prompt = where to go on
+        if a reply was dropped as malformed: prompt = the malformed nudge
+        if the last turn made tool calls: end the entry
+        prompt = the follow-up nudge
+</code></pre></div></div>
+
+<p>A turn ends right after the first <code class="language-plaintext highlighter-rouge">python</code> call that executes actions, and any other tool calls in that reply get an error result (<code class="language-plaintext highlighter-rouge">already_acted_skip</code>). The next prompt then reports what happened. Inside a turn, the model may make as many non-acting calls as it wants.</p>
+
+<p>Before every LLM call the agent measures and compacts if needed, then offers its slot back, reporting <code class="language-plaintext highlighter-rouge">level</code>, <code class="language-plaintext highlighter-rouge">level_tokens</code>, <code class="language-plaintext highlighter-rouge">game_tokens</code> and whether a compaction just fired (see the common page).</p>
+
+<p>After each <code class="language-plaintext highlighter-rouge">python</code> call, in order: collect the frame delta in a hidden harness cell, then run the search if the call earned one. A lost kernel is restarted with a notice.</p>
+
+<p>A lost game falls through to the LLM turn, since the turn’s current frame <em>is</em> the lost board and the prompt asks for the RESET. A game can’t be ended by the model. Everything stops at the end of the run, keeping the score.</p>
+
+<h2 id="what-the-model-sees-each-turn">What the model sees each turn</h2>
+
+<p><strong>A palette legend</strong>, once per level: one swatch per colour index, labelled with the index, the character <code class="language-plaintext highlighter-rouge">ascii_grid</code> uses and the colour’s name. It is restored after a summary.</p>
+
+<p><strong>The state prompt</strong> is text plus the current board as an image at 8× scale (512×512). It contains, in order, the report of the last batch, the level status, the frame description, any notices and, on a level’s first turn, a checklist. Rendered examples are in the appendix.</p>
+
+<p>The report of a batch lists each move on its own line with the pixels and colours it changed, or <code class="language-plaintext highlighter-rouge">no change</code>, because the frame delta explains only a batch’s last move. Moves that had animation frames are marked with their frame count and where to find them. Past ten moves, the report names the first and last five. Clicks are named with their coordinates and the colour they hit.</p>
+
+<p>The system prompt tells the model that a fixed token budget applies per level and that spending it ends the game. That is true of our cluster runs, which cap a level at 175,000 tokens. The Kaggle submission has no per-level cap; there, the slot ranking shares the machine between games.</p>
+
+<h2 id="the-kernel">The kernel</h2>
+
+<p>Real Python, with all builtins and the full standard library. The model’s code runs in a working directory it can write to, and <code class="language-plaintext highlighter-rouge">open()</code> refuses our source. On a cluster, Linux Landlock additionally confines the kernel and its children. It is off on Kaggle. The model’s environment variables are refused to its code so the kernel and the search process can never disagree over one.</p>
+
+<p>The system prompt on the example trace lists the whole surface. Its objects are:</p>
+
+<ul>
+  <li><strong><code class="language-plaintext highlighter-rouge">history</code>:</strong> this level’s turns. Each <code class="language-plaintext highlighter-rouge">Turn</code> has <code class="language-plaintext highlighter-rouge">.action</code> (None on the level’s first), <code class="language-plaintext highlighter-rouge">.outcome</code> (<code class="language-plaintext highlighter-rouge">playing</code>, <code class="language-plaintext highlighter-rouge">won</code>, <code class="language-plaintext highlighter-rouge">lost</code>), <code class="language-plaintext highlighter-rouge">.step</code>, <code class="language-plaintext highlighter-rouge">.level</code>, <code class="language-plaintext highlighter-rouge">.frame</code>, <code class="language-plaintext highlighter-rouge">.animation_frames</code>, and, under a world model, <code class="language-plaintext highlighter-rouge">.state</code> and <code class="language-plaintext highlighter-rouge">.predicted_frame</code>.</li>
+  <li><strong><code class="language-plaintext highlighter-rouge">Frame</code>:</strong> <code class="language-plaintext highlighter-rouge">.grid</code> (int8 array), <code class="language-plaintext highlighter-rouge">.diff_sparse</code> (<code class="language-plaintext highlighter-rouge">{(old, new): [(row, col), …]}</code> since the previous frame), <code class="language-plaintext highlighter-rouge">.color_counts</code>.</li>
+  <li><strong><code class="language-plaintext highlighter-rouge">segment(grid)</code>:</strong> a <code class="language-plaintext highlighter-rouge">Segmentation</code> of <code class="language-plaintext highlighter-rouge">Node</code>s, each one 4-connected same-colour component, with <code class="language-plaintext highlighter-rouge">.id</code>, <code class="language-plaintext highlighter-rouge">.color</code>, <code class="language-plaintext highlighter-rouge">.hash</code> (translation-invariant, so a shape matches itself anywhere), <code class="language-plaintext highlighter-rouge">.pixels</code>, <code class="language-plaintext highlighter-rouge">.pixel_count</code>, <code class="language-plaintext highlighter-rouge">.bbox</code> (half-open), <code class="language-plaintext highlighter-rouge">.boundary</code>, <code class="language-plaintext highlighter-rouge">.children</code>. It also has <code class="language-plaintext highlighter-rouge">.adjacency_list</code> and <code class="language-plaintext highlighter-rouge">.by_color(c)</code>.</li>
+  <li><strong><code class="language-plaintext highlighter-rouge">ascii_grid(grid)</code></strong> and <strong><code class="language-plaintext highlighter-rouge">from_ascii_grid(text)</code>:</strong> one character per cell and back.</li>
+  <li><strong><code class="language-plaintext highlighter-rouge">Action</code>:</strong> <code class="language-plaintext highlighter-rouge">Action('UP')</code> or <code class="language-plaintext highlighter-rouge">Action('MOUSE', row=r, col=c)</code>. It is the same type in <code class="language-plaintext highlighter-rouge">submit_action</code>, <code class="language-plaintext highlighter-rouge">history[i].action</code> and <code class="language-plaintext highlighter-rouge">do_move</code>, so a plan stepped through a world model can be submitted unchanged.</li>
+  <li><strong><code class="language-plaintext highlighter-rouge">available_actions</code>:</strong> the game’s action names.</li>
+  <li><strong><code class="language-plaintext highlighter-rouge">describe_animation(i, stride=None)</code>:</strong> see below.</li>
+  <li><strong>File tools:</strong> <code class="language-plaintext highlighter-rouge">view_file</code>, <code class="language-plaintext highlighter-rouge">str_replace</code> and <code class="language-plaintext highlighter-rouge">create_file</code>, over one flat directory.</li>
+  <li><strong>Preloaded names:</strong> <code class="language-plaintext highlighter-rouge">np</code>, <code class="language-plaintext highlighter-rouge">os</code>, <code class="language-plaintext highlighter-rouge">re</code>, <code class="language-plaintext highlighter-rouge">json</code>, <code class="language-plaintext highlighter-rouge">math</code>, <code class="language-plaintext highlighter-rouge">copy</code>, <code class="language-plaintext highlighter-rouge">itertools</code>, <code class="language-plaintext highlighter-rouge">functools</code>, <code class="language-plaintext highlighter-rouge">collections</code>, <code class="language-plaintext highlighter-rouge">Counter</code>, <code class="language-plaintext highlighter-rouge">defaultdict</code>, <code class="language-plaintext highlighter-rouge">deque</code>.</li>
+</ul>
+
+<p><strong><code class="language-plaintext highlighter-rouge">submit_action(actions)</code></strong> plays a list of <code class="language-plaintext highlighter-rouge">Action</code>s on the real game from inside the snippet. It can be called several times and inside loops. The new turns are appended to <code class="language-plaintext highlighter-rouge">history</code> before it returns. A batch stops by itself at a level change or game end, and, under a passing world model, after the first action it mispredicts or declines. Stepped batches live on the host in one resumable loop, which parks after each executed move while the kernel answers continue or stop.</p>
+
+<p>Before a batch runs, each item is validated: an unknown name, UNDO when it isn’t offered, or a malformed click refuses the whole batch and names the game’s actions. Click coordinates are clamped to 0–63.</p>
+
+<p><strong>Modules the model writes</strong> are loaded by one mechanism, <code class="language-plaintext highlighter-rouge">world_model.py</code> included. A file runs into the same module object each time, so a name bound in an earlier call sees the current version, and a file that raises is put back as it was. Module-level data is read-only once loaded. A file runs the first time a call imports it, and in a world-model check again if it was edited.</p>
+
+<p><strong>State delivery.</strong> The kernel holds the live <code class="language-plaintext highlighter-rouge">history</code> objects and appends new turns as they come back in an action’s reply. A level’s reset or a dead kernel rebuilds them. A lost session is announced in the next call’s output.</p>
+
+<p><strong>Errors.</strong> The model’s frames keep their file and line, and ours collapse to <code class="language-plaintext highlighter-rouge">&lt;harness&gt;</code>. An attribute guess renders <code class="language-plaintext highlighter-rouge">help(Class)</code>. A refused batch ends by naming the game’s actions.</p>
+
+<h2 id="the-world-model">The world model</h2>
+
+<p>An optional file <code class="language-plaintext highlighter-rouge">world_model.py</code> in the working directory. At the start of a game, it holds a complete, working world model of a different, simpler game (one version for games with clicks, one without), so the model has the contract in front of it in working form.</p>
+
+<h3 id="the-contract">The contract</h3>
+
+<p>Module-level code may read the full <code class="language-plaintext highlighter-rouge">history</code> and <code class="language-plaintext highlighter-rouge">available_actions</code>. It defines:</p>
+
+<ul>
+  <li><code class="language-plaintext highlighter-rouge">initial_state() -&gt; dict</code>, which must include <code class="language-plaintext highlighter-rouge">outcome='playing'</code> and a numeric <code class="language-plaintext highlighter-rouge">energy</code>;</li>
+  <li><code class="language-plaintext highlighter-rouge">do_move(state, move)</code>, which updates the state in place, writes <code class="language-plaintext highlighter-rouge">outcome</code> on a transition, and raises <code class="language-plaintext highlighter-rouge">Unknown(reason)</code> for a move whose effect it has never observed;</li>
+  <li><code class="language-plaintext highlighter-rouge">render(state)</code>, the 64×64 int8 board, where −1 always matches, so “decline to render this region” is expressible;</li>
+  <li>optionally <code class="language-plaintext highlighter-rouge">distance_to_win(state)</code>, lower being closer, which the search orders by.</li>
+</ul>
+
+<p>RESET is intercepted, so <code class="language-plaintext highlighter-rouge">do_move</code> never sees it. <code class="language-plaintext highlighter-rouge">Unknown</code> on a move already in <code class="language-plaintext highlighter-rouge">history</code> fails the test, since an observed effect must be modelled and the wildcard, not <code class="language-plaintext highlighter-rouge">Unknown</code>, is the flexible out.</p>
+
+<h3 id="testing-it">Testing it</h3>
+
+<p><code class="language-plaintext highlighter-rouge">test_world_model()</code> loads the files fresh, replays the level’s history, checks every outcome and frame, and attaches each turn’s predicted state and render as <code class="language-plaintext highlighter-rouge">history[i].state</code> and <code class="language-plaintext highlighter-rouge">history[i].predicted_frame</code>. A falsy result is a pass. Winning and lost frames aren’t compared.</p>
+
+<p>One set of matching rules applies in all three places a render is held to a frame (the test, the check on every move, and the host’s test in the search chain):</p>
+
+<ul>
+  <li><strong>Energy is loose by default.</strong> A frame passes if <em>some</em> energy value makes it pass. <code class="language-plaintext highlighter-rouge">set_strict_energy(True)</code> holds frames to the model’s own value.</li>
+  <li><strong>Pixel tolerance.</strong> <code class="language-plaintext highlighter-rouge">set_pixel_tolerance(n)</code> passes a frame when at most <code class="language-plaintext highlighter-rouge">n</code> cells outside the wildcards miss. It starts at 0. Where a failure misses by only a few pixels, the harness suggests raising it.</li>
+</ul>
+
+<p>Both settings hold for the rest of the game.</p>
+
+<h3 id="the-check-on-every-move">The check on every move</h3>
+
+<p>On a call’s first move the validation runs silently in the kernel, every time, since a model can change between cells with <code class="language-plaintext highlighter-rouge">world_model.py</code> untouched. A passing model arms the check: each executed move is stepped through the model and its frame compared. A mismatch interrupts the batch at that move with <code class="language-plaintext highlighter-rouge">WorldModelStop</code>. <code class="language-plaintext highlighter-rouge">Unknown</code> stops the next move, not its own: the declined move is played, the model having made no claim about it, and nothing after it runs in that call. Each checked move’s turn carries the model’s state.</p>
+
+<p>Without a passing model, a batch runs unchecked. The user prompt says which it was, and after a stop offers fixing the model or playing on without it.</p>
+
+<h2 id="the-search">The search</h2>
+
+<p>After a <code class="language-plaintext highlighter-rouge">python</code> call whose last <code class="language-plaintext highlighter-rouge">test_world_model()</code> passed and which played no moves, this chain runs outside the call’s time limit, in hidden harness cells:</p>
+
+<ol>
+  <li><strong>Test again in the REPL.</strong> A failure means the files changed after the pass: no search, and a short note.</li>
+  <li><strong>Test in a separate process.</strong> A spawned child reads the working directory, loads the model the same way, and tests it over the same history and matching rules. A failure ends the game, because two replays of the same files disagreeing is a harness fault.</li>
+  <li><strong>Search.</strong> A breadth-first search in that child over the model, from the level’s current state, ordered by <code class="language-plaintext highlighter-rouge">distance_to_win</code> where the model gives one. Targets are a win, or a <em>boundary</em>: a move the model answers with <code class="language-plaintext highlighter-rouge">Unknown</code>, one whose code raises (reported with its traceback), or in a MOUSE game a state that doesn’t render. There is no repetition check, since it rejects wins a real game can need.</li>
+  <li><strong>Replay in the REPL.</strong> The found path, stepped through the kernel’s own model, must reproduce the search’s frames, or the game ends.</li>
+  <li><strong>Tell the model.</strong> The tool result gives the target and path length, whether the space was searched completely or why not (time, memory, invisible edges), where the search started, and which kind of nothing it was if nothing was found.</li>
+</ol>
+
+<p>A found path binds <code class="language-plaintext highlighter-rouge">suggested_actions</code> and <code class="language-plaintext highlighter-rouge">suggested_history</code> in the kernel. Both are cleared on the next move.</p>
+
+<p>In the search, RESET and UNDO are never expanded. Every other simple action is one candidate. Clicks are one per maximal 4-connected same-colour region, its centroid snapped into the region, at most 100 biggest per state. The report says when that cap bound. The child holds a slot of a machine-wide semaphore and stops at 130 s and at 2 GiB, covering its load, test and replay as well as the search.</p>
+
+<h2 id="frame-descriptions">Frame descriptions</h2>
+
+<h3 id="settled-frames">Settled frames</h3>
+
+<p>A frame the model didn’t predict, or predicted wrongly, and a render its own test fails on, are described as a block of numpy from a frame it already knows. framediff searches and returns the cheapest source’s block.</p>
+
+<table>
+  <thead>
+    <tr>
+      <th>Baseline, in priority order</th>
+      <th style="text-align: right">Handicap</th>
+      <th>How it is named</th>
+    </tr>
+  </thead>
+  <tbody>
+    <tr>
+      <td>The model’s mispredicted render</td>
+      <td style="text-align: right">0</td>
+      <td>“your mispredicted frame”</td>
+    </tr>
+    <tr>
+      <td>The previous frame</td>
+      <td style="text-align: right">10</td>
+      <td>“the previous frame”</td>
+    </tr>
+    <tr>
+      <td>The level’s opening frame, from the third turn on</td>
+      <td style="text-align: right">20</td>
+      <td>“the level start frame”</td>
+    </tr>
+  </tbody>
+</table>
+
+<p>The budget is 150 bits, or 50 once a world model has passed on the level, since by then the model has already read the frame before. The block is shown as:</p>
+
+<div class="language-text highlighter-rouge"><div class="highlight"><pre class="highlight"><code>&lt;subject&gt; can be most easily understood as a delta from the previous frame as follows (this is based on visual decomposition, without understanding the game). The code is exact: it was run against these frames and its assert holds, so there is no need to check it against the pixels.
+</code></pre></div></div>
+
+<p>followed by the code. Over budget, it reads <code class="language-plaintext highlighter-rouge">&lt;subject&gt; has no concise description as a delta from &lt;baselines&gt; (this is based on visual decomposition, without understanding the game).</code> A frame predicted correctly gets one line. A level’s first frame gets nothing. A frame equal to an earlier frame of its level is named as that repeat, and after a RESET the line replaces the block, since a game restoring a board is no move’s effect.</p>
+
+<p>The block is executed in the kernel in a namespace of its own before it is shown, and a block that doesn’t reach its frame ends the game, which is a harness check. A framediff call searches for at most 300 s. A timeout reads as no concise description. Every decomposition is recorded in the diagnostics, shown or not.</p>
+
+<h3 id="animations">Animations</h3>
+
+<p>Moves with animation frames are marked on the executed-actions line, and the animated frames are in <code class="language-plaintext highlighter-rouge">history[i].animation_frames</code>. <code class="language-plaintext highlighter-rouge">describe_animation(i, stride=None)</code> prints a block that rebuilds them, using framediff’s animation mode. Without a stride, strides 1, 2, 3, 4 and 6 are tried until the block fits 5,000 characters, and the text says when the stride is above 1. A model’s own stride is used as is, the block cut at 10,000 characters. A requested description doesn’t count against the tool’s output cap. The first animated move’s prompt points at this function, but nothing is described unasked.</p>
+
+<h2 id="side-turns">Side turns</h2>
+
+<p><strong>Level reflection.</strong> A turn after a move that wins a level, except the game’s last, with <code class="language-plaintext highlighter-rouge">python</code> and the file tools and no <code class="language-plaintext highlighter-rouge">submit_action</code>. A reply without a tool call ends it. It opens on the winning move’s report, its animation block and the win screen’s delta, with the win screen as the image, and a line if the model’s world model missed the win. It is charged to the new level, and nothing compacts inside it: its compaction limit is raised by 40,000 tokens, past which it is cut with a note, and a summary due then waits for the next level’s first call.</p>
+
+<p><strong>Strategy audit.</strong> The same kind of side turn, once a level’s spend, less the reflection’s, passes 300,000 tokens. It is checked before every model call. It gives advice and lists the actions not yet tried and the colours no click has hit, on this level and in the game (RESET and UNDO excluded), with the level’s opening board and the current one as images.</p>
+
+<p><strong>Notices.</strong></p>
+
+<ul>
+  <li><em>Replay reminder.</em> The turn after a RESET that closed an attempt repeating an earlier one on the level, move for move, names that attempt and says it cost score for nothing.</li>
+  <li><em>Irregular RESET.</em> The turn after a RESET whose board differs from the level’s first says the difference is cosmetic and to render those cells as wildcards.</li>
+  <li><em>Malformed replies.</em> See the common page.</li>
+</ul>
+
+<h2 id="compaction">Compaction</h2>
+
+<p>As specified on the common page, with these parameters: budget 147,904, summary target 11,324 tokens. The seal differs in four ways.</p>
+
+<ul>
+  <li>The summary request asks for the items in the appendix.</li>
+  <li><strong>Chronological restart.</strong> A summary run in the middle of a turn rebuilds the history in the order things happened: the prompt and the kept call, each where it happened, then the summary and the closing message, under a preamble saying the game is already under way. Otherwise the turn’s opening prompt would follow the summary, and a model read it as news.</li>
+  <li>The closing message shows <code class="language-plaintext highlighter-rouge">world_model.py</code> in full, along with the listing of files and objects.</li>
+  <li>The closing message says when the Python session was reset, which is common at a level’s start.</li>
+</ul>
+
+<h2 id="appendix-the-rest-of-the-model-visible-text">Appendix: the rest of the model-visible text</h2>
+
+<p>These are rendered from the submitted configuration. The system prompt and tool schemas are on the <a href="https://tufalabs.github.io/arc-writeups/supplementary/arc3_example_trace/arc3_example_trace.html">example trace</a>. In the text below, <code class="language-plaintext highlighter-rouge">&lt;…&gt;</code> marks a value filled in at run time.</p>
+
+<p><strong>First turn:</strong></p>
+
+<div class="language-text highlighter-rouge"><div class="highlight"><pre class="highlight"><code>No actions have been executed yet.
+Current state: step 1, level 1.
+This turn:
+1. Orient on the newest frame: `segment(history[-1].frame.grid)` for structure.
+2. Decide the next move or short sequence — explore, advance the level, or write or update `world_model.py`, unless it does not pay here. Write a search if the right order is not obvious. `world_model.py` holds a working example of the contract for another game; read it if you decide to write one.
+3. Act with `submit_action([...])`.
+</code></pre></div></div>
+
+<p><strong>After a batch</strong>, with one of the two lines marked here, and the frame description last:</p>
+
+<div class="language-text highlighter-rouge"><div class="highlight"><pre class="highlight"><code>The code executed 4 actions in the previous sequence.
+Executed actions:
+- UP (12 pix changed, colors 5-&gt;8)
+- UP (no change)
+- LEFT (30 pix changed, colors 5,8-&gt;8,5; 3 animation frames, history[7].animation_frames, use `describe_animation(7)` for a concise code description)
+- RESET (44 pix changed, colors 8-&gt;5)
+You are still on the same level.
+Your actions ran unchecked: `world_model.py` does not pass on this level.   [or:]
+Your actions were checked by `world_model.py`.
+Current state: step 20, level 2.
+&lt;frame description&gt;
+</code></pre></div></div>
+
+<p><strong>After a world-model stop</strong>, the checked line is replaced by the reason and the offer:</p>
+
+<div class="language-text highlighter-rouge"><div class="highlight"><pre class="highlight"><code>Your world model mispredicted the last executed action, so the rest of the sequence was not executed. `test_world_model()` now fails on that turn.
+Fix `world_model.py`, or play on without it: your actions run unchecked until it passes again.
+</code></pre></div></div>
+
+<p>For <code class="language-plaintext highlighter-rouge">Unknown</code>, the first line reads: <code class="language-plaintext highlighter-rouge">Your world model raised `Unknown` for the last executed action, so nothing after it was executed. That move is in `history` now, where `Unknown` fails `test_world_model()` until `do_move` models it.</code></p>
+
+<p><strong>A new level:</strong></p>
+
+<div class="language-text highlighter-rouge"><div class="highlight"><pre class="highlight"><code>You have progressed to a new level!
+Actions that seemed inert on previous levels may not be now; retest your assumptions.
+Current state: step 20, level 3.
+`history` has started over for this level: `history[0]` is its starting state, and the previous level's turns are gone.
+Your files carried over, `world_model.py` among them; `test_world_model()` now checks this level's turns only, and it runs at your first move. New levels will generally change the layout and introduce new mechanics and elements; existing mechanics are usually preserved, and elements you've seen before will behave similarly. If you keep one, read `world_model.py` against the new board: keep what still applies, add what is new, and recheck anything calibrated from the previous level. Each new level starts with fresh energy, usually more than the last. Update it for this level unless you have good reason not to.
+This turn:
+1. Orient on the newest frame: `segment(history[-1].frame.grid)` for structure.
+2. Decide the next move or short sequence — explore, advance the level, or write or update `world_model.py`, unless it does not pay here. Write a search if the right order is not obvious.
+3. Act with `submit_action([...])`.
+</code></pre></div></div>
+
+<p><strong>A lost game:</strong></p>
+
+<div class="language-text highlighter-rouge"><div class="highlight"><pre class="highlight"><code>The game is over.
+Current state: step 20, level 2.
+Valid actions right now: RESET, UP, DOWN, LEFT, RIGHT.
+The frame above is the state you lost in — study it, since it shows exactly what went wrong.
+RESET is the only action that can be executed now. Call `submit_action([Action('RESET')])` inside Python; any other action is refused.
+RESET restores the current level to its starting state; the level you had reached is not lost.
+</code></pre></div></div>
+
+<p><strong>Level reflection:</strong></p>
+
+<div class="language-text highlighter-rouge"><div class="highlight"><pre class="highlight"><code>You have won level 2!
+&lt;win delta&gt;
+
+Reflect on what you learned from this level and how you beat it. Challenge your assumptions, and try to see if a simpler model explains what you saw. You may also write/update and clean up your world model along the way. Then answer these questions:
+
+(1) Which mechanics are proven, based on what evidence?
+(2) Which mechanics are hypothesized (i.e. holding up so far but not yet proven)?
+(3) What learnings do you want to keep in mind for future levels? Consider how to read the board, how to find mechanics, and how to find winning strategies.
+
+When you are done, answer the questions in plain text, with no tool call: that reply ends this turn.
+`submit_action` is not available in this turn.
+</code></pre></div></div>
+
+<p>If the win was not predicted, the prompt adds: <code class="language-plaintext highlighter-rouge">Your world model did not predict this win: `test_world_model()` now fails on `history[-1]`.</code> A reflection cut for length is told: <code class="language-plaintext highlighter-rouge">The reflection turn was ended due to token limits. Stop reflecting and continue with the next level.</code></p>
+
+<p><strong>Strategy audit:</strong></p>
+
+<div class="language-text highlighter-rouge"><div class="highlight"><pre class="highlight"><code>You have been on level 2 for a while without clearing it. Take a step back and reflect briefly on your approach before playing on.
+
+Some things that may help:
+- If the win condition is unclear or mechanics seem arbitrary, consider if any static board elements give a clue.
+- If an action seems to be inert so far, consider if it may do something in some other game state.
+- If the rules are clear but your plans keep failing, search over your model instead of planning by hand.
+- The level is winnable by humans, so if it seems impossible reconsider what you may have missed.
+- Not yet tried on this level: DOWN; DOWN has not been tried in this game at all.
+
+When you are done, reply in plain text, with no tool call: that reply ends this turn.
+`submit_action` is not available in this turn.
+</code></pre></div></div>
+
+<p>An audit cut for length is told: <code class="language-plaintext highlighter-rouge">The audit turn was ended because it went on too long. Stop auditing and continue playing the level. submit_action is available again now.</code></p>
+
+<p><strong>The summary request.</strong> If <code class="language-plaintext highlighter-rouge">world_model.py</code> will be shown, the line <code class="language-plaintext highlighter-rouge">world_model.py will be shown in full after compaction, so do not restate it; say instead what it still gets wrong or leaves open.</code> comes before the last paragraph.</p>
+
+<div class="language-text highlighter-rouge"><div class="highlight"><pre class="highlight"><code>Your context window is nearly full. Write a thorough summary of your work so far to carry forward. Everything before this message will be discarded; your `python` session (its variables, functions and `history`) and your files will not. Whatever you don't write in the summary is lost, so be thorough. Discuss everything you learned and the evidence behind it. In this order:
+1. Known rules of the game: the hypotheses you tested and the outcome of each.
+2. Key observations about the frames on the current level that informed your thinking.
+3. The current state of the board: the objects that matter and where they are now.
+4. How you used `python` and your files for this game: the variables, functions and files worth knowing about, and what each is for.
+5. Open questions: the hypotheses you are working on now.
+6. Your immediate next step.
+Include mechanics that were in play on earlier levels even if you have not seen them on this one yet; they may resurface.
+A listing of your `python` session's objects and your files will be provided after compaction, so you need not repeat it, but do explain the most important ones.
+Reply in plain text only — do NOT call any tools (any earlier instruction to make a tool call is superseded for this reply). Do not add anything else.
+</code></pre></div></div>
+
+<p><strong>After a summary.</strong> The summary is wrapped as <code class="language-plaintext highlighter-rouge">[context compacted — the following is your own summary of your work so far]</code>. A summary run mid-turn opens with <code class="language-plaintext highlighter-rouge">[context compacted — this game is already under way: its earlier turns are left out here, and your own summary of them follows the latest prompt and tool call below]</code>. The closing message is:</p>
+
+<div class="language-text highlighter-rouge"><div class="highlight"><pre class="highlight"><code>[context compacted — your `python` session and files are intact; continue from here]
+
+Your files:
+- `world_model.py` (1.2 KB)
+- `notes.md` (300 B)
+
+Your `python` session, objects you defined:
+- `f`: function
+</code></pre></div></div>
+
+<p>If the session is gone, the first line reads <code class="language-plaintext highlighter-rouge">[context compacted — your python session was reset but your files are intact; continue from the summary]</code>.</p>
+
+<p><strong>After a reply with no tool call:</strong></p>
+
+<div class="language-text highlighter-rouge"><div class="highlight"><pre class="highlight"><code>You have not acted yet. Investigate further if you need to, then act: call `submit_action(actions)` inside Python. When calling `python`, emit exactly the tool-call format shown elsewhere in this prompt for this model. Use only that format; do not add markdown fences, prose wrappers, or alternate tool-call syntax. Do not quote or place tool-call markup inside explanatory text; when you decide to call the tool, emit the tool call itself.
+</code></pre></div></div>
+
+<p><strong>After a discarded malformed reply:</strong></p>
+
+<div class="language-text highlighter-rouge"><div class="highlight"><pre class="highlight"><code>Your last reply was discarded: it went in circles and ended with no text and no tool call. Take a different approach, and make your next step a `python` call. When calling `python`, emit exactly the tool-call format shown elsewhere in this prompt for this model. Use only that format; do not add markdown fences, prose wrappers, or alternate tool-call syntax. Do not quote or place tool-call markup inside explanatory text; when you decide to call the tool, emit the tool call itself.
+</code></pre></div></div>
+
+<p><strong>Other notices:</strong></p>
+
+<div class="language-text highlighter-rouge"><div class="highlight"><pre class="highlight"><code>You have now repeated &lt;moves&gt; from the start of the level exactly as before. The game is deterministic, so this cost you score while you could have just gotten everything from `history`.
+
+If you're just repeating actions because you've given up, keep in mind that the level is absolutely winnable. Review your assumptions and strategy.
+</code></pre></div></div>
+
+<div class="language-text highlighter-rouge"><div class="highlight"><pre class="highlight"><code>That RESET led to a different frame than the one this level started on (&lt;cells&gt; cells differ). This is purely cosmetic: the gameplay state should still be assumed to be fully reset. But it is impossible to deal with in the world model framework, which replays every RESET as `initial_state()`: render those cells as -1 (wildcards), so the replay does not check them.
+</code></pre></div></div>
+
+<div class="language-text highlighter-rouge"><div class="highlight"><pre class="highlight"><code>Your `python` session was cleared because &lt;reason&gt;: definitions and variables from earlier snippets are gone. Your files are still there — re-create anything else you need.
+</code></pre></div></div>
+
+<p><strong><a href="https://github.com/Tufalabs/arc-prize-2026/tree/main/arc3/packages/seal/src/seal/seeds">The example world models.</a></strong> One of these is written to <code class="language-plaintext highlighter-rouge">world_model.py</code> once per game, before the model’s first look: the first for a game without clicks, the second for a game with them. Each is a complete, working model of a different, simpler game. Both are real: they replay played sequences of two small test games.</p>
+
+<div class="language-python highlighter-rouge"><div class="highlight"><pre class="highlight"><code><span class="s">"""World model for the square-recolouring game.
+
+One square sits in the middle of the board. LEFT darkens it by one colour
+index and RIGHT lightens it by one; the level is won when the square reaches
+colour 15 and lost when it reaches colour 0. Every move spends one unit of
+energy, drawn as the bar along the bottom, and the level is also lost when
+the energy runs out.
+
+UP has not been played yet, and the small marker in the top-right corner
+changes in a way no rule found so far explains.
+"""</span>
+
+<span class="kn">import</span> <span class="nn">numpy</span> <span class="k">as</span> <span class="n">np</span>
+
+<span class="n">BACKGROUND</span> <span class="o">=</span> <span class="mi">0</span>
+<span class="n">WIN_COLOUR</span> <span class="o">=</span> <span class="mi">15</span>
+<span class="n">LOSE_COLOUR</span> <span class="o">=</span> <span class="mi">0</span>
+
+<span class="c1"># Between the marker and the energy bar the board holds only the square, so
+# the square's cells and starting colour are read off the level's first frame.
+</span><span class="n">_first</span> <span class="o">=</span> <span class="n">history</span><span class="p">[</span><span class="mi">0</span><span class="p">].</span><span class="n">frame</span><span class="p">.</span><span class="n">grid</span>
+<span class="n">PLAY_ROWS</span> <span class="o">=</span> <span class="nb">slice</span><span class="p">(</span><span class="mi">8</span><span class="p">,</span> <span class="mi">56</span><span class="p">)</span>
+<span class="n">SQUARE</span> <span class="o">=</span> <span class="n">np</span><span class="p">.</span><span class="n">zeros</span><span class="p">((</span><span class="mi">64</span><span class="p">,</span> <span class="mi">64</span><span class="p">),</span> <span class="n">dtype</span><span class="o">=</span><span class="nb">bool</span><span class="p">)</span>
+<span class="n">SQUARE</span><span class="p">[</span><span class="n">PLAY_ROWS</span><span class="p">]</span> <span class="o">=</span> <span class="n">_first</span><span class="p">[</span><span class="n">PLAY_ROWS</span><span class="p">]</span> <span class="o">!=</span> <span class="n">BACKGROUND</span>
+<span class="n">START_COLOUR</span> <span class="o">=</span> <span class="nb">int</span><span class="p">(</span><span class="n">_first</span><span class="p">[</span><span class="n">SQUARE</span><span class="p">][</span><span class="mi">0</span><span class="p">])</span>
+
+<span class="n">MARKER</span> <span class="o">=</span> <span class="p">(</span><span class="nb">slice</span><span class="p">(</span><span class="mi">2</span><span class="p">,</span> <span class="mi">6</span><span class="p">),</span> <span class="nb">slice</span><span class="p">(</span><span class="mi">58</span><span class="p">,</span> <span class="mi">62</span><span class="p">))</span>
+
+<span class="c1"># The bar is 48 cells wide and loses two cells per move: 24 units of energy.
+</span><span class="n">BAR_ROWS</span> <span class="o">=</span> <span class="nb">slice</span><span class="p">(</span><span class="mi">60</span><span class="p">,</span> <span class="mi">62</span><span class="p">)</span>
+<span class="n">BAR_LEFT</span> <span class="o">=</span> <span class="mi">8</span>
+<span class="n">BAR_WIDTH</span> <span class="o">=</span> <span class="mi">48</span>
+<span class="n">BAR_TRACK</span> <span class="o">=</span> <span class="mi">3</span>
+<span class="n">BAR_FILL</span> <span class="o">=</span> <span class="mi">11</span>
+<span class="n">STARTING_ENERGY</span> <span class="o">=</span> <span class="mi">24</span>
+
+
+<span class="k">def</span> <span class="nf">initial_state</span><span class="p">():</span>
+    <span class="k">return</span> <span class="p">{</span><span class="s">'outcome'</span><span class="p">:</span> <span class="s">'playing'</span><span class="p">,</span> <span class="s">'energy'</span><span class="p">:</span> <span class="n">STARTING_ENERGY</span><span class="p">,</span> <span class="s">'colour'</span><span class="p">:</span> <span class="n">START_COLOUR</span><span class="p">}</span>
+
+
+<span class="k">def</span> <span class="nf">do_move</span><span class="p">(</span><span class="n">state</span><span class="p">,</span> <span class="n">move</span><span class="p">):</span>
+    <span class="k">if</span> <span class="n">move</span><span class="p">.</span><span class="n">name</span> <span class="o">==</span> <span class="s">'LEFT'</span><span class="p">:</span>
+        <span class="n">state</span><span class="p">[</span><span class="s">'colour'</span><span class="p">]</span> <span class="o">-=</span> <span class="mi">1</span>
+    <span class="k">elif</span> <span class="n">move</span><span class="p">.</span><span class="n">name</span> <span class="o">==</span> <span class="s">'RIGHT'</span><span class="p">:</span>
+        <span class="n">state</span><span class="p">[</span><span class="s">'colour'</span><span class="p">]</span> <span class="o">+=</span> <span class="mi">1</span>
+    <span class="k">else</span><span class="p">:</span>
+        <span class="k">raise</span> <span class="n">Unknown</span><span class="p">(</span><span class="sa">f</span><span class="s">'</span><span class="si">{</span><span class="n">move</span><span class="p">.</span><span class="n">name</span><span class="si">}</span><span class="s"> has not been played yet'</span><span class="p">)</span>
+
+    <span class="n">state</span><span class="p">[</span><span class="s">'energy'</span><span class="p">]</span> <span class="o">-=</span> <span class="mi">1</span>
+    <span class="k">if</span> <span class="n">state</span><span class="p">[</span><span class="s">'colour'</span><span class="p">]</span> <span class="o">==</span> <span class="n">WIN_COLOUR</span><span class="p">:</span>
+        <span class="n">state</span><span class="p">[</span><span class="s">'outcome'</span><span class="p">]</span> <span class="o">=</span> <span class="s">'won'</span>
+    <span class="k">elif</span> <span class="n">state</span><span class="p">[</span><span class="s">'colour'</span><span class="p">]</span> <span class="o">==</span> <span class="n">LOSE_COLOUR</span> <span class="ow">or</span> <span class="n">state</span><span class="p">[</span><span class="s">'energy'</span><span class="p">]</span> <span class="o">&lt;=</span> <span class="mi">0</span><span class="p">:</span>
+        <span class="n">state</span><span class="p">[</span><span class="s">'outcome'</span><span class="p">]</span> <span class="o">=</span> <span class="s">'lost'</span>
+
+
+<span class="k">def</span> <span class="nf">distance_to_win</span><span class="p">(</span><span class="n">state</span><span class="p">):</span>
+    <span class="k">return</span> <span class="n">WIN_COLOUR</span> <span class="o">-</span> <span class="n">state</span><span class="p">[</span><span class="s">'colour'</span><span class="p">]</span>
+
+
+<span class="k">def</span> <span class="nf">render</span><span class="p">(</span><span class="n">state</span><span class="p">):</span>
+    <span class="n">board</span> <span class="o">=</span> <span class="n">np</span><span class="p">.</span><span class="n">full</span><span class="p">((</span><span class="mi">64</span><span class="p">,</span> <span class="mi">64</span><span class="p">),</span> <span class="n">BACKGROUND</span><span class="p">,</span> <span class="n">dtype</span><span class="o">=</span><span class="n">np</span><span class="p">.</span><span class="n">int8</span><span class="p">)</span>
+    <span class="n">board</span><span class="p">[</span><span class="n">SQUARE</span><span class="p">]</span> <span class="o">=</span> <span class="n">state</span><span class="p">[</span><span class="s">'colour'</span><span class="p">]</span>
+    <span class="n">board</span><span class="p">[</span><span class="n">MARKER</span><span class="p">]</span> <span class="o">=</span> <span class="o">-</span><span class="mi">1</span>
+    <span class="n">board</span><span class="p">[</span><span class="n">BAR_ROWS</span><span class="p">,</span> <span class="n">BAR_LEFT</span><span class="p">:</span><span class="n">BAR_LEFT</span> <span class="o">+</span> <span class="n">BAR_WIDTH</span><span class="p">]</span> <span class="o">=</span> <span class="n">BAR_TRACK</span>
+    <span class="n">fill</span> <span class="o">=</span> <span class="nb">round</span><span class="p">(</span><span class="n">BAR_WIDTH</span> <span class="o">*</span> <span class="n">state</span><span class="p">[</span><span class="s">'energy'</span><span class="p">]</span> <span class="o">/</span> <span class="n">STARTING_ENERGY</span><span class="p">)</span>
+    <span class="n">board</span><span class="p">[</span><span class="n">BAR_ROWS</span><span class="p">,</span> <span class="n">BAR_LEFT</span><span class="p">:</span><span class="n">BAR_LEFT</span> <span class="o">+</span> <span class="n">fill</span><span class="p">]</span> <span class="o">=</span> <span class="n">BAR_FILL</span>
+    <span class="k">return</span> <span class="n">board</span>
+</code></pre></div></div>
+
+<div class="language-python highlighter-rouge"><div class="highlight"><pre class="highlight"><code><span class="s">"""World model for the tile-flipping game.
+
+Twelve 16x16 tiles fill the top 48 rows of the board, three rows of four.
+Each tile is a body inside a one-cell dark border, and the body is either
+grey or yellow; clicking anywhere on a tile, border included, flips its body
+to the other colour. The level is won once every body is yellow. Every click
+spends one unit of energy, drawn as the bar along the bottom, and the level
+is lost when the energy runs out.
+
+Clicks below the tiles have not been tried yet.
+"""</span>
+
+<span class="kn">import</span> <span class="nn">numpy</span> <span class="k">as</span> <span class="n">np</span>
+
+<span class="n">BACKGROUND</span> <span class="o">=</span> <span class="mi">0</span>
+<span class="n">BORDER</span> <span class="o">=</span> <span class="mi">4</span>
+<span class="n">GREY</span> <span class="o">=</span> <span class="mi">5</span>
+<span class="n">YELLOW</span> <span class="o">=</span> <span class="mi">11</span>
+
+<span class="n">TILE</span> <span class="o">=</span> <span class="mi">16</span>
+<span class="n">TILE_ROWS</span> <span class="o">=</span> <span class="mi">3</span>
+<span class="n">TILE_COLS</span> <span class="o">=</span> <span class="mi">4</span>
+
+<span class="c1"># Each tile's starting body colour, sampled from the middle of its body in the
+# level's first frame.
+</span><span class="n">_first</span> <span class="o">=</span> <span class="n">history</span><span class="p">[</span><span class="mi">0</span><span class="p">].</span><span class="n">frame</span><span class="p">.</span><span class="n">grid</span>
+<span class="n">START_BODIES</span> <span class="o">=</span> <span class="n">np</span><span class="p">.</span><span class="n">array</span><span class="p">(</span>
+    <span class="p">[[</span><span class="n">_first</span><span class="p">[</span><span class="n">TILE</span> <span class="o">*</span> <span class="n">i</span> <span class="o">+</span> <span class="n">TILE</span> <span class="o">//</span> <span class="mi">2</span><span class="p">,</span> <span class="n">TILE</span> <span class="o">*</span> <span class="n">j</span> <span class="o">+</span> <span class="n">TILE</span> <span class="o">//</span> <span class="mi">2</span><span class="p">]</span> <span class="k">for</span> <span class="n">j</span> <span class="ow">in</span> <span class="nb">range</span><span class="p">(</span><span class="n">TILE_COLS</span><span class="p">)]</span> <span class="k">for</span> <span class="n">i</span> <span class="ow">in</span> <span class="nb">range</span><span class="p">(</span><span class="n">TILE_ROWS</span><span class="p">)],</span>
+    <span class="n">dtype</span><span class="o">=</span><span class="n">np</span><span class="p">.</span><span class="n">int8</span><span class="p">,</span>
+<span class="p">)</span>
+
+<span class="c1"># The bar is 32 cells wide and loses two cells per click: 16 units of energy.
+</span><span class="n">BAR_ROWS</span> <span class="o">=</span> <span class="nb">slice</span><span class="p">(</span><span class="mi">60</span><span class="p">,</span> <span class="mi">62</span><span class="p">)</span>
+<span class="n">BAR_LEFT</span> <span class="o">=</span> <span class="mi">16</span>
+<span class="n">BAR_WIDTH</span> <span class="o">=</span> <span class="mi">32</span>
+<span class="n">BAR_TRACK</span> <span class="o">=</span> <span class="mi">3</span>
+<span class="n">BAR_FILL</span> <span class="o">=</span> <span class="mi">11</span>
+<span class="n">STARTING_ENERGY</span> <span class="o">=</span> <span class="mi">16</span>
+
+
+<span class="k">def</span> <span class="nf">initial_state</span><span class="p">():</span>
+    <span class="c1"># START_BODIES is read-only, as all module-level data is, so the state
+</span>    <span class="c1"># holds its own copy for do_move to change.
+</span>    <span class="k">return</span> <span class="p">{</span><span class="s">'outcome'</span><span class="p">:</span> <span class="s">'playing'</span><span class="p">,</span> <span class="s">'energy'</span><span class="p">:</span> <span class="n">STARTING_ENERGY</span><span class="p">,</span> <span class="s">'bodies'</span><span class="p">:</span> <span class="n">START_BODIES</span><span class="p">.</span><span class="n">copy</span><span class="p">()}</span>
+
+
+<span class="k">def</span> <span class="nf">do_move</span><span class="p">(</span><span class="n">state</span><span class="p">,</span> <span class="n">move</span><span class="p">):</span>
+    <span class="k">if</span> <span class="n">move</span><span class="p">.</span><span class="n">name</span> <span class="o">!=</span> <span class="s">'MOUSE'</span><span class="p">:</span>
+        <span class="k">raise</span> <span class="n">Unknown</span><span class="p">(</span><span class="sa">f</span><span class="s">'</span><span class="si">{</span><span class="n">move</span><span class="p">.</span><span class="n">name</span><span class="si">}</span><span class="s"> has not been played yet'</span><span class="p">)</span>
+    <span class="n">i</span><span class="p">,</span> <span class="n">j</span> <span class="o">=</span> <span class="n">move</span><span class="p">.</span><span class="n">row</span> <span class="o">//</span> <span class="n">TILE</span><span class="p">,</span> <span class="n">move</span><span class="p">.</span><span class="n">col</span> <span class="o">//</span> <span class="n">TILE</span>
+    <span class="k">if</span> <span class="n">i</span> <span class="o">&gt;=</span> <span class="n">TILE_ROWS</span><span class="p">:</span>
+        <span class="k">raise</span> <span class="n">Unknown</span><span class="p">(</span><span class="sa">f</span><span class="s">'no click below the tiles has been tried (row </span><span class="si">{</span><span class="n">move</span><span class="p">.</span><span class="n">row</span><span class="si">}</span><span class="s">)'</span><span class="p">)</span>
+
+    <span class="n">bodies</span> <span class="o">=</span> <span class="n">state</span><span class="p">[</span><span class="s">'bodies'</span><span class="p">]</span>
+    <span class="n">bodies</span><span class="p">[</span><span class="n">i</span><span class="p">,</span> <span class="n">j</span><span class="p">]</span> <span class="o">=</span> <span class="n">YELLOW</span> <span class="k">if</span> <span class="n">bodies</span><span class="p">[</span><span class="n">i</span><span class="p">,</span> <span class="n">j</span><span class="p">]</span> <span class="o">==</span> <span class="n">GREY</span> <span class="k">else</span> <span class="n">GREY</span>
+    <span class="n">state</span><span class="p">[</span><span class="s">'energy'</span><span class="p">]</span> <span class="o">-=</span> <span class="mi">1</span>
+    <span class="k">if</span> <span class="p">(</span><span class="n">bodies</span> <span class="o">==</span> <span class="n">YELLOW</span><span class="p">).</span><span class="nb">all</span><span class="p">():</span>
+        <span class="n">state</span><span class="p">[</span><span class="s">'outcome'</span><span class="p">]</span> <span class="o">=</span> <span class="s">'won'</span>
+    <span class="k">elif</span> <span class="n">state</span><span class="p">[</span><span class="s">'energy'</span><span class="p">]</span> <span class="o">&lt;=</span> <span class="mi">0</span><span class="p">:</span>
+        <span class="n">state</span><span class="p">[</span><span class="s">'outcome'</span><span class="p">]</span> <span class="o">=</span> <span class="s">'lost'</span>
+
+
+<span class="k">def</span> <span class="nf">distance_to_win</span><span class="p">(</span><span class="n">state</span><span class="p">):</span>
+    <span class="k">return</span> <span class="nb">int</span><span class="p">((</span><span class="n">state</span><span class="p">[</span><span class="s">'bodies'</span><span class="p">]</span> <span class="o">==</span> <span class="n">GREY</span><span class="p">).</span><span class="nb">sum</span><span class="p">())</span>
+
+
+<span class="k">def</span> <span class="nf">render</span><span class="p">(</span><span class="n">state</span><span class="p">):</span>
+    <span class="n">board</span> <span class="o">=</span> <span class="n">np</span><span class="p">.</span><span class="n">full</span><span class="p">((</span><span class="mi">64</span><span class="p">,</span> <span class="mi">64</span><span class="p">),</span> <span class="n">BACKGROUND</span><span class="p">,</span> <span class="n">dtype</span><span class="o">=</span><span class="n">np</span><span class="p">.</span><span class="n">int8</span><span class="p">)</span>
+    <span class="k">for</span> <span class="n">i</span> <span class="ow">in</span> <span class="nb">range</span><span class="p">(</span><span class="n">TILE_ROWS</span><span class="p">):</span>
+        <span class="k">for</span> <span class="n">j</span> <span class="ow">in</span> <span class="nb">range</span><span class="p">(</span><span class="n">TILE_COLS</span><span class="p">):</span>
+            <span class="n">top</span><span class="p">,</span> <span class="n">left</span> <span class="o">=</span> <span class="n">TILE</span> <span class="o">*</span> <span class="n">i</span><span class="p">,</span> <span class="n">TILE</span> <span class="o">*</span> <span class="n">j</span>
+            <span class="n">board</span><span class="p">[</span><span class="n">top</span><span class="p">:</span><span class="n">top</span> <span class="o">+</span> <span class="n">TILE</span><span class="p">,</span> <span class="n">left</span><span class="p">:</span><span class="n">left</span> <span class="o">+</span> <span class="n">TILE</span><span class="p">]</span> <span class="o">=</span> <span class="n">BORDER</span>
+            <span class="n">board</span><span class="p">[</span><span class="n">top</span> <span class="o">+</span> <span class="mi">1</span><span class="p">:</span><span class="n">top</span> <span class="o">+</span> <span class="n">TILE</span> <span class="o">-</span> <span class="mi">1</span><span class="p">,</span> <span class="n">left</span> <span class="o">+</span> <span class="mi">1</span><span class="p">:</span><span class="n">left</span> <span class="o">+</span> <span class="n">TILE</span> <span class="o">-</span> <span class="mi">1</span><span class="p">]</span> <span class="o">=</span> <span class="n">state</span><span class="p">[</span><span class="s">'bodies'</span><span class="p">][</span><span class="n">i</span><span class="p">,</span> <span class="n">j</span><span class="p">]</span>
+    <span class="n">board</span><span class="p">[</span><span class="n">BAR_ROWS</span><span class="p">,</span> <span class="n">BAR_LEFT</span><span class="p">:</span><span class="n">BAR_LEFT</span> <span class="o">+</span> <span class="n">BAR_WIDTH</span><span class="p">]</span> <span class="o">=</span> <span class="n">BAR_TRACK</span>
+    <span class="n">fill</span> <span class="o">=</span> <span class="nb">round</span><span class="p">(</span><span class="n">BAR_WIDTH</span> <span class="o">*</span> <span class="n">state</span><span class="p">[</span><span class="s">'energy'</span><span class="p">]</span> <span class="o">/</span> <span class="n">STARTING_ENERGY</span><span class="p">)</span>
+    <span class="n">board</span><span class="p">[</span><span class="n">BAR_ROWS</span><span class="p">,</span> <span class="n">BAR_LEFT</span><span class="p">:</span><span class="n">BAR_LEFT</span> <span class="o">+</span> <span class="n">fill</span><span class="p">]</span> <span class="o">=</span> <span class="n">BAR_FILL</span>
+    <span class="k">return</span> <span class="n">board</span>
+</code></pre></div></div>
+
+
+      
+    </div>
+    <script src="https://cdnjs.cloudflare.com/ajax/libs/anchor-js/4.1.0/anchor.min.js" integrity="sha256-lZaRhKri35AyJSypXXs4o6OPFTbTmUoltBbDCbdzegg=" crossorigin="anonymous"></script>
+    <script>anchors.add();</script>
+  </body>
+</html>

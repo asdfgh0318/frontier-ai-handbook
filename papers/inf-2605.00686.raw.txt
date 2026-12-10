@@ -1,0 +1,1217 @@
+                                            Eliminating Hidden Serialization in Multi-Node Megakernel Communication
+                                                                               Byungsoo Oh                                             Rachee Singh
+                                                                             Cornell University                                      Cornell University
+
+
+
+                                                                  Abstract                                                                              S = 1024               S = 8192
+
+
+
+
+                                                                                                                Normalized latency
+                                                                                                                                     10       Llama4
+                                        Recent megakernel designs for Mixture-of-Experts (MoE)                                        8       GPT-OSS
+                                                                                                                                      6       Qwen3
+                                        inference fuse expert computation with fine-grained, GPU-
+                                        initiated communication into a single persistent GPU kernel,                                  3
+arXiv:2605.00686v1 [cs.DC] 1 May 2026
+
+
+
+
+                                                                                                                                      1
+                                        and outperform collective-based MoE on a single node by                                           1   2          4         8   1   2    4         8
+                                        overlapping data transfer with compute at tile granularity.                                                      Nodes                  Nodes
+                                        This benefit does not carry over cleanly to multi-node in-
+                                        ference, where experts span many nodes connected by an
+                                        RDMA fabric. Communication-bound MoE models regress
+                                        by up to 10× on 8 nodes, and the regression worsens with
+                                        node count. We trace this regression to hidden serialization
+                                        in proxy-based RDMA transports. The ordering requirement                                                                (b) Qwen3
+                                                                                                                             (a) Llama4
+                                        between each tile transfer and its completion signal forces a
+                                                                                                                 Figure 1: Top: Weak scaling (ideal = 1.0×). Llama4 uses 16 ex-
+                                        fence that drains the NIC pipeline, and its cost grows with the          perts, limiting EP-only scaling to 4 nodes (16 GPUs). Bottom: GPU
+                                        number of concurrent transfers. As a result, models whose                streaming multiprocessor (SM) traces at 4 nodes. Llama4 shows
+                                        per-expert compute is too small to absorb this inflated net-             dense overlap; Qwen3 shows frequent stalls due to delayed signals.
+                                        work latency expose communication on the critical path. We
+                                        present Perseus, which eliminates this serialization through             NCCL [10], invoking one collective before expert compu-
+                                        two techniques. Decoupled signaling batches fences at per-               tation and another after [24, 44]. A collective is a bulk syn-
+                                        destination granularity, reducing fence count by 8×. NIC-side            chronous operation that requires all GPUs to receive tokens
+                                        ordering replaces proxy stalls with hardware fence flags, so             before any one can begin computation. This layer-wide seri-
+                                        the proxy never blocks. On proxy-based transports, Perseus               alization between communication and computation rules out
+                                        achieves up to 10.3× end-to-end speedup. Perseus on IBRC                 overlap at any finer granularity, which is where most of the
+                                        matches or exceeds IBGDA GPU-direct by up to 1.2×, which                 recoverable performance lies [3, 9, 49, 58].
+                                        shows that serialization, rather than the choice between proxy-             A recent line of work replaces the collective all-to-all with
+                                        based and GPU-direct transport, is what bounds multi-node                asynchronous point-to-point transfers issued from inside the
+                                        megakernel performance.                                                  MoE GPU kernel [3, 9, 49, 58]. In this megakernel design,
+                                                                                                                 the unit of work is a tile of expert output. As soon as a GPU
+                                        1   Introduction                                                         produces a tile, a thread on that GPU issues a one-sided asyn-
+                                        Mixture-of-Experts (MoE) has become the dominant archi-                  chronous transfer to the destination GPU and a signal that
+                                        tecture for large language models. Frontier models including             marks the tile as ready. The receiver polls the signal, and
+                                        Qwen3 [53], DeepSeek-V3 [28], and Llama4 [33] all adopt it.              any tile whose signal has arrived can enter the next stage of
+                                        MoE activates only a subset of parameters per token, which               computation while the rest of the exchange is still in flight.
+                                        lets models scale parameter counts without a proportional                GPU-initiated communication frameworks, including NVSH-
+                                        increase in inference compute. This property has enabled the             MEM [38] and the NCCL device APIs [13, 15], expose the
+                                        recent progress in model quality under practical serving bud-            primitives that make this pattern expressible inside a kernel.
+                                        gets. This architectural efficiency comes with an underlying             Within a single multi-GPU node, the megakernel design sig-
+                                        challenge. Expert parallelism partitions the experts in an MoE           nificantly outperforms collective-based MoE [3].
+                                        model across GPUs, so every token must travel to the GPU                    Frontier-scale MoE models require an expert-parallel de-
+                                        that holds its assigned expert and its output must return before         gree larger than the GPU count of a single node, and these
+                                        the next layer can proceed [24, 44]. The resulting all-to-all ex-        models therefore place experts across multiple nodes con-
+                                        change lies on the inference critical path, and its cost governs         nected by a network fabric. Extending MoE megakernels
+                                        how MoE systems scale in production.                                     to this setting is harder than prior work suggests. Figure 1
+                                           Existing MoE implementations shuffle tokens with all-to-              reports the end-to-end latency of forward pass on state-of-
+                                        all collective communication primitives from libraries like              the-art MoE megakernels sharded across increasing node
+
+
+                                                                                                            1
+counts in our experiments. Performance degrades relative                                                            (a) Vanilla: coupled put+signal
+                                                                                                   Blocked                             Blocked                          Blocked
+to single-node baselines and continues to worsen as node
+                                                                               Proxy     p0         Fence           s0       p1            Fence         s1        p2   Fence        s2
+count grows. The degradation depends on model architec-                                                      Done                                Done                         Done
+ture. Compute-bound models like Llama4 scale near-linearly                        NIC                   p0                   s0             p1                     s1    p2               s2
+with node count, whereas communication-bound models like                                                                                                                                       Time
+                                                                                                                           (b) Decoupled signaling
+Qwen3-30B run up to 10× slower on 8 nodes than the single-                                                            Blocked
+node trend would predict.
+                                                                               Proxy     p0        p1         p2         Fence        s0     s1         s2
+   The root cause of this regression is the inflated latency of                                                      Done
+communication over the inter-node RDMA transport. Megak-                          NIC         p0 p1 p2                                     s0 s1 s2
+                                                                                                                                                                                               Time
+ernels hide communication behind computation at tile gran-
+                                                                                                                             (c) NIC-side ordering
+ularity, and this hiding works only when the per-tile com-
+pute runs long enough to absorb the per-tile network latency.                  Proxy     p0    s0F           p1     s1F      p2       s2F
+
+When the transport itself becomes slow, the budget for this                       NIC         p0             s0       p1          s1             p2           s2
+overlap shrinks. Figure 1b makes this visible. Qwen3, whose                                                                                                                                    Time
+expert compute is small, has little headroom to absorb inflated                               (d) Perseus: decoupled signaling + NIC-side ordering
+transport latency, and its streaming multiprocessor (SM) trace
+                                                                               Proxy     p0        p1         p2     s0F     s1       s2
+shows frequent stalls where processors wait for signals that
+arrive late. Llama4, with much larger per-expert compute,                         NIC         p0 p1 p2                     s0 s1 s2                                Speedup
+                                                                                              NIC enforces ordering                                                                            Time
+retains enough slack to hide the same transport cost, and its
+trace remains densely packed.                                                 Figure 2: Proxy–NIC interaction for 3 signaled transfers (pi = PUT, si
+   We find that the transport slowdown happens due to hid-                    = signal). (a) Vanilla: each coupled put+signal inserts a proxy fence
+den serialization in the RDMA path. Recall that megakernels                   (3 proxy stops). (b) Decoupled signaling: PUTs submitted back-to-
+signal the remote GPU after every tile transfer so the receiver               back; one proxy fence precedes all signals (1 proxy stop). (c) NIC-
+can begin computing immediately. Correct ordering requires                    side ordering: proxy delegates ordering to NIC via per-signal fence
+                                                                              flags (si F ); proxy never blocks but each fence flag serializes the NIC
+a fence between each transfer and its signal so the signal be-
+                                                                              pipeline (0 proxy stops, 3 NIC stalls). (d) Perseus (both): only the
+comes visible only after the data. On proxy-based transports,
+                                                                              first signal carries the fence flag (0 proxy stops, 1 NIC stall).
+where a CPU thread mediates GPU-initiated RDMA opera-
+tions, this fence drains every in-flight data transfer from the               and only the first signal per group carries the flag.
+NIC pipeline before the proxy submits the signal. A single                       We evaluate Perseus on two platforms: Perlmutter (A100,
+dispatch phase in MoE models triggers one drain per ex-                       Slingshot-11, up to 64 GPUs) and a commercial GPU cloud
+pert transfer, which amounts to 96 drains in our Qwen3-30B                    (H100, ConnectX-7, up to 32 GPUs). Our evaluation spans
+configuration, and the per-drain cost grows with node count                   three RDMA transport backends (Libfabric proxy, IBRC
+as concurrent transfers accumulate. We show that signaled                     proxy, IBGDA GPU-direct), three MoE models that span
+transfer throughput falls to as little as 2% of its unsignaled                the compute-to-communication spectrum (Qwen3-30B, GPT-
+counterpart at 96 concurrent transfers across 8 nodes.                        OSS-120B, and DeepSeek-v3), and sequence lengths from
+   We present Perseus1 , a system that eliminates hidden se-                  256 to 64K tokens. On proxy-based transports, Perseus
+rialization in megakernel communication while preserving                      achieves up to 10.3× end-to-end speedup on Libfabric and
+tile-level overlap of compute and communication. Perseus                      up to 2.47× on IBRC. Perseus on IBRC matches or exceeds
+introduces two complementary techniques, one at the megak-                    vanilla IBGDA GPU-direct by up to 1.2×, which shows that
+ernel layer and one at the transport layer (Figure 2). Perseus’s              serialization, rather than the choice between proxy-based and
+Decoupled signaling separates data transfer from the signal                   GPU-direct transport, is what bounds multi-node megaker-
+that announces its arrival. GPU thread blocks issue transfers                 nel performance. Perseus’s transport-level optimization is
+back-to-back without blocking, and a designated leader per                    portable to various ML frameworks. We apply it to Triton-
+group issues a single fence followed by all signals for that                  Distributed’s A LLT OA LL benchmark without any application-
+group. Grouping signals by destination GPU reduces the num-                   level changes, where Perseus achieves up to 79× speedup by
+ber of fences from one per expert to one per remote GPU—an                    eliminating 99% of synchronization overhead.
+8× reduction in our running Qwen3 example—while preserv-
+ing transfer concurrency. NIC-side ordering addresses the                     2         The Rise of Distributed Megakernels
+remaining per-fence cost at the transport level. Rather than                  Distributed Mixture-of-Experts (MoE) inference exposes the
+blocking the proxy to drain the NIC pipeline, Perseus attaches                inefficiencies of the CPU-driven execution model that ML
+a hardware fence flag to the signal submission and delegates                  frameworks rely on. In this model, the host CPU launches
+ordering enforcement to the NIC. The proxy never blocks,                      GPU tasks, called kernels, one at a time onto GPU streams,
+   1 Perseus is named after the Greek hero who slays Medusa, whose gaze       and each kernel runs to completion across all of the GPU’s
+freezes everything to stone.                                                  streaming multiprocessors (SMs) before the next kernel be-
+
+
+                                                                          2
+gins. Inter-GPU communication uses host-initiated collectives                                    ...                                                          CPU
+that impose a global synchronization barrier across every par-                                                              Launch megakernel
+                                                                                             NVLink / RDMA
+ticipating GPU. These coarse-grained synchronization points                                                                 GPU                                     Task Queue
+
+in both compute and communication kernels leave SMs idle                                     GPU
+                                                                                                                                             OS
+                                                                                                                                                              ❸               Task
+for large fractions of time. A new class of megakernel de-                                       Processor
+                                                                                                                                                                    Processor
+
+
+
+
+                                                                                                                                Subscriber
+
+
+                                                                                                                                                  Scheduler
+signs has emerged in response. A megakernel fuses an entire                                                                                                         Processor
+                                                                                        O
+                                                                                                                                                              ❹
+
+
+
+
+                                                                                                   ...
+MoE layer, or even an entire model, into one persistent GPU                             S
+                                                                                                                                             ❷                                   ❺
+
+
+
+
+                                                                                                                                                                        ...
+kernel and overlaps compute with GPU-initiated communica-                                        Processor                                                          Processor
+
+                                                                                                           ❶                                                        ❻
+
+
+
+
+                                                                                                               PUT+signal
+tion at tile granularity [3, 9, 48, 55, 58]. This section provides
+
+
+
+
+                                                                               PGAS
+background on how megakernels address the performance                                  GPU MEM     Tiles                        Flag               Tiles                 GPU MEM
+
+bottlenecks of distributed MoE inference.
+2.1   Mixture-of-Experts and expert parallelism                          Figure 3: Megakernel execution model. Each GPU runs a persistent
+                                                                         kernel launched once by the host. CTAs specialize as processors
+A standard Transformer block in a large-language model con-              or OS (subscriber + scheduler). Symmetric memory on both GPUs
+sists of a self-attention module followed by a dense feed-               forms a PGAS address space (green dashed) enabling one-sided
+forward network (FFN) [51]. A Mixture-of-Experts (MoE)                   communication. Workflow: ❶ processor on one GPU issues P UT-
+                                                                         WITH -S IGNAL to peer’s symmetric memory; ❷ subscriber polls flag
+block replaces the single FFN with a collection of E identi-
+                                                                         and notifies scheduler; ❸–❹ scheduler enqueues and assigns tasks;
+cally shaped FFNs, called experts, together with a lightweight
+                                                                         ❺–❻ processor dequeues, reads the arrived tile, and computes. The
+gating network that selects a small subset of experts for each
+                                                                         left GPU’s OS internals, task queue, and host CPU are omitted for
+token [24, 28, 33, 45, 53]. For each token, the gate produces            clarity; both GPUs run identical megakernel code.
+affinity scores over all experts and routes the token to its top-k
+experts, with k much smaller than E. The MoE layer’s output              model is attractive because it is composable (operators can be
+is a weighted combination of the selected experts’ outputs.              combined as library calls) and debuggable (each kernel is an
+This conditional computation decouples parameter count from              independent failure unit). For dense models at modest scale,
+per-token FLOPs, so adding experts grows model capacity                  it is also efficient, because kernels are large enough that the
+without proportionally growing inference cost. Most modern               overhead of launching kernels amortizes.
+frontier models use the MoE architecture e.g., DeepSeek-V3                   Two properties of the CPU-driven model limit MoE infer-
+uses E=256 experts with top-8 routing [28], Qwen3-235B                   ence performance. The first is the launch overhead that the
+uses E=128 [53], and Llama4 Maverick uses E=128 [33].                    model imposes on every kernel. A single MoE layer, imple-
+Expert parallelism (EP). The aggregate expert weights in                 mented naively, dispatches hundreds of short-lived kernels.
+frontier MoE models far exceed the memory of a single GPU,               Recent work reports up to 550 kernel launches per layer for
+so experts are partitioned across GPUs using expert paral-               DeepSpeedMoE and 261 for Megatron-LM [3]. Each launch
+lelism [24, 44]. Let P denote the number of GPUs (processing             carries a fixed submission cost from the host, and when ker-
+elements or PEs) in the expert-parallel group; each PE hosts             nels are this short and this numerous, the host may not keep
+E/P experts. Since the gate assigns tokens dynamically at                the GPU’s stream populated ahead of consumption causing
+runtime, any PE may send tokens to any other PE. Each MoE                GPU SMs to be idle. The second is the all-or-nothing de-
+layer therefore consists of four steps: (1) a local gate compute         pendency that the CPU-driven model enforces at collective
+that assigns each token to k experts, (2) a dispatch A LLT OA LL         boundaries. Collective primitives including A LLT OA LL com-
+that moves each token to the PE(s) hosting its selected experts,         plete as a single unit, so the entire dispatch must finish before
+(3) an expert compute step, two General Matrix Multiplica-               any token can enter expert compute, and the entire expert
+tions (GEMMs) and an activation, on the received tokens, and             compute must finish before combine can begin.
+(4) a combine A LLT OA LL that returns expert outputs to the                 These two properties compound for communication-bound
+originating PEs for weighted aggregation. Dispatch and com-              workloads like MoE inference. The critical path is dominated
+bine are on the critical path of every layer, and their latency          by collectives, and the collectives are themselves punctuating
+scales with both E and P.                                                hundreds of short kernels whose launch gaps lead to idle
+                                                                         GPU SMs. Recent measurements on two A100 GPUs show
+2.2   The conventional CPU-driven execution model                        GPUs idle 60–90% of the time during MoE forward passes,
+GPU workloads in modern ML frameworks like PyTorch [39]                  with kernel launch gaps and non-overlapped A LLT OA LL each
+are expressed as sequences of short-lived kernels submitted              contributing a large fraction of the idleness [3].
+by the host CPU to GPU streams. PyTorch code for a matrix
+                                                                         2.3          Megakernels: persistent GPU kernels
+multiplication, an activation, a reduction, compiles into one
+or more GPU kernel launches. The host CPU enqueues each                  Megakernels attack both costs of the CPU-driven execution
+kernel into a GPU stream and returns immediately, while the              model simultaneously by fusing an entire subgraph of oper-
+GPU executes enqueued kernels in FIFO order. This execution              ators (each conventionally a separate kernel) into a single,
+
+
+                                                                     3
+persistent GPU kernel that never returns control to the host          destination. The Partitioned Global Address Space (PGAS)
+mid-computation [3, 9, 11, 48, 55, 58]. For instance, recent          model [8] gives the sender this knowledge. Every PE allocates
+work replaces the 260–550 kernels of a conventional MoE               a symmetric memory region at the same virtual offset, so the
+layer with only a single kernel [3].                                  union of these regions forms a single logical address space in
+Tile-level parallelism. A megakernel operates at the granu-           which a sender can name any location on any remote PE using
+larity of tiles, fixed-size sub-matrices of the input chosen at       ordinary pointer arithmetic, with no prior coordination. GPU-
+compile time (e.g., 128×64 [3]), rather than over whole input         initiated communication libraries including NVSHMEM [38],
+tensors. After the gate routes each token to its top-k experts,       rocSHMEM [5], NCCL device APIs [13, 15], NCCLX [47],
+megakernels group tokens into tiles, and each tile traverses          and PyTorch Symmetric Memory [42] expose this model
+the dependency graph consisting of a dispatch, a GEMM,                to code, giving a CTA on a PE the ability to write into a
+an activation, a second GEMM, combine, and accumulation.              symmetric buffer on another PE with a single library call.
+Megakernels track dependencies per tile, so a tile advances to        Signaling in one-sided communication. The communica-
+its next stage the moment its inputs are ready, regardless of         tion primitive that binds PGAS to tile-level scheduling in
+the progress of any other tile.                                       megakernels is called put-with-signal. A processor CTA
+Managing tile dependencies. Since a megakernel never re-              that has finished staging tokens for one remote expert calls
+turns control to the host, it must manage its own execution           putmem_signal_nbi() (Figure 3 ❶), which performs two
+on the GPU. It does this by specializing cooperative thread           operations that appear atomic from the programmer’s point of
+arrays (CTAs), the parallelizable unit of GPU computation,            view: (1) a non-blocking write of the tokens into the remote
+into distinct roles (Figure 3). Most CTAs serve as proces-            symmetric buffer or P UT, and (2) a write to a small flag vari-
+sors that execute computation (e.g., GEMMs) on individual             able on the remote PE after the data is guaranteed to be visible
+tiles. A small number of CTAs, or warps within a CTA, play            there or S IGNAL. The remote subscriber CTA polls the flag;
+the role of an operating system that orchestrates the depen-          when the flag flips, the subscriber enqueues the dependent
+dency pipeline. This operating system includes a subscriber           compute tasks and processor CTAs pick them up. This entire
+that decodes tile-arrival notifications from peer GPUs and            exchange takes place without host participation or collective
+a scheduler that maintains a ready queue of tile-level tasks          barriers, and the sender CTA moves on to its next task the
+and assigns them to idle processors [3, 9]. Because the sched-        instant the call returns, making this approach highly efficient.
+uler runs on the GPU and observes readiness directly, a tile
+transitions from arrived to under compute without a host              3     Scaling Megakernels Beyond a Single Node
+round-trip. The resulting megakernel designs report over 93%          State-of-the-art distributed MoE megakernels achieve up to
+SM utilization under this organization, compared to 9–60%             6× lower latency and 9× higher SM utilization than kernel-
+for CPU-driven baselines [3].                                         based MoE baselines on one multi-GPU server with 8×H100
+GPU-initiated communication. A megakernel runs entirely               GPUs [3], and related megakernel systems report comparable
+on the GPU and does not return control to the host until com-         gains in single-node configurations [9, 55, 58]. Frontier MoE
+pletion, so host-launched collectives including A LLT OA LL           models, however, cannot be served on a single node. The ag-
+are unreachable from inside the megakernel [50]. Even if              gregate expert weights exceed the HBM of any single 8-GPU
+they were reachable, tile-level scheduling is only useful if          server, with DeepSeek-V3 activating 37B of 671B parameters
+communication can be issued and observed at tile granularity,         per token [28] and Qwen3-235B and Llama4 Maverick each
+yet a collective’s unit is an entire layer of the model and its       using 128 experts per layer [33, 53]. Production deployments
+completion is a global barrier, which is the coarse-grained           therefore run expert parallelism across multiple nodes, typi-
+synchronization the megakernel was designed to eliminate.             cally 16–64 GPUs spanning 2–16 nodes [27, 28, 37]. Existing
+Megakernels therefore require communication that is both              research leaves open the question of whether the single-node
+device-initiated and one-sided. Device-initiated means that a         megakernel gains carry over to multi-node deployments.
+GPU thread, rather than the host CPU, issues the data transfer,
+                                                                      3.1   Performance collapse in multi-node weak scaling
+which is what allows communication to be expressed from
+inside a persistent kernel. One-sided means that a sender can         We answer this question by distributing a state-of-the-art MoE
+write directly into the receiver’s memory without the receiver        megakernel [3] across eight nodes of the NERSC Perlmutter
+posting a matching receive, which is what allows a producer           supercomputer [34]. Each Perlmutter GPU node contains
+CTA in the megakernel to hand a tile to its consumer at the           four NVIDIA A100 GPUs, and each GPU has a dedicated
+moment the tile is ready, rather than waiting for the consumer        HPE Cassini NIC that exposes RDMA through libfabric [14].
+to reach a rendezvous point.                                          The NICs connect into a three-level dragonfly fabric, which
+Global addressing enables one-sided communication. One-               provides all-to-all connectivity between nodes with at most
+sided communication requires the sender to know where on              three hops on the worst-case path.
+the receiver GPU’s memory the data should land, because the              To characterize how the megakernel behaves as deployment
+receiver is not involved in the transfer and cannot supply a          size grows, we adopt weak scaling, a standard technique in
+
+
+                                                                  4
+which the per-GPU workload is held constant while GPUs are                     GPU
+                                                                                                          CPU Proxy
+added, so that the total problem size grows in proportion to the               CTA 1
+resources provisioned. Under ideal weak scaling, per-iteration                 CTA 2         ... Signal    Fence     PUT   PUT         NIC
+latency would stay almost flat because each added GPU con-
+
+
+
+
+                                                                                 ...
+tributes compute and network bandwidth proportional to its                     CTA N                      Proxy Buffer
+
+share of the work, and any deviation from this flat curve iso-              Figure 4: Proxy-based RDMA submission path. GPU threads en-
+lates overheads that grow with scale rather than with problem               queue network requests into a host-resident buffer that a dedicated
+size. We apply this method to our Perlmutter deployment by                  CPU proxy drains into the NIC. NVSHMEM uses a single proxy
+fixing the per-GPU workload (i.e., tokens sent per device) and              channel per PE, and requests from every CTA on a GPU are funneled
+sweeping node count from one to eight. We evaluate scaling                  through one shared submission path.
+megakernels of three state-of-the-art MoE models that span
+the compute-communication spectrum. Qwen3-30B [53] is                       and each NIC reaches its local GPU’s HBM over PCIe [36].
+communication-bound, GPT-OSS-120B [1] is balanced, and                      Submission paths of device-initiated RDMA. Megakernels
+Llama4-Scout-17B [33] is compute-bound.2                                    use device-initiated RDMA, in which a GPU thread trig-
+Slowdown in communication-bound models. Figure 1 (top)                      gers a transfer from inside a GPU kernel through a call like
+shows that megakernel performance degrades as we increase                   putmem_signal_nbi(). Device-initiated RDMA is a prop-
+node count, and the degradation is worse for models with                    erty of the programming model that allows a GPU to be the
+higher communication-to-compute ratio. Communication-                       semantic initiator of the data transfer. A separate axis de-
+bound Qwen3-30B slows down by up to 10× at 8 nodes rela-                    termines which processor forwards the request to the NIC
+tive to the single-node baseline. Balanced GPT-OSS degrades                 hardware, which we call the submission path of the RDMA
+by 1.3–1.7× with each doubling of node count. Compute-                      transfer. Device-initiated RDMA has two submission paths.
+bound Llama4 scales near-linearly, with only a 1.1–1.3×                     In the GPU-direct submission path, exemplified by NVIDIA’s
+slowdown. This correlation between the slowdown and the                     IBGDA on InfiniBand [32], GPU threads submit requests to
+communication-to-compute ratio is our first indication that                 the NIC through a hardware interface the NIC exposes to the
+the bottleneck lies on the inter-node communication path                    GPU, and no CPU thread participates in the process. In the
+rather than in the compute pipeline. SM traces confirm this                 proxy-based submission path, GPU threads cannot reach the
+hypothesis (Figure 1, bottom). Processor CTAs stall between                 NIC and instead write requests into a host-resident queue. A
+tile computations, waiting on signals that arrive late, and the             dedicated CPU proxy thread drains the queue and forwards
+SMs that tile-level parallelism was designed to keep busy end               each request to the NIC on the GPU’s behalf.
+up waiting on the network transport.                                        Most production fabrics rely on proxy-based submission.
+   The performance collapse is surprising because the megak-                The GPU-direct submission path requires NIC hardware sup-
+ernel abstraction itself does not change as the deployment                  port that is absent on several network fabrics, including AWS
+grows from one node to many. The scheduler still dispatches                 EFA [6], HPE Slingshot-11 [12], and Broadcom-based cloud
+on flag flips, and the sender still issues P UT- WITH -S IGNAL              deployments [31]. The NVSHMEM communication library
+into a symmetric buffer. What changes is how the P UT is real-              supports two proxy-based transport backends, Libfabric and
+ized underneath. Within a node, a P UT is a write over NVLink               InfiniBand Reliable Connection (IBRC) [14, 32]. A portable
+that completes at NVLink latency, and prior work has shown                  multi-node megakernel must work correctly and perform well
+NVLink transfers to scale near-linearly with concurrency [25].              over both proxy-based and GPU-direct RDMA transport.
+Across nodes, a P UT traverses an RDMA transport, and the                   The proxy submission path under megakernel traffic. Fig-
+structure of that transport is what we examine next.                        ure 4 shows how a proxy-based transport handles device-
+3.2   Device-initiated RDMA and its submission paths                        initiated requests. The NVSHMEM library, which is the com-
+                                                                            munication library megakernels commonly use, allocates one
+Remote Direct Memory Access (RDMA) lets a sender transfer                   proxy channel per PE, and every CTA on the GPU writes its
+data into the memory of a remote machine without involving                  requests into the host-resident queue for that channel. The
+either machine’s CPU on the data path. The sender names                     proxy thread drains the queue in FIFO order and forwards
+the local source and the remote destination memory regions,                 one request at a time to the NIC. The number of concur-
+and the two NICs cooperate to copy the bytes between them.                  rent requests that traverse this single channel follows from
+The sending NIC reads the source region from local memory                   how a megakernel distributes expert computation. With E
+and emits network transfers, and the receiving NIC writes the               experts sharded across P PEs, each PE hosts E/P experts.
+arriving bytes into the destination region on the remote host.              The proxy carries inter-node traffic only, because intra-node
+In ML servers these memory regions reside in GPU HBM,                       transfers use NVLink rather than the NIC, so each PE issues
+   2 Computed as TFLOPs/GB from per-token FLOPs (including the gated        one transfer per remote expert per dispatch. Denoting the
+MLP factor ×6) over communication volume. Qwen3 achieves 4.6, GPT-OSS       number of PEs on the sender’s own node as Plocal , a PE is-
+17.3, and Llama4 49.2.                                                      sues (P−Plocal )·(E/P) concurrent transfers through its proxy
+
+
+                                                                        5
+                                                                               2 nodes               4 nodes              8 nodes                                                                4KB               256KB                    1MB
+(put+signal / put-only)
+  Signaling efficiency
+
+
+                                            Message size = 4KB                        Message size = 256KB                                    Message size = 1MB                                           Concurrency = 96
+
+
+
+
+                                                                                                                                                                          Fence cost (ms)
+                                                                                                                                                                                                                                           9.2
+                          1.0                                            1.0                                                  1.0
+                                                                                                                                                                                                                           6.1   6.1 6.9
+                          0.5                                            0.5                                                  0.5                                                           5              3.5   2.7 3.6
+                                                                                                                                                                                                 1.0 1.5
+                          0.0                                            0.0                                                  0.0                                                           0
+                                    1   2      4   8   16 32 64 96128            1    2      4   8    16 32 64 96128                1     2      4   8   16 32 64 96128                              2            4         8
+                                            Concurrent transfers                          Concurrent transfers                                Concurrent transfers                                          Number of nodes
+                                                            (a) Concurrency (= fence count) vs. Signaling efficiency                                                                             (b) Nodes vs. Fence cost
+                                                                                                               Transfer                 Fence
+Normalized fence
+
+
+
+
+                                                           2 nodes                                                   4 nodes                                                                        8 nodes
+ overhead (%)
+
+
+
+
+                          100                                34% 23%                 19%                                     34%                      26%                                                                            34%
+                                                                                                                                                                                                            45%
+                                        94%        89%                                                97%        94% 55%                                             98%                        96% 71%
+                                0
+                                        4KB        32KB 256KB           1MB          4MB              4KB        32KB 256KB               1MB         4MB            4KB                    32KB 256KB                 1MB           4MB
+                                                       Message size                                           Message size                                                                        Message size
+                                                                                             (c) Message size vs. Fence overhead ratio
+Figure 5: Signaling overhead across message sizes, node counts, and concurrency levels. (a) Signaling efficiency, defined as coupled put+signal
+throughput normalized to pipelined put-only, collapses with increasing concurrency and node count. (b) Fence cost at 96 concurrent transfers
+grows with both node count and message size. (c) Fence overhead accounts for up to 98% of total communication time and grows with node
+count at 96 concurrent transfers. Signal cost is negligible (<0.2% of total time) and included in the transfer portion.
+
+
+channel in the worst case. In our Qwen3-30B configuration                                                                      Figure 5 summarizes the results. Coupled P UT- WITH -S IGNAL
+at 4 nodes and 16 GPUs, each Perlmutter node hosts 4 PEs,                                                                      throughput falls to 2% of the P UT-only ceiling at 96 concur-
+which leaves 12 remote PEs holding 8 experts each, so one                                                                      rent transfers across 8 nodes (Figure 5a). The mechanism
+PE sends 96 concurrent transfers per dispatch through the                                                                      designed to enable fine-grained overlap becomes the bottle-
+single proxy channel.                                                                                                          neck that prevents it, and the performance collapse stems from
+                                                                                                                               two compounding effects that we isolate next.
+3.3                        Root cause: fence-induced serialization
+                                                                                                                               Concurrent fences interleave in the shared channel. Con-
+Large number of concurrent data transfers required by megak-
+                                                                                                                               current CTAs submit P UT →F ENCE →S IGNAL triples into
+ernels (e.g., 96 per dispatch to a single proxy channel) would
+                                                                                                                               one shared proxy FIFO queue (Figure 6a). Each fence waits
+not impose a performance bottleneck if the proxy could
+                                                                                                                               for every work request ahead of it, including PUTs posted by
+pipeline these transfers. We find that it cannot, and the rea-
+                                                                                                                               other CTAs, so as concurrency grows each fence encounters
+son lies in how the proxy honors the ordering semantics of
+                                                                                                                               more preceding PUTs and the aggregate drain cost climbs
+putmem_signal_nbi. Each putmem_signal_nbi call guar-
+                                                                                                                               (Figure 5a). The effect peaks at small message sizes, where
+antees that when the signal becomes visible at the receiver,
+                                                                                                                               fence cost dominates transfer time, and persists at 1 MB,
+the payload of the corresponding P UT has already been trans-
+                                                                                                                               where efficiency stays below 50% at 8 nodes (Figure 5b).
+ferred. The proxy enforces this guarantee by expanding the
+call into a three-step sequence on its channel: a P UT, a F ENCE                                                               A single fence’s drain grows with node count. A fence
+that waits for every prior P UT on the channel to complete, and                                                                waits until every P UT ahead of it has returned a completion.
+the S IGNAL. The fence keeps the S IGNAL behind its P UT at                                                                    As the deployment adds nodes, those PUTs target more dis-
+the NIC to ensure that the data transfer is complete. Within a                                                                 tinct remote destinations, and the drain waits for the slowest
+node the proxy is not on the path and this F ENCE does not ap-                                                                 completion across all of them, a tail latency that grows with
+ply, which is why P UT- WITH -S IGNAL carries no observable                                                                    destination count. Figure 5b quantifies this effect. At 96 con-
+cost over NVLink. Across nodes, the F ENCE forces the proxy                                                                    current transfers, aggregate fence time grows from 0.96 ms
+to stop draining new requests until every in-flight P UT on the                                                                at 2 nodes to 6.1 ms at 8 nodes for 4 KB messages, and from
+channel has returned a completion from the NIC.                                                                                3.5 ms to 9.2 ms for 1 MB messages. Figure 5c shows that
+Isolating fence cost. We measure the cost of the fence with a                                                                  fence overhead accounts for up to 98% of total communica-
+microbenchmark that strips away application-level complex-                                                                     tion time at small message sizes and remains above 19% even
+ity of the experiment in Figure 1. Each PE issues N concurrent                                                                 at 4 MB. Megakernels operate in this regime, sending many
+RDMA transfers to remote PEs, and we compare a put-only                                                                        concurrent per-expert transfers so that the receiver can begin
+upper bound, which issues PUTs without signals, against the                                                                    dependent compute early at tile granularity (e.g., 128 × 64
+coupled P UT- WITH -S IGNAL primitive that megakernels in-                                                                     BF16 tiles of 16 KB each). The regime in which megaker-
+voke. We sweep concurrency from 1 to 128 transfers and mes-                                                                    nels expect to gain the most is therefore the regime in which
+sage sizes from 4 KB to 4 MB across 2–8 Perlmutter nodes.                                                                      proxy-based signaling degrades the most.
+
+
+                                                                                                                          6
+3.4   Why strawman solutions fail                                                                                            (a) Vanilla
+Two natural approaches fail to remove the serialization bot-               GPU
+                                                                                       P1 F1 S                                                CPU Proxy
+                                                                           CTA 1                 1
+tleneck while preserving fine-grained overlap. Bulk batching                                                                        ...
+                                                                           CTA 2                        S96      F96         P96             S2          F2         P2          S1     F1      P1
+reduces fence count by consolidating many small transfers                              P2F2S2
+
+
+
+
+                                                                            ...
+into fewer large ones, and it does so by reverting to the coarse-         CTA 96               6S 9
+                                                                                                   6                  96 × (PUTs + Fences + Signals): sequential
+                                                                                      P 96F 9
+grained synchronization that megakernels were designed to
+eliminate. Raising proxy parallelism through multiple proxy                                                                  (b) Perseus
+threads or channels removes the single-FIFO bottleneck but                 GPU
+                                                                                                                                              CPU Proxy
+                                                                                         P1
+                                                                           CTA 1
+requires a cross-channel ordering mechanism to preserve put-
+                                                                           CTA 2                        P96      P95         P94    ...      P6          P5         P4          P3     P2      P1
+with-signal semantics, which reintroduces synchronization                                P2
+
+
+
+
+                                                                            ...
+with added complexity (§8).                                               CTA 96          P 96                                     96 × PUTs: pipelined at NIC
+
+   These strawmen expose the tension at the heart of the prob-                                                                           Phase 1: PUT-only
+lem. Fine-grained, per-expert signaling is what lets the re-               GPU
+ceiver’s scheduler learn tile dependencies at CTA granularity,           ★CTA 1        S1 F~
+                                                                                                S8                                            CPU Proxy
+
+and coarsening it forfeits the overlap that motivates megak-               CTA 2
+                                                                                  ⚙                      S96    ...    S91         S90       S89F       ...    S8        ...    S3     S2     S1F
+
+
+
+
+                                                                            ...
+ernels. Every fine-grained signal, however, requires a fence,              CTA 8                       12 × Signals w/ NIC fence flags + 84 × Signals: pipelined at NIC
+and on a proxy-based RDMA transport every fence serial-                           ⚙             S 96
+
+
+
+
+                                                                            ...
+                                                                                           F~
+                                                                                                         Phase 2: Signal-only (one flagged signal per group)
+izes the entire submission channel. Removing this bottleneck             ★CTA 89        S 89
+
+                                                                          CTA 90
+therefore requires redesigning both the signaling protocol                        ⚙                            : PUT               : Fence                : Signal               : Signal w/ NIC fence
+
+
+
+                                                                            ...
+                                                                                                         P                   F                      S                      SF
+and the proxy transport so that serialization disappears and              CTA 96
+
+fine-grained overlap survives.                                                    ⚙                      ★: Leader CTA for signaling, ⚙: Compute tasks (non-leader CTAs)
+
+
+                                                                        Figure 6: CTA-to-proxy interaction for 96 remote experts across 12
+4     Perseus Design                                                    remote PEs. (a) Vanilla: each CTA issues P UT +F ENCE +S IGNAL,
+Perseus eliminates the F ENCE-induced serialization identified          serializing all 96 transfers. (b) Perseus: Phase 1 pipelines 96 PUTs
+in §3 through two complementary mechanisms that attack the              back-to-back, which the NIC pipelines freely. Phase 2 issues 96
+problem at different layers. At the protocol layer, decoupled           signals, of which only 12 carry NIC fence flags (one per group).
+signaling (§4.1) restructures how CTAs submit PUTs and                  Leader CTAs (★) issue flagged S IGNAL; others proceed to compute.
+S IGNALs so that the proxy FIFO no longer interleaves fences            Algorithm 1 Decoupled signaling
+with data transfers. At the transport layer, NIC-side ordering          Require: Expert index e, group g = ⌊e/group_size⌋
+(§4.2) delegates ordering enforcement to the NIC hardware                   Phase 1: Data transfer (all CTAs)
+so the proxy never blocks on a F ENCE. Together, the two                 1: Stage tokens for expert e to local buffer
+mechanisms remove both the frequency and the per-F ENCE                  2: PUT _ NBI(dst, src, size, peer)                   ▷ no signal
+cost of serialization while preserving the fine-grained P UT-            3: ATOMIC _ ADD(counter[g], 1)                   ▷ notify leader
+WITH -S IGNAL interface that megakernels depend on.                      4: if ¬is_leader(g) then
+                                                                         5:     resume as schedulable                 ▷ free for compute
+4.1   Decoupled signaling                                                6: end if
+In the coupled P UT →F ENCE →S IGNAL sequence that
+vanilla P UT- WITH -S IGNAL issues, the F ENCE is the serializa-             Phase 2: Signaling (leader CTA only)
+tion point. Each F ENCE blocks the proxy until all prior PUTs            7: WAIT _ UNTIL(counter[g] = group_size)
+                                                                         8: FENCE( )                                                                                             ▷ one per group
+on the channel complete, so the proxy cannot submit new
+                                                                         9: for each expert e′ in group g do
+PUTs while one F ENCE is draining. In our running example
+                                                                        10:     SIGNAL (sig[e′ ], peer)
+(Qwen3-30B, 4 nodes, 16 GPUs), each PE dispatches tokens                11: end for
+to 96 remote experts and therefore drains the proxy 96 times
+per dispatch (Figure 6a). Merging multiple small transfers              no F ENCE is between them. It also reduces the number of
+into larger ones will amortize the F ENCE cost but will also            F ENCEs from one per expert to one per group of experts,
+shrink transfer concurrency and delay signals, eliminating the          because a single F ENCE now orders all signals in the group.
+tile-level overlap that motivates megakernels (§3).                     Mechanism. Perseus realizes this insight with a two-phase
+Key insight. The F ENCE is only required before the S IGNAL,            protocol (Algorithm 1, Figure 6b). Phase 1 performs data
+not after each P UT. If all CTAs submit their PUTs first and de-        transfers. Each CTA stages its tokens, issues a non-blocking
+fer fencing until a single leader CTA issues the S IGNALs, the          P UT without a S IGNAL, and increments a per-group atomic
+proxy FIFO sees a burst of PUTs followed by one F ENCE fol-             counter to announce completion to the leader (Lines 1–3).
+lowed by a batch of S IGNALs, rather than a tightly interleaved         Non-leader CTAs then return to the megakernel scheduler
+sequence of triples. This reordering delivers two benefits. It          and become available for compute tasks, including expert
+allows the NIC to pipeline the PUTs concurrently, because               compute for tokens routed locally or over NVLink (Line 5).
+
+
+                                                                    7
+                                                                                                                                                 22.7
+This overlap of communication with compute improves CTA                                        100                                                            Submit reordering                          Vanilla
+
+
+
+
+                                                                                                                                  Latency (ms)
+                                                                                 Fence count
+utilization (§6). Phase 2 performs signaling. The leader CTA                                    75                                               19.9
+
+waits until the counter reaches the group size, which guaran-                                   50                                                                                                       # Fences
+                                                                                                25
+tees that every P UT in the group has entered the proxy FIFO                                                            Knee                     12.3
+                                                                                                 0
+(Line 7). It then issues a single F ENCE followed by the signals                                         1 2 4       1628 56112                         1             2           4             16 28        56    112
+                                                                                                    Decouple group size                                                          Decouple group size
+for every expert in the group (Lines 8–11).
+                                                                                  Figure 7: Effect of decoupled signaling (S=1K, 8 nodes). Left:
+Correctness. Algorithm 1 preserves the P UT- WITH -S IGNAL
+                                                                                  F ENCE count vs. group size. Right: latency vs. group size with cou-
+ordering by construction. The atomic counter ensures that all
+                                                                                  pled baseline (dashed red). Contribution to speedup can be decom-
+PUTs in the group enter the proxy FIFO before the leader                          posed to: ❶ submission reordering (coupled→decoupled at group
+submits the F ENCE. The single proxy thread then preserves                        size 1), ❷ F ENCE count reduction from 112 (group size 1)→ 4
+submission order, so the F ENCE follows every P UT in the                         (group size 28).
+group. The F ENCE guarantees that all PUTs complete at the
+                                                                                                                 Coupled                          Coupled + NIC                           Decoupled + NIC
+NIC before any S IGNAL is processed. By transitivity, every
+                                                                                                                                                                           373
+S IGNAL in the group is ordered after every P UT in the group.                                 12                        Vanilla                                                                     Vanilla
+                                                                                                                                                                                  NIC ordering
+
+
+
+
+                                                                                Latency (ms)
+
+
+
+
+                                                                                                                                                            Latency (ms)
+Choosing group granularity. The size of the group exposes a                                    10    NIC ordering                                                          333
+tradeoff between F ENCE amortization and intra-F ENCE wait-                                     8                                                                                 Submit reordering
+                                                                                                                                                                           303
+ing. Small groups retain many F ENCEs, while large groups                                       6    Submit reordering                                                                   # Fences
+                                                                                                                                                                           280
+force each F ENCE to wait on more outstanding PUTs. To                                               1     2     4          16 28                 56 112                         1    2     4    8      16        48     96
+                                                                                                            Decouple group size                                                       Decouple group size
+characterize this tradeoff, we expose group size as a tunable                                                        (a) S=1K                                                                (b) S=64K
+parameter and sweep across all divisors of the remote ex-                        Figure 8: Combined effect of decoupled signaling and NIC-side
+pert count3 . Figure 7 shows results at S=1K on 8 Perlmutter                     ordering (4 nodes, Qwen3-30B). Baselines: vanilla (red) and coupled
+nodes and separates the total speedup into two components.                       + NIC ordering (green) as horizontal lines; decoupled curves swept
+The first is submission reordering (❶). Even at group size 1,                    across group sizes with NIC-side ordering enabled. (a) S=1K: NIC-
+where F ENCE count matches the coupled baseline, decou-                          side ordering dominates; group size has minimal impact. (b) S=64K:
+pling alone reduces latency by 12% (22.7→19.9 ms) because                        all three effects contribute.
+the NIC pipelines PUTs back-to-back instead of process-                           a per-request F ENCE flag (e.g., FI_FENCE in Libfabric and
+ing them behind interleaved F ENCEs. The second is F ENCE                         IBV_SEND_FENCE in InfiniBand verbs) that shifts ordering
+count reduction (❷). Increasing group size from 1 to 28 cuts                      enforcement from software polling into NIC hardware. When
+F ENCEs from 112 to 4 and delivers an additional 38% latency                      the NIC encounters a flagged request, it defers that request un-
+reduction (19.9→12.3 ms). Further coarsening has diminish-                        til all prior requests on the same connection have completed,
+ing returns, aligning with the knee in the F ENCE-count curve                     tracked through internal hardware registers rather than a soft-
+(Figure 7, left).                                                                 ware counter. In this way, the NIC absorbs the ordering cost
+   Perseus defaults to per-PE grouping, in which one group                        in hardware while the proxy continues submitting requests.
+consists of the experts destined for one remote PE. Per-PE                        Mechanism. Perseus replaces the proxy’s blocking drain with
+grouping is at the knee of the decoupling benefit curve (Fig-                     the NIC F ENCE flag. When a F ENCE is requested, the proxy
+ure 7, left) and captures most of the F ENCE reduction benefit                    sets a pending flag rather than polling for completions and
+while bounding the number of transfers each F ENCE must                           continues submitting work. The next S IGNAL sent to the NIC
+wait for. Our sweep confirms that this default is within 2%                       carries the flag, which instructs the NIC to defer that S IGNAL
+of the optimal group size across sequence lengths from 1K                         until every prior request on its connection has completed
+to 64K. The exposed configuration allows further tuning for                       (Figure 2c). Thus, the proxy does not stall, and the ordering
+specific workloads and hardware environments.                                     guarantee is preserved by the NIC itself.
+4.2    NIC-side ordering                                                          Correctness. The NIC F ENCE flag provides the same order-
+                                                                                  ing guarantee as a proxy-side drain. No operation submitted
+While decoupled signaling reduces F ENCE frequency, each
+                                                                                  after the flag can be processed by the NIC before all prior
+remaining F ENCE still pays the full cost of draining the proxy.
+                                                                                  operations on that connection complete. Since the proxy sub-
+A F ENCE polls a completion counter until all outstanding
+                                                                                  mits PUTs before the flagged S IGNAL in submission order,
+requests on the channel have returned a completion, and
+                                                                                  the NIC completes all PUTs before processing the S IGNAL.
+throughout this drain the proxy is idle and cannot submit
+                                                                                  On multi-queue pair transports, peer-hash routing (§5) pins
+new requests (Figure 2a–b). This drain cost grows with the
+                                                                                  a peer’s PUTs and its S IGNAL to the same connection, so
+number of in-flight transfers and with destination count (§3).
+                                                                                  per-connection ordering is enough for per-peer correctness.
+Key insight. Proxy-side drain is not the only way to enforce
+P UT- WITH -S IGNAL ordering. Modern RDMA NICs expose                             4.3                    Why the two mechanisms are complementary
+   3 Group size = number of remote experts sharing one fence, e.g., group         Applied alone to vanilla coupled signaling, NIC-side ordering
+size 4 with 112 remote experts yields 28 fences.                                  removes every proxy stop; the NIC absorbs the ordering cost
+
+
+                                                                            8
+rather than blocking the proxy (Figure 2c). Combined with              the intended ordering. Perseus pins all operations targeting
+decoupled signaling, only the first signal per group needs the         a peer to a deterministic QP (qp = pe % num_qps). Depen-
+flag, since the proxy submits signals sequentially and the NIC         dent operations now share a QP and inherit its FIFO order-
+preserves that order (Figure 2d).                                      ing, while different peers still spread across QPs to preserve
+   Figure 8 exposes the division of labor between the two              aggregate bandwidth. This design makes IBV_SEND_FENCE
+mechanisms. At small messages (S=1K), NIC-side ordering                effective for NIC-side ordering on multi-QP transports.
+drives per-fence cost to near-zero and flattens sensitivity to
+group size; the speedup comes from NIC ordering plus sub-              6     Evaluation
+mission reordering, and fence count is irrelevant (Figure 8a).
+At large messages (S=64K), the NIC must defer each flagged             In this section, we answer the following questions:
+S IGNAL until preceding PUTs complete, and larger transfers             • How much does Perseus reduce megakernel latency across
+take longer to finish, so per-fence cost is no longer negligible           transports and scales (§6.2)?
+and fence count reduction regains value (Figure 8b). All three          • What is the contribution of each optimization (§6.3)?
+effects then contribute to the combined speedup.                        • Is Perseus robust to expert routing skew (§6.4)?
+   The two mechanisms are complementary. Decoupling re-                 • Is Perseus generally applicable (§6.5)?
+duces fence frequency and matters most when fence count
+dominates. NIC-side ordering eliminates per-fence blocking             6.1   Experimental setup
+and matters most when per-fence overhead dominates. To-
+gether they cover the full regime from overhead-dominated              Hardware environment. We evaluate on three transport con-
+to transfer-dominated workloads.                                       figurations: (1) Libfabric (proxy-based, Slingshot-11 [12]
+                                                                       Cassini NIC) on NERSC Perlmutter [34] (4× A100 per
+5    Implementation                                                    node, up to 16 nodes, 200 Gb/s, dragonfly), (2) IBRC (proxy-
+Decoupled signaling. We implement decoupled signaling on               based, ConnectX-7 [35] NIC), and (3) IBGDA (GPU-direct,
+top of FlashMoE [3], the state-of-the-art open-source MoE              ConnectX-7 NIC) on a commercial GPU cloud (8× H100 per
+megakernel with multi-node support, modifying only the                 node, up to 4 nodes, InfiniBand NDR (400 Gb/s). IBRC uses
+RDMA request logic and leaving core megakernel compo-                  4 Queue Pairs per device, a standard multi-QP configuration
+nents (symmetric tensor layout, subscriber, scheduler, worker          for bandwidth scaling that requires explicit cross-QP fencing
+modules) untouched. Dispatch to intra-node experts remains             (§5); IBGDA uses its default configuration.5 These config-
+unchanged. For inter-node communication, we implement                  urations cover 64 A100 GPUs (Perlmutter) and 32 H100
+two passes. In the first pass, each CTA stages tokens to the           GPUs (cloud cluster), spanning typical expert-parallel scale
+local heap, issues nvshmem_putmem_nbi() without signal-                for multi-node MoE inference [37].
+ing, and notifies the per-PE group leader by incrementing              Base systems. Our prototype builds on FlashMoE [3] and
+an atomic counter (cuda::atomic::fetch_add()). In the                  NVSHMEM [38] (v3.5.21). Unmodified versions are referred
+second pass, each group leader CTA calls nvshmem_fence()               to as vanilla. Perseus modifies FlashMoE’s signaling protocol
+followed by nvshmemx_signal_op().                                      and NVSHMEM’s transport layer. We also evaluate on Triton-
+NIC-side ordering. Our NIC-side ordering modifies fewer                distributed for generality (§6.5).
+than 100 lines in NVSHMEM’s transport modules (v3.5.21).               Table 1: MoE model configurations. H: hidden dimension, I:
+It replaces the proxy’s quiet-based drain (fi_cntr_wait for            intermediate dimension, E: experts, k: top-k.
+Libfabric, check_poll_avail for IBRC) with per-request
+                                                                               Model                         H         I       E      k
+NIC fence flags (FI_FENCE for Libfabric, IBV_SEND_FENCE
+for IBRC). The change is entirely in the transport shared                      Qwen3-30B-A3B [53]           2048      768     128     8
+library (nvshmem_transport_*.so). Users swap in the new                        DeepSeek-V3 [28]             7168     2048     256     8
+library without modifying application code or recompiling                      GPT-OSS-120B [1]             2880     2880     128     4
+the host application.4 Any system that uses NVSHMEM as its
+communication backend inherits the optimization through this           Workloads. We evaluate three MoE models with vary-
+swap. For example, we achieve up to 79× speedup on Triton-             ing compute-to-communication ratios (Table 1). Sequence
+distributed’s [58] A LLT OA LL benchmark without touching              lengths (S) range from 256 to 64K tokens6 , covering both
+its application code (§6.5).                                           overhead-dominated (small S) and transfer-dominated (large
+Multi-QP transport adaptation. On IBRC with multiple                   S) regimes. We use balanced expert routing with expert ca-
+Queue Pairs (QPs), the default round-robin policy spreads op-          pacity EC = S × k/E and evaluate skewed routing in §6.4.
+erations to a given peer across QPs, but IBV_SEND_FENCE en-
+forces ordering only within a QP. Dependent P UT and signal               5We swept Reliable Connection (RC) Queue Pair configuration for
+
+operations therefore may land on different QPs, which breaks           IBGDA and checked no variance in latencies.
+                                                                          6We report S ∈ {256, 1K, 4K, 16K} in Figure 9 due to space constraints;
+    4We plan to upstream this optimization to NVSHMEM.                 results up to S=64K are discussed in text.
+
+
+                                                                   9
+                                  Vanilla (Libfabric)         Perseus (Libfabric)              Vanilla (IBRC)             Vanilla (IBGDA)         Perseus (IBRC)
+
+                                  S=256                                      S=1K                                          S=4K                                     S=16K
+                50                             10.3×     50                              5.6×                                         2.1×       200                            1.8×
+                                       5.9×                                      3.5×                   50              1.4×   1.6×                               1.3×   1.5×
+                     1.7×       3.1×                           1.8×       2.5×                               1.3×                                      1.4×
+                 0                                        0                                              0                                         0
+                       2          4       8        16             2         4        8       16                 2         4       8         16           2          4      8        16
+                                   Nodes                                     Nodes                                         Nodes                                     Nodes
+                                                                (a) Qwen3-30B (Libfabric/Slingshot-11)
+                50                             2.8×      50                              2.4×          100                            3.6×                               1.5×   1.8×
+                     1.1×       1.3×   1.8×                    1.1×       1.4×   1.9×                                          1.9×              100 1.3×         1.5×
+                                                                                                             1.3×       1.5×
+                 0                                        0                                              0                                         0
+                       2          4       8        16             2         4        8       16                 2         4       8         16          2           4      8        16
+                                   Nodes                                     Nodes                                         Nodes                                     Nodes
+                                                               (b) GPT-OSS-120B (Libfabric/Slingshot-11)
+Latency (ms)
+
+
+
+
+                                               2.2×                                      2.3×          200                     1.6×   1.9×       500 1.6×         1.4×   1.3×   1.3×
+               100 1.1×         1.2×   1.5×             100 1.1×          1.3×   1.6×                        1.3×       1.6×
+                 0                                        0                                              0                                         0
+                       2          4       8        16          2            4        8       16                 2         4       8         16           2          4      8        16
+                                   Nodes                                     Nodes                                         Nodes                                     Nodes
+                                                               (c) DeepSeek-v3 (Libfabric/Slingshot-11)
+                     1.1×1.0×            1.3×1.1×         5 1.4×1.0×                1.7×                                        2.2×              50                      2.3×
+               2.5                                                                      1.0×            10 2.0×                     1.0×               2.0×1.2×               1.2×
+                                                                                                               1.2×
+               0.0                                        0                                              0                                         0
+                            2                  4                      2                  4                          2                 4                       2                 4
+                                   Nodes                                     Nodes                                         Nodes                                     Nodes
+                                                                             (d) Qwen3-30B (IB/CX-7)
+                10 1.0×1.0×              1.0×1.0×        10 1.0×1.0×                1.1×1.0×            10 1.2×1.0×             1.2×1.0×                                  1.8×
+                                                                                                                                                  25 1.3×1.0×                 1.0×
+                 0                                        0                                              0                                         0
+                            2                  4                      2                  4                          2                 4                    2                    4
+                                   Nodes                                     Nodes                                         Nodes                                     Nodes
+                                                                           (e) GPT-OSS-120B (IB/CX-7)
+ Figure 9: End-to-end forward latency: vanilla FlashMoE vs. Perseus. (a)–(c) Perlmutter (A100, Slingshot-11, Libfabric), 2–16 nodes (8–64
+ GPUs): Perseus achieves up to 10.3× speedup. (d)–(e) Commercial GPU cloud (H100, ConnectX-7, InfiniBand), 2–4 nodes (16–32 GPUs):
+ Perseus on IBRC achieves up to 2.47×7 while matching or exceeding IBGDA GPU-direct. Annotations show speedup of Perseus over vanilla.
+
+
+ 6.2            End-to-end performance                                                                 Speedup across nodes. Recall the poor weak-scaling per-
+                                                                                                       formance of vanilla on Qwen3 in Figure 1. Perseus enables
+ Overview. Figure 9 shows that Perseus achieves up to 10.3×
+                                                                                                       near-linear scaling across models and transports, achieving
+ speedup on Libfabric and up to 2.47× speedup on IBRC.
+                                                                                                       higher speedups at larger node counts. As identified in §3.3,
+ On IBRC, Perseus matches or exceeds vanilla IBGDA GPU-
+                                                                                                       vanilla’s overhead grows with node count because more re-
+ direct (up to 1.2×). The relative performance of proxy-based
+                                                                                                       mote peers increase fence frequency and proxy stalls.
+ and GPU-direct transports depends on workload: at per-expert
+ message sizes in our workloads (45 KB–28 MB), proxy sub-                                              Speedup across workloads. Speedup is generally higher
+ mission rate is not the bottleneck [32]. Meanwhile, IBGDA                                             on communication-bound configurations: on Libfabric, peak
+ consumes SM cycles for NIC submission, which in megak-                                                speedup is 10.3× for Qwen3 vs. 2.8× for GPT-OSS and
+ ernels competes with concurrent compute; the CPU proxy                                                2.2× for DeepSeek-V3. At larger S, speedups across models
+ avoids this interference but is bottlenecked by fence-induced                                         converge as per-transfer cost dominates. Speedup trends also
+ serialization. Perseus removes this bottleneck, allowing proxy-                                       differ across transports: on Libfabric, speedups peak at small
+ based IBRC to match or exceed GPU-direct performance.                                                 S; on IBRC, speedups grow with S, reflecting different fence
+                                                                                                       cost structures (Appendix A).
+ Correctness. All results on Perseus pass correctness veri-
+ fication with error rate below 1% across all configurations,                                          6.3      Ablation
+ matching vanilla error rates under BF16 precision.
+                                                                                                       We compare three configurations: (1) decoupled signaling
+          7 IBRC speedup continues to grow at larger S, reaching 2.47× at S=64K                        only, (2) NIC-side ordering only, and (3) the full Perseus.
+ on 4 nodes (Qwen3).                                                                                   Figure 10 shows results across node counts. At 2 nodes, de-
+
+
+                                                                                                  10
+                                                                       Decouple-only               NIC-only                  Perseus
+                                                2 Nodes                                         4 Nodes                                                      8 Nodes
+                      3.5                                                                                                                                                                                 # Fence Cost / Fence        Spdup
+Speedup vs. Vanilla
+
+
+
+
+                      3.0                                                                                                                                                                       Vanilla       112         ↑         1.0×
+                      2.5                                                                                                                                                                       NIC           112         ↓       1.3–2.6×
+                      2.0                                                                                                                                                                       Decoup.        28         ↑       1.2–1.6×
+                                                                                                                                                                                                Perseus        28         ↓       1.5–3.5×
+                      1.5
+                      1.0                                                                                      8-node ablation breakdown
+                 4K          1K
+                     8K 16K 32K 64K 1K2K    2K    4K  8K 16K 32K 64K 1K     2K    4K  8K 16K 32K 64K
+              Sequence length (S)              Sequence length (S)             Sequence length (S)
+ Figure 10: Left: Ablation of speedup over vanilla for Qwen3-30B on Perlmutter. At larger node counts, per-fence cost increases and fence
+ reduction is proportionally smaller, so NIC-side ordering contributes more; at smaller node counts, the opposite holds. Right: 8-node breakdown
+ showing fence count and per-fence cost (↑ = full pipeline drain, ↓ = lightweight NIC-side flag).
+
+                                                         2N vanilla             4N vanilla                         2N Perseus                           4N Perseus                                            Vanilla           Perseus
+                          100                                                           fraction: /T (%)   100                                                                                                                68.8
+Latency (ms)
+
+
+
+
+                                   78.7×                               8.3×
+                                                                                           Overhead
+                            10     46.7×                                      1.9×
+
+
+
+
+                                                                                                                                                                                    (ms)
+                                                                                                                                                                                           50
+                                                                                                           50
+                            1                                                                                                                                                                     15.9
+                          0.1                                                                                                                                                              0                   0.2                        0.7
+                                  128 256 512 1024 2048 4096 8192                                                128 256 512 1024 2048 4096 8192                                                          2                           4
+                                               Sequence length (S)                                                           Sequence length (S)                                                              Number of Nodes
+                                                          (a)                                                                          (b)                                                                              (c)
+ Figure 11: Triton-distributed A LLT OA LL microbenchmark (H=2048, Perlmutter). (a) Latency: vanilla is flat regardless of message size. (b)
+ Overhead fraction (α/T ): vanilla remains above 65%. (c) α comparison: Perseus achieves ∼99% reduction in serialization overhead.
+
+
+                                      Uniform             Zipf (0.5)          Zipf (1.0)                    Zipf (1.5)                                                 Triton-Vanilla           Triton-Perseus            Torch (NCCL)
+                                              (a) S=1K                                        (b) S=8K                                                                    (a) 2 Nodes                                   (b) 4 Nodes
+Speedup
+
+
+
+
+                      2
+                                                                                                                                        Latency (ms)
+
+
+
+
+                      1
+                                                                                                                                                       101
+                      0
+                                  2               4             8               2                      4                 8
+                                           Number of nodes                             Number of nodes                                                 100
+ Figure 12: Robustness to skewed expert routing (Qwen3-30B, 2–8
+ nodes on Perlmutter). Speedup of Perseus over vanilla under Zipf-                                                                                           8 16 32 64 128 256 512 1K 2K 4K              8     16 32 64 128 256 512 1K 2K
+                                                                                                                                                     Sequence length (S)            Sequence length (S)
+ distributed [61] token-to-expert routing with increasing skew expo-
+                                                                                                                                         Figure 13: GPU-initiated A LLT OA LL of Triton-distributed vs.
+ nent (0–1.5).
+                                                                                                                                         NCCL collective A LLT OA LL (H=2048, Perlmutter). Triton-vanilla
+ coupled signaling (1.2–1.5×) outperforms NIC-side ordering                                                                              suffers from serialization overhead, losing to NCCL at S ≤ 512.
+                                                                                                                                         Perseus eliminates this overhead, making GPU-initiated A LLT OA LL
+ (1.1–1.4×): per-fence cost is small at 2 nodes, so reducing
+                                                                                                                                         up to 11× faster than NCCL. 4-node results limited to S=2048 due
+ fence count (64 to 4) has more impact. At 8 nodes, the re-
+                                                                                                                                         to memory constraints.
+ lationship reverses: NIC-side ordering (1.3–2.6×) surpasses
+ decoupled signaling (1.2–1.6×), as the 28 remaining fences                                                                              6.5                 Generality: Triton-distributed case study
+ are each expensive. Combined, Perseus achieves 1.5–3.5×
+                                                                                                                                        We apply NIC-side ordering to Triton-distributed [58]’s A LL -
+ speedup at 8 nodes, confirming that the two techniques are
+                                                                                                                                        T OA LL kernel, a communication-only workload with no com-
+ complementary: decoupled signaling reduces fence frequency,
+                                                                                                                                        pute to overlap.8 Figure 11 shows that vanilla latency stays
+ while NIC-side ordering reduces per-fence cost.
+                                                                                                                                        nearly flat regardless of message size, with α accounting
+                                                                                                                                        for 65–100% of total latency. Perseus reduces α by ∼99%
+ 6.4                         Robustness to expert routing skew                                                                          (68.8 → 0.7 ms at 4 nodes), bringing latency close to transfer-
+                                                                                                                                        dominated behavior. Without modifying application code, this
+ We inject Zipf-distributed [61] routing with skew exponent                                                                             yields up to 79× speedup (59.6× on average at 4 nodes).
+ from 0 (uniform) to 1.5 (top 10 out of 128 experts receive                                                                             Comparison with NCCL. Without Perseus, GPU-initiated
+ 82% of tokens), with expert capacity set to avoid token drops.                                                                         A LLT OA LL is on average 18.7× slower than NCCL (Fig-
+ Figure 12 shows Perseus maintains substantial speedup across                                                                           ure 13).9 Perseus makes it up to 11× faster than NCCL,
+ all skew levels on Qwen3-30B (2–8 nodes): at S=1K, speedup                                                                             restoring the latency advantage of fine-grained communi-
+ ranges from 2.7× to 2.0× at 8 nodes; at S=8K, speedup                                                                                  cation at small message sizes. The scaling behaviors con-
+ increases with skew (1.5× at uniform to 2.1× at Zipf 1.5),
+ consistent with Perseus’s per-byte cost advantage amplifying                                                                                          8 Mega-EP, Triton-distributed’s megakernel, only supports intra-node.
+
+ under larger transfers (Appendix A).                                                                                                                  9 4-node results limited to S=2K due to memory constraints.
+
+
+
+
+                                                                                                                                  11
+                                                                                      Vanilla           Perseus                                                   GPU-initiated communication. NVSHMEM [38], NCCL
+Normalized latency Normalized throughput
+
+
+                                                              Message size = 4KB                                          Message size = 1MB
+                                       1.0                                                        1.0
+                                                                                                                                                                  device APIs [15], NCCLX [47], and MSCCL++ [19] provide
+                                                                                                                                                                  building blocks for GPU-initiated communication. Transfer-
+                                       0.5                                                        0.5
+                                                                                                                                                                  Engine [27] and UCCL-EP [31] target portable inter-node
+                                       0.0                                                        0.0
+                                                1     2        4    8       16   32   64 96128            1       2        4    8       16   32   64 96128        communication across heterogeneous GPUs and NICs, avoid-
+                                                              Concurrent transfers                                        Concurrent transfers
+                                                                    Qwen3                                                      GPT-OSS
+                                                                                                                                                                  ing sender-side fence overhead through WriteImm-based
+                                           20                                                     20                                                              notification [30], but require a different interface from the
+                                           10                                                     10                                                              memory-based P UT- WITH -S IGNAL model megakernels rely
+                                                                                                                                                                  on (§8). Perseus instead preserves this interface and elimi-
+                                                1 2       4             8                   16            1 2         4             8                  16         nates fence-induced serialization within it, enabling drop-in
+                                                                    Nodes                                                       Nodes
+Figure 14: Scalability recovery with Perseus. Top: microbenchmark                                                                                                 adoption without application or interface changes.
+throughput at 8 nodes, revisiting Figure 5a. Bottom: end-to-end weak                                                                                              8   Discussion
+scaling normalized to 1-node baseline (S=1024), revisiting Figure 1.
+Table 2: TensorCore utilization at 4 nodes (S=1K), normal-                                                                                                        Why memory-based put+signal? Receiver CTAs detect data
+ized to each workload’s single-node execution (100% = single-                                                                                                     arrival by polling GPU memory with a single load instruc-
+node utilization).                                                                                                                                                tion; alternatives such as CQ polling [27, 31] add latency that
+                                                                                                                                                                  undermines fine-grained overlap at megakernel level.
+                                                                                            Vanilla                   Perseus
+                                                                                                                                                                  Multi-threaded proxy. Multiple proxy threads enable concur-
+                                                          GPT-OSS-120B                          75%           98% (+23%p)                                         rent submission but do not remove the ordering requirement.
+                                                          Qwen3-30B                             31%           95% (+64%p)                                         A single thread enforces this via FIFO drain; multiple threads
+                                                                                                                                                                  require cross-thread synchronization that reintroduces serial-
+trast: NCCL’s collective overhead grows with data volume,
+                                                                                                                                                                  ization. Even with one thread, multi-QP IBRC requires cross-
+while Perseus incurs near-zero fixed overhead, demonstrating
+                                                                                                                                                                  QP drains (§6.2). Perseus addresses ordering cost directly,
+that once serialization is removed, GPU-initiated communica-
+                                                                                                                                                                  regardless of thread or connection count.
+tion consistently outperforms bulk-synchronous collectives
+                                                                                                                                                                  Broader applicability. Perseus applies to any GPU-initiated
+in multi-node deployment.
+                                                                                                                                                                  P UT- WITH -S IGNAL over proxy-based transports; the bottle-
+6.6                                             Scalability recovery                                                                                              neck is architectural, not implementation-specific. We demon-
+We revisit the microbenchmark from Figure 5a with Perseus                                                                                                         strate this across two transports (Libfabric on Slingshot, IBRC
+applied (Figure 14 top). At 96 concurrent transfers with 4 KB                                                                                                     on InfiniBand), using only standard RDMA APIs. Decoupled
+messages, Perseus recovers throughput from 2% to 74% of the                                                                                                       signaling applies to any megakernel using per-transfer P UT-
+P UT-only baseline; at larger messages, Perseus matches the                                                                                                       WITH -S IGNAL . Our Triton-distributed case study achieves
+baseline. Figure 14 (bottom) shows Perseus reduces Qwen3’s                                                                                                        79× speedup without application changes (§6.5). Integration
+16-node weak scaling degradation from 19× to 3.5× and                                                                                                             with serving engines (e.g., vLLM [23], SGLang [57]) and
+achieves near-flat scaling on GPT-OSS. Perseus also restores                                                                                                      training frameworks (e.g., Megatron [52]) is future work.
+TensorCore utilization to 95–98% of single-node levels (Ta-                                                                                                       Prefill vs. decode. Our sweep on S spans both regimes: small
+ble 2), up from 31% under vanilla for Qwen3.                                                                                                                      S resembles decode (overhead-dominated), while large S re-
+                                                                                                                                                                  sembles prefill (transfer-dominated). Perseus improves both:
+7                                               Related Work                                                                                                      up to 10.3× at small S where α dominates, and 1.8× at large
+Systems for distributed MoE. Collective-based systems [16,                                                                                                        S where β reduction remains beneficial (Figure 9).
+20,22,26,29,44,46,52,60] optimize EP based on A LLT OA LL                                                                                                         GPU-direct transports. Perseus’s decoupled signaling with
+primitives. GPU-initiated EP libraries [2, 4, 13, 54, 56] replace                                                                                                 adaptation yields modest gains on IBGDA (up to 1.25×),
+collectives with GPU-initiated point-to-point communication                                                                                                       where proxy serialization is absent (Appendix B).
+for fine-grained overlap. Recent work optimizes kernels to fur-
+ther increase the overlap [7,18,21,40,41,43,55,59]. Perseus is
+                                                                                                                                                                  9   Conclusion
+complementary to these systems: it addresses transport-level                                                                                                      We present Perseus, a system that eliminates hidden serial-
+serialization that arises when GPU-initiated communication                                                                                                        ization in multi-node megakernel communication. By decou-
+traverses proxy-based RDMA, a bottleneck that existing sys-                                                                                                       pling signaling from data transfers and delegating ordering
+tems inherit from the underlying transport.                                                                                                                       to NIC hardware, Perseus achieves up to 10.3× speedup on
+Megakernels. FlashMoE [3], Spector et al. [48], MPK [9],                                                                                                          Libfabric and 2.47× on IBRC, matching GPU-direct perfor-
+and Triton-distributed [58] fuse LLM operators into persis-                                                                                                       mance without requiring GPU-direct hardware support. Our
+tent GPU kernels for low-latency inference, achieving strong                                                                                                      results demonstrate that the proxy-based transport architec-
+single-node performance but not addressing multi-node scal-                                                                                                       ture is not inherently inferior for fine-grained GPU-initiated
+ing. Perseus complements this work by characterizing and                                                                                                          communication in megakernels; the bottleneck was in the
+optimizing transport behavior at multi-node scale.                                                                                                                ordering mechanism, not the proxy itself. As megakernel de-
+
+
+                                                                                                                                                             12
+signs scale to larger deployments and new RDMA fabrics,             [12] Daniele De Sensi, Salvatore Di Girolamo, Kim H McMa-
+Perseus’s transport-level optimizations provide a foundation             hon, Duncan Roweth, and Torsten Hoefler. An in-depth
+for efficient multi-node GPU-initiated communication.                    analysis of the slingshot interconnect. In International
+                                                                         Conference for High Performance Computing, Network-
+References                                                               ing, Storage and Analysis (SC 20), pages 1–14, 2020.
+ [1] Sandhini Agarwal, Lama Ahmad, Jason Ai, Sam Altman,
+     Andy Applebaum, Edwin Arbus, Rahul K Arora, Yu Bai,            [13] Amos Goldman, Nimrod Boker, Maayan Sheraizin, Nim-
+     Bowen Baker, Haiming Bao, et al. gpt-oss-120b & gpt-                rod Admoni, Artem Polyakov, Subhadeep Bhattacharya,
+     oss-20b model card. arXiv preprint arXiv:2508.10925,                Fan Yu, Kai Sun, Georgios Theodorakis, Hsin-Chun
+     2025.                                                               Yin, et al. NCCL EP: Towards a Unified Expert Par-
+                                                                         allel Communication API for NCCL. arXiv preprint
+ [2] KVCache AI. Mooncake EP & Mooncake Back-
+                                                                         arXiv:2603.13606, 2026.
+     end. https://kvcache-ai.github.io/Mooncake/
+     python-api-reference/ep-backend.html.                          [14] Paul Grun, Sean Hefty, Sayantan Sur, David Goodell,
+ [3] Osayamen Jonathan Aimuyo, Byungsoo Oh, and Rachee                   Robert D Russell, Howard Pritchard, and Jeffrey M
+     Singh. FlashMoE: Fast Distributed MoE in a Single Ker-              Squyres. A brief introduction to the openfabrics
+     nel. In The Thirty-ninth Annual Conference on Neural                interfaces-a new network api for maximizing high per-
+     Information Processing Systems (NeurIPS), 2025.                     formance application efficiency. In 2015 IEEE 23rd
+                                                                         Annual Symposium on High-Performance Interconnects
+ [4] AMD. ROCm DeepEP. https://github.com/ROCm/                          (HOTI 15), pages 34–39, 2015.
+     DeepEP.
+ [5] AMD. ROCm OpenSHMEM (rocSHMEM). https:                         [15] Khaled Hamidouche, John Bachan, Pak Markthub, Peter-
+     //github.com/ROCm/rocm-systems.                                     Jan Gootzen, Elena Agostini, Sylvain Jeaugey, Aamir
+                                                                         Shafi, Georgios Theodorakis, and Manjunath Gorentla
+ [6] AWS. Elastic Fabric Adapter. https://aws.amazon.                    Venkata. GPU-Initiated Networking for NCCL. arXiv
+     com/hpc/efa/.                                                       preprint arXiv:2511.15076, 2025.
+ [7] Li-Wen Chang, Wenlei Bao, Qi Hou, Chengquan
+                                                                    [16] Jiaao He, Jidong Zhai, Tiago Antunes, Haojie Wang,
+     Jiang, Ningxin Zheng, Yinmin Zhong, Xuanrun Zhang,
+                                                                         Fuwen Luo, Shangfeng Shi, and Qin Li. Fastermoe:
+     Zuquan Song, Chengji Yao, Ziheng Jiang, et al. Flux:
+                                                                         modeling and optimizing training of large-scale dy-
+     Fast software-based communication overlap on gpus
+                                                                         namic pre-trained models. In Proceedings of the 27th
+     through kernel fusion. arXiv preprint arXiv:2406.06858,
+                                                                         ACM SIGPLAN Symposium on Principles and Practice
+     2024.
+                                                                         of Parallel Programming (PPoPP 22), pages 120–134,
+ [8] Barbara Chapman, Tony Curtis, Swaroop Pophale,                      2022.
+     Stephen Poole, Jeff Kuehn, Chuck Koelbel, and Lau-
+     ren Smith. Introducing openshmem: Shmem for the                [17] Roger W Hockney. The communication challenge for
+     pgas community. In Proceedings of the fourth confer-                MPP: Intel Paragon and Meiko CS-2. Parallel comput-
+     ence on partitioned global address space programming                ing, 20(3):389–398, 1994.
+     model, pages 1–3, 2010.
+                                                                    [18] Ke Hong, Xiuhong Li, Minxu Liu, Qiuli Mao, Tianqi
+ [9] Xinhao Cheng, Zhihao Zhang, Yu Zhou, Jianan Ji,                     Wu, Zixiao Huang, Lufang Chen, Zhong Wang, Yi-
+     Jinchen Jiang, Zepeng Zhao, Ziruo Xiao, Zihao Ye,                   chong Zhang, Zhenhua Zhu, Guohao Dai, and Yu Wang.
+     Yingyi Huang, Ruihang Lai, et al. Mirage Persistent                 Flashoverlap: A lightweight design for efficiently over-
+     Kernel: A Compiler and Runtime for Mega-Kernelizing                 lapping communication and computation. In Proceed-
+     Tensor Programs. arXiv preprint arXiv:2512.22219,                   ings of the Twenty-First European Conference on Com-
+     2025.                                                               puter Systems (EuroSys ’26), 2026.
+[10] NVIDIA Corporation. NVIDIA Collective Communica-
+                                                                    [19] Changho Hwang, Peng Cheng, Roshan Dathathri, Ab-
+     tions Library (NCCL). https://developer.nvidia.
+                                                                         hinav Jangda, Saeed Maleki, Madan Musuvathi, Olli
+     com/nccl.
+                                                                         Saarikivi, Aashaka Shah, Ziyue Yang, Binyang Li, et al.
+[11] Tri Dao, Dan Fu, Stefano Ermon, Atri Rudra, and                     Msccl++: Rethinking gpu communication abstractions
+     Christopher Ré. Flashattention: Fast and memory-                    for ai inference. In Proceedings of the 31st ACM Inter-
+     efficient exact attention with io-awareness. Advances               national Conference on Architectural Support for Pro-
+     in neural information processing systems (NeurIPS 22),              gramming Languages and Operating Systems (ASPLOS
+     35:16344–16359, 2022.                                               26), Volume 2, pages 1201–1215, 2026.
+
+
+                                                               13
+[20] Changho Hwang, Wei Cui, Yifan Xiong, Ziyue Yang,               [30] Linux manual. ibv_wr_rdma_write_imm (IBV_WR
+     Ze Liu, Han Hu, Zilong Wang, Rafael Salas, Jithin Jose,             API). https://man7.org/linux/man-pages/man3/
+     Prabhat Ram, et al. Tutel: Adaptive mixture-of-experts              ibv_wr_rdma_write_imm.3.html.
+     at scale. Proceedings of Machine Learning and Systems
+                                                                    [31] Ziming Mao, Yihan Zhang, Chihan Cui, Zhen Huang,
+     (MLSys 23), 5:269–287, 2023.
+                                                                         Kaichao You, Zhongjie Chen, Zhiying Xu, Zhenyu
+[21] Chenyu Jiang, Ye Tian, Zhen Jia, Shuai Zheng, Chuan                 Gu, Scott Shenker, Costin Raiciu, et al. UCCL-EP:
+     Wu, and Yida Wang. Lancet: Accelerating mixture-                    Portable Expert-Parallel Communication. arXiv preprint
+     of-experts training via whole graph computation-                    arXiv:2512.19849, 2025.
+     communication overlapping. Proceedings of Machine
+                                                                    [32] Pak Markthub, Jim Dinan, Sreeram Potluri,
+     Learning and Systems (MLSys 24), 6:74–86, 2024.
+                                                                         and Seth Howell.         Improving Network Perfor-
+[22] Chao Jin, Ziheng Jiang, Zhihao Bai, Zheng Zhong, Jun-               mance of HPC Systems Using NVIDIA Mag-
+     cai Liu, Xiang Li, Ningxin Zheng, Xi Wang, Cong                     num IO NVSHMEM and GPUDirect Async.
+     Xie, Qi Huang, et al. Megascale-moe: Large-scale                    https://developer.nvidia.com/blog/improving-network-
+     communication-efficient training of mixture-of-experts              performance-of-hpc-systems-using-nvidia-magnum-io-
+     models in production. arXiv preprint arXiv:2505.11432,              nvshmem-and-gpudirect-async/, 2022.
+     2025.
+                                                                    [33] Meta. Hugging Face model card: Llama-4-Scout-
+[23] Woosuk Kwon, Zhuohan Li, Siyuan Zhuang, Ying                        17B-16E. https://huggingface.co/meta-llama/
+     Sheng, Lianmin Zheng, Cody Hao Yu, Joseph Gonzalez,                 Llama-4-Scout-17B-16E, 2025.
+     Hao Zhang, and Ion Stoica. Efficient memory man-               [34] National Energy Research Scientific Computing Cen-
+     agement for large language model serving with page-                 ter. Perlmutter. https://docs.nersc.gov/systems/
+     dattention. In Proceedings of the 29th Symposium on                 perlmutter/architecture/.
+     Operating Systems Principles (SOSP 23), pages 611–
+     626, 2023.                                                     [35] NVIDIA. ConnectX NICs. https://www.nvidia.
+                                                                         com/en-us/networking/ethernet-adapters/.
+[24] Dmitry Lepikhin, HyoukJoong Lee, Yuanzhong Xu, De-
+     hao Chen, Orhan Firat, Yanping Huang, Maxim Krikun,            [36] NVIDIA. GPUDirect RDMA. https://docs.nvidia.
+     Noam Shazeer, and Zhifeng Chen. GShard: Scaling gi-                 com/cuda/gpudirect-rdma/, 2024.
+     ant models with conditional computation and automatic          [37] NVIDIA. Scaling Large MoE Models with Wide
+     sharding. In International Conference on Learning Rep-              Expert Parallelism on NVL72 Rack Scale Systems.
+     resentations (ICLR), 2021.                                          https://developer.nvidia.com/blog/scaling-large-moe-
+[25] Ang Li, Shuaiwen Leon Song, Jieyang Chen, Jiajia Li,                models-with-wide-expert-parallelism-on-nvl72-rack-
+     Xu Liu, Nathan R Tallent, and Kevin J Barker. Eval-                 scale-systems/, 2025.
+     uating modern gpu interconnect: Pcie, nvlink, nv-sli,          [38] NVIDIA Corporation. NVIDIA OpenSHMEM Li-
+     nvswitch and gpudirect. IEEE Transactions on Parallel               brary (NVSHMEM). https://github.com/NVIDIA/
+     and Distributed Systems, 31(1):94–110, 2019.                        nvshmem.
+[26] Jiamin Li, Yimin Jiang, Yibo Zhu, Cong Wang, and               [39] Adam Paszke, Sam Gross, Francisco Massa, Adam
+     Hong Xu. Accelerating distributed {MoE} training and                Lerer, James Bradbury, Gregory Chanan, Trevor Killeen,
+     inference with lina. In 2023 USENIX Annual Technical                Zeming Lin, Natalia Gimelshein, Luca Antiga, Al-
+     Conference (USENIX ATC 23), pages 945–959, 2023.                    ban Desmaison, Andreas Köpf, Edward Yang, Zachary
+[27] Nandor Licker, Kevin Hu, Vladimir Zaytsev, and Lequn                DeVito, Martin Raison, Alykhan Tejani, Sasank Chil-
+     Chen. RDMA Point-to-Point Communication for LLM                     amkurthy, Benoit Steiner, Lu Fang, Junjie Bai, and
+     Systems. arXiv preprint arXiv:2510.27656, 2025.                     Soumith Chintala. PyTorch: An imperative style, high-
+                                                                         performance deep learning library. In Advances in Neu-
+[28] Aixin Liu, Bei Feng, Bing Xue, Bingxuan Wang, Bochao                ral Information Processing Systems 32, 2019.
+     Wu, Chengda Lu, Chenggang Zhao, Chengqi Deng,
+     Chenyu Zhang, Chong Ruan, et al. DeepSeek-V3 tech-             [40] Suchita Pati, Shaizeen Aga, Mahzabeen Islam, Nuwan
+     nical report. arXiv preprint arXiv:2412.19437, 2024.                Jayasena, and Matthew D Sinclair. T3: Transparent
+                                                                         tracking & triggering for fine-grained overlap of com-
+[29] Juncai Liu, Jessie Hui Wang, and Yimin Jiang. Janus:                pute & collectives. In Proceedings of the 29th ACM
+     A unified distributed training framework for sparse                 International Conference on Architectural Support for
+     mixture-of-experts models. In Proceedings of the ACM                Programming Languages and Operating Systems, Vol-
+     SIGCOMM 2023 Conference, pages 486–498, 2023.                       ume 2, pages 1146–1164, 2024.
+
+
+                                                               14
+[41] Kishore Punniyamurthy, Khaled Hamidouche, and Brad-                    Ismayil Ismayilov. The landscape of gpu-centric com-
+     ford M Beckmann. Optimizing distributed ml communi-                    munication. arXiv preprint arXiv:2409.09874, 2024.
+     cation with fused computation-collective operations. In
+     International Conference for High Performance Com-                [51] Ashish Vaswani, Noam Shazeer, Niki Parmar, Jakob
+     puting, Networking, Storage and Analysis (SC 24), pages                Uszkoreit, Llion Jones, Aidan N Gomez, Łukasz Kaiser,
+     1–17, 2024.                                                            and Illia Polosukhin. Attention is all you need. Advances
+                                                                            in neural information processing systems, 30, 2017.
+[42] PyTorch.        PyTorch Symmetric Memory.
+     https://docs.pytorch.org/docs/stable/                             [52] Zijie Yan, Hongxiao Bai, Xin Yao, Dennis Liu, Tong Liu,
+     symmetric_memory.html.                                                 Hongbin Liu, Pingtian Li, Evan Wu, Shiqing Fan, Li Tao,
+                                                                            et al. Scalable training of mixture-of-experts models
+[43] Le Qin, Junwei Cui, Weilin Cai, and Jiayi Huang.                       with megatron core. arXiv preprint arXiv:2603.07685,
+     Chimera: Communication fusion for hybrid parallelism                   2026.
+     in large language models. In Proceedings of the 52nd
+     Annual International Symposium on Computer Architec-              [53] An Yang, Anfeng Li, Baosong Yang, Beichen Zhang,
+     ture (ISCA 25), pages 498–513, 2025.                                   Binyuan Hui, Bo Zheng, Bowen Yu, Chang Gao, Chen-
+                                                                            gen Huang, Chenxu Lv, et al. Qwen3 technical report.
+[44] Samyam Rajbhandari, Conglong Li, Zhewei Yao, Min-                      arXiv preprint arXiv:2505.09388, 2025.
+     jia Zhang, Reza Yazdani Aminabadi, Ammar Ahmad
+     Awan, Jeff Rasley, and Yuxiong He. DeepSpeed-MoE:                 [54] Fan Yu, Tong Liu, and Kai Sun. Optimizing Communica-
+     Advancing mixture-of-experts inference and training to                 tion for Mixture-of-Experts Training with Hybrid Expert
+     power next-generation AI scale. In International Confer-               Parallel. https://developer.nvidia.com/blog/optimizing-
+     ence on Machine Learning (ICML), pages 18332–18346,                    communication-for-mixture-of-experts-training-with-
+     2022.                                                                  hybrid-expert-parallel/, 2026.
+
+[45] Noam Shazeer, Azalia Mirhoseini, Krzysztof Maziarz,               [55] Shulai Zhang, Ningxin Zheng, Haibin Lin, Ziheng Jiang,
+     Andy Davis, Quoc Le, Geoffrey Hinton, and Jeff                         Wenlei Bao, Chengquan Jiang, Qi Hou, Weihao Cui,
+     Dean.     Outrageously large neural networks: The                      Size Zheng, Li-Wen Chang, et al. Comet: Fine-grained
+     sparsely-gated mixture-of-experts layer. arXiv preprint                computation-communication overlapping for mixture-
+     arXiv:1701.06538, 2017.                                                of-experts. Proceedings of Machine Learning and Sys-
+                                                                            tems (MLSys 25), 7, 2025.
+[46] Shaohuai Shi, Xinglin Pan, Qiang Wang, Chengjian Liu,
+     Xiaozhe Ren, Zhongzhe Hu, Yu Yang, Bo Li, and Xi-                 [56] Chenggang Zhao, Shangyan Zhou, Liyue Zhang,
+     aowen Chu. Schemoe: An extensible mixture-of-experts                   Chengqi Deng, Zhean Xu, Yuxuan Liu, Kuai Yu, Ji-
+     distributed training system with tasks scheduling. In                  ashi Li, and Liang Zhao. DeepEP: an efficient expert-
+     Proceedings of the Nineteenth European Conference on                   parallel communication library. https://github.
+     Computer Systems (EuroSys 24), pages 236–249, 2024.                    com/deepseek-ai/DeepEP, 2025.
+
+[47] Min Si, Pavan Balaji, Yongzhou Chen, Ching-Hsiang                 [57] Lianmin Zheng, Liangsheng Yin, Zhiqiang Xie, Chuyue
+     Chu, Adi Gangidi, Saif Hasan, Subodh Iyengar, Dan                      Sun, Jeff Huang, Cody H Yu, Shiyi Cao, Christos
+     Johnson, Bingzhe Liu, Regina Ren, et al. Collec-                       Kozyrakis, Ion Stoica, Joseph E Gonzalez, et al. Sglang:
+     tive communication for 100k+ GPUs. arXiv preprint                      Efficient execution of structured language model pro-
+     arXiv:2510.20171, 2025.                                                grams. Advances in Neural Information Processing
+                                                                            Systems (NeurIPS 24), 37:62557–62583, 2024.
+[48] Benjamin Spector, Jordan Juravsky, Stuart Sul, Owen
+     Dugan, Dylan Lim, Dan Fu, Simran Arora, and Chris                 [58] Size Zheng, Wenlei Bao, Qi Hou, Xuegui Zheng, Jin
+     Ré. Designing a Low-Latency Megakernel for Llama-                      Fang, Chenhui Huang, Tianqi Li, Haojie Duanmu, Renze
+     1B. https://hazyresearch.stanford.edu/blog/                            Chen, Ruifan Xu, et al. Triton-distributed: Programming
+     2025-05-27-no-bubbles, 2025.                                           overlapping kernels on distributed ai systems with the
+                                                                            triton compiler. arXiv preprint arXiv:2504.19442, 2025.
+[49] Stuart H Sul, Simran Arora, Benjamin F Spector, and
+     Christopher Ré. ParallelKittens: Systematic and Prac-             [59] Size Zheng, Jin Fang, Xuegui Zheng, Qi Hou, Wenlei
+     tical Simplification of Multi-GPU AI Kernels. arXiv                    Bao, Ningxin Zheng, Ziheng Jiang, Dongyang Wang,
+     preprint arXiv:2511.13940, 2025.                                       Jianxi Ye, Haibin Lin, et al. Tilelink: Generating effi-
+                                                                            cient compute-communication overlapping kernels us-
+[50] Didem Unat, Ilyas Turimbetov, Mohammed Kefah Taha                      ing tile-centric primitives. Proceedings of Machine
+     Issa, Doğan Sağbili, Flavio Vella, Daniele De Sensi, and             Learning and Systems (MLSys 25), 7, 2025.
+
+
+                                                                  15
+[60] Ruidong Zhu, Ziheng Jiang, Chao Jin, Peng Wu, Ce-                            Explaining speedup trends across sequence lengths. The
+     sar A Stuardo, Dongyang Wang, Xinlei Zhang, Huaping                          α-β decomposition explains the different speedup trends ob-
+     Zhou, Haoran Wei, Yang Cheng, et al. Megascale-infer:                        served across transports. The speedup of Perseus over vanilla
+                                                                                                              v ·M
+     Efficient mixture-of-experts model serving with disag-                       can be expressed as: ααv +β      where subscripts v and b de-
+                                                                                                          b +βb ·M
+     gregated expert parallelism. In Proceedings of the ACM                       note vanilla and Perseus respectively. On Libfabric, where
+     SIGCOMM 2025 Conference, pages 592–608, 2025.                                αv ≫ αb and the β gap is moderate, speedup is highest at
+                                                                                  small S (small M) where α dominates, and decreases at larger
+[61] George Kingsley Zipf. Human behavior and the prin-
+                                                                                  S as β · M dominates both numerator and denominator. On
+     ciple of least effort: An introduction to human ecology.
+                                                                                  IBRC, where αv ≈ αb but βv ≫ βb , speedup grows with S: at
+     Ravenio books, 2016.
+                                                                                  small M the similar α values yield modest speedup, while at
+                                                                                  large M the β gap widens the advantage, peaking at S=64K
+Appendix                                                                          (2.47× for Qwen3, 1.70× for GPT-OSS).
+A     α-β analysis: latency decomposition                                         B    Optimizing GPU-direct transports
+                           Vanilla             Perseus                            While we focus on proxy-based transports, we briefly exam-
+              Overhead (ms)           40
+                                                Transfer Cost (ms/MB)
+ 20                                                                               ine IBGDA, which avoids proxy serialization via NIC-level
+                                      20
+                                                                                  in-QP ordering. With RC QPs (one per peer), Perseus’s de-
+  0                                                                               coupled signaling applies directly: P UT and S IGNAL WQEs
+                             (a) Qwen3-30B                                        are issued to the same QP, and in-QP ordering ensures correct-
+ 40
+                                      30                                          ness without F ENCEs. Decoupling changes the submission
+ 20                                   20                                          pattern: pipelining PUTs before S IGNALs, allowing the NIC
+      2   4        8             16        2    4       8               16        to process transfers without interleaved ordering points. Addi-
+                   Nodes                                Nodes
+                           (b) GPT-OSS-120B                                       tionally, we enable warp-parallel signaling within each group,
+Figure 15: Latency decomposition into overhead (α) and transfer                   where multiple warps issue signals concurrently. This opti-
+cost (β) on Libfabric. Left: vanilla α grows with node count; Perseus             mization is specific to GPU-direct transports, as proxy-based
+stays flat. Right: Perseus also reduces β by 25–38%.                              transports serialize all signals through a single proxy thread.
+Computing α-β cost. To better understand where our per-                           In preliminary evaluation (2 nodes, 16 H100 GPUs), this
+formance gains come from, we decompose communication                              yields up to 1.25× speedup on Qwen3 (1.06× mean). While
+latency using the α-β model [17]. The cost to send a message                      modest, these gains are notable on a transport that already
+of size M is: T = α + β × M, where α captures fixed overhead                      avoids proxy serialization. Further analysis and large-scale
+independent of message size and β is the per-byte transfer cost.                  evaluation are future work.
+We compute α and β of both vanilla and Perseus across node
+configurations by fitting linear regression using our sweep
+results on multiple S values (R2 > 0.99 for all configurations).
+We compute M = EC × H × 2 bytes where EC = S × k/E. In
+our setup, M = S × 256 bytes for Qwen3 and M = S × 180
+bytes for GPT-OSS.
+Latency decomposition. Our α-β decomposition demon-
+strates Perseus reduces both fixed overhead (α) and per-byte
+transfer cost (β), with different transports exhibiting differ-
+ent reduction profiles. On Libfabric, α reduction dominates:
+vanilla’s α grows with node count due to increasing fence
+overhead, while Perseus’s α remains nearly flat (Figure 15).
+For Qwen3, Perseus reduces α by up to 90% (22.28 ms →
+2.21 ms at 16 nodes). For GPT-OSS, the reduction is up to 79%
+(40.3 ms → 8.37 ms at 16 nodes). On IBRC, α is inherently
+small (1–5 ms) because hardware completion queue polling
+is lightweight compared to Libfabric’s software counter drain.
+Instead, the multi-QP drain cost inflates β: Perseus reduces
+β by up to 60% on Qwen3 and 44% on GPT-OSS, closely
+matching or even outperforming IBGDA’s β across all config-
+urations. Eliminating proxy drains allows the NIC to pipeline
+transfers without waiting for prior completions, reducing per-
+transfer cost that scales with message size.
+
+
+                                                                             16
+

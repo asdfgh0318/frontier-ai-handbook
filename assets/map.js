@@ -1,7 +1,10 @@
 /* Frontier AI Handbook: map.js
  * The knowledge map on index.html. Reads every node registered through
  * HANDBOOK.register() and draws them as a layered graph: one lane per track,
- * one column per prerequisite depth.
+ * one column per prerequisite depth. Each box shows what is known about the
+ * reader's memory of that concept (HANDBOOK.status / HANDBOOK.memory in core.js):
+ * evidence from spaced recall is drawn solid, a self-declared "I already know
+ * this" is drawn dashed.
  */
 (function () {
   'use strict';
@@ -152,6 +155,11 @@
     paint();
   }
 
+  // the short mark at the right edge of a box and in lists
+  function mark(st, mem) {
+    return st === 'recalled' ? mem.level + '/5' : st === 'read' ? '0/5' : st === 'known' ? '(✓)' : st === 'started' ? '…' : st === 'next' ? '●' : '';
+  }
+
   // update classes and labels without touching the layout
   function paint() {
     var q = state.q.trim().toLowerCase();
@@ -163,8 +171,10 @@
       var g = dom.nodeEls[n.id]; if (!g) return;
       var st = H.status(n.id);
       g.setAttribute('data-status', st);
-      g.setAttribute('aria-label', n.title + ' (' + (st === 'next' ? 'ready to learn' : st) + ')');
-      g.querySelector('.mnode-mark').textContent = st === 'learned' ? '✓' : st === 'next' ? '●' : '';
+      var mem = H.memory(n.id);
+      g.setAttribute('aria-label', n.title + ' (' + H.statusText(n.id) + (mem.due ? ', review due' : '') + ')');
+      g.querySelector('.mnode-mark').textContent = mark(st, mem);
+      g.classList.toggle('is-due', mem.due > 0);
       var match = !q || (n.title + ' ' + n.id + ' ' + n.summary).toLowerCase().indexOf(q) >= 0;
       if (q && match) hits++;
       var dim = !match || (state.onlyNext && st !== 'next') ||
@@ -288,7 +298,7 @@
       if (hit) select(hit.id, true);
     });
     dom.count = el('span.map-count', { 'aria-live': 'polite' });
-    dom.next = el('button.chip.chip-toggle', { type: 'button', 'aria-pressed': 'false', title: 'Dim everything except the concepts whose prerequisites you have all learned' }, '● What can I learn next');
+    dom.next = el('button.chip.chip-toggle', { type: 'button', 'aria-pressed': 'false', title: 'Dim everything except the concepts you have not started whose prerequisites you have read' }, '● What can I learn next');
     dom.next.addEventListener('click', function () {
       state.onlyNext = !state.onlyNext; dom.next.setAttribute('aria-pressed', String(state.onlyNext)); paint();
     });
@@ -316,15 +326,18 @@
       el('div.map-toolbar-row', dom.search, dom.count, dom.next, dom.viewBtn),
       el('div.map-toolbar-row', dom.chips,
         el('span.map-legend', { 'aria-label': 'Legend' },
-          el('span.legend-item', { 'data-status': 'learned' }, '✓ learned'),
+          el('span.legend-item', { 'data-status': 'recalled', title: 'Every prompt of the concept recalled after a gap. The number is the memory level: it rises with each successful review and falls with a miss.' }, '2/5 recalled after a gap'),
+          el('span.legend-item', { 'data-status': 'read', title: 'Every prompt answered once in the text; the first review is still to come.' }, '0/5 read'),
+          el('span.legend-item', { 'data-status': 'known', title: 'You ticked "I already know this". Nothing has been tested.' }, '(✓) said known'),
           el('span.legend-item', { 'data-status': 'next' }, '● ready'),
-          el('span.legend-item', { 'data-status': 'locked' }, 'needs prerequisites')))
+          el('span.legend-item', { 'data-status': 'due' }, 'review due')))
     ));
   }
   function paintChips() {
     H.TRACKS.forEach(function (t) {
       var p = H.progress(t.id), chip = dom.chipEls[t.id];
       chip.querySelector('.chip-count').textContent = p.done + '/' + p.total;
+      chip.title = 'Show or hide ' + t.title + ': ' + p.done + ' of ' + p.total + ' concepts recalled after a gap';
       chip.setAttribute('aria-pressed', String(!state.hidden[t.id]));
       chip.disabled = p.total === 0;
     });
@@ -334,7 +347,7 @@
   function nodeButton(id) {
     var n = byId[id];
     if (!n) return el('span.node.node-unknown', { title: 'Not on the map yet' }, id);
-    var b = el('button.node', { type: 'button', 'data-track': n.track, 'data-status': H.status(id), title: n.summary }, n.title);
+    var b = el('button.node' + (H.memory(id).due ? '.is-due' : ''), { type: 'button', 'data-track': n.track, 'data-status': H.status(id), title: H.statusText(id) + '. ' + n.summary }, n.title);
     b.addEventListener('click', function () { select(id, true); });
     return b;
   }
@@ -353,16 +366,22 @@
       var ready = nodes.filter(function (x) { return H.status(x.id) === 'next'; });
       panel.appendChild(el('div.panel-empty',
         el('h2', 'Pick a concept'),
-        el('p', 'Every box is one concept. An arrow runs from a prerequisite to the concept that needs it. Drag to pan, scroll or pinch to zoom, click a box for its summary, chapter, videos and repositories.'),
+        el('p', 'Every box is one concept. An arrow runs from a prerequisite to the concept that needs it. Drag to pan, scroll or pinch to zoom, tap a box for its summary, chapter, videos and repositories.'),
+        el('p', 'A box fills in when you have recalled the concept after a gap of days, not when you have read about it. The number is its memory level.'),
         p.total ? el('p', ready.length + (ready.length === 1 ? ' concept is' : ' concepts are') + ' ready for you now:') : el('p.panel-warn', 'No concepts are registered yet. Each track adds its own in data/map-<track>.js.'),
         el('div.node-row', ready.slice(0, 12).map(function (x) { return nodeButton(x.id); }))
       ));
       return;
     }
-    var st = H.status(n.id), track = H.track(n.track);
+    var st = H.status(n.id), track = H.track(n.track), mem = H.memory(n.id);
     var missing = n.prereqs.filter(function (p) { return !byId[p]; });
-    var toggle = el('button.btn' + (st === 'learned' ? '' : '.btn-primary'), { type: 'button' }, st === 'learned' ? '✓ Learned (undo)' : 'Mark as learned');
-    toggle.addEventListener('click', function () { H.learned.toggle(n.id); });
+    var known = el('input', { type: 'checkbox', id: 'panel-known' });
+    known.checked = mem.known;
+    known.addEventListener('change', function () { H.learned.set(n.id, known.checked); });
+    var facts = [];
+    if (mem.total) facts.push(mem.met + ' of ' + mem.total + (mem.total === 1 ? ' prompt' : ' prompts') + ' answered');
+    if (mem.due) facts.push(mem.due + ' due for review now');
+    else if (mem.nextDue != null) facts.push('next review ' + (mem.nextDue - H.srs.today() === 1 ? 'tomorrow' : 'in ' + (mem.nextDue - H.srs.today()) + ' days'));
     var close = el('button.icon-btn.panel-close', { type: 'button', 'aria-label': 'Close' }, '×');
     close.addEventListener('click', function () { select(null); });
     panel.setAttribute('data-track', n.track);
@@ -370,9 +389,13 @@
       close,
       el('p.eyebrow', track.title),
       el('h2', n.title),
-      el('p.panel-status', { 'data-status': st }, st === 'learned' ? '✓ Learned' : st === 'next' ? '● Ready: every prerequisite is learned' : 'Needs prerequisites first'),
+      el('p.panel-status', { 'data-status': st }, st === 'next' ? '● Ready: every prerequisite has been read' : st === 'locked' ? 'Needs prerequisites first (a recommendation, not a lock)' : H.statusText(n.id)),
+      facts.length ? el('p.panel-note', facts.join(' · ')) : null,
       n.summary ? el('p.panel-summary', n.summary) : null,
-      el('div.panel-actions', toggle, n.chapter ? el('a.btn', { href: H.url(n.chapter) }, 'Read the chapter →') : el('span.panel-note', 'No chapter yet')),
+      el('div.panel-actions',
+        n.chapter ? el('a.btn.btn-primary', { href: H.url(n.chapter) }, 'Read the chapter →') : el('span.panel-note', 'No chapter yet'),
+        mem.met ? el('a.btn', { href: H.reviewUrl([n.id]) }, 'Review it') : null),
+      el('label.known-box', { 'for': 'panel-known', title: 'Only for something you knew before you came here. It is drawn dashed on the map because nothing has tested it.' }, known, ' I already know this'),
       n.prereqs.length ? [el('h3', 'Prerequisites'), el('div.node-row', n.prereqs.map(nodeButton))] : [el('h3', 'Prerequisites'), el('p.panel-note', 'None. You can start here.')],
       missing.length ? el('p.panel-warn', 'Not on the map yet: ' + missing.join(', ')) : null,
       dependents[n.id].length ? [el('h3', 'Unlocks'), el('div.node-row', dependents[n.id].map(nodeButton))] : null,
@@ -397,14 +420,12 @@
       host.appendChild(el('section.list-track', { 'data-track': t.id },
         el('h3', t.title),
         el('ul', mine.map(function (n) {
-          var st = H.status(n.id);
-          var cb = el('input', { type: 'checkbox', 'aria-label': 'Learned: ' + n.title });
-          cb.checked = st === 'learned';
-          cb.addEventListener('change', function () { H.learned.set(n.id, cb.checked); });
+          var st = H.status(n.id), mem = H.memory(n.id);
           var name = el('button.list-name', { type: 'button' }, n.title);
           name.addEventListener('click', function () { select(n.id); });
-          return el('li', { 'data-status': st, 'class': n.id === state.sel ? 'is-selected' : null }, cb, name,
-            el('span.list-status', st === 'next' ? '● ready' : st === 'learned' ? '' : 'needs ' + n.prereqs.filter(function (p) { return byId[p] && !H.learned.has(p); }).length),
+          return el('li', { 'data-status': st, 'class': n.id === state.sel ? 'is-selected' : null },
+            el('span.mem', { 'data-status': st, title: H.statusText(n.id) }, mark(st, mem) || '·'), name,
+            el('span.list-status', mem.due ? 'review due' : st === 'next' ? 'ready' : st === 'locked' ? 'needs ' + n.prereqs.filter(function (p) { return byId[p] && !H.satisfied(p); }).length : st === 'known' ? 'said known' : st),
             n.chapter ? el('a.list-link', { href: H.url(n.chapter) }, 'chapter') : null);
         }))
       ));
@@ -422,7 +443,8 @@
     if (!dom.overall) return;
     var p = H.progress();
     dom.overall.textContent = '';
-    dom.overall.appendChild(el('span.overall-text', p.total ? p.done + ' of ' + p.total + ' concepts learned' : 'No concepts registered yet'));
+    dom.overall.appendChild(el('span.overall-text', p.total ? p.done + ' of ' + p.total + ' concepts recalled after a gap' +
+      (p.read ? ' · ' + p.read + ' read, first review pending' : '') + (p.known ? ' · ' + p.known + ' said known' : '') : 'No concepts registered yet'));
     dom.overall.appendChild(bar(p));
   }
   function paintTracks() {
@@ -434,12 +456,12 @@
         el('p.eyebrow', 'Track ' + (i + 1)),
         el('h3', t.title),
         el('p.track-blurb', t.blurb),
-        el('div.track-progress', bar(p, t.id), el('span', p.done + '/' + p.total)),
+        el('div.track-progress', { title: p.done + ' of ' + p.total + ' concepts recalled after a gap' }, bar(p, t.id), el('span', p.done + '/' + p.total)),
         chs.length ? el('ol.track-chapters', chs.map(function (c) {
-          var ns = H.chapterNodes(c.path), done = ns.filter(function (n) { return H.learned.has(n.id); }).length;
-          return el('li', { 'data-done': ns.length && done === ns.length ? 'yes' : null },
+          var cs = H.chapterState(c.path);
+          return el('li', { 'data-done': cs.done ? 'yes' : null },
             el('a', { href: H.url(c.path) }, c.title),
-            ns.length ? el('span.track-ch-count', done + '/' + ns.length) : null);
+            cs.total ? el('span.track-ch-count', { title: cs.met + ' of ' + cs.total + ' review prompts answered' }, cs.met + '/' + cs.total) : null);
         })) : el('p.panel-note', 'No chapters yet.')
       ));
     });
@@ -453,7 +475,6 @@
       demoData(Math.min(600, +demo[1] || 150));
       host.parentNode.insertBefore(el('p.demo-banner', 'Demo data: these ' + H.nodeList.length + ' nodes are synthetic, generated to test the layout. Open index.html without ?demo to see the real map.'), host);
     }
-    H.topbar({});
     dom.app = host; host.setAttribute('data-view', 'graph');
     dom.overall = document.getElementById('overall');
     dom.tracks = document.getElementById('tracks');
@@ -469,10 +490,6 @@
       el('button.icon-btn', { type: 'button', 'aria-label': 'Fit the whole map', title: 'Fit the whole map', onclick: function () { fit(true); } }, '⤢'));
     var stage = el('div.map-stage', dom.svg, zoom, dom.list);
     host.appendChild(el('div.map-body', stage, dom.panel));
-    var reset = document.getElementById('reset-progress');
-    if (reset) reset.addEventListener('click', function () {
-      if (H.learned.all().length && window.confirm('Forget everything marked as learned on this device?')) H.learned.clear();
-    });
     layout(); render(); fit(); bindPanZoom();
     if (window.ResizeObserver) {
       var lastW = stage.clientWidth;

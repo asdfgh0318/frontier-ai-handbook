@@ -1,0 +1,195 @@
+
+The harness: common architecture | Tufa Labs ARC Prize 2026
+ Tufa Labs ARC Prize 2026
+ The harness: common architecture
+Supplementary material for our ARC2 writeup and ARC3 writeup. This material was written by AI agents and human reviewed. An overview lists all our supplementary material.
+Four pages together specify our harnesses in enough detail to rebuild them:
+ this page: the software layers both submissions share, and the patterns both agents follow;
+ the ARC2 harness (the duck);
+ the ARC3 harness (the seal);
+ framediff, the seal’s frame-description component.
+Everything below the agent’s request to the engine (checkpoints, quantization, scheduling, caching) is in Throughput and serving and is not repeated here. The system prompts are shown in full on the ARC2 and ARC3 example traces.
+The code is in arc-prize-2026, and our vLLM fork in arc-prize-2026-vllm. The layers below live in these directories:
+ Layer | 
+ ARC2 | 
+ ARC3 | 
+ TAAF | 
+ arc2/packages/taaf | 
+ tufa-arc-agi-framework | 
+ platypus | 
+ arc2/packages/platypus | 
+ arc3/packages/platypus | 
+ Agent | 
+ arc2/packages/duck | 
+ arc3/packages/seal | 
+ ullm | 
+ arc3/packages/ullm | 
+ the same | 
+Links to individual classes below go to the ARC3 copy of a layer; ARC2’s copy has the same structure.
+The layers
+ Kaggle notebook / Slurm job
+ └─ TAAF what a game is, how it is scored, how a benchmark runs and deploys
+ └─ platypus what an agent is; hosts one process per game, slots, diagnostics
+ ├─ agent the duck (ARC2) or the seal (ARC3): prompts, kernel, control loop
+ └─ ullm conversations, backends, tools, retries, capture and replay
+ └─ vLLM our fork, one in-process engine per run (see Throughput and serving)
+ Layer | 
+ Owns | 
+ Must not know about | 
+ TAAF | 
+ Games, the action or answer interface, scoring, run bookkeeping, deployment | 
+ LLMs and agents | 
+ platypus | 
+ The agent contract, process hosting, concurrency, seeds, diagnostics, references | 
+ How any one agent plays | 
+ ullm | 
+ The user-format conversation, backends, the tool-call loop, Python kernels and file tools | 
+ ARC | 
+ Agent | 
+ Every model-visible choice, as dataclass fields | 
+ Clocks, the environment, live resources on its own fields | 
+Each competition has its own TAAF and platypus. ARC2 and ARC3 differ in what a game is, so the two projects hold separate copies with the same structure. The one layer ARC2 does not fork is ullm, which it takes from the ARC3 project. The duck was first written for ARC3, and the seal is built on its control loop.
+   | 
+ ARC2 | 
+ ARC3 | 
+ One game is | 
+ One task | 
+ One interactive game of several levels | 
+ Agent entry point | 
+ _do_move(ctx, view), called once per game | 
+ _do_move(ctx, obs), called once per observation | 
+ How the agent acts | 
+ ctx.submit(answer), any number of times; each replaces the standing answer | 
+ ctx.execute(action) inside a move, or returning an Action; each is played on the game | 
+ Score feedback to the agent | 
+ None, by construction | 
+ Level progress and the game’s frames | 
+ Frame or grid | 
+ 1–30 per side, 10 colours | 
+ 64×64, 16 colours | 
+ A game ends | 
+ When the agent returns or gives up, or the run ends | 
+ Won, or the agent gives up, or the run ends | 
+TAAF
+A Benchmark ties a Solver to a list of Games, plays each n_passes times, and writes a run’s results. deploy ships the same benchmark inline, to a Slurm cluster or to Kaggle.
+Scoring follows each competition’s rule. On ARC2, each pair to answer is scored independently, either of two attempts counts, and Kaggle’s metric averages over test outputs. The score is recorded once, at finish_game, on the standing answer. Nothing the solver calls returns one, because that would be a scoring oracle. On ARC3, each won level scores (baseline actions / actions taken)² × 100, capped at 115, levels are averaged weighted by their number, unwon levels count 0, and the total is capped at 100 × the share of the level weight won.
+Standing work is always saved. On ARC2, submission.json is seeded for every task before the solver starts and is rewritten atomically every 60 seconds, so a hard kill leaves something scorable and never truncated JSON. A run cut off part-way submits the best it reached.
+Deadlines. The run has a soft deadline set 10 minutes before the budget on Kaggle. When it fires, the solver task is cancelled, games land cancelled with the score they hold, and teardown writes everything. A solver can end its own run the same way (stop_run).
+Starting up. Solver.start_up() brings up the engine inside the deadline handling. On ARC3, the games stay closed until the engine is ready, and start-up deadlines apply. RESETs keep game sessions alive through a long start.
+Submission dress rehearsal. simulate_submission withholds every answer the solver must produce and turns off diagnostics, because a real submission has neither. A simulated run’s submission must equal the scored run’s.
+platypus
+The contract
+Agents are dataclasses: pure state plus configuration. Rules everything depends on:
+ Everything on the instance pickles. The solver deep-copies the agent per (game, pass) and, in the default mode, pickles the copy into a child process. One configured agent instance therefore describes a whole experiment.
+ Live resources are never stored on fields. They arrive per call on the context (ctx.backend, ctx.rng, ctx.diag, ctx.history).
+ No clocks and no environment reading for behaviour. ctx.rng is the only sanctioned randomness.
+ on_finish runs on every terminal path and makes no LLM calls.
+ GiveUp, or raising GiveUpError, ends a game keeping what it scored.
+Actions in the ARC3 contract use engine names (ACTION1…ACTION7, RESET) plus an optional (row, col). There is one bijection to the engine’s {x: col, y: row}, and a misshapen action fails at the agent. Agents see names such as UP and MOUSE only through their own presentation layer.
+The ARC3 move loop
+One do_move per observation, identical in both process modes.
+ One engine state at a level transition yields two observations: the final frame becomes the new level’s first observation, and everything before it (animation and win screen) belongs to a level_won observation. A level_won call is delivery-only and its returned action is discarded.
+ ctx.execute lets an agent play actions in the middle of a move. Whether it executes in-move or returns an action, the same path records the move, so history and diagnostics cannot diverge.
+ asyncio.wait_for enforces max_runtime_s_per_game inside a move. Actions already executed are kept and the game ends gave_up.
+ meter.take() runs just before each game.execute_action, so tokens spent since the previous action attach to the next one: a batch’s LLM cost lands on its first action.
+Process topology
+By default each game runs in its own spawned child process. The TAAF Game stays in the parent, and the agent and move loop run in the child. Actions flow child→parent and game states parent→child over two one-directional pipes, and diagnostics are written by the child directly.
+The hardening matters in long runs: spawn (a fresh interpreter), a liveness watchdog (a killed child may never deliver pipe EOF), a cancellation relay from SIGTERM, stderr capture with the tail in the death report, a stdout relay, RLIMIT_AS where failing to apply the limit is fatal, a synchronous reap in finally, and no engine in the child, since the engine spec is dropped before the agent crosses the boundary.
+One host backend, behind a socket. The host builds one backend (the vLLM engine), and every game gets its own ProxyBackend client over a Unix socket. Per-game accounting is therefore structural, and the client carries a run_id for attribution. A multiprocess semaphore makes the kernel pool’s caps machine-wide.
+Concurrency: slots
+PrioritySlots caps the number of games decoding at once (max_concurrent). Every game’s process runs from the start; a slot only gates its access to the engine. A freed slot goes to the best-ranked waiter under slot_policy:
+ Policy | 
+ Ranking | 
+ Used by | 
+ queue_order | 
+ The run’s own play order (FIFO) | 
+ Cluster runs | 
+ least_tokens | 
+ Whichever game has spent the fewest tokens, with handicaps | 
+ ARC2 on Kaggle | 
+ least_game_tokens | 
+ The same, by whole-game spend | 
+ ARC3 on Kaggle | 
+Rank never preempts. A slot changes hands only when a game finishes or offers its own back through ctx.yield_slot(hints). An agent offers its slot where a swap is free, meaning after a compaction, when the KV prefix is already gone, or at a take boundary. An unplayed game outranks one that has spent, so a freed slot starts a new game until the queue is exhausted. Games start start_gap_s apart so they build their contexts, and later compact them, at different times.
+Seeds and determinism
+_game_seed is the one place a per-game seed is decided: an explicit per-game seed if set, else rng_seed + game_index, else drawn from OS entropy, but always a concrete recorded integer. Per-call LLM sampling seeds come from ctx.rng.
+Diagnostics
+Each (game, pass) writes one append-only JSONL stream of nested spans, plus a run-level stream and a content-addressed block store. Inline values are restricted to JSON scalars, and anything larger becomes an artifact. Under minimal_diagnostics, every operation is a no-op. A viewer renders the streams live or statically, and never unpickles anything from a run directory.
+Three token totals are reconciled at the end of a clean run: per-game span totals, per-game TAAF records, and what the host backend consumed. A mismatch on a clean run is a hard error.
+Capture and replay. A run with capture on records every backend call. Replaying one (ReplayBackend) serves recorded outcomes in order and checks each incoming request byte for byte, which gives a regression test for any change meant to leave model-visible behaviour alone. References are one flat JSONL file per (game, pass).
+Run operations
+ Stall watchdog. Once a minute the solver reads the engine’s generated-token counter. If it has not moved for engine_stall_timeout_s while requests are outstanding, the run ends through the soft-deadline path. It is switched off on Kaggle for the final ARC2 submission.
+ Host monitors. A loop watchdog snapshots thread stacks if the event loop stalls, and a sampler records memory pressure, reclaim and I/O latency.
+ Status. Three coarse states per game (waiting for a slot, running, finished), refined by the agent’s status label.
+ Memory is reported by PSS, split by role, since summed RSS counts shared pages once per process.
+ullm
+ullm is a backend-agnostic LLM conversation framework. Conversations exist in a user format that agents build and read, and a model format each backend owns.
+Conversation model. Content types are text, list, empty, tool call and image ((H, W, 3) uint8 RGB). Elements are SystemPrompt (with tools and reasoning_effort), UserPrompt, LLMResponse, ToolResult and ResponseTurn. An LLMResponse separates reasoning_content from final_content and carries token_usage and a normalized stop_reason.
+The backend seam. respond(sampling_params, conversation, run_id) is an async generator that streams partials and leaves the processed element on the conversation. Our backend is VLLM, over an in-process engine.
+ Rendering. Hugging Face chat templates, with a reasoning parser and a tool-call parser. Past reasoning rides the template’s structured field, so it renders inside the think block.
+ Token continuation. On every answer the backend leaves a witness: the ids it was served after and those it sampled. The next call sends served ids + tokenised delta and never re-tokenizes the history. Agents declare rewrites with Conversation.mark_history_rewritten(), which bumps history_epoch. With exact_history on, any other reason to render afresh is an error (HistoryDriftError). This guarantees that each prompt is an exact extension of the last, so it hits the prefix cache. Every continued call is checked against the engine’s echoed ids.
+ Exact counting. token_count() weighs a request exactly, from the same engine input that would be sent.
+ Response injection. Caller text served as ids after the generation prompt, so the model continues from it. Compaction uses this to write its summary without thinking.
+ Answer sampling. The answer after reasoning can be sampled with its own temperature. It is implemented as two requests, reasoning and then answer, on the same prefix-cache thread. Neither submission uses it.
+Retry managers. ResponseManager runs one LLM call with a malformed-output retry loop: roll back, bump the seed, and add an invisible-newline perturbation of the last perturbable content, which defeats deterministic kernel failures that survive a seed change. PromptTooLongError becomes a placeholder response rather than an exception. Degenerate output (long runs of repeated characters) is detected and the engine request aborted.
+TurnManager runs a full turn: the tool-call loop (parallel by default, serial in call order under stop_when), a per-turn completion cap, truncated-tool-call detection, and hooks. before_round runs before every LLM call and is where agents reshape the conversation. after_tool_result replaces each handled call’s result. stop_when ends a turn after a tool result.
+PythonTool. A subprocess Jupyter-style REPL drawing from a machine-wide KernelPool, with two semaphore caps: max_running (what is executing, 24 by default) and max_kernels (what is alive). Waiting for a slot is not charged to the code being run. The timeout is a wall-clock deadline over the whole call, enforced by SIGINT then SIGKILL. Worker hardening includes rlimits on address space, file size and open files, plus nice. Tracebacks are shaped so the model sees its own frames and not ours. Output is truncated head and tail by characters. Host functions let kernel code call into the agent’s process, and are how submit_action reaches the game: they are model-reachable by contract, so they validate arguments and never close over secrets. A registered host function that raises is fatal.
+File tools. The model’s file tools work over the kernel’s own working directory, so a file written there is a module a snippet can import. str_replace requires a unique verbatim match and reports where the change landed. Tools may repair malformed argument names, JSON and escapes (auto_correct_arguments) before schema validation.
+Patterns both agents share
+Both agents treat a game as one long conversation with a persistent Python kernel. The following machinery is the same in both, up to configuration. Per-harness values are on each harness’s page.
+Prompts are configuration
+Every model-visible string is a field on a prompts dataclass (DuckPrompts, SealPrompts), and every wording flag adds, changes or deletes one thing. A sweep arm can therefore reach any of them.
+Reasoning and sampling
+Both run Qwen3.8-Flash-Next at xhigh reasoning effort, sampling with temperature and top-k alone: top-k 194, top-p 1.0, no presence penalty. Temperature is 0.8 on ARC2 and 0.6 on ARC3. No served opening is injected into the response on Flash-Next.
+The context budget
+budget = context_window_tokens − reply_cap_tokens − safety_margin_tokens
+Before every LLM call, in a before_round hook, the agent measures the next request exactly, using the backend’s count. If the request would not fit under the budget, it compacts. safety_margin_tokens is 512. A reply is capped at reply_cap_tokens. Separately, every billed response is checked against the window, and a response over it ends the game loudly.
+Summarizing compaction
+When the context is full, the model writes a summary of its work. The request is the live request extended by an instruction: the same system prompt, tools and reasoning effort, with the whole history, so it continues the served ids and its prefill is cached.
+ The summary is written without thinking, by injecting </think> after the generation prompt. Using the template’s enable_thinking=False would also drop the effort line that opens the system block, and with it the cached prefix.
+ The target is context_window_tokens // compaction_ratio tokens, with compaction_ratio 16 on both. It may run to twice that. The <tool_call> token is banned during the summary, because the request carries the tools.
+ The history is rebuilt atomically from the pinned task, the summary, and the newest assistant response with its tool results (summary_tail). The response’s reasoning is removed (without_reasoning).
+ A closing message lists the model’s files and the objects in its Python session, so it knows what still exists, and says whether the session is intact.
+ The rewrite is declared before the history is first re-counted, and again after install. The next ordinary call then renders afresh.
+An invalid summary gets one reseeded retry, with reasoning where the reply was entirely empty. Since the summary request goes past the agent’s window by an amount it cannot know, the engine is built with its checkpoint’s native context, and construction fails if the window, reply reserve and summary cap do not fit under that.
+Malformed replies
+A play reply refused on all malformed_retries re-samples (3), for ending with no text and no tool call or for degenerate repetition, is dropped and the model is nudged once (malformed_nudges, 1). Past that, the game crashes. The nudges are counted because refused draws are not billed, so a token budget would never stop a model that loops.
+The kernel and its files
+ The kernel is a real persistent Python process; the working directory is the same one the file tools act on.
+ Tool output is capped (tool_output_tokens), and each Python call has a time limit (python_timeout_s).
+ A killed kernel restarts in the same directory without its session.
+ Errors are normalized so the model sees its own traceback.
+ Images are built by one shared frame→pixels mapping.
+Settings
+Every setting belongs to one of eight buckets, based on two questions: is it task-free (then it belongs to ullm) or ARC-specific (platypus or the agent), and does it depend on the engine, the environment, both or neither?
+   | 
+ Neither | 
+ Engine | 
+ Environment | 
+ Both | 
+ ullm (task-free) | 
+ U-00 | 
+ U-E0 | 
+ U-0V | 
+ U-EV | 
+ platypus / agent | 
+ P-00 | 
+ P-E0 | 
+ P-0V | 
+ P-EV | 
+A deployment is an engine (which checkpoint) and an environment (which box). build(engine=…, environment=…) constructs on the class defaults and assigns layers in order, general to specific: U-00 → U-E0 / U-0V → U-EV → P-00 → P-E0 / P-0V → P-EV. A later layer overwriting an earlier one is the mechanism, and each chain refuses a coordinate it does not cover.
+Three engine settings are derived from agent fields at prepare_for_backend(), the last moment before the backend is built:
+ Derived | 
+ From | 
+ max_model_len | 
+ The checkpoint’s native context, under summarizing compaction | 
+ max_num_seqs | 
+ run_config.max_concurrent | 
+ The image processor’s max_pixels, with video off | 
+ The largest image the agent will render | 
+Deployment on Kaggle
+The two submissions are each one Kaggle notebook with no internet access at run time. A source bundle is attached as a dataset, a wheelhouse supplies the Python packages, and checkpoints mount as Kaggle Models.
+ KaggleTarget runs the same benchmark as a cluster run. On a competition rerun, the gateway’s games replace the notebook’s own game list.
+ The notebook prints a machine’s uptime at the start, and start-up deadlines end a start that went wrong.
+ A stdout relay and logging elsewhere keep the notebook’s pipe from blocking the engine.
+ Start-up steps and their times are in Throughput and serving.

@@ -1,0 +1,98 @@
+#!/usr/bin/env python3
+"""Update the MTP layer of a Qwen4-35B-A3B-GSQ-RCO GGUF downloaded before December 7, 2026, in place.
+
+On December 7, 2026 the four model files of ISTA-DASLab/Qwen4-35B-A3B-GSQ-RCO-GGUF were updated to Qwen's new
+MTP weights. Only the MTP layer changed (blk.40, 30 tensors, 0.49 GB); every other byte of each file is the same.
+This script writes the new MTP layer into a file you already have, so you do not have to download it again.
+Afterwards the file is byte for byte the one on the Hub, which the script checks with its SHA-256.
+
+  python patch_mtp.py Qwen4-35B-A3B-GSQ-RCO-IQ3_XXS-00001-of-00002.gguf [more files ...]
+
+mtp-patch-20261207.bin and mtp-patch-20261207.json must be in the same folder as this script (or give
+--patch-dir). Python 3.8 or newer, standard library only. The file is changed in place: patch a real file, not a
+link into the Hugging Face cache (the script refuses those; copy the file out first, e.g. with `cp -L`).
+"""
+import argparse
+import hashlib
+import json
+import os
+import sys
+
+NAME = "mtp-patch-20261207"
+
+
+def sha256(path, label):
+    h, size, done = hashlib.sha256(), os.path.getsize(path), 0
+    with open(path, "rb") as f:
+        while True:
+            block = f.read(64 << 20)
+            if not block:
+                break
+            h.update(block)
+            done += len(block)
+            print(f"\r  {label}: checking SHA-256 {100 * done // max(size, 1)}%", end="", file=sys.stderr, flush=True)
+    print(file=sys.stderr)
+    return h.hexdigest()
+
+
+def patch(path, manifest, patch_file, force):
+    name = os.path.basename(path)
+    print(f"{name}:")
+    real = os.path.realpath(path)
+    if os.sep + "blobs" + os.sep in real and not force:
+        return f"{path} is a link into a Hugging Face cache ({real}). Copy the file out (cp -L) and patch the copy."
+    if not os.path.isfile(real):
+        return f"{path}: no such file"
+    size = os.path.getsize(real)
+    builds = [b for b in manifest["builds"] if b["size"] == size]
+    if not builds:
+        return f"{path}: not one of the four model files of {manifest['repo']} (size {size})"
+    digest = sha256(real, name)
+    build = next((b for b in builds if digest in (b["old_sha256"], b["new_sha256"])), None)
+    if build is None:
+        return f"{path}: neither the December 6 nor the current version of the file; download it again"
+    if digest == build["new_sha256"]:
+        print(f"  already up to date ({build['file']})")
+        return None
+    with open(patch_file, "rb") as src, open(real, "r+b") as dst:
+        for t in build["tensors"]:
+            src.seek(t["patch_offset"])
+            data = src.read(t["length"])
+            if len(data) != t["length"]:
+                return f"{patch_file} is truncated; download it again"
+            dst.seek(t["offset"])
+            dst.write(data)
+        dst.flush()
+        os.fsync(dst.fileno())
+    if sha256(real, name) != build["new_sha256"]:
+        return (f"{path}: the patched file does not match the Hub's SHA-256 {build['new_sha256']}; "
+                "download the file again")
+    print(f"  updated: {len(build['tensors'])} MTP tensors replaced, SHA-256 {build['new_sha256']} (matches the Hub)")
+    return None
+
+
+def main():
+    ap = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
+    ap.add_argument("models", nargs="+", help="model files (...-00001-of-00002.gguf) to update")
+    ap.add_argument("--patch-dir", default=os.path.dirname(os.path.abspath(__file__)),
+                    help=f"folder with {NAME}.bin and {NAME}.json (default: this script's folder)")
+    ap.add_argument("--force", action="store_true", help="also patch a file inside a Hugging Face cache")
+    args = ap.parse_args()
+    manifest_file = os.path.join(args.patch_dir, NAME + ".json")
+    patch_file = os.path.join(args.patch_dir, NAME + ".bin")
+    for f in (manifest_file, patch_file):
+        if not os.path.isfile(f):
+            sys.exit(f"missing {f}")
+    with open(manifest_file) as f:
+        manifest = json.load(f)
+    if os.path.getsize(patch_file) != manifest["patch_size"] or \
+            sha256(patch_file, os.path.basename(patch_file)) != manifest["patch_sha256"]:
+        sys.exit(f"{patch_file} is damaged or incomplete; download it again")
+    errors = [e for e in (patch(m, manifest, patch_file, args.force) for m in args.models) if e]
+    for e in errors:
+        print("ERROR: " + e, file=sys.stderr)
+    sys.exit(1 if errors else 0)
+
+
+if __name__ == "__main__":
+    main()

@@ -1,10 +1,11 @@
 /* Frontier AI Handbook: service worker. Makes the handbook installable and readable offline.
    Same-origin files: answer from cache at once, refresh the cache in the background.
    Bump VERSION to drop old caches. */
-var VERSION = 'v1';
+var VERSION = 'v2';
 var CACHE = 'handbook-' + VERSION;
-var CORE = ['./', 'index.html', 'manifest.webmanifest', 'assets/style.css', 'assets/core.js', 'assets/map.js',
-  'assets/viz.js', 'assets/chapter.js', 'assets/icon-192.png',
+var CORE = ['./', 'index.html', 'review.html', 'learn.html', 'manifest.webmanifest', 'assets/style.css', 'assets/core.js',
+  'assets/map.js', 'assets/viz.js', 'assets/lesson.js', 'assets/chapter.js', 'assets/home.js', 'assets/review.js',
+  'assets/icon-192.png',
   'data/map-foundations.js', 'data/map-training.js', 'data/map-compression.js',
   'data/map-inference.js', 'data/map-harness.js', 'data/map-compute.js'];
 

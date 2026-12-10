@@ -1,0 +1,1533 @@
+Weave: Routing-Adaptive Runtime Warp
+Scheduling for MoE Megakernels
+Ziyu Huang∗1 , Yangjie Zhou∗2 , Chenhao Zhu1 , Hongzhe Yan1 , Tianwei Qiao1 , Sicheng He1 , Zihan Liu1 ,
+Peng Yu3 , Shulai Zhang1 , Xingxun Tang1 , Xinhao Luo1 , Minyi Guo1 , Xiu Lin4 , Yinghao Yu4 ,
+Guodong Yang4 , Liping Zhang4 , Shixuan Sun1 , Qingyun Chen5 , Jingwen Leng1
+1
+
+Shanghai Jiao Tong University, Shanghai, China 2 National University of Singapore, Singapore
+Fudan University, Shanghai, China 4 Alibaba Group, China 5 Shanghai TokMach Technology Co., Ltd., Shanghai, China
+huang ziyu@sjtu.edu.cn
+
+I. I NTRODUCTION
+Mixture-of-Experts (MoE) architectures [1]–[5] are widely
+used in modern LLMs—such as DeepSeek-V4.1 [6], Kimi
+K3.1 [7], Qwen4 [8], and GLM-5.3 [9]—activating only a few
+of hundreds of experts per token. Under expert parallelism
+(EP), state-of-the-art systems fuse each MoE layer into one
+persistent megakernel [10]–[12]: as Fig. 1 shows, a layer
+dispatches tokens to GPUs holding their selected experts, runs
+GEMM0, activation, and GEMM1 per expert, scatters outputs
+back across GPUs, and reduces the weighted results locally.
+Under EP, however, token routing causes each GPU’s communication and computation loads to diverge at runtime. When
+a token selects multiple experts on one destination GPU,
+dispatch transfers its input once while each expert performs
+∗ Both authors contributed equally to this work.
+
+GPU1
+Input
+t3
+t4
+t5
+
+to Expert 1
+t1'
+t2'
+
+Expert 1
+
+to Expert 2
+t3'
+t4'
+
+Expert 2
+
+to Expert 3
+t5'
+
+Expert 3
+
+GEMM0
+up,gate
+GEMM0
+up,gate
+
+GEMM0
+up,gate
+GEMM0
+up,gate
+
+SiLU·mul
+activation
+
+GEMM1
+down
+
+from Expert 0
+t0'
+
+SiLU·mul
+activation
+
+GEMM1
+down
+
+from Expert 1
+t1'
+t2'
+
+SiLU·mul
+activation
+
+GEMM1
+down
+
+from Expert 2
+t3'
+t4'
+
+SiLU·mul
+activation
+
+token routing (from GPU0)
+
+GEMM1
+down
+
+from Expert 3
+t5'
+
+Output
+t0
+Reduce
+
+t2
+
+Expert 0
+
+t1
+t2
+
+Output
+t3
+Reduce
+
+t1
+
+to Expert 0
+t0'
+
+Scatter
+
+t0
+
+Scatter
+
+GPU0
+Input
+Dispatch
+
+Abstract—The Mixture-of-Experts (MoE) architecture is
+widely used in mainstream large language models. Under expert
+parallelism (EP), state-of-the-art systems fuse each MoE layer
+into a persistent megakernel for high performance. By the nature
+of EP, each GPU’s communication and computation volumes
+vary with the routing result. However, prior work either fixes
+how GPU resources are divided between communication and
+computation at compile time (e.g., MegaMoE), or adapts to
+runtime dynamism only at coarse-grained SM granularity (e.g.,
+mKernel), dedicating whole SMs to communication and leaving
+their Tensor Cores idle. At the finer warp granularity within each
+SM, static warp schedules can neither match routing-dependent
+loads nor prevent warps from idling while waiting for inputs
+or after finishing their assigned work. Therefore, we propose
+Weave, an MoE megakernel with three key designs. First, a
+spatial schedule allocates resources between communication and
+computation at both SM and warp granularities to match each
+GPU’s load. Second, a temporal schedule switches warp roles
+as execution progresses, enlisting all warps at the start and
+end of a layer and selectively handing output scatter to idle
+communication warps. Third, a fused cost model jointly selects
+both schedules per GPU at launch from runtime routing statistics.
+Across all evaluated platforms, Weave outperforms the strongest
+baselines: under EP8 over DeepGEMM-MegaMoE, it speeds up
+the MoE layer by 1.30× geomean and up to 1.97× on SM103,
+and by 1.24× geomean and up to 1.72× on SM90; under EP16
+on CDNA3, it beats the fastest official RCCL+AITER baseline
+by 1.44× geomean (up to 2.87×; 1.67× over vLLM).
+
+Dispatch
+
+arXiv:2611.27765v1 [cs.DC] 20 Nov 2026
+
+3
+
+t4
+t5
+
+token routing (from GPU1)
+
+Fig. 1. Execution of one MoE layer under EP.
+
+its own GEMMs, so deduplicated input communication and
+per-expert computation vary independently with routing.
+As Fig. 2 shows, routing dynamism affects both taskgraph dependencies and hardware-resource scheduling. Existing megakernels already resolve runtime inter-operator tile
+readiness dynamically as inputs arrive [10]–[13].
+In hardware-resource scheduling, however, prior schemes
+are coarse-grained or static (Fig. 2). Without splitting,
+SGLang [14] serializes operators across kernels (Fig. 2a).
+Coarse-grained schemes split whole SMs at compile
+time—NanoFlow [15], DeepEP [16], and FlashMoE [13]
+(Fig. 2b)—or at runtime, as in mKernel [17] (Fig. 2c), leaving
+communication SMs’ Tensor Cores idle. At warp granularity,
+MegaMoE [10] shares each SM across communication and
+computation warps, but fixes warp schedules at compile time,
+preventing load adaptation and leaving warps idle (Fig. 2d).
+Addressing both limitations requires scheduling warps within
+SMs at runtime (Fig. 2e).
+To address this challenge, we propose Weave, a routingadaptive MoE megakernel with three key designs. First, a
+spatial schedule partitions communication and computation
+warps at both SM and warp granularities, tuning intra-SM
+ratios and cross-SM mixes per GPU. Second, a temporal
+schedule switches warp roles across phases, enlisting all warps
+in initial input pulls and final reduction while selectively offloading scatter to freed communication warps. Third, a fused
+cost model jointly selects both schedules per GPU at launch
+
+Matching these demands requires tuning the warp ratio:
+communication bandwidth scales with total communication
+warps rather than how many SMs host them. On SM103, pull
+bandwidth saturates at 780 GB/s with 888 warps (Fig. 3a),
+and for a fixed total (128–512 warps), placing 4–32 warps/SM
+varies bandwidth by under 1% (Fig. 3d). Meanwhile, epilogue
+throughput rises from 4.6 to 5.6 and 6.8 TB/s with 4, 8, and
+12 epilogue warps/SM, governing GEMM accumulator drain
+and throughput.
+2) Static temporal schedules leave head, middle, and tail
+bubbles: As Fig. 4 (left) illustrates, MegaMoE incurs head,
+middle, and tail bubbles. Defining GPU warp-time as total
+launched warps times layer duration on SM103, in the head
+phase GEMM warps stall 24.3–36.2 µs awaiting inputs, wasting 11.0%–12.7% of warp-time at S ≤ 1K and 3.7% at
+20K. In the middle phase, communication warps idle once
+pulls finish—wasting 15.3%–16.9% at S ≤ 1K and 7.9% at
+S ≥ 4K—while epilogue warps scatter outputs. Offloading
+scatter to idle communication warps incurs handoff overhead
+that hurts at small S (S = batch size×sequence length) but is
+negligible at large S: in Fig. 3b, epilogue scatter wins at S=128
+whereas comm scatter wins at 20K, so no static choice suffices.
+In the tail phase, MegaMoE enforces an all-GPU barrier
+before top-k reduce, stalling faster GPUs on stragglers; even
+afterward, only epilogue warps execute reduce while all other
+warps idle, wasting another 4.1%–6.2%. Overall (Fig. 3e), the
+three bubbles waste 32.8%–34.1% of warp-time at S ≤ 1K,
+25.1% at 4K, 21.2% at 8K, and 15.8% at 20K.
+3) Selecting Spatial and Temporal Schedules at Runtime:
+Policy selection depends on routing statistics available only
+at runtime, must evaluate spatial and temporal schedules
+jointly because each affects the other’s progress, and must
+remain fast enough not to offset scheduling gains, motivating
+a lightweight on-device cost model.
+
+Task-graph dependencies
+Hardware-resource scheduling
+
+Coarse (SM)
+
+Fine (warp)
+
+(b) NanoFlow, DeepEP,
+FlashMoE
+
+(d) MegaMoE
+
+(c) mKernel
+
+(e) Weave
+
+—
+
+dispatch
+
+GEMM
+
+combine
+
+idle
+
+Fig. 2. Load dynamism (top) and hardware-resource scheduling across spatial
+granularity and decision time (bottom).
+
+from runtime routing statistics. On 8× SM103, Weave beats
+DeepGEMM-MegaMoE by 1.30× geomean (up to 1.97×),
+FlashInfer by 1.40×, and SGLang plus our mKernel, FlashMoE, and NanoFlow re-implementations by 3.26–5.00×; on
+8× SM90 it beats MegaMoE by 1.24× (up to 1.72×) and
+FlashInfer by 1.95×; on 16× CDNA3 (EP16) it beats the
+fastest official RCCL+AITER baseline by 1.44× (up to 2.87×;
+1.67× over vLLM [18]). We will open-source our code soon.
+II. BACKGROUND AND M OTIVATION
+A. MoE Megakernel Execution
+MegaMoE executes an MoE layer with persistent thread
+blocks [19], [20] active across operators. Fig. 1’s dispatch
+maps to peer-to-peer input pull, followed after expert GEMMs
+by cross-GPU output scatter and top-k reduce. Within each
+SM on SM103, communication warps pull peer inputs, TMA
+warps load weights and activations, MMA warps issue Tensor
+Core instructions, and epilogue warps process and write back
+results. However, MegaMoE fixes both schedules at compile
+time: spatially, the communication-to-compute warp ratio is
+static; temporally, each warp remains locked to one role.
+
+III. D ESIGN
+As Fig. 5 shows, Weave combines routing statistics and
+calibrated hardware parameters to select each GPU’s spatial
+and temporal schedules on device at launch.
+
+B. Challenges
+
+A. Spatial Scheduling: the Warp Ratio
+
+1) The spatial schedule must match the load: Figure 3c
+shows per-GPU demands for MiniMax-M3 (S=4K, EP8):
+dispatch inputs are deduplicated per destination GPU while
+GEMM work scales with token–expert pairs, yielding distinct
+per-GPU distributions.
+(b) Scatter
+
+10K
+3K
+1K
+300
+100
+30
+
+memory
+comm.
+
+32
+
+128
+
+512
+
+2048
+
+Warps per GPU
+
+(c) Per-GPU load
+
+comm.
+
+1.6
+534 us
+1.4
+115 us
+1.2
+96 us
+364 us
+1.0
+0.8
+decode
+prefill
+S=128
+S=20K
+
+comm.
+
+Rel. to mean
+
+epilogue
+
+Relative time
+
+Bandwidth (GB/s)
+
+(a) Bandwidth
+
+Spatially, Weave partitions warps between communication
+(comm) and compute/epilogue (epi) per GPU according
+to runtime demand. Unlike SM-splitting designs that leave
+communication SMs’ matrix units idle, Weave keeps Tensor
+
+compute
+
+1.5
+1.0
+0.5
+0.0
+
+0 1 2 3 4 5 6 7
+
+GPU
+
+(d) SM distribution
+4
+
+8
+
+16
+
+600
+400
+200
+0
+
+(e) Warp-time bubbles
+
+32
+
+head
+
+Bubble (%)
+
+Runtime
+
+Compile time
+
+No split
+(a) SGLang
+
+Pull BW (GB/s)
+
+Load
+dynamism
+
+128
+
+256
+
+512
+
+Warps per GPU
+
+30
+
+mid.
+25.1
+
+15
+0
+
+tail
+
+32.8 34.1
+
+128 1K
+
+4K
+
+21.2
+
+15.8
+
+8K 20K
+
+Tokens per step S
+
+Fig. 3. Spatial and temporal scheduling factors on SM103 (EP8). (a) NVLink pull (4 GiB) and epilogue TMEM-to-HBM (8 GiB). (b) Layer latency by
+scatter path (Qwen3.5-122B). (c) Per-GPU comm./compute loads (MiniMax-M3, S=4K). (d) 4 GiB pull across warps/SM. (e) MegaMoE warp-time bubbles
+(Qwen3.5-397B).
+
+MegaMoE
+epilogue×4
+
+Weave: 8 comm, 4 epi; epilogue scatter
+epilogue×4
+
+head
+
+MMA×1 bubble
+TMA×2
+comm×4
+
+Weave: 4 comm, 8 epi; comm scatter
+
+load
+pull
+
+middle bubble
+
+epilogue×8
+
+MMA×1
+TMA×2
+
+tail
+bubble
+
+load
+
+comm×8
+
+pull
+
+MegaMoE
+ends
+
+epilogue
+MegaMoE
+ends
+
+MMA×1
+TMA×2
+
+reduce
+
+load
+
+comm×4
+pull
+
+scatter
+
+load
+
+MMA
+
+epilogue
+
+reduce
+
+pull
+
+scatter
+
+time
+
+idle
+
+Fig. 4. MegaMoE vs. representative Weave schedules on SM103 (schematic).
+
+GPU 1
+
+Routing
+
+Fused megakernel
+3
+
+GPU 0
+GPU 1
+
+Cost model
+
+(a) Head: register-specialized all-warp pull
+
+GPU 0
+
+Dispatch queue
+
+§III-C
+
+t0
+
+epi
+
+epilogue
+
+Execution
+
+MMA
+
+MMA
+
+plan
+
+TMA
+
+load
+
+comm
+
+pull
+
+t2
+
+...
+
+atomicAdd
+
+1 Spatial: warp ratio §III-A
+
+Hardware Θ
+
+t1
+
+epilogue
+
+72-reg pull
+
+load / MMA
+
+comm (168r)
+
+168-reg pull
+
+pull
+
+Weave: per-token ready
+
+MegaMoE: all-GPU sync
+
+GPU1
+
+scatter
+
+wait
+
+scatter
+
+epi
+idle
+
+t0: k/k
+
+N-slices
+N0
+
+N1
+
+t1: wait
+
+all-GPU barrier
+
+2 Temporal: warp roles §III-B
+
+warps
+
+208-reg pull
+
+(b) Tail: fine-grained all-warp reduce
+GPU0
+
+scatter
+
+epi (208r)
+TMA/MMA (72r)
+
+epi
+TMA/MMA
+comm
+
+Fig. 5. System design overview of Weave.
+
+Fig. 6. Temporal scheduling in Weave: (a) register-specialized all-warp head
+pull; (b) fine-grained reduce vs. MegaMoE’s all-GPU synchronization.
+
+TABLE I
+S PATIAL WARP / WAVE DESIGN SPACE ACROSS EVALUATED GPU
+ARCHITECTURES .
+
+TABLE II
+N OTATION FOR THE PER -GPU COST MODEL .
+
+GPU
+
+Per SM/CU Prec.
+
+SM103 16 warps
+SM90
+20 warps
+CDNA3 8 waves
+
+(comm, comp/epi)
+
+Trade-off
+
+FP8/FP4 (4, 8), (8, 4) epi
+TMEM (epi BW)
+FP8/BF16 (2, 16), (10, 8) math Shared regs (math)
+FP8/BF16 (0, 8), (4, 4) math
+Shared regs (math)
+
+or Matrix Core control warps active on every SM or CU
+and shifts only remaining warps between roles. On SM103,
+hardware constraints restrict per-SM comm and epi counts
+to multiples of four (Fig. 4); SM90 and CDNA3 likewise
+expose discrete per-SM/CU ratios (summarized in Table I).
+The trade-off is architecture-dependent: on SM103, dedicated
+TMEM decouples MMA from epilogue writeback so extra
+comm warps mainly trade off epi bandwidth, whereas on
+SM90 and CDNA3 shared accumulators mean extra comm
+warps reduce the math warps or waves available for GEMMs.
+Across SMs, Weave allows different SMs on one GPU
+to run different warp ratios: each persistent CTA compares
+its hardware SM ID against a cost-model threshold to pick
+between two intra-SM ratios, finely controlling GPU-wide
+communication warps Nc without multiplying kernel variants
+while keeping all matrix units active. Across GPUs, peerto-peer queues decouple sender and receiver warp counts,
+allowing each GPU to choose its own spatial schedule r
+independently from local routing statistics to match the
+per-GPU skew in Fig. 3c.
+B. Temporal Scheduling: Dynamic Warp Roles
+Temporally, Weave eliminates Fig. 4’s three bubbles
+via dynamic warp transitions and fine-grained overlap.
+
+Symbol
+
+Meaning
+
+r, s
+Nc , Ne , BM (r)
+me , M, Din , Mout
+H, I; bw , ba , bo
+Blink , bpull , bscat
+Bmem , Ptc (r)
+Bepi (Ne ), Thoff
+
+Spatial warp schedule; scatter path (s ∈ {epi, comm})
+GPU-wide comm and epi warps;
+P token-tile height
+Tokens of local expert e, M = e me ; pull/scatter counts
+Model dims; weight, GEMM-act., and output byte widths
+Unidirectional theoretical peak link BW; per-warp BWs
+Calibrated HBM BW and Tensor/Matrix Core throughput
+Calibrated epi writeback BW; comm-scatter sync overhead
+
+Following [10]–[12], warps claim tasks from a global queue
+via atomicAdd. In the head phase (Fig. 6a), all warps
+initially pull remote inputs; because setmaxnreg assigns
+distinct register budgets (72, 168, and 208 regs/thread for
+TMA/MMA, comm, and epi on SM103), Weave compiles a
+separate pull routine per budget so warps with more registers
+keep more loads in flight without spilling. After a preset
+token count, TMA, MMA, and epi warps switch to GEMMs
+while comm warps finish pulling.
+In the middle phase (Fig. 4), Weave selects between epilogue scatter (epi), writing outputs directly without handoff
+overhead, and comm scatter (comm), where freed comm warps
+claim ready outputs via the global queue and stream them
+through shared memory under ongoing GEMMs. In the tail
+phase (Fig. 6b), instead of an all-GPU barrier, Weave tracks
+per-token arrival counts locally and begins reducing each token
+once its k expert outputs arrive. Every warp group (epi,
+TMA/MMA, comm) joins reduce via the global queue once free,
+and Weave slices each token along hidden dimension N to
+keep all warps busy.
+
+C. Cost Model and Policy Selection
+At launch P
+on each GPU, CTA 0 reads routing counts
+(me , M =
+e me , Din , Mout ) to score each candidate
+(r, s) using Table II. Since link bandwidth scales linearly
+with warps up to Blink (Fig. 3a, d), pull and scatter take
+Tpull (Nc ) = Din Hba / min(Blink , Nc bpull ) and Tscat (N ) =
+Mout Hbo / min(Blink , N bscat ).
+Each local expert e holds 3HIbw weight bytes across
+GEMM0 (H ×2I) and GEMM1 (I ×H) at 6HI FLOPs/row.
+Under tile height BM (r), its me tokens form Ke (r) =
+⌈me /BM (r)⌉ tiles padded to BM (r) rows, loading weights
+once per tile while M pairs read H- and I-wide activations:
+P
+Fgemm (r) = e Ke (r)BM (r)·6HI,
+(1)
+P
+Vmem (r) = e Ke (r)·3HIbw +M ba (H+I).
+Mainloop time is Tmma (r) = max(Vmem (r)/Bmem ,
+Fgemm (r)/Ptc (r)), and epilogues write Vepi = M (ba I +bo H)
+bytes in Tepi (Ne ) = Vepi /Bepi (Ne ), summing per-SM rates
+under mixed ratios. On SM103, TMEM overlaps MMA with
+epilogue drain so Tcomp (r) = max(Tmma (r), Tepi (Ne ));
+on SM90 and CDNA3, shared registers serialize them into
+Tcomp (r) = Tmma (r) + Tepi (Ne ), while larger Nc forces
+smaller BM (r) that raises Ke (r) and lowers Ptc (r).
+Temporally, epi scatter sends outputs via Ne epi warps
+while pulls overlap compute, whereas comm scatter pays sync
+overhead Thoff for Nc comm warps to pull then scatter:
+T (r,epi)=max(Tpull (Nc ), Tcomp (r)+Tscat (Ne )),
+T (r,comm)=max(Tpull (Nc )+Tscat (Nc ), Tcomp (r)+Thoff ).
+(2)
+CTA 0 selects arg min(r,s) T (r, s) from Eq. (2) on device.
+D. Implementation
+Weave is implemented in CUDA C++ on SM103/SM90 and
+HIP C++ on CDNA3 using the per-SM/CU configurations
+in Table I. On SM103, 4 warps handle TMA, MMA, and
+scheduling while remaining warps mix 4/8 or 8/4 (comm,
+epi) across SMs; on SM90, a producer warpgroup (2 TMA
+and 2 comm warps) pairs with 4 math/comm warpgroups, and
+both NVIDIA GPUs use setmaxnreg to resize registers. On
+CDNA3 (FP32 reduce), CUs run (4, 4) or (0, 8) (comm, math)
+waves over inter-node GDA RDMA and intra-node xGMI
+under two-node EP16.
+Following [10], [16], [21], Weave adopts three standard
+optimizations: (1) comm warps pull remote tokens into
+HBM through registers rather than shared memory,
+preserving multi-stage GEMM buffering; (2) with crossGPU deduplication [16], [21], the worklist prioritizes local
+tokens ahead of remote pulls to hide initial latency; and
+(3) Weave allows each expert to pick its own block size
+BMe ∈ {32, 64, 128, 256}, choosing as large a block as
+possible while minimizing padding.
+IV. E VALUATION
+A. Experimental Setup
+Testbed. We evaluate on 8× SM103 (148 SMs, 2032
+MHz; CUDA 13.2, PyTorch 2.11.0), 8× SM90 (78 SMs,
+
+TABLE III
+M O E CONFIGURATIONS OF THE EVALUATED MODELS
+Model
+
+E
+
+k
+
+H
+
+I
+
+Qwen3.8-2.4T [23]
+MiniMax-M3 [24]
+Qwen3.5-397B [25]
+Qwen3.5-122B [25]
+Qwen3.5-35B [25]
+DSKv4-Flash [26]
+
+512
+128
+512
+256
+256
+256
+
+10
+4
+10
+8
+8
+6
+
+8192
+6144
+4096
+3072
+2048
+4096
+
+2048
+3072
+1024
+1024
+512
+2048
+
+TABLE IV
+E ND - TO - END LATENCY ( MS ) ON 8× SM90 AND SPEEDUP OF W EAVE
+OVER D EEP GEMM-M EGA M O E
+decode (S = 128)
+Model
+Qwen3.8-2.4T
+Qwen3.5-397B
+Qwen3.5-122B
+MiniMax-M3
+DSKv4-Flash
+
+prefill (S = 16K)
+
+MegaMoE Weave Speedup MegaMoE Weave Speedup
+1.40
+0.86
+0.65
+0.91
+0.90
+
+1.28
+0.81
+0.60
+0.81
+0.87
+
+Geomean
+
+1.09
+1.07
+1.08
+1.12
+1.04
+1.08
+
+19.84 19.76
+5.60 5.49
+4.05 3.99
+9.31 9.36
+10.11 10.10
+
+1.00
+1.02
+1.02
+1.00
+1.00
+1.01
+
+1830 MHz; CUDA 13.3, PyTorch 2.12.1) with NVLink and
+driver 580.105.08 (EP8), and a two-node 16× CDNA3 cluster
+(80 CUs/GPU, 8 xGMI-connected GPUs/node, EP16; ROCm
+7.2.0, driver 6.16.13).
+Workloads. We run Table III’s MoE layers under
+real ShareGPT routing and randn weights/activations
+(FP8/NVFP4 on SM103; FP8 on SM90/CDNA3).
+S = batch size × sequence length spans decoding to
+prefill with empirical initial pull counts and tail N -slices; we
+report median slowest-GPU latency after warmup.
+Baselines. On SM103 we compare against DeepGEMMMegaMoE [10] (SM100 bdea79976f, deep gemm 2.6.1),
+FlashInfer [22], SGLang [14] (DeepEP [16]+DeepGEMM),
+Graph+PDL (five-kernel DeepEP/DeepGEMM in one CUDA
+Graph with PDL), and tuned SM103 re-implementations
+of mKernel [17], FlashMoE [13] (tcgen05/TMA), and
+NanoFlow [15] (two-stream NCCL/DeepGEMM nanobatches). On SM90 we compare against FP8 MegaMoE
+(nv_dev b64107f2) and FlashInfer v0.6.8; on 16× CDNA3,
+both official RCCL+AITER fused_moe paths: one-stage
+ASM (AITER-1stage, verified on five models; fails FP64
+check on MiniMax-M3) and two-stage CK (vLLM [18]);
+SGLang+MORI exceeds this cluster’s 64 MiB RDMA NIC
+MR limit.
+B. MoE-Layer Performance
+Versus MegaMoE and FlashInfer on SM103. Across
+the 30 workloads in Fig. 7 (top), Weave beats DeepGEMMMegaMoE on every one (1.05–1.97×, geomean 1.30×),
+FlashInfer by 1.11–2.76× (1.40×), and the per-workload
+fastest baseline by 1.05–1.97× (1.22×). Speedup grows with
+S: small S is HBM/latency-bound so static epilogue scatter
+suffices, whereas at S ≥ 8K (12 workloads) MegaMoE
+stalls on epilogue scatter while Weave streams scatter via
+
+Weave
+
+DeepGEMM-MegaMoE
+
+FlashInfer
+
+SGLang
+
+AITER-1stage
+
+vLLM
+
+mKernel
+
+FlashMoE
+
+NanoFlow
+
+Qwen3.8-2.4T
+
+MiniMax-M3
+
+Qwen3.5-397B
+
+Qwen3.5-122B
+
+DSKv4-Flash
+
+Qwen3.5-35B
+
+1.05 1.06 1.05 1.11 1.21
+
+1.28 1.20 1.28 1.18 1.33
+
+1.07 1.13 1.07 1.29 1.27
+
+1.22 1.31 1.09 1.43 1.47
+
+1.06 1.10 1.09 1.17 1.16
+
+1.30 1.26 1.17 1.59 1.97
+
+1.26 1.21 1.48 1.03 1.02
+
+1.30 1.27 1.28 1.01 1.01
+
+1.03 1.30 1.47 1.07 1.01
+
+1.28 1.36 1.32 1.02 1.01
+
+1.40 1.18 1.30 1.02 1.01
+
+1.61 1.50 1.43 1.36 1.20
+
+1.58 1.06 1.03 1.26 1.45
+
+2.87 2.08 1.50 1.18 1.13
+
+2.19 1.30 1.01 1.30 1.50
+
+2.69 2.10 1.38 1.11 1.14
+
+2.60 1.39 1.18 1.07 1.13
+
+1.91 2.05 1.19 1.08 1.07
+
+16
+
+16
+
+16
+
+16
+
+16
+
+16
+
+8K
+
+8× SM103
+
+2K
+
+Latency
+(µs)
+
+512
+128
+32
+
+Speedup (×)
+16K
+
+8× SM90
+
+4K
+
+Latency
+(µs)
+
+256
+
+1K
+64
+
+Speedup (×)
+32K
+
+16× CDNA3
+Latency
+(µs)
+Speedup (×)
+
+8K
+2K
+512
+
+128
+
+1K
+
+8K
+
+16K
+
+128
+
+1K
+
+8K
+
+16K
+
+128
+
+Tokens per step (S)
+
+1K
+
+·
+
+8K
+
+16K
+
+128
+
+1K
+
+8K
+
+16K
+
+128
+
+1K
+
+8K
+
+16K
+
+128
+
+1K
+
+8K
+
+16K
+
+Speedup = Fastest baseline latency / Weave latency
+
+Fig. 7. MoE-layer latency under real routing on 8× SM103 (top, EP8), 8× SM90 (middle, EP8), and 16× CDNA3 (bottom, 2-node EP16) across six models
+and five token counts. Lines show latency on a base-2 log scale; shaded cells give Weave speedup over the fastest baseline per workload.
+
+communication warps under GEMMs, achieving 1.18–1.97×
+(1.55× geomean).
+Versus other baselines. Weave beats SGLang (2.15–8.81×,
+geomean 4.28×), mKernel (2.48–4.96×, 3.26×), FlashMoE
+(2.69–5.29×, 3.62×), and NanoFlow (2.03–13.04×, 5.00×)
+on all 30 workloads. NanoFlow’s nano-batches repeatedly
+read expert weights with a static SM split, while mKernel and
+FlashMoE dedicate whole SMs to communication and leave
+their Tensor Cores idle; none overlaps communication and
+compute at warp granularity. Weave also beats Graph+PDL by
+1.82–3.00× (2.30× geomean); disabling PDL changes latency
+by only −0.5% on average because CUDA Graph and PDL
+only hide launch overhead and prologues, whereas overlapping
+separate kernels across streams can only partition at SM
+granularity, wasting the compute of communication SMs.
+SM90 and CDNA3. Across the 30 workloads in Fig. 7
+(middle), Weave beats MegaMoE on every one (1.01–1.72×,
+geomean 1.24×: 1.37× for S ≤ 128, 1.38× at S=1K,
+1.06× for S ≥ 8K), FlashInfer by 1.03–3.28× (1.95×),
+and the fastest baseline by 1.01–1.61× (1.21×). Unlike
+SM103, SM90 gains more at S ≤ 1K than S ≥ 8K due to
+its lower compute-to-NVLink ratio (0.92 vs. 12.6 TFLOPS
+per GB/s): at S ≥ 8K, SM103 is NVLink-bound (1.55×
+gain), whereas SM90 is compute-bound where MegaMoE
+already reaches up to 85.0% Tensor Core utilization (1.06×).
+At S ≤ 1K, SM90 Tensor Cores are underutilized, letting
+Weave remove warp-scheduling bubbles for 1.37–1.38×
+speedup. On 16× CDNA3 (EP16, Fig. 7 bottom), Weave
+beats every official baseline on all 30 workloads: 1.01–3.41×
+(geomean 1.43×) over AITER-1stage (25 verified cells),
+1.13–2.99× (1.67×) over two-stage vLLM, and 1.01–2.87×
+(1.44×: 1.91× for S ≤ 128, 1.20× at 1K, 1.19× for
+S ≥ 8K) over the per-workload fastest baseline. Unlike
+MegaMoE on SM103/SM90, RCCL+AITER serializes
+dispatch, fused_moe, and combine kernels; fusing the
+
+TABLE V
+P ROGRESSIVE ABLATION OF W EAVE IN GEOMEAN SPEEDUP OVER
+BASELINE (−S: NO SPATIAL RATIO ; −S−T: ALSO NO TEMPORAL
+OVERLAP / TAIL - REDUCE ; −S−T−C: ALSO NO COST MODEL )
+Platform S range
+
+Weave
+
+−S
+
+−S−T −S−T−C
+
+SM103
+
+≤128 (12)
+1K–4K (18)
+≥8K (18)
+All (48)
+
+1.165
+1.112
+1.638
+1.301
+
+1.076
+1.073
+1.416
+1.192
+
+0.915
+0.919
+1.185
+1.010
+
+0.913
+0.916
+1.148
+0.996
+
+SM90
+
+≤128 (12)
+1K–4K (18)
+≥8K (18)
+All (48)
+
+1.255
+1.189
+1.079
+1.162
+
+1.226
+1.188
+1.034
+1.137
+
+1.133
+1.043
+1.012
+1.053
+
+1.010
+1.028
+0.836
+0.947
+
+CDNA3
+
+≤128 (12)
+1K–4K (18)
+≥8K (18)
+All (48)
+
+1.845
+1.160
+1.176
+1.309
+
+1.778
+1.055
+0.973
+1.166
+
+1.758
+0.922
+0.811
+1.033
+
+1.548
+0.753
+0.638
+0.848
+
+layer and overlapping inter-node GDA RDMA and intra-node
+xGMI with 8-wave/CU Matrix Core GEMMs and cooperative
+tail reduction sustains 1.19× (up to 1.50×) even at S ≥ 8K.
+C. End-to-End Performance
+On 8× SM90 (Table IV), Weave speeds up decode (S=128,
+4K context) by 1.04–1.12× (1.08× geomean) and prefill
+(S=16K) by up to 1.02× (1.01× geomean) over MegaMoE.
+Decode gains more because MoE takes 59%–75% of decode
+latency, whereas attention takes 40%–67% of prefill as SM90
+Tensor Cores saturate.
+D. Ablation
+Table V ablates Weave across 48 workloads per platform:
+−S fixes the warp ratio, −S−T also disables temporal
+overlap and tail-reduce, and −S−T−C removes the cost
+model. Geomean speedup falls monotonically from 1.301× to
+1.192×, 1.010×, and 0.996× on SM103 (1.638× →1.416×
+→1.185× →1.148× at S ≥ 8K), from 1.162× to 1.137×,
+
+3
+2
+1
+32 128 1K
+
+2K
+
+4K
+
+8K 16K 20K
+
+Exhaustive (100%)
+
+2.0
+
+100%
+
+90%
+
+80%
+
+32 128 1K
+
+2K
+
+4K
+
+8K 16K 20K
+
+Tokens per step S
+
+Tokens per step S
+
+(a) Cost-model execution time
+
+(b) SM90 cost-model accuracy
+
+Fig. 8. On-device cost-model execution time (a) and SM90 cost-model
+accuracy (b) across 48 workloads.
+
+1.053×, and 0.947× on SM90, and from 1.309× to 1.166×,
+1.033×, and 0.848× on 16× CDNA3. On SM103, temporal
+switching (−S vs. −S−T) removes head/tail bubbles at
+S ≤ 128 (1.076× vs. 0.915×) and overlaps comm scatter at
+S ≥ 8K (1.416× vs. 1.185×), while spatial tuning adds 15.7%
+at S ≥ 8K. On SM90, temporal scheduling (−S vs. −S−T)
+drives small/medium-S gains (1.226× vs. 1.133× at S ≤ 128,
+1.188× vs. 1.043× at 1K–4K), while removing the cost
+model (−S−T−C) drops S ≥ 8K to 0.836× as static defaults
+underperform MegaMoE. On CDNA3, spatial (1.309× vs.
+1.166×), temporal (1.166× vs. 1.033×), and cost-model
+selection (1.033× vs. 0.848×) each contribute across all S,
+lifting S ≥ 8K from 0.638× under static defaults to 1.176×.
+E. Cost-Model Accuracy and Overhead
+On SM103, offline-selected fixed configurations achieve
+1.301× geomean over MegaMoE across Table V’s 48
+workloads versus a 1.332× exhaustive oracle, with 2.6%
+mean (2.4% geomean) selection error and 38/48 exact
+matches. On SM90 (Fig. 8b), fixed selections reach 99.5% of
+oracle (1.164× vs. 1.170×), with 32/48 exact and 41/48 within
+1% error, while in-kernel selection reaches 99.3% (1.162×).
+Decision overhead. In Fig. 8a, CTA-0 cost-model
+execution takes 3.65 µs median on SM103 (3.58–4.29 µs),
+1.86 µs on SM90 (1.86–1.92 µs), and 3.00 µs on CDNA3
+(3.00–3.36 µs), independent of S. Because CTA-0 scans only
+local experts and a few candidate policies, latency stays flat
+across S=32–20K on all three GPUs. End-to-end overhead is
+hidden on SM103 (−0.08 µs, ±1.3% paired) and adds 0.6 µs
+median (0.1%) on SM90.
+F. Combining with EPLB
+Weave is orthogonal to EPLB [27]: EPLB replicates hot
+experts to balance tokens across GPUs, whereas Weave
+schedules warps within each GPU to match communication
+and compute demands. With 32 redundant experts across 24
+workloads (6 models × S ∈ {128, 1K, 4K, 16K}), EPLB cuts
+max/mean imbalance from 1.37 to 1.27 (Fig. 9) while adding
+12.9% average latency to Weave; Weave stays 1.274× faster
+than MegaMoE on original routing (24/24) and 1.128× faster
+with EPLB (17/24). Replicating 32 experts spreads tokens
+thinner, reducing me and raising tile padding and weight loads
+(Ke (r) in Eq. (1)) at small/medium S on MegaMoE (0.986×)
+and Weave; at S=16K padding amortizes and Weave+EPLB
+reaches 1.52× over MegaMoE (vs. 1.65× without EPLB).
+
+1.8
+
+MegaMoE+EPLB
+
+(a)
+orig.
+EPLB
+
+1.6
+1.4
+1.2
+1.0
+
+Weave
+
+Weave+EPLB
+
+(b) MoE-layer speedup
+2
+Speedup
+(higher is better)
+
+Cost model (99.5%)
+
+4
+
+0
+
+MegaMoE
+
+SM90 (1.86 µs)
+
+Cross-GPU imbalance
+(max/mean)
+
+SM103 (3.65 µs)
+CDNA3 (3.00 µs)
+
+Perf. vs. oracle
+
+Latency (µs)
+
+5
+
+128 1K 4K 16K
+Tokens per step S
+
+1
+
+0
+
+128
+
+1K
+4K
+Tokens per step S
+
+16K
+
+Fig. 9. Combining with EPLB on SM103: (a) cross-GPU imbalance; (b)
+geomean speedup over original-routing MegaMoE across six models.
+
+V. R ELATED W ORK AND L IMITATIONS
+Communication–computation overlap in MoE. Prior
+MoE systems [15], [28]–[34] overlap all-to-all transfers with
+GEMMs across separate kernels or streams via sub-batching,
+incurring cross-kernel launch, synchronization, and repeated
+expert-weight read overheads. Building on fine-grained
+overlap [35], [36], Comet [21], Triton-distributed [37],
+FlashMoE [13], and UniEP [38] pipeline transfers with
+GEMMs inside fused kernels via on-device synchronization,
+yet like DeepEP [16] partition thread blocks or SMs statically
+at compile time; mKernel [17] adjusts SM counts at runtime,
+but dedicating whole SMs to communication still idles their
+Tensor Cores.
+Intra-SM warp specialization. Kernel libraries [39]–[41]
+specialize warps within each SM between asynchronous data
+movement and Tensor Core math, and compilers [42]–[44]
+automate warp-specialized software pipelining for singleGPU kernels. For distributed MoE, MegaMoE [10] co-locates
+communication and GEMM warps on every SM, keeping
+all Tensor Cores active, yet fixes warp counts and roles at
+compile time. In contrast, Weave schedules warps spatially
+and temporally at runtime via an on-device cost model.
+Limitations. Weave targets NVIDIA and AMD GPUs and
+has not yet been evaluated on non-GPU accelerators whose
+compute-core and DMA hierarchies differ from GPU warps
+and wavefronts.
+VI. C ONCLUSION
+We presented Weave, a routing-adaptive MoE megakernel
+that schedules warps spatially and temporally at runtime to
+match per-GPU loads under EP. Combining SM- and warplevel spatial partitioning, phase-aware warp-role switching,
+and a 1.86–3.65 µs on-device cost model, Weave outperforms
+DeepGEMM-MegaMoE by 1.30× geomean (up to 1.97×) on
+8× SM103 and 1.24× (up to 1.72×) on 8× SM90, and beats
+the fastest official RCCL+AITER baseline by 1.44× (up to
+2.87×; 1.67× over vLLM) on 16× CDNA3. It speeds up
+8× SM90 end-to-end decoding by 1.08× geomean, reaches
+within 2.6% of oracle latency on SM103 and 99.5% on
+SM90 with negligible overhead, and complements EPLB.
+Thus, fine-grained, routing-adaptive warp scheduling unlocks
+sustained communication–computation overlap across diverse
+GPU architectures.
+
+R EFERENCES
+[1] D. Lepikhin, H. Lee, Y. Xu, D. Chen, O. Firat, Y. Huang, M. Krikun,
+N. Shazeer, and Z. Chen, “GShard: Scaling giant models with conditional computation and automatic sharding,” in International Conference
+on Learning Representations (ICLR), 2021.
+[2] W. Fedus, B. Zoph, and N. Shazeer, “Switch transformers: Scaling to
+trillion parameter models with simple and efficient sparsity,” Journal of
+Machine Learning Research, vol. 23, no. 120, pp. 1–39, 2022.
+[3] A. Q. Jiang et al., “Mixtral of experts,” arXiv:2401.04088, 2024.
+[4] DeepSeek-AI, “DeepSeek-V2: A strong, economical, and efficient
+mixture-of-experts language model,” arXiv:2405.04434, 2024.
+[5] ——, “DeepSeek-V3 technical report,” arXiv:2412.19437, 2024.
+[6] ——, “DeepSeek-V4.1-Flash model card,” https://huggingface.co/
+deepseek-ai/DeepSeek-V4.1-Flash, 2026.
+[7] Moonshot AI, “Kimi-K3.1-Pro model card,” https://huggingface.co/
+moonshotai/Kimi-K3.1-Pro, 2026.
+[8] Qwen Team, “Qwen4-Max technical blog,” https://qwen.ai/research,
+2026.
+[9] Z.ai, “GLM-5.3 model card,” https://huggingface.co/zai-org/GLM-5.3,
+2026.
+[10] DeepSeek-AI, “DeepGEMM: Clean and efficient FP8 GEMM kernels with fine-grained scaling (incl. MegaMoE),” https://github.com/
+deepseek-ai/DeepGEMM, 2026, MegaMoE added in commit 7f2a703
+(2026-04-17).
+[11] X. Cheng, Z. Zhang, Y. Zhou, J. Ji, J. Jiang, Z. Zhao, Z. Xiao,
+Z. Ye, Y. Huang, R. Lai, H. Jin, B. Hou, M. Wu, Y. Dong, A. Yip,
+S. Wang, W. Yang, X. Miao, T. Chen, and Z. Jia, “MPK: A compiler
+and runtime for mega-kernelizing tensor programs,” in 20th USENIX
+Symposium on Operating Systems Design and Implementation (OSDI),
+2026, arXiv:2512.22219.
+[12] H. Jin, B. Hou, G. Wang, R. Lai, J. Chen, Z. Ye, Y. Cai, Y. Dong,
+X. Cheng, Z. Zhang, Y. Zhao, Y. Huang, L. Yang, J. Jiang, G. Oliaro,
+J. Ji, X. Miao, V. Grover, T. C. Mowry, Z. Jia, and T. Chen, “Event
+tensor: A unified abstraction for compiling dynamic megakernel,”
+in Proceedings of Machine Learning and Systems (MLSys), 2026,
+arXiv:2604.13327.
+[13] O. J. Aimuyo, B. Oh, and R. Singh, “FlashMoE: Fast distributed MoE in
+a single kernel,” in Advances in Neural Information Processing Systems
+(NeurIPS), 2025.
+[14] L. Zheng, L. Yin, Z. Xie, C. Sun, J. Huang, C. H. Yu, S. Cao,
+C. Kozyrakis, I. Stoica, J. E. Gonzalez, C. Barrett, and Y. Sheng,
+“SGLang: Efficient execution of structured language model programs,”
+in Advances in Neural Information Processing Systems (NeurIPS), 2024.
+[15] K. Zhu, Y. Gao, Y. Zhao, L. Zhao, G. Zuo, Y. Gu, D. Xie, T. Tang, Q. Xu,
+Z. Ye, K. Kamahori, C.-Y. Lin, Z. Wang, S. Wang, A. Krishnamurthy,
+and B. Kasikci, “NanoFlow: Towards optimal large language model
+serving throughput,” in 19th USENIX Symposium on Operating Systems
+Design and Implementation (OSDI), 2025.
+[16] DeepSeek-AI, “DeepEP: An efficient expert-parallel communication
+library,” https://github.com/deepseek-ai/DeepEP, 2025.
+[17] Z. Mao, Y. Zhang, S. W. Chew, S. Ma, C. Raiciu, Y. Zhou, S. Shenker,
+and I. Stoica, “mKernel: Fast multi-GPU, multi-node fused kernels,”
+arXiv:2609.13585, 2026.
+[18] W. Kwon, Z. Li, S. Zhuang, Y. Sheng, L. Zheng, C. H. Yu, J. E.
+Gonzalez, H. Zhang, and I. Stoica, “Efficient memory management for
+large language model serving with PagedAttention,” in Proceedings of
+the 29th Symposium on Operating Systems Principles (SOSP), 2023.
+[19] K. Gupta, J. A. Stuart, and J. D. Owens, “A study of persistent threads
+style GPU programming for GPGPU workloads,” in Innovative Parallel
+Computing (InPar), 2012.
+[20] M. Osama, D. Merrill, C. Cecka, M. Garland, and J. D. Owens,
+“Stream-K: Work-centric parallel decomposition for dense matrix-matrix
+multiplication on the GPU,” in Proceedings of the 28th ACM SIGPLAN
+Annual Symposium on Principles and Practice of Parallel Programming
+(PPoPP), 2023.
+[21] S. Zhang, N. Zheng, H. Lin, Z. Jiang, W. Bao, C. Jiang, Q. Hou,
+W. Cui, S. Zheng, L.-W. Chang, Q. Chen, and X. Liu, “Comet:
+Fine-grained computation-communication overlapping for mixture-ofexperts,” in Proceedings of Machine Learning and Systems (MLSys),
+2025, arXiv:2506.04667v3.
+[22] Z. Ye, L. Chen, R. Lai, W. Lin, Y. Zhang, S. Wang, T. Chen, B. Kasikci,
+V. Grover, A. Krishnamurthy, and L. Ceze, “FlashInfer: Efficient and
+
+customizable attention engine for LLM inference serving,” in Proceedings of Machine Learning and Systems (MLSys), 2025.
+[23] Qwen Team, “Qwen3.8-2.4T-A95B model card,” https://huggingface.co/
+Qwen/Qwen3.8-2.4T-A95B, 2026.
+[24] MiniMax, “MiniMax-M3 model card,” https://huggingface.co/
+MiniMaxAI/MiniMax-M3, 2026.
+[25] Qwen Team, “Qwen3.5 model cards (35b-a3b, 122b-a10b, 397b-a17b),”
+https://huggingface.co/Qwen, 2026.
+[26] DeepSeek-AI, “DeepSeek-V4: Towards highly efficient million-token
+context intelligence,” arXiv:2606.19348, 2026.
+[27] ——, “EPLB: Expert parallelism load balancer,” https://github.com/
+deepseek-ai/EPLB, 2025.
+[28] J. He, J. Zhai, T. Antunes, H. Wang, F. Luo, S. Shi, and Q. Li, “FasterMoE: Modeling and optimizing training of large-scale dynamic pretrained models,” in Proceedings of the 27th ACM SIGPLAN Symposium
+on Principles and Practice of Parallel Programming (PPoPP), 2022.
+[29] S. Rajbhandari, C. Li, Z. Yao, M. Zhang, R. Y. Aminabadi, A. A.
+Awan, J. Rasley, and Y. He, “DeepSpeed-MoE: Advancing mixture-ofexperts inference and training to power next-generation AI scale,” in
+Proceedings of the 39th International Conference on Machine Learning
+(ICML), 2022.
+[30] C. Hwang, W. Cui, Y. Xiong, Z. Yang, Z. Liu, H. Hu, Z. Wang, R. Salas,
+J. Jose, P. Ram, J. Chau, P. Cheng, F. Yang, M. Yang, and Y. Xiong,
+“Tutel: Adaptive mixture-of-experts at scale,” in Proceedings of Machine
+Learning and Systems (MLSys), 2023.
+[31] M. Zhai, J. He, Z. Ma, Z. Zong, R. Zhang, and J. Zhai, “SmartMoE:
+Efficiently training sparsely-activated models through combining offline
+and online parallelization,” in USENIX Annual Technical Conference
+(ATC), 2023.
+[32] J. Li, Y. Jiang, Y. Zhu, C. Wang, and H. Xu, “Accelerating distributed
+MoE training and inference with Lina,” in USENIX Annual Technical
+Conference (ATC), 2023.
+[33] J. Liu, J. H. Wang, and Y. Jiang, “Janus: A unified distributed training
+framework for sparse mixture-of-experts models,” in Proceedings of the
+ACM SIGCOMM Conference, 2023.
+[34] C. Jiang, Y. Tian, Z. Jia, S. Zheng, C. Wu, and Y. Wang, “Lancet:
+Accelerating mixture-of-experts training via whole graph computationcommunication overlapping,” in Proceedings of Machine Learning and
+Systems (MLSys), 2024.
+[35] S. Pati, S. Aga, M. Islam, N. Jayasena, and M. D. Sinclair, “T3:
+Transparent tracking & triggering for fine-grained overlap of compute &
+collectives,” in Proceedings of the 29th ACM International Conference
+on Architectural Support for Programming Languages and Operating
+Systems (ASPLOS), 2024.
+[36] L.-W. Chang, W. Bao, Q. Hou, C. Jiang, N. Zheng, Y. Zhong, X. Zhang,
+Z. Song, C. Yao, Z. Jiang, H. Lin, X. Jin, and X. Liu, “FLUX: Fast
+software-based communication overlap on GPUs through kernel fusion,”
+arXiv:2406.06858, 2024.
+[37] S. Zheng et al., “Triton-distributed: Programming overlapping kernels
+on distributed AI systems with the Triton compiler,” arXiv:2504.19442,
+2025.
+[38] S. Zheng, X. Zheng, L.-W. Chang, and J. Zhai, “UniEP: Unified expertparallel MoE MegaKernel for LLM training,” arXiv:2604.19241, 2026.
+[39] NVIDIA, “CUTLASS: CUDA templates for linear algebra subroutines,”
+https://github.com/NVIDIA/cutlass, 2026.
+[40] J. Shah, G. Bikshandi, Y. Zhang, V. Thakkar, P. Ramani, and T. Dao,
+“FlashAttention-3: Fast and accurate attention with asynchrony and
+low-precision,” in Advances in Neural Information Processing Systems
+(NeurIPS), 2024.
+[41] B. F. Spector, S. Arora, A. Singhal, D. Y. Fu, and C. Ré, “ThunderKittens: Simple, fast, and adorable AI kernels,” in International Conference
+on Learning Representations (ICLR), 2025.
+[42] R. Yadav, M. Garland, A. Aiken, and M. Bauer, “Task-based tensor computations on modern GPUs,” Proceedings of the ACM on Programming
+Languages (PLDI), vol. 9, 2025.
+[43] H. Chen, B. Fan, A. Collins, B. Hagedorn, E. Gaburov, M. Masuda,
+M. Brookhart, C. Sullivan, J. Knight, Z. Zhang, and V. Grover, “Tawa:
+Automatic warp specialization for modern GPUs with asynchronous
+references,” in IEEE/ACM International Symposium on Code Generation
+and Optimization (CGO), 2026.
+[44] R. Soi, R. Yadav, F. Kjolstad, A. Aiken, M. M. Dehnavi, M. Garland,
+and M. Bauer, “Optimal software pipelining and warp specialization for
+tensor core GPUs,” arXiv:2512.18134, 2025.
+
+

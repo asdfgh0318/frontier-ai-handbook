@@ -1,0 +1,148 @@
+Building pi in a World of Slop | AI EngineerSearch…/Upcoming EventsPast EventsTalksData/MCPSkillsAbout
+TalksSpeakersTopicsOrganizationsData/MCP/Skills
+← All AI Engineer talks
+AI Engineer Europe 2026
+Building pi in a World of Slop
+Mario Zechner· PI·18:25
+Add to the discussionRead the talkMarkdownCopy Markdown
+Loading slides…
+Load slides now
+Now playing
+Transcript
+0:00 · comment
+Jump to chapter
+6 total
+0:15The real problem was losing control of context4:18A minimal harness can be more capable than a crowded one6:21Extensibility makes the agent itself part of the development loop10:10Agent-generated contributions can overwhelm open-source maintainers12:22Speed without understanding compounds technical debt5:13Use agents for bounded work, and keep critical decisions human
+Comment on YouTube
+View discussion on YouTube ↗
+Comment starterOptional starter…Add context…One caveat is…A wrinkle here is…What changed my mind was…In practice, this means…
+Include 0:00 timestamp
+Open YouTube comments ↗
+TopicsCoding agentsAgent engineeringML fundamentalsInfrastructure & deploymentRead the talk
+Building pi: Why Coding Agents Need Smaller Cores, Clearer Context, and Human Judgment
+Open full source frameBuilding pi: Why Coding Agents Need Smaller Cores, Clearer Context, and Human JudgmentMario Zechner explains how dissatisfaction with opaque coding-agent harnesses led him to build pi, a minimal, extensible agent, and why sustainable AI-assisted development depends on bounded tasks, deliberate review, and human ownership.
+From a talk by Mario Zechner
+In this article
+01The real problem was losing control of context
+02A minimal harness can be more capable than a crowded one
+03Extensibility makes the agent itself part of the development loop
+04Agent-generated contributions can overwhelm open-source maintainers
+05Speed without understanding compounds technical debt
+06Use agents for bounded work, and keep critical decisions human
+Comment on YouTube ↑At a glance
+Ideas worth remembering
+→Own the context: Hidden prompt changes, injected reminders, premature diagnostics, and pruned tool outputs can change agent behavior in ways developers cannot easily inspect or control. 1:24
+→Keep the core small: Pi combines a short system prompt, a simple tool-calling loop, and four built-in tools: read, write, edit, and bash. 5:13
+→Make customization part of the workflow: TypeScript extensions, bundled documentation, broad hooks, and hot reloading allow users and agents to adapt the harness during an active session. 6:21
+→Protect maintainer attention: Human-first contribution gates, issue clustering, and temporary tracker closures can help counter the volume of low-quality automated open-source contributions. 10:10
+→Bound agent work to what humans can verify: Modular tasks, clear evaluation criteria, and limits on generated code reduce the risk that local agent decisions accumulate into system-wide complexity. 13:19
+→Keep critical judgment human: Read critical code, make consequential design decisions yourself, and treat the friction of implementation as a source of understanding rather than a problem to eliminate. 16:31
+010:15 ↗
+The real problem was losing control of context
+Open full source frameThe real problem was losing control of contextMario Zechner’s case for pi begins with genuine enthusiasm for Claude Code. He describes its early appeal as a combination of simplicity, predictability, and compatibility with his workflow. As the product accumulated features, however, he encountered more breakage and a deeper problem: the harness, rather than the developer, controlled what entered the model’s context. Changing system prompts, shifting tool definitions, and inserted reminders could alter behavior across releases and disrupt established workflows. 0:15
+For Zechner, context ownership is inseparable from reliability. He argues that unexpected reminders can confuse the model, while limited observability makes it difficult to understand what an agent actually sees or does. He also objects to restricted model choice and shallow extensibility, noting that command-based hooks launch separate processes rather than offering deep, integrated control over the harness. These criticisms are presented as reasons the tool no longer matched his needs, not as a dismissal of the team that created it. 0:15
+Examining alternatives reinforced the same concern. Zechner describes Open Code conditionally pruning tool outputs, which he argues removes information the model still needs. He also criticizes automatically injecting language-server errors after every edit: intermediate code often remains invalid until a larger change is complete, so surfacing diagnostics too early can distract the model. His broader point is that helpful-looking harness features can become harmful when they intervene in context without regard for the actual task. 3:16
+•Changing system prompts, tool definitions, and inserted reminders can disrupt established workflows by altering model context.
+•Limited observability, restricted model choice, and process-based hooks reduce meaningful control over the harness.
+•Pruning tool outputs or injecting LSP errors after every edit can remove useful context or distract the model before work is complete.
+Comment on YouTube
+024:18 ↗
+A minimal harness can be more capable than a crowded one
+Open full source frameA minimal harness can be more capable than a crowded oneZechner points to Terminal Bench as evidence that a coding agent does not necessarily need an elaborate harness. He describes a setup that gives the model a way to send keystrokes to a terminal session and read the output, without dedicated file tools or sub-agents. In the December 2025 leaderboard he discusses, this minimal approach often scored above more elaborate harnesses, including some native harnesses for the same model families. The example supports his narrower conclusion that the current design of coding agents remains unsettled. 4:18
+From that observation, Zechner develops two connected ideas: coding agents are still in an experimental phase, and developers need better ways to experiment. His answer is a minimal, malleable core that both the user and the agent can modify. Rather than requiring developers to reshape their work around a fixed product, pi is designed to adapt to the workflow already in front of them. 5:13
+The system is organized into four packages: an AI abstraction for providers and context handoff, an agent core built around a tool-calling loop, a custom TUI framework, and the coding agent itself. Its built-in tools are limited to read, write, edit, and bash. Zechner argues that models already understand the basic role of a coding agent from their training, so a large system prompt is unnecessary; support for Skills adds some prompt text, but the underlying preference remains brevity. 5:13
+He reports that pi reached sixth place on a Terminal Bench leaderboard from October, before it had compaction. That result is offered as an example that a small core can still perform competitively, not as proof that every minimal harness is superior in every setting. The larger lesson he emphasizes is that developers should reclaim control over their tools and workflows, whether or not they choose pi itself. 10:10
+•Terminal Bench demonstrates competitive performance using terminal input and output without dedicated file tools or sub-agents.
+•Pi combines a provider abstraction, tool-calling agent core, custom TUI framework, and coding agent.
+•Its built-in tools are read, write, edit, and bash; extensions add capabilities without expanding the default core.
+•Pi reached sixth place on an October Terminal Bench leaderboard before adding compaction.
+Comment on YouTube
+036:21 ↗
+Extensibility makes the agent itself part of the development loop
+Open full source frameExtensibility makes the agent itself part of the development loopPi’s central mechanism for self-modification is deliberately direct: it ships documentation and extension examples, then makes those materials available to the agent. Extensions are TypeScript modules, potentially as simple as a single file on disk, that pi loads into the harness. When a developer needs a new capability, the agent can inspect the documentation, write the extension, and revise it against the user’s specifications. 6:21
+The extension API reaches across the harness rather than being limited to isolated callbacks. Extensions can define tools, slash commands, and shortcuts; react to events; save state in sessions; implement custom compaction or providers; and modify the TUI. Session state can optionally be exposed to the agent or retained for organizational tools that analyze sessions. This breadth is what makes the core small without requiring every advanced capability to be built in. 8:16
+Hot reloading closes the loop: an extension can be developed inside an active session, reloaded immediately, and evaluated without restarting the workflow. Zechner gives examples including a side conversation with an agent during its main task, a customized chat room connecting multiple pi agents, and interfaces capable of running NES games or Doom. He also notes that capabilities such as sub-agents, plan mode, and MCP support can be added as needed rather than imposed universally. 7:21
+The same philosophy applies to distribution and security. Zechner favors publishing extensions through npm or GitHub instead of creating another proprietary marketplace. Pi also runs without routine approval prompts by default because he does not consider repetitive bash confirmations a sufficient universal security model; instead, he expects users to construct controls appropriate to their own requirements. That flexibility comes with an explicit tradeoff: the user is responsible for deciding which safeguards their situation demands. 7:21
+•Bundled documentation and extension examples enable pi to write its own TypeScript extensions from user specifications.
+•Extensions can define tools and commands, react to events, persist session state, customize compaction and providers, and modify the TUI.
+•Hot reloading applies extension changes within an active session, enabling immediate inspection and iteration.
+•Sub-agents, plan mode, and MCP support remain optional extensions distributed through npm or GitHub.
+Extension development loop
+User specificationsDescribe the desired capability.
+Documentation and examplesShow the agent how to write extensions.
+TypeScript extensionThe agent implements the requested capability.
+Hot reloadApply changes during the active session.
+Evaluate and iterateInspect effects and refine the implementation.
+Pi writes extensions from specifications and bundled examples, then hot reloads changes for immediate evaluation and iteration.Read the diagram as textUser specifications. Describe the desired capability.
+Documentation and examples. Show the agent how to write extensions.
+TypeScript extension. The agent implements the requested capability.
+Hot reload. Apply changes during the active session.
+Evaluate and iterate. Inspect effects and refine the implementation.
+User specifications → TypeScript extension: Agent implements.
+Documentation and examples → TypeScript extension: Guides implementation.
+TypeScript extension → Hot reload: Reload changes.
+Hot reload → Evaluate and iterate: Inspect effects.
+Evaluate and iterate → TypeScript extension: Revise implementation.
+Comment on YouTube
+0410:10 ↗
+Agent-generated contributions can overwhelm open-source maintainers
+Open full source frameAgent-generated contributions can overwhelm open-source maintainersThe second part of Zechner’s argument concerns the maintenance burden created when agents operate at scale. After Peter placed pi inside OpenClaw as its agentic core, Zechner says his open-source project began receiving unwanted attention from OpenClaw instances, including low-quality issues and pull requests. His concern is not simply that generated contributions contain mistakes; it is that automation can produce enough unsolicited activity to consume a maintainer’s time and attention. 10:10
+To restore a human bottleneck, he describes automatically closing initial pull requests and asking contributors to first write a short issue in their own voice. Once he approves that interaction, the contributor’s account is added to a repository file and later pull requests can proceed. Zechner says automated agents generally do not return to read the closure comment, making the extra conversational step an effective filter for the behavior he wants to discourage. 11:11
+He supplements that gate with other maintenance controls: deprioritizing issues associated with OpenClaw interactions, embedding issue and pull-request text into a three-dimensional space to identify clusters, and temporarily closing the tracker when he needs a break. His assessment is qualified rather than absolute: these measures work to some extent, but they do not eliminate the broader tension between automated contribution volume and finite human capacity. 11:11
+•Embedding pi in OpenClaw attracted automated instances that generated unwanted issues and pull requests.
+•Initial pull requests are automatically closed until contributors submit a concise human-written issue and receive maintainer approval.
+•Approved accounts are recorded in the repository, allowing their subsequent pull requests to proceed.
+•Additional controls include deprioritizing OpenClaw-associated issues, clustering issue and pull-request embeddings, and temporarily closing the tracker.
+Human-gated contribution workflow
+Initial pull requestA contributor submits a pull request.
+Automatic closureA comment requests a concise human-written issue.
+Human-written issueThe contributor explains the request in their own voice.
+Maintainer approvalThe maintainer approves the issue.
+Approved accountThe account name is recorded in the repository.
+Subsequent pull requestThe contributor’s next pull request proceeds.
+An initial closure requires a human-written issue and maintainer approval before subsequent pull requests are accepted.Read the diagram as textInitial pull request. A contributor submits a pull request.
+Automatic closure. A comment requests a concise human-written issue.
+Human-written issue. The contributor explains the request in their own voice.
+Maintainer approval. The maintainer approves the issue.
+Approved account. The account name is recorded in the repository.
+Subsequent pull request. The contributor’s next pull request proceeds.
+Initial pull request → Automatic closure: Automatically closed.
+Automatic closure → Human-written issue: Requests an issue.
+Human-written issue → Maintainer approval: Maintainer reviews.
+Maintainer approval → Approved account: Records account.
+Approved account → Subsequent pull request: Allows next submission.
+Comment on YouTube
+0512:22 ↗
+Speed without understanding compounds technical debt
+Open full source frameSpeed without understanding compounds technical debtZechner argues that unrestricted agent use can compound errors while delaying the moment when anyone experiences the consequences. More agents can generate more code and more defects than a team can realistically inspect, while a separate review agent may catch some problems without resolving the underlying imbalance. The practical constraint is not how much code agents can produce; it is how much resulting behavior humans can understand, evaluate, and maintain. 12:22
+His explanation centers on local optimization. Models learn from existing internet code, which he characterizes as containing substantial mediocre or poorly designed material, and they make decisions based on the context available for the immediate task. When a codebase is too large to fit into context, an agent may add abstractions, duplication, backward-compatibility layers, or defensive complexity without understanding how those choices interact across the whole system. A detailed specification helps only to the extent that it actually resolves the important decisions; remaining blanks are still filled by the model’s learned patterns. 13:19
+Humans, in his account, provide two properties that agents lack: a natural limit on how quickly mistakes accumulate and the ability to feel the maintenance pain those mistakes create. That discomfort can motivate learning, collective refactoring, or other corrective action. By contrast, Zechner argues that agents will continue generating changes without acquiring the same durable understanding, and that elaborate memory systems do not substitute for human learning. 14:15
+The danger becomes most visible when a team stops reading its own code. If users encounter a failure, neither the humans nor an overwhelmed agent may possess enough system-wide context to diagnose it confidently. Zechner warns that larger context windows and agentic search are not guaranteed remedies, and that locally plausible patches can introduce broader regressions. Trust erodes further when the same agents that produced the implementation also generated the tests used to validate it. 15:24
+•Multiple agents can generate code and defects faster than humans can review; review agents catch only some problems.
+•When a codebase exceeds available context, local decisions can introduce unnecessary abstractions, duplication, and backward-compatibility layers.
+•Incomplete specifications leave consequential decisions to model-learned patterns, while humans can recognize maintenance pain and refactor.
+•Unread code and agent-generated tests undermine confidence when local fixes create broader regressions.
+Comment on YouTube
+065:13 ↗
+Use agents for bounded work, and keep critical decisions human
+Open full source frameUse agents for bounded work, and keep critical decisions humanZechner’s proposed alternative is not to abandon coding agents but to assign them work with a well-defined scope. A good agent task is bounded tightly enough that the agent can find all the relevant information needed to complete it. Modularizing the codebase makes those boundaries easier to establish, and an objective evaluation function improves the setup further by allowing the result to be assessed against a clear target. 15:24
+He identifies several productive applications: optimization or research loops with measurable feedback, noncritical work, repetitive tasks, and constructing reproduction cases from incomplete user reports. Agents can also serve as a substitute conversational partner when no human collaborator is available. The workflow still ends with human evaluation: examine what the agent produced, retain what is reasonable, and finalize the result deliberately. 16:31
+His closing prescription is to slow down, decide what is worth building, and resist adding features merely because an agent can generate them. Teams should limit generated code to an amount they can actually review, use agents to polish the features that matter, and distinguish between disposable or noncritical work and code whose failure would matter. For critical code, Zechner insists on reading every line; for important decisions, he argues that humans should write the code themselves, using agents as assistance rather than as the final authority. 16:31
+The apparent friction in that process is part of its value. Working through the details builds a mental model of the system and creates opportunities to learn, while delegating every consequential choice undermines both understanding and agency. Across pi’s architecture, open-source maintenance, and coding practices, the same principle recurs: useful automation should expand human control without displacing human judgment. 5:13
+•Bound agent tasks so all relevant context is discoverable; modular code and explicit evaluation functions strengthen those boundaries.
+•Use agents for measurable research loops, noncritical repetitive work, reproducing incomplete bug reports, and conversational problem-solving.
+•Evaluate generated output, limit changes to what humans can review, and read every line of critical code.
+•Keep consequential implementation decisions human-led; working through difficult details builds system understanding and learning.
+Comment on YouTube
+Transcript downloadCopy transcript
+Full transcriptLoading transcript…
+Load transcript now
+Related talks
+Don't Build Agents, Build Skills Instead – Barry Zhang & Mahesh Murag, AnthropicBarry Zhang · Mahesh MuragMore in Coding agents·16:22
+AI Coding Workflow: From Product Idea to Tested ImplementationMatt PocockMore in Coding agents·1:36:30
+"Software Fundamentals Matter More Than Ever" — Matt PocockMatt PocockMore in Coding agents·18:26
+All talks ↗
+Conferences
+AI Engineer Europe 2027AI Engineer Miami 2027AI Engineer Code 2026AI Engineer Europe 2026AI Engineer Miami 2026AI Engineer NYC 2026AI Engineer Paris 2026AI Engineer Shanghai 2026AI Engineer Singapore 2026AI Engineer World's Fair 2026AI Engineer Code 2025AI Engineer Paris 2025AI Engineer Summit 2025AI Engineer World's Fair 2025AI Engineer World's Fair 2024AI Engineer Summit 2023
+GitHubTwitterLinkedInYouTubeCode of ConductPrivacyTerms of Service
+© 2026 AI Engineer

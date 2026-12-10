@@ -1,0 +1,19 @@
+
+How we generated ARC3 games | Tufa Labs ARC Prize 2026
+ Tufa Labs ARC Prize 2026
+ How we generated ARC3 games
+Supplementary material for our ARC3 writeup and paper. This material was written by AI agents and human reviewed. An overview lists all our supplementary material.
+When we asked Codex to design and implement a game from a brief or an example, it tended to reuse the example’s structure or choose mechanics that were quick to implement. We separated design from implementation so we could vary the mechanics before writing any code. The prompts were where we spent most of our design effort. By the time Codex saw a game, the specification already defined its rules, visuals, and levels.
+From seed to playable game
+ Generate and expand ideas. Start with a short seed that names a player action, a rule, and a goal. For larger batches, we sampled combinations across dimensions such as movement, interaction, and objectives. An expansion prompt developed each seed into a distinct game idea with a coherent central mechanic. Seed sampling prompt · Idea prompt
+ Write a specification. We used a reasoning model to define controls, visible state, exact rules, level layouts, win conditions, and example solutions. The spec prompt asks for early levels where a player can test a rule and see its effect. Later levels reuse the same rules in new combinations that require planning. Specification prompt
+ Implement and review. Codex built the environment and a scripted solver. The worker validated that the solver could complete the game and produced replays. We used replays and playtesting to check whether a first-time player could read the board, discover the rules, and see a progression in difficulty. For selected games we also revised layouts, visuals, and solutions by hand. Implementation prompt
+The full set of prompts is copied unchanged from our game generation repository, released as re-arc-3.
+How we tuned the prompts
+We distilled official games into short descriptions, ran those descriptions through the pipeline, and played or watched the resulting games. We compared how the original and generated games taught their rules, reused mechanics, and increased difficulty. When a generated game introduced too many rules at once or made later levels feel like errands, we revised the specification prompt and tried again. For example, the prompt now asks for an early obstacle that invites a simple experiment with a visible result, then asks later levels to make the same rule matter in different ways.
+Ghost came from a description of official task g50t. The seed asked for recorded paths that replay as ghosts and can hold pressure plates while the player takes a new route. Source description
+Paint Snakes is an example of selective manual refinement. We revised the visuals and level layouts to clarify the mechanics and make later puzzles require more planning.
+Hackathon games
+We built Talos Beams in about a day at a hackathon and then had people playtest it. Players reposition connectors and reroute laser beams to open doors. As our models began solving most of the existing games, harder games like this gave us a way to see where they still got stuck and to distinguish stronger models.
+Talos Beams, levels 1–4 of 6, played by its scripted solver.
+Our collection of ARC3-style games, re-arc-3, contains 270 games in total, including 25 tagged as official ARC3 games. The count comes from the unique game IDs in the library’s environment metadata. The pipeline that generated them is in the same directory.

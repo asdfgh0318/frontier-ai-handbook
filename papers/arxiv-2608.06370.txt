@@ -1,0 +1,684 @@
+                                                                         The Bitter Lesson of Tool Calling
+
+
+                                                        Ishan Patel, Sahil Sen, Elias Lumer, and Vamse Kumar Subbiah
+                                                                  Commercial Technology and Innovation Office
+                                                                         PricewaterhouseCoopers, U.S.A
+
+
+
+
+                                                              Abstract                               30% fewer interaction turns on multi-tool tasks,
+                                                                                                     with gains concentrated in parallel and composi-
+                                            Tool use transforms LLMs into agents that                tional scenarios. A more recent study found that
+                                            act beyond their training data, and for code-            code-only output restrictions change pass rates by
+                                            capable models, programmatic tool calling ex-
+                                            tends this further by replacing rigid JSON calls
+                                                                                                     an absolute change of fewer than 3% on coding-
+                                            with scripts that chain and parallelize naturally.       agent tasks (Yang et al., 2026). Function call-
+                                            However, a systematic evaluation of tools as             ing is a harder test case. It requires precise ar-
+arXiv:2608.06370v1 [cs.CL] 6 Aug 2026
+
+
+
+
+                                            code on an established benchmark across cur-             gument serialization, multi-step chaining, and fan-
+                                            rent and prior model generations under real-             out across heterogeneous APIs, constraints absent
+                                            world task conditions has not been conducted.            from coding-agent evaluations and exactly where
+                                            In this work, we empirically compare program-            paradigm choice has the largest claimed effect.
+                                            matic tool calling (PTC) to native JSON tool
+                                                                                                     Whether programmatic tool calling matches JSON
+                                            calling across 14 language models on BFCL v4.
+                                            In the programmatic tool calling paradigm,               tool calling under these conditions, across model
+                                            tools are exposed as typed Python stubs that             families and adversarial context loads, remains
+                                            the model invokes through code, with execu-              untested.
+                                            tion and results handled in a single agent turn.            To address this gap, we evaluate programmatic
+                                            Programmatic tool calling matches or exceeds
+                                                                                                     tool calling against JSON tool calling on a repre-
+                                            native JSON tool calling in 11 of 14 models
+                                            on BFCL v4, with the GPT-5.6 family achiev-              sentative 309-entry subset of BFCL v4 spanning
+                                            ing a 10.6% improvement over the JSON tool               eight task categories, using 14 models released
+                                            calling baseline. Further, it matches or out-            between November 2024 and July 2026. In pro-
+                                            performs baseline in 13 of 14 models under               grammatic tool calling, the model writes a Python
+                                            parallel fan-out, and holds stable under context         script using typed Python stubs compiled from the
+                                            rot conditions where baseline degrades 2.3%              benchmark’s function schemas. The agent loop ex-
+                                            on average. Our results demonstrate that pro-
+                                                                                                     ecutes it in a shell subprocess, producing tool-call
+                                            grammatic tool calling is a viable and robust
+                                            alternative to JSON tool calling, with perfor-           results without additional inference turns. We run
+                                            mance tracking model capability across release           three ablation studies targeting sequential chaining,
+                                            generations.                                             parallel fan-out, and context rot, the task structures
+                                                                                                     where the limitations of JSON tool calling have
+                                        1   Introduction                                             been most commonly claimed.
+
+                                        Large language models (LLMs) now act as tool-                   We find that 11 of 14 models match or exceed
+                                        calling agents, invoking external services through           baseline accuracy under programmatic tool calling
+                                        APIs that require the model to emit a structured             on BFCL v4, with results dividing along model
+                                        JSON object at each function call (Anthropic, 2024;          generation lines. All five Anthropic models and
+                                        Guo et al., 2026). For models that can already write         the three newest GPT generations match or exceed
+                                        executable code, this format is a design choice, not         baseline accuracy, while three older GPT models
+                                        a necessity.                                                 do not. On context flooding, programmatic tool
+                                           Prior work has established a theoretical case for         calling sees an absolute improvement of 5.5% on
+                                        replacing JSON tool calls with executable code.              average, compared to an absolute 32% degradation
+                                        CodeAct (Wang et al., 2024) showed that code ac-             for the filesystem-discovery comparison approach.
+                                        tions achieve up to 20% higher task success with               Our contributions are:
+
+                                                                                                 1
+    • Programmatic tool calling viability divides            argues that code is the ideal substrate for agen-
+      along model generation lines rather than               tic reasoning because it is executable, inspectable,
+      model family. All five Anthropic models and            and stateful (Ning et al., 2026). The Determinis-
+      the three newest GPT generations match or ex-          tic Horizon (Guo et al., 2026) provides theoretical
+      ceed JSON tool calling accuracy on BFCL v4,            grounding. Tool delegation is necessary precisely
+      while three older GPT models do not.                   where chain-of-thought reasoning fails to produce
+                                                             verifiable answers, the same regime where tool-
+    • Programmatic tool calling’s accuracy advan-            calling accuracy is measured. However, none of
+      tage on sequential tasks scales with chain             these works evaluate code-execution against JSON
+      length, reaching an 18.8% absolute gap over            tool calling on a standardized benchmark across
+      JSON tool calling at lengths ≥ 12, an effect           multiple model families.
+      absent at short chains and driven by the extra
+                                                                Several benchmarks measure LLM tool-calling
+      inference turn JSON tool calling incurs per
+                                                             accuracy, including API-Bank (Li et al., 2023),
+      link.
+                                                             T-Eval (Chen et al., 2024), API-BLEND (Basu
+    • JSON Tool Calling drops tool calls entirely            et al., 2024), UltraTool (Huang et al., 2024), CON-
+      above a model-specific fan-out threshold               FETTI (Alkhouli et al., 2025), and ToolHop (Ye
+      (N = 70–72 for Claude Sonnet 5). Program-              et al., 2025). Each evaluates how accurately mod-
+      matic tool calling maintains 100% enumera-             els call the right function with the right arguments,
+      tion accuracy at N = 100, exposing a hard              but none compares paradigms. BFCL v4 covers
+      structural limit in the native paradigm.               eight task categories with a deterministic scorer. A
+                                                             recent audit (Vaghasiya et al., 2026) found 20%
+    • Under context flooding, programmatic tool              evaluator-human misalignment in its LLM-judge
+      calling holds stable while JSON tool calling           mode, which our evaluation sidesteps by scoring
+      degrades 2.3% on average and the filesystem-           against stub outputs directly. Work on agentic tool-
+      discovery approach degrades 32%, demon-                calling training efficiency (Liu et al., 2026) and
+      strating robustness to adversarial context load.       context inflation (Du et al., 2026) identifies for-
+                                                             mat and prompt engineering as dominant sources
+2    Related Work                                            of variance in tool-calling benchmarks, motivat-
+                                                             ing the controlled three-way paradigm comparison
+Two lines of work motivate replacing JSON tool               we conduct. Unlike prior work, we evaluate pro-
+calls with executable code. The first is code-action         grammatic tool calling against JSON tool calling
+agents. CodeAct (Wang et al., 2024) showed                   on BFCL v4 across 14 models spanning 20 months
+that code actions outperform JSON alternatives on            of releases, with three ablation studies targeting
+multi-tool tasks, with gains concentrated in parallel        chaining, parallel fan-out, and context rot.
+and compositional scenarios. Recursive Agent Har-
+nesses (Lumer et al., 2026) extends the same code-
+execution primitive to parallel subagent spawning,
+                                                             3   Method
+showing that executing code in a subprocess by-
+passes the per-turn tool-call cap that constrains na-
+tive JSON function calling at high fan-out. Practi-          We study whether programmatic tool calling can re-
+tioner frameworks extended this finding into pro-            place JSON tool calling for LLM tool use without
+duction, treating code composition as the default            sacrificing accuracy. We evaluate two paradigms
+interface (Hugging Face, 2024; Anthropic, 2024;              on BFCL v4, JSON tool calling and programmatic
+Karten et al., 2026). Production memory systems              tool calling. In each paradigm, the model receives
+such as Chronos (Sen et al., 2026b) deploy iterative         the same task description and must invoke the cor-
+JSON tool-calling loops as their core agent mech-            rect functions with the correct arguments. Only the
+anism, confirming that JSON tool calling remains             mechanism for expressing and executing tool calls
+the dominant interface in deployed agentic systems.          differs. In the context rot ablation we additionally
+Infrastructure providers are adopting the same pat-          include a filesystem-based condition as an internal
+tern. Cloudflare’s Agents platform ships code ex-            reference point. It is not an industry practice and
+ecution as its native tool-use interface (currently          is referenced only where it illuminates the primary
+experimental) (Cloudflare, 2026). A recent survey            comparison.
+
+                                                         2
+Figure 1: Overview of the two primary paradigms evaluated. In JSON tool calling, the model emits JSON tool-call
+objects via the API. In programmatic tool calling, it writes a Python script using typed stubs; the agent loop executes
+it in a subprocess. A filesystem-discovery condition is included as a secondary reference point.
+
+
+3.1   Task Definition                                         Programmatic tool calling. The model receives
+                                                              a system prompt that embeds the source of a typed
+Each benchmark entry specifies a natural-language             Python module whose functions correspond one-to-
+user query q, a set of available functions F =                one with the benchmark’s function schemas. Each
+{f1 , . . . , fk } each with a typed signature, and a         stub function captures its arguments and returns
+ground-truth set of function calls C ∗ = {(fi , ai )}         them as a structured dict. No external service is
+where ai is the argument mapping for call i. A                contacted. The model writes a Python script that
+model is correct on an entry if and only if its output        imports this module and calls the appropriate func-
+produces a set of calls that matches C ∗ under the            tions. The agent loop executes the script in a native
+benchmark’s normalized string comparison, which               shell subprocess. The subprocess captures stdout,
+strips punctuation and lowercases all values before           and the scorer extracts function names and argu-
+matching. This definition is identical across all             ment values from the printed output. No additional
+three paradigms. Differences arise only in how the            inference turns occur after the subprocess returns.
+model is prompted and how its output is parsed.               A stop middleware intercepts the next model call
+                                                              and terminates the agent loop. This design ensures
+3.2   Paradigms                                               that programmatic tool calling and JSON tool call-
+                                                              ing consume the same number of LLM calls per
+JSON Tool Calling. The model receives a sys-                  entry, making accuracy comparisons straightfor-
+tem prompt containing the function schemas for-               ward.
+matted as JSON tool definitions and an API call
+that invokes the tool-calling endpoint. The model                Consider a task that asks the model to retrieve the
+outputs a structured JSON object at each function             circumference of a circle with radius 7 and the area
+call. This is the standard deployment pattern for             of a square with side 5. In JSON tool calling, the
+tool-augmented LLMs and serves as our reference               model emits two sequential JSON tool-call objects.
+condition.                                                    In programmatic tool calling, the model writes:
+
+                                                          3
+execute(command="python3 -c '                                diverge most (nchain ≥ 6: 17 entries; nchain ≥ 13:
+import json                                                  10 entries). The parallelism subset (n = 32) cov-
+from stubs import (
+    circumference, area_square)                              ers fan-out counts of 7 to 48 (7, 9, 11, 13, 15,
+print(json.dumps(circumference(radius=7)))                   20, 30, 48), drawn from a synthetic corpus. We
+print(json.dumps(area_square(side=5)))                       report only enumeration-type entries (n = 32
+'")
+                                                             of 48 total), excluding aggregation-type entries
+  The shell subprocess captures both lines of std-           from the accuracy figures. To locate the fan-
+out, and the scorer matches each printed call against        out threshold at which Anthropic frontier mod-
+the ground truth. Programmatic tool calling re-              els begin dropping calls under JSON tool calling,
+solves both calls in a single Python expression eval-        we extend the corpus with probe entries at N ∈
+uated in one subprocess, while JSON tool calling             {60, 70, 72, 75, 100} and evaluate Claude Sonnet 5
+requires two separate model outputs.                         baseline and programmatic tool calling on those en-
+                                                             tries. The context rot subset (n = 31 per condition)
+3.3   Benchmark and Evaluation
+                                                             uses entries from live_multiple, live_parallel, and
+BFCL v4 (Vaghasiya et al., 2026) provides                    live_parallel_multiple categories where function
+309 representative entries drawn from eight                  schemas are most easily contaminated by domain-
+task categories: simple_python, multiple, paral-             unrelated decoys.
+lel, parallel_multiple, live_simple, live_multiple,
+live_parallel, and live_parallel_multiple. Entries           Chaining. Sequential multi-hop function calls,
+were sampled proportionally to mirror the cate-              where the output of f1 must be computed and
+gory distribution of the full BFCL v4 benchmark,             passed as an argument to f2 . In JSON tool call-
+with per-category minimums applied to ensure suf-            ing, this requires two model turns. The model
+ficient entries in smaller categories. The complete          calls f1 , receives the return value, then calls f2 . In
+entry ID list is released with the evaluation harness.       programmatic tool calling, both calls appear in a
+Simple and multiple categories test single-call and          single script. The model computes the intermedi-
+multi-call accuracy on curated queries. Live cate-           ate value using parametric knowledge and passes it
+gories use queries sampled from real user interac-           directly. The chaining ablation contains 52 entries
+tions. Parallel categories require the model to issue        with chain lengths of 2 to 20 calls.
+two or more function calls whose arguments are
+                                                             Parallelism. Independent fan-out function calls,
+independent of each other.
+                                                             where N calls must be issued in a single step.
+   All three paradigms use a deterministic scorer
+                                                             JSON tool calling issues them as parallel tool-
+that normalizes predicted and ground-truth argu-
+                                                             call objects. Programmatic tool calling writes an
+ment values before comparison. We report accu-
+                                                             asyncio.gather block or a sequential loop. The
+racy as the fraction of entries where every required
+                                                             parallelism ablation uses 32 enumeration-type en-
+function call is both present and correctly parame-
+                                                             tries with fan-out counts ranging from 7 to 48, plus
+terized. When the shell subprocess raises a syntax
+                                                             targeted probe entries at N ∈ {60, 70, 72, 75, 100}
+or runtime error, the entry is scored as zero cor-
+                                                             for Claude Sonnet 5 to locate the fan-out threshold
+rect calls. No entries are skipped or excluded from
+                                                             at which JSON tool calling begins dropping calls.
+reported totals.
+                                                             We separately report enumeration accuracy (did
+3.4   Ablation Design                                        the model issue all N required calls?) and aggrega-
+                                                             tion accuracy (did the model produce the correct
+The three ablation studies target task structures            aggregate answer?), as programmatic tool calling
+where paradigm choice has been claimed to matter.            can answer aggregation questions from parametric
+Each ablation subset was constructed by select-              knowledge without executing every call.
+ing entries from BFCL v4 that represent the target
+task structure without duplicating main-evaluation           Context rot. The flood condition injects decoy
+entries. The complete entry ID lists are released            function schemas into the context alongside the
+with the evaluation harness. The chaining subset             entry’s relevant schemas, increasing total context
+(n = 52) was optimized to cover the full range               size to 128 schemas. The two conditions are fil-
+of chain lengths (nchain = 2–20), with the dis-              tered (only the functions the query uses) and flood
+tribution weighted toward longer chains where                (128 total schemas, including the relevant functions
+JSON tool calling and programmatic tool calling              plus corpus decoys drawn from unrelated domains).
+
+                                                         4
+      Name                Model ID                                     Model             JSON      PTC
+      Anthropic                                                                         Acc   ± Acc      ±
+      Claude Haiku 4.5    claude-haiku-4-5
+      Claude Sonnet 4.5   claude-sonnet-4-5                            Anthropic
+      Claude Sonnet 4.6   claude-sonnet-4-6                            Claude Haiku 4.5 81.9 4.3 85.8 3.9
+      Claude Opus 4.8     claude-opus-4-8                              Claude Sonnet 4.5 86.4 3.8 87.7 3.7
+      Claude Sonnet 5     claude-sonnet-5                              Claude Sonnet 4.6 80.9 4.4 87.4 3.7
+                                                                       Claude Opus 4.8 84.8 4.0 84.8 4.0
+      OpenAI                                                           Claude Sonnet 5 84.5 4.0 86.1 3.9
+      GPT-4o              gpt-4o-2024-11-20
+      GPT-4.1             gpt-4.1-2025-04-14                           OpenAI
+      GPT-5-nano          gpt-5-nano-2025-08-07                        GPT-4o           81.9 4.3 55.0 5.5
+      GPT-5               gpt-5-2025-08-07                             GPT-4.1          81.9 4.3 62.1 5.4
+      GPT-5.4-mini        gpt-5.4-mini-2026-03-17                      GPT-5-nano       66.7 5.2 68.3 5.2
+      GPT-5.4             gpt-5.4-2026-03-05                           GPT-5            71.5 5.0 76.1 4.7
+      GPT-5.6-Luna        gpt-5.6-luna                                 GPT-5.4-mini     79.3 4.5 55.0 5.5
+      GPT-5.6-Sol         gpt-5.6-sol                                  GPT-5.4          79.3 4.5 81.9 4.3
+      GPT-5.6-Terra       gpt-5.6-terra                                GPT-5.6-Luna     76.1 4.7 80.3 4.4
+                                                                       GPT-5.6-Sol      72.2 5.0 82.8 4.2
+                                                                       GPT-5.6-Terra    73.5 4.9 84.1 4.1
+Table 1: Models evaluated, covering releases from
+November 2024 to July 2026.                                   Table 2: Accuracy (%) on our 309-entry BFCL v4 sub-
+                                                              set. JSON = JSON tool calling; PTC = programmatic
+                                                              tool calling. ± columns show 95% Wilson CI half-
+The context rot ablation contains 31 entries per              widths. Bold indicates the higher value per row (ties
+condition.                                                    bolded on both).
+3.5    Models
+We evaluate 14 models spanning two families and               calling. Per-category mean accuracies across all 14
+20 months of releases, listed in Table 1. All models          models are reported in Table 6 (Appendix). The ag-
+are run at temperature 0.                                     gregate result conceals meaningful category-level
+   All tables report 95% Wilson confidence inter-             variance. Programmatic tool calling underperforms
+vals per row. Because ablation entries are small              JSON tool calling by an absolute 14.1% on aver-
+(n = 31–52), intervals are wide and individual                age in the parallel and parallel_multiple categories,
+model results should be treated as directional rather         while gaining an absolute 10.0% in live_multiple.
+than conclusive. Only cross-model aggregate pat-              The parallel-category gap is partially explained by
+terns are interpreted as reliable findings. Pairwise          the \n encoding failures of the three weaker Ope-
+per-model comparisons are not corrected for multi-            nAI models, which are most harmful on multi-call
+ple testing. We make no claim that any individual             scripts. Excluding those three models narrows the
+model result is statistically significant in isolation.       gap.
+                                                                 All five Anthropic models (Claude Haiku 4.5
+4     Experiments
+                                                              through Sonnet 5) match or exceed baseline accu-
+We evaluate 14 models on BFCL v4 and on three                 racy under programmatic tool calling, with deltas
+ablation studies (chaining, parallelism, and context          ranging from 0.0 to 6.5 percentage absolute, a pat-
+rot). All experiments are run at temperature 0. The           tern that holds across model generations. Among
+results below report accuracy as the fraction of              OpenAI models, the three newest GPT-5.6 variants
+entries where every required function call is both            are all positive (absolute improvements of 4.2%
+present and correctly parameterized.                          to 10.6% over baseline), while three older mod-
+                                                              els (GPT-4o, GPT-4.1, and GPT-5.4-mini) fall be-
+4.1    BFCL v4 Main Evaluation                                low baseline by an absolute 19.7% to 26.9%. For
+Table 2 reports accuracy for JSON tool calling and            those three models the failure mode is consistent.
+programmatic tool calling across all 14 models on             The models produce code with literal \n escape
+BFCL v4. The GPT-5.6 family achieves the largest              sequences in multiline scripts rather than real new-
+programmatic tool calling gains. GPT-5.6-Sol and              lines, causing the subprocess to fail with a syntax
+GPT-5.6-Terra each achieve an absolute improve-               error on any entry requiring more than a single-
+ment of 10.6% over their own JSON tool calling                line script. GPT-5-nano, released alongside GPT-
+baseline. Across all 14 models, 11 match or ex-               5, does not exhibit this failure, suggesting the fix
+ceed baseline accuracy under programmatic tool                entered training data between GPT-5.4-mini and
+
+                                                          5
+         Model              JSON        PTC                           Model               JSON         PTC
+                          Acc      ± Acc      ±                                          Acc     ±   Acc      ±
+         Anthropic                                                    Anthropic
+         Claude Haiku 4.5 88.5 8.8 73.1 11.7                          Claude Haiku 4.5 100.0    5.5 100.0    5.5
+         Claude Sonnet 4.5 90.4 8.2 88.5 8.8                          Claude Sonnet 4.5 100.0   5.5 100.0    5.5
+         Claude Sonnet 4.6 90.4 8.2 92.3 7.6                          Claude Sonnet 4.6 100.0   5.5 100.0    5.5
+         Claude Opus 4.8 80.8 10.6 94.2 6.8                           Claude Opus 4.8 100.0     5.5 100.0    5.5
+         Claude Sonnet 5 80.8 10.6 96.2 6.0                           Claude Sonnet 5 100.0     5.5 100.0    5.5
+         OpenAI                                                       OpenAI
+         GPT-4o           92.3 7.6 86.5 9.3                           GPT-4o            100.0 5.5 100.0 5.5
+         GPT-4.1†         98.1 4.9 40.4 12.9                          GPT-4.1            96.9 7.5 90.6 10.5
+         GPT-5-nano       69.2 12.2 80.8 10.6                         GPT-5-nano         78.1 14.0 87.5 11.5
+         GPT-5            92.3 7.6 92.3 7.6                           GPT-5              71.9 14.5 96.9 7.5
+         GPT-5.4-mini     76.9 11.2 80.8 10.6                         GPT-5.4-mini      100.0 5.5 100.0 5.5
+         GPT-5.4          94.2 6.8 90.4 8.2                           GPT-5.4           100.0 5.5 100.0 5.5
+         GPT-5.6-Luna     82.7 10.2 92.3 7.6                          GPT-5.6-Luna      100.0 5.5 100.0 5.5
+         GPT-5.6-Sol      96.2 6.0 90.4 8.2                           GPT-5.6-Sol        96.9 7.5 100.0 5.5
+         GPT-5.6-Terra    98.1 4.9 96.2 6.0                           GPT-5.6-Terra     100.0 5.5 100.0 5.5
+
+Table 3: Chaining ablation accuracy (%, n = 52, chain          Table 4: Parallelism ablation accuracy (%, n = 32).
+lengths 2–20). JSON = JSON tool calling; PTC = pro-            JSON = JSON tool calling; PTC = programmatic tool
+grammatic tool calling. ± columns show 95% Wilson              calling. Enumeration and overall accuracy are identical
+CI half-widths. Bold indicates the higher value per row        for all models here; aggregation accuracy is discussed
+(ties bolded on both). † GPT-4.1 PTC collapse caused           separately in the text. ± columns show 95% Wilson
+by \n encoding failure; see text.                              CI half-widths. Bold indicates the higher value per row
+                                                               (ties bolded on both).
+
+GPT-5.
+                                                               enumeration accuracy (did the model issue all N
+4.2   Chaining Ablation                                        required calls?) from aggregation accuracy (did the
+In the chaining ablation (n = 52 entries, chain                model produce the correct aggregate answer?).
+lengths 2–20), programmatic tool calling handles                  The largest programmatic tool calling gain is
+sequential multi-hop calls differently from JSON               GPT-5, which improves from 71.9% to 96.9%. For
+tool calling. In JSON tool calling, the model issues           this model, baseline accuracy degrades as fan-out
+f1 , receives its return value, then issues f2 in a sec-       count increases above 13, while programmatic tool
+ond inference turn. In programmatic tool calling,              calling maintains near-perfect enumeration across
+the model writes both calls in a single script and             all fan-out levels. The single model that falls below
+computes the intermediate value from parametric                baseline under programmatic tool calling is GPT-
+knowledge before passing it to f2 .                            4.1 (90.6% vs. 96.9% baseline), again attributable
+   Table 3 shows per-model results. Claude Son-                to the \n encoding failure on parallel scripts that
+net 5 achieves the largest programmatic tool call-             require asyncio.gather.
+ing gain (80.8% → 96.2%), followed by Claude                      We observe that programmatic tool calling enu-
+Opus 4.8 (80.8% → 94.2%), while six models                     meration accuracy is high while aggregation accu-
+maintain near-parity (within 5% absolute). GPT-4.1             racy is lower and noisier across models. Inspection
+is the sole outlier. Its baseline accuracy of 98.1%            of outputs shows that models frequently produce
+collapses to 40.4% under programmatic tool call-               the correct aggregation answer from parametric
+ing, driven by the \n encoding failure described               world knowledge (stating, for example, the top-3
+above, which is most harmful in chaining tasks be-             countries by population directly) without executing
+cause every intermediate computation requires a                the enumeration calls. This is a correct answer by
+multiline script.                                              the scorer’s standard, but it does not test whether
+                                                               the model actually executed the tools. We report
+4.3   Parallelism Ablation                                     both metrics separately and treat enumeration accu-
+Programmatic tool calling matches or exceeds base-             racy as the primary measure of paradigm fidelity.
+line accuracy for 13 of 14 models on the parallelism              Token costs cross over at N ≈ 26. Below this
+ablation (n = 32 entries, fan-out counts of 7 to 48            threshold programmatic tool calling is more ex-
+(7, 9, 11, 13, 15, 20, 30, 48)). Table 4 separates             pensive due to its fixed system-prompt overhead.
+
+                                                           6
+   Model              Filtered              Flood              the flood condition’s richer context helped them
+                   JSON PTC Arg JSON PTC            Arg        identify the correct function. This pattern is most
+   Anthropic                                                   visible in GPT-4.1 (+12.9% absolute), GPT-4o
+   Haiku 4.5        93.5 83.9 48.4   87.1   77.4    25.8       (+22.6% absolute), and GPT-5.4-mini (+35.5%
+   Sonnet 4.5       90.3 83.9 58.1   93.5   80.6    29.0       absolute).
+   Sonnet 4.6       93.5 83.9 83.9   87.1   87.1    32.3
+   Opus 4.8         87.1 83.9 90.3   83.9   80.6    41.9          For reference, a filesystem-based internal con-
+   Sonnet 5         87.1 87.1 80.6   90.3   87.1    45.2       dition degraded by an absolute 32.0% on average
+   OpenAI                                                      under flooding, where every model declined, con-
+   GPT-4o           96.8 51.6 61.3   90.3   74.2    16.1       sistent with context navigation being a structural
+   GPT-4.1          83.9 51.6 41.9   80.6   64.5    19.4
+   GPT-5-nano       74.2 54.8 25.8   64.5   71.0    16.1       weakness of file-based tool delivery (Sen et al.,
+   GPT-5            77.4 67.7 48.4   74.2   77.4    32.3       2026a).
+   GPT-5.4-mini     80.6 45.2 54.8   87.1   80.6    12.9
+   GPT-5.4          80.6 83.9 64.5   77.4   77.4     9.7
+   GPT-5.6-Luna     83.9 77.4 35.5   80.6   74.2     6.5
+                                                               5     Analysis
+   GPT-5.6-Sol      77.4 80.6 32.3   71.0   80.6    12.9
+   GPT-5.6-Terra    64.5 80.6 35.5   71.0   80.6    12.9       5.1 Model Generation Predicts Programmatic
+                                                                   tool calling Viability
+   Mean ∆                            −2.3 +5.5 −32.0
+                                                               The clearest pattern in the results is that program-
+Table 5: Context rot ablation accuracy (%, n = 31              matic tool calling accuracy relative to JSON tool
+per condition). Filtered = entry-relevant schemas only;        calling tracks model generation, not model family.
+Flood = 128 total schemas (relevant + corpus decoys).
+                                                               All five Anthropic models match or exceed base-
+JSON = JSON tool calling; PTC = programmatic tool
+calling; Arg = filesystem-discovery. Bold indicates the
+                                                               line across all three ablation studies, and so do the
+highest value among the three paradigms within each            three newest GPT-5.6 variants. The models that
+condition. Anthropic model names omit “Claude” for             fall below baseline under programmatic tool call-
+space. Mean ∆ = average change from filtered to flood          ing (GPT-4o, GPT-4.1, and GPT-5.4-mini) share a
+across all 14 models. 95% Wilson confidence intervals          specific failure. They produce Python code with
+range from ±7.8% to ±16.6% (n = 31; widest near                \n character sequences in place of real newlines,
+50% accuracy).                                                 causing the subprocess to raise a syntax error on
+                                                               any multiline script.
+Above it, JSON tool calling exceeds programmatic                  The same system prompt, with the same newline
+tool calling as the response must enumerate all N              instructions, produces correct multiline code from
+tool-call objects. At N = 30, JSON tool calling                GPT-5-nano (a smaller and earlier model) while
+uses 3,559 tokens versus 3,380 for programmatic                failing for GPT-5.4-mini (a larger and later model
+tool calling. At N = 48, the gap widens to 5,097               from a different training run), ruling out prompt
+versus 3,535.                                                  configuration as the cause. We interpret this as a
+                                                               capability gap, though the specific cause is outside
+4.4   Context Rot Ablation                                     the scope of this paper.
+The context rot ablation (n = 31 entries per condi-               Figure 2 illustrates both trends side by side.
+tion) compares each paradigm under two context
+loads, filtered (only the entry’s relevant function            5.2    Programmatic tool calling Handles
+schemas) and flood (128 total schemas, comprising                     Fan-Out Structurally; JSON Tool Calling
+the relevant functions plus corpus decoys from un-                    Does Not
+related domains). Table 5 reports accuracy under               Programmatic tool calling achieves near-ceiling
+both conditions.                                               accuracy for GPT-5 on the parallelism ablation, im-
+   JSON tool calling and programmatic tool calling             proving from 71.9% to 96.9% while JSON tool
+are both stable under flooding. The mean accu-                 calling accuracy degrades above fan-out counts of
+racy change from filtered to flood is an absolute              13. In JSON tool calling, the model must emit a
+−2.3% for JSON tool calling and +5.5% for pro-                 parallel tool-call block in a single response, and at
+grammatic tool calling (individual model changes               high fan-out it begins omitting calls. In program-
+range from −6.5% to +35.5% absolute). The pro-                 matic tool calling, fan-out is expressed as a loop
+grammatic tool calling improvement under flood                 or a sequence of function calls in Python, which
+is driven by models that struggled with the strict             imposes no structural limit on count and benefits
+type constraints of the filtered condition but found           from the model’s code-generation training.
+
+                                                           7
+                                                                                                                                                 Anthropic models: JSON tool calling vs. inline execution
+                                                                                                                                     95
+
+                                       OpenAI models: JSON tool calling vs. inline execution
+               100                                                                                                                   90
+
+
+
+
+                                                                                                                      Accuracy (%)
+                80
+                                                                                                                                     85
+Accuracy (%)
+
+
+
+
+                60
+
+                40
+                                                                                                                                     80
+                20                                                                                                                                                                              JSON tool calling
+                                                                                              JSON tool calling
+                                                                                              Inline execution                                                                                  Inline execution
+                 0                                                                                                                   75
+                     -4o       -4.1           ano      -5     ini      -5.4   Lun
+                                                                                  a          -So
+                                                                                                 l         rra                              .5                4.5             4.6       s 4.
+                                                                                                                                                                                            8
+                                                                                                                                                                                                           net
+                                                                                                                                                                                                                 5
+                 GP T      GP T           -5-n      GPT -5.4-m      GPT T-5.6-          -5.6       -5.6
+                                                                                                        -Te                             ku 4            net             net          Opu                Son
+                                      GP T              GP T              GP        GP T       GP T                                  Hai             Son             Son
+
+(a) OpenAI models. PTC starts 26.9% below JSON tool calling (b) Anthropic models. PTC matches or exceeds JSON tool
+for GPT-4o and first crosses baseline at GPT-5-nano before calling across all five models, with no generation-level gap.
+converging fully by the GPT-5.6 generation.
+
+Figure 2: Accuracy (%) on the BFCL v4 subset for JSON tool calling and programmatic tool calling (PTC) by
+model generation. The two families exhibit opposite patterns: OpenAI models required several generations to close
+the gap, while Anthropic models show consistent PTC parity from the outset.
+
+
+   The enumeration vs. aggregation split reveals                                                                        call f2 ), while programmatic tool calling resolves
+a programmatic tool calling behavior that departs                                                                       both calls in a single inference turn followed by one
+from the intended design. Several models produce                                                                        subprocess execution. GPT-5 is the exception, run-
+the correct aggregation answer by drawing on para-                                                                      ning at 2.8× baseline latency under programmatic
+metric world knowledge rather than executing the                                                                        tool calling. Its extended reasoning output inflates
+enumeration calls. We report enumeration accuracy                                                                       generation time enough to erase the turn-reduction
+as the primary metric precisely because it measures                                                                     benefit.
+whether the model actually invoked the tools, not
+just whether the final answer was correct.                                                                              6                 Conclusion
+   To quantify the fan-out count at which this
+structural advantage emerges for Anthropic mod-                                                                         As language model agents increasingly rely on tool
+els, we probe Claude Sonnet 5 baseline at N ∈                                                                           use to act beyond their training data, the choice of
+{60, 70, 72, 75, 100}. Enumeration accuracy is                                                                          tool interface (structured JSON calls versus pro-
+100% at N ≤ 70, drops to 75% at N = 72, and                                                                             grammatic tool calling) has practical consequences
+reaches 0% at N = 100, placing the degradation                                                                          for chaining, parallelism, and robustness under real-
+onset between N = 70 and N = 72. Program-                                                                               world conditions. However, whether these advan-
+matic tool calling maintains 100% enumeration                                                                           tages hold systematically across model generations
+accuracy at both N = 72 and N = 100. This                                                                               and real-world task conditions on a standardized
+asymmetry does not appear in GPT-5.6-Sol, which                                                                         benchmark remained an open question. In this
+holds 100% baseline enumeration accuracy through                                                                        work, we presented a systematic evaluation of pro-
+N = 100, suggesting the structural limit is specific                                                                    grammatic tool calling against native JSON tool
+to how Anthropic models serialize parallel tool-call                                                                    calling across 14 language models on BFCL v4,
+blocks rather than a universal property of JSON                                                                         using typed Python stubs as the tool interface. Pro-
+tool calling.                                                                                                           grammatic tool calling matches or exceeds native
+                                                                                                                        JSON tool calling in 11 of 14 models, with the
+5.3                  Programmatic tool calling Reduces                                                                  GPT-5.6 family achieving a 10.7% improvement
+                     Latency on Chaining Tasks                                                                          over the JSON tool calling baseline. It matches
+Programmatic tool calling completes chaining en-                                                                        or outperforms baseline in 13 of 14 models under
+tries in roughly half the wall-clock time of baseline                                                                   parallel fan-out and holds stable under context rot
+for 13 of 14 models, with per-entry latency ratios                                                                      conditions where baseline degrades 2.3% on aver-
+ranging from 0.32 to 0.96 of baseline. JSON tool                                                                        age. These results demonstrate that programmatic
+calling requires two inference turns for a sequential                                                                   tool calling is a viable and reliable alternative to
+chain (one to call f1 , one to receive its result and                                                                   JSON tool calling, with the remaining gap corre-
+
+                                                                                                                  8
+lating with model generation rather than model                    Meeting of the Association for Computational Lin-
+family.                                                           guistics, ACL 2024, pages 12859–12870.
+                                                                Zehui Chen, Weihua Du, Wenwei Zhang, Kuikun
+7   Limitations                                                   Liu, Jiangning Liu, Miao Zheng, Jingming Zhuo,
+                                                                  Songyang Zhang, Dahua Lin, Kai Chen, and Feng
+Four limitations bound the claims in this paper.                  Zhao. 2024. T-Eval: Evaluating the tool utilization
+First, BFCL v4 uses echo-return stubs. Each func-                 capability of large language models step by step. In
+tion returns its arguments verbatim rather than                   Proceedings of the 62nd Annual Meeting of the As-
+executing real API calls. This means we mea-                      sociation for Computational Linguistics, ACL 2024,
+                                                                  pages 9510–9529.
+sure argument serialization accuracy, not end-to-
+end tool-use correctness. Results may not trans-                Cloudflare. 2026. Code mode. https://developers.
+fer to settings where return values affect down-                  cloudflare.com/agents/tools/codemode/.
+stream calls. Second, the ablation entry counts                   Cloudflare Agents documentation. Last updated June
+                                                                  24, 2026.
+are small (n = 31–52 per condition), so individ-
+ual model results carry wide confidence intervals               Yaxin Du, Yifan Zhou, Yujie Ge, Jiajun Wang, Xianghe
+and should be read as directional. Only the aggre-                Pang, Shuo Tang, Tuney Zheng, Bryan Dai, Jian
+                                                                  Yang, and Siheng Chen. 2026. HyperTool: Beyond
+gate cross-model patterns (11 of 14 on BFCL v4,                   step-wise tool calls for tool-augmented agents. arXiv
+consistent programmatic tool calling improvement                  preprint arXiv:2606.13663.
+under flood) are large enough to interpret reliably.
+                                                                Dongxin Guo, Jikun Wu, and Siu Ming Yiu. 2026. The
+Third, a recent audit found 20% evaluator-human
+                                                                  deterministic horizon: When extended reasoning fails
+misalignment in BFCL v4’s LLM-judge evaluation                    and tool delegation becomes necessary. In Proceed-
+mode (Vaghasiya et al., 2026). Our deterministic                  ings of the 43rd International Conference on Machine
+scorer avoids this path, but the benchmark’s ground-              Learning, ICML 2026.
+truth labels may still contain noise that our scorer            Shijue Huang, Wanjun Zhong, Jianqiao Lu, Qi Zhu, Ji-
+inherits. Fourth, programmatic tool calling carries               ahui Gao, Weiwen Liu, Yutai Hou, Xingshan Zeng,
+a fixed input-token overhead relative to JSON tool                Yasheng Wang, Lifeng Shang, Xin Jiang, Ruifeng
+calling: the system prompt embeds the full instruc-               Xu, and Qun Liu. 2024. Planning, creation, usage:
+                                                                  Benchmarking LLMs for comprehensive tool utiliza-
+tion template as prose, whereas JSON tool calling                 tion in real-world complex scenarios. In Findings of
+passes function schemas through the API tools                     the Association for Computational Linguistics: ACL
+parameter, which some providers count separately                  2024, pages 4363–4400.
+from conversation input tokens. On the chaining
+                                                                Hugging Face. 2024. smolagents: Building agents
+ablation, programmatic tool calling uses 1.5× the                 with code-first design. https://huggingface.co/
+input tokens of JSON tool calling. This overhead                  blog/smolagents.
+reverses at high fan-out, as discussed in Section 4.3.
+                                                                Seth Karten, Alex L. Zhang, Kevin Thomas, Sebas-
+Output token counts do not differ across paradigms.               tian Müller, and Prime Intellect Team. 2026. Prime
+                                                                  Agent: A self-improving RLM agent. https://www.
+                                                                  primeintellect.ai/blog/prime-agent.             Ac-
+References                                                        cessed: 2026-08-06.
+Tamer Alkhouli, Katerina Margatina, James Gung,                 Minghao Li, Yingxiu Zhao, Bowen Yu, Feifan Song,
+  Raphael Shu, Claudia Zaghi, Monica Sunkara,                     Hangyu Li, Haiyang Yu, Zhoujun Li, Fei Huang,
+  and Yi Zhang. 2025. CONFETTI: Conversational                    and Yongbin Li. 2023. API-Bank: A comprehensive
+  function-calling evaluation through turn-level interac-         benchmark for tool-augmented LLMs. In Proceed-
+  tions. In Proceedings of the 63rd Annual Meeting of             ings of the 2023 Conference on Empirical Methods in
+  the Association for Computational Linguistics, ACL              Natural Language Processing, EMNLP 2023, pages
+  2025, pages 7993–8006.                                          3102–3116.
+Anthropic. 2024.    Building effective agents.                  Tong Liu, Cheng Qian, Matej Cief, Yuan He, Daniele
+  https://www.anthropic.com/research/                             Dan, Nikolaos Aletras, and Gabriella Kazai. 2026.
+  building-effective-agents.                                      On effectiveness and efficiency of agentic tool-calling
+                                                                  and RL training. In Proceedings of the 43rd Inter-
+Kinjal Basu, Ibrahim Abdelaziz, Subhajit Chaudhury,               national Conference on Machine Learning, ICML
+  Soham Dan, Maxwell Crouse, Asim Munawar, Sad-                   2026.
+  hana Kumaravel, Vinod Muthusamy, Pavan Kapani-
+  pathi, and Luis A. Lastras. 2024. API-BLEND: A                Elias Lumer, Sahil Sen, Kevin Paul, and Vamse Kumar
+  comprehensive corpora for training and benchmark-                Subbiah. 2026. Recursive agent harnesses. arXiv
+  ing API LLMs. In Proceedings of the 62nd Annual                  preprint arXiv:2606.13643.
+
+
+                                                            9
+Xuying Ning, Katherine Tieu, Dongqi Fu, Tianxin Wei,          A     Per-Category Accuracy on BFCL v4
+  Zihao Li, Yuanchen Bei, Jiaru Zou, Mengting Ai,
+  Zhining Liu, Ting-Wei Li, Lingjie Chen, Yanjun
+  Zhao, Ke Yang, Bingxuan Li, Cheng Qian, Gaotang                    Category           n JSON      ± PTC       ±
+  Li, Xiao Lin, Zhichen Zeng, Ruizhong Qiu, and 23                   simple_python     40    86.1 10.7   89.5 9.7
+  others. 2026. Code as agent harness. arXiv preprint                multiple          20    95.4 11.1   93.9 11.9
+  arXiv:2605.18747.                                                  parallel          40    85.5 10.9   71.4 13.5
+                                                                     par. multiple     40    85.5 10.9   71.4 13.5
+                                                                     live_simple       25    76.6 15.9   76.3 15.9
+                                                                     live_multiple     96    73.1 8.7    83.0 7.5
+                                                                     live_parallel     24    66.1 17.7   56.8 18.4
+                                                                     live par. mult.   24    66.1 17.7   56.8 18.4
+Sahil Sen, Akhil Kasturi, Elias Lumer, Anmol Gulati,
+  and Vamse Kumar Subbiah. 2026a. Is grep all you                    Overall           309   78.6   4.6 77.0   4.7
+  need? How agent harnesses reshape agentic search.
+  arXiv preprint arXiv:2605.15184.                            Table 6: Mean accuracy (%) per BFCL v4 category,
+                                                              averaged across all 14 models. JSON = JSON tool
+                                                              calling; PTC = programmatic tool calling. Means are
+                                                              macro-averaged over models. ± columns show 95%
+                                                              Wilson CI half-widths. Bold indicates the higher value
+Sahil Sen, Elias Lumer, Anmol Gulati, and Vamse Ku-           per row. The parallel and par. multiple gaps are largely
+  mar Subbiah. 2026b. Chronos: Temporal-aware                 driven by the three OpenAI models with \n encoding
+  conversational agents with structured event re-             failures.
+  trieval for long-term memory. arXiv preprint
+  arXiv:2603.16862.
+                                                              B     Programmatic tool calling
+                                                                    Walkthroughs
+                                                              This appendix shows concrete execution traces to
+Jay Vaghasiya, Vishvesh Bhat, Muhammad Ahmed                  illustrate how the programmatic tool calling agent
+  Mohsin, and Asad Aali. 2026. Benchmarking the               loop operates in each evaluation setting. Each trace
+  benchmarks: A validity audit of tool-calling evalua-        is a verbatim excerpt from a recorded trajectory,
+  tion. arXiv preprint arXiv:2607.02577.                      lightly condensed (absolute workspace paths are
+                                                              shortened to <workspace>/).
+                                                              B.1    BFCL Single-Call (simple_python)
+Xingyao Wang, Yangyi Chen, Lifan Yuan, Yizhe Zhang,           Task (simple_python_0): “Find the area of a trian-
+  Yunzhu Li, Hao Peng, and Heng Ji. 2024. CodeAct:            gle with a base of 10 units and height of 5 units.”
+  Executable code actions elicit better LLM agents. In          The stub module provided to the model contains:
+  Proceedings of the 41st International Conference on         def calculate_triangle_area(
+  Machine Learning, ICML 2024.                                        base: int, height: int,
+                                                                      unit: str | None = None) -> dict:
+                                                                  """Calculate the area of a triangle."""
+                                                                  return _rpc.call('calculate_triangle_area',
+                                                                                   base=base, height=height,
+                                                                                   unit=unit)
+Hong Yang, Qi Yu, and Travis Desell. 2026. When does              The agent emits a single tool call:
+  restricting a coding agent to execute_code help? A          execute_python(code="""
+  regime × agent-design ablation. In Proceedings of           from stubs import calculate_triangle_area
+  the KDD 2026 Workshop on Software Engineering               result = calculate_triangle_area(
+  3.0.                                                             base=10, height=5)
+                                                              print(__import__('json').dumps(result))
+                                                              """)
+                                                                  The subprocess prints:
+                                                              {"calculate_triangle_area":
+Junjie Ye, Zhengyin Du, Xuesong Yao, Weijian Lin,                 {"base": 10, "height": 5}}
+  Yufei Xu, Zehui Chen, Zaiyuan Wang, Sining Zhu,             [exit code 0]
+  Zhiheng Xi, Siyu Yuan, Tao Gui, Qi Zhang, Xuan-               The stop middleware intercepts the next model
+  jing Huang, and Jiecao Chen. 2025. ToolHop: A               call and terminates the loop. The scorer extracts
+  query-driven benchmark for multi-hop tool use. In
+  Proceedings of the 63rd Annual Meeting of the As-
+                                                              function name and argument mapping from stdout,
+  sociation for Computational Linguistics, ACL 2025,          compares against ground truth, and records a single
+  pages 2995–3021.                                            LLM turn for the entry.
+
+                                                         10
+B.2   Chaining Ablation                                          print(json.dumps({"answer": top3}))
+Task (chaining_0): “Compute the circumference of            asyncio.run(main())
+a circle with radius 7, then use that circumference         """)
+as the side length of a square to find the square’s             Subprocess output:
+perimeter.”                                                 {"answer": [
+   The       two       relevant       stubs      are          {"country":"Bivessa","population":891234567},
+                                                              {"country":"Zorbania","population":847293441},
+geometry_circumference(radius)                  and           {"country":"Miventa","population":523019876}]}
+geometry_square_perimeter(side).                            [exit code 0]
+
+Programmatic tool calling. The agent writes a                 All seven stubs are invoked in parallel and
+single script that computes the intermediate value          Python sorts the results in the same script, com-
+in Python before passing it to the second stub:
+                                                            pleting the entry in a single LLM turn.
+execute_python(code="""
+import json, math
+from stubs import (                                         C     System Prompts
+    geometry_circumference,
+    geometry_square_perimeter)                              JSON tool calling system prompt (condensed).
+                                                            The JSON tool calling prompt instructs the model
+f1 = geometry_circumference(radius=7)                       to call the provided tool definitions using the tool-
+circ = 2 * math.pi * 7 # 43.982...
+                                                            calling API and to emit one JSON tool-call object
+f2 = geometry_square_perimeter(side=circ)                   per required function invocation, with no additional
+print(json.dumps(f1))
+print(json.dumps(f2))
+                                                            prose. Function schemas are passed as the tools
+""")                                                        parameter of the API request.
+  Subprocess output:                                        Programmatic tool calling system prompt (con-
+{"geometry.circumference": {"radius": 7}}
+{"geometry.square_perimeter": {"side": 43.98}}
+                                                            densed). The programmatic tool calling prompt
+[exit code 0]                                               embeds the source of a typed Python stub mod-
+                                                            ule and instructs the model to call execute exactly
+  Both calls are resolved in a single subprocess,
+                                                            once with a python3 -c ’...’ command that im-
+completing the entry in a single LLM turn.
+                                                            ports the module, calls the required functions with
+B.3   Parallelism Ablation                                  the correct arguments, and prints results as JSON.
+Task (fanout_population_7_a): “Of these 7 coun-             The prompt specifies that real newlines (not \n es-
+tries — Zorbania, Keltross, Miventa, Drulan,                cape sequences) must be used in multiline scripts.
+Quelfor, Hartox, and Bivessa — which 3 have the             The stop middleware intercepts the first model call
+largest population?”                                        after the execute tool returns and terminates the
+   The          available       stub          is            agent loop without issuing a second inference.
+country_info_population(country: str) ->                    Stub module design. Each stub function is gen-
+dict.                                                       erated from the benchmark’s function schema. It
+Programmatic tool calling. The agent issues                 accepts the schema’s typed keyword arguments,
+one execute_python call that fans out all seven             immediately returns them as a structured dict, and
+lookups concurrently and ranks the results in the
+same script:                                                prints the result to stdout. No external service is
+execute_python(code="""
+                                                            contacted. The scorer parses stdout to recover func-
+import asyncio, json                                        tion name and argument mapping, then normalizes
+from stubs import country_info_population                   and compares against ground truth.
+pop = country_info_population # alias
+async def main():
+    cc = ["Zorbania","Keltross","Miventa",
+          "Drulan","Quelfor","Hartox","Bivessa"]
+    res = await asyncio.gather(*[
+        asyncio.to_thread(pop, country=c)
+        for c in cc
+    ])
+    pairs = sorted(
+        zip(cc, [r["population"] for r in res]),
+        key=lambda x: x[1], reverse=True)
+    top3 = [{"country": c, "population": p}
+            for c, p in pairs[:3]]
+
+
+                                                       11
+

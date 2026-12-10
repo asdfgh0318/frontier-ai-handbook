@@ -1,0 +1,1956 @@
+Optimizing Human Learning
+Behzad Tabibian1,2 , Utkarsh Upadhyay1 , Abir De1 , Ali Zarezade3 , Bernhard Schölkopf2 , and
+Manuel Gomez-Rodriguez1
+
+arXiv:1712.01856v2 [stat.ML] 10 Mar 2018
+
+1
+
+MPI for Software Systems, utkarshu@mpi-sws.org, ade@mpi-sws.org, manuelgr@mpi-sws.org
+2
+MPI for Intelligent Systems Systems, btabibian@tue.mpg.de, bs@tue.mpg.de
+3
+Sharif University, zarezade@ce.sharif.edu
+
+Abstract
+Spaced repetition is a technique for efficient memorization which uses repeated, spaced review of
+content to improve long-term retention. Can we find the optimal reviewing schedule to maximize the
+benefits of spaced repetition? In this paper, we introduce a novel, flexible representation of spaced
+repetition using the framework of marked temporal point processes and then address the above question
+as an optimal control problem for stochastic differential equations with jumps. For two well-known human
+memory models, we show that the optimal reviewing schedule is given by the recall probability of the
+content to be learned. As a result, we can then develop a simple, scalable online algorithm, Memorize,
+to sample the optimal reviewing times. Experiments on both synthetic and real data gathered from
+Duolingo, a popular language-learning online platform, show that our algorithm may be able to help
+learners memorize more effectively than alternatives.
+
+1
+
+Introduction
+
+Our ability to remember a piece of information depends critically on the number of times we have reviewed
+it and the time elapsed since the last review, as first shown by a seminal study by Ebbinghaus [10]. The
+effect of these two factors have been extensively investigated in the experimental psychology literature [9, 16],
+particularly in second language acquisition research [2, 5, 7, 21]. Moreover, these empirical studies have
+motivated the use of flashcards, small pieces of information a learner repeatedly reviews following a schedule
+determined by a spaced repetition algorithm [6], whose goal is to ensure that learners spend more (less) time
+working on forgotten (recalled) information.
+In recent years, spaced repetition software and online platforms such as Mnemosyne1 , Synap2 , SuperMemo3 ,
+or Duolingo4 have become increasingly popular, often replacing the use of physical flashcards. The promise of
+these softwares and online platforms is that automated fine-grained monitoring and greater degree of control
+will result in more effective spaced repetition algorithms. However, most of these algorithms are simple
+rule-based heuristic with a few hard-coded parameters [6]—principled data-driven models and algorithms
+with provable guarantees have been largely missing until very recently [19, 22]. Among these recent notable
+exceptions, the work most closely related to ours is by Reddy et al. [22], who proposed a queueing network
+model for a particular spaced repetition method—the Leitner system [12] for reviewing flashcards—and then
+developed a heuristic approximation for scheduling reviews. However, their heuristic does not have provable
+guarantees, it does not adapt to the learner’s performance over time, and it is specifically designed for Leitner
+systems.
+1 http://mnemosyne-proj.org/
+2 http://www.synap.ac
+3 https://www.supermemo.com
+4 http://www.duolingo.com
+
+1
+
+In this paper, we first introduce a novel, flexible representation of spaced repetition using the framework
+of marked temporal point processes [1]. For two well-known human memory models, we use this presentation
+to express the dynamics of a learner’s forgetting rates and recall probabilities for the content to be learned
+by means of a set of stochastic differential equations (SDEs) with jumps. Then, we can find the optimal
+reviewing schedule for spaced repetition by solving a stochastic optimal control problem for SDEs with
+jumps [11, 25, 26]. In doing so, we need to introduce a proof technique of independent interest (refer to
+Appendices C and D).
+The solution uncovers a linear relationship between the optimal reviewing intensity and the recall
+probability of the content to be learned, which allows for a simple, scalable online algorithm, which we
+name Memorize, to sample the optimal reviewing times (Algorithm 1). Finally, we experiment with both
+synthetic and real data gathered from Duolingo, a popular language-learning online platform, and show that
+our algorithm may be able to help learners memorize more effectively than alternatives. To facilitate research
+in this area within the machine learning community, we are releasing an implementation of our algorithm at
+http://learning.mpi-sws.org/memorize/.
+Further related work. There is a rich literature which tries to ascertain which model of human memory
+predicts performance best [23, 24]. Our aim in this work is to provide a methodology to derive an optimal
+reviewing schedule given a choice of human memory model. Hence, we apply our methodology to two of the
+most popular memory models from the literature—exponential and power-law forgetting curve models.
+The task of designing reviewing schedules also has a rich history, starting with the Leitner system itself [12].
+In this context, Metzler-Baddeley et al. [18] have recently shown that adaptive reviewing schedules perform
+better than non-adaptive ones using data from SuperMemo. In doing so, they proposed an algorithm that
+schedules reviews just as the learner is about to forget an item, i.e., when the probability of recall falls below
+a threshold. Lindsey et al. [14] have also used a similar idea for scheduling reviews, albeit with a model of
+recall inspired by ACT-R and Multiscale Context Model [20]. In this work, we use such heuristic, which does
+not have theoretical guarantees, as a baseline (“Threshold”) in our experiments.
+Finally, another line of research has pursued locally optimal scheduling by identifying which item would
+benefit the most from a review. Pavlik et al. [21] have used the ACT-R model to make locally optimal
+decisions about which item to review by greedily selecting the item which is closest to its maximum learning
+rate as a heuristic. Mettler et al. [17] have also employed a similar heuristic (ARTS system) to arrive at a
+reviewing schedule by taking response time into account. In this work, our goal is devising strategies which
+are globally optimal and allow for explicit bounds on the rate of reviewing.
+
+2
+
+Problem Formulation
+
+In this section, we first briefly revisit two popular memory models we will use in our work. Then, we describe
+how to represent spaced repetition using the framework of marked temporal point processes. Finally, we
+conclude with a statement of the spaced repetition problem.
+Modeling human memory. Following previous work in the psychology literature [3, 10, 15, 24], we consider
+the exponential and the power-law forgetting curve models with binary recalls (i.e., a user either completely
+recalls or forgets an item).
+The probability of recalling item i at time t for the exponential forgetting curve model is given by
+mi (t) := P(ri (t) = 1) = exp (−ni (t)(t − tr )) ,
+
+(1)
+
+where tr is the time of the last review and ni (t) ∈ R+ is the forgetting rate5 at time t, which may depend on
+many factors, e.g., item difficulty and number of previous (un)successful recalls of the item. The probability
+of recalling item i at time t for the power-law forgetting curve model is given by
+mi (t) := P(ri (t) = 1) = (1 + ω(t − tr ))−ni (t) ,
+
+(2)
+
+5 Previous works often use the inverse of the forgetting rate, referred as memory strength or half-life, s(t) = n−1 (t) [22, 23]. However,
+it will be more tractable for us to work with the forgetting rates.
+
+2
+
+where tr is the time of the last review, ni (t) ∈ R+ is the forgetting rate and ω is a time scale parameter.
+Remarkably, despite their simplicity, the above functional forms have been recently shown to provide accurate
+quantitative predictions at a user-item level in large scale web data [22, 23].
+In the remainder of the paper, for ease of exposition, we derive the optimal reviewing schedule and report
+experimental results only for the exponential forgetting curve model. Appendix E contains the derivation of
+the optimal reviewing schedule for the power-law forgetting curve model as well as its experimental validation.
+Other more complex models of memory can also be expressed using SDEs, e.g., see Appendix F for the
+MCM model of memory [20]. In this paper, we find a solution to the optimization problem for the simpler
+exponential and powerlaw models of memory, leaving optimization with more complex models for future
+work.
+Modeling spaced repetition. Given a learner who wants to memorize a set of items I using spaced
+repetition, i.e., repeated, spaced reviews of the items, we represent each reviewing event as a triplet
+time
+
+e := ( i,
+↑
+
+item
+
+↓
+
+t,
+
+r ),
+↑
+
+recall
+
+which means that the learner reviewed item i ∈ I at time t and either recalled it (r = 1) or forgot it (r = 0).
+Here, note that each reviewing event includes the outcome of a test (i.e., a recall) and this is a key difference
+from the paradigm used by several laboratory studies [7, 8], which consider a sequence of reviewing events
+followed by a single test. In other words, our data consists of test/review-. . . -test/review sequences, in
+contrast, the data in those studies consists of review-. . . -review-test sequences6 .
+In the above representation, we model the recall r using the memory model defined by Eq. 1, i.e.,
+r ∼ Bernoulli(mi (t)), and we keep track of the reviewing times using a multidimensional counting process
+N (t), in which the i-th entry, Ni (t), counts the number of times the learner has reviewed item i up to time t.
+Following the literature on temporal point processes [1], we characterize these counting processes using their
+corresponding intensities, i.e., E[dN (t)] = u(t)dt, and think of the recall r as their binary marks. Moreover,
+every time a learner reviews an item, the recall r has been experimentally shown to have an effect on the
+forgetting rate of the item [9, 22, 23]. In particular, using large scale web data from Duolingo, Settles et
+al. [23] have provided strong empirical evidence that (un)successful recalls of an item i during a review have
+a multiplicative effect on the forgetting rate ni (t)—a successful recall at time tr changes the forgetting rate
+by (1 − αi ), i.e., ni (t) = (1 − αi )ni (tr ), αi ≤ 1, while an unsuccessful recall changes the forgetting rate by
+(1 + βi ), i.e., ni (t) = (1 + βi )ni (tr ), βi ≥ 0, where αi and βi are item specific parameters which can be found
+using historical data. In this context, the initial forgetting rate, ni (0), captures the difficulty of the item,
+with more difficult items having higher initial forgetting rates compared to easier items.
+Hence, we express the dynamics of the forgetting rate ni (t) for each item i ∈ I using the following
+stochastic differential equation (SDE) with jumps:
+dni (t) = −αi ni (t)ri (t)dNi (t) + βi ni (t)(1 − ri (t))dNi (t),
+
+(3)
+
+where Ni (t) is the corresponding counting process and ri (t) ∈ {0, 1} indicates whether item i has been
+successfully recalled at time t. Here, we would like to highlight that: (i) the forgetting rate, as defined above,
+is a Markov process and this will be useful in the derivation of the optimal reviewing schedule; (ii) the Leitner
+system [12] with exponential spacing can also be cast using this formulation with particular choices of αi
+and βi and the same initial forgetting rate, ni (0) = n(0), for all items; and, (iii) several laboratory studies,
+in which learners follow sequences review-. . . -review-test, suggest the parameters αi and βi should be
+time-varying since the retention rate follows an inverted U-shape [8], however, we found that in our dataset,
+in which learners follow sequences test/review-. . . -test/review, considering constant αi and βi is a valid
+approximation (refer to Appendix I).
+Given the above definition, one can also express the dynamics of the recall probability mi (t), defined by
+Eq. 1, by means of a SDE with jumps using the following Proposition (proven in Appendix A):
+6 In most spaced repetition software and online platforms such as Mnemosyne, Synap, or Duolingo, the learner is tested in each
+review, i.e., the learner follows test/review-. . . -test/review sequences.
+
+3
+
+Proposition 1 Given an item i ∈ I with reviewing intensity ui (t), the recall probability mi (t), defined by
+Eq. 1, is a Markov process whose dynamics can be defined by the following SDE with jumps:
+dmi (t) = −ni (t)mi (t)dt + (1 − mi (t))dNi (t),
+
+(4)
+
+where Ni (t) is the counting process associated to the reviewing intensity ui (t).
+Expressing the dynamics of the forgetting rates and recall probabilities as SDEs with jumps will be very
+useful for the design of our stochastic optimal control algorithm for spaced repetition.
+The spaced repetition problem. Given a set of items I, our goal is to find the optimal item reviewing intensities u(t) = [ui (t)]i∈I that minimize the expected value of a particular convex loss function
+`(m(t), n(t), u(t)) of the recall probability of the items, m(t) = [mi (t)]i∈I , the forgetting rates, n(t) =
+[ni (t)]i∈I , and the intensities themselves, u(t), over a time window (t0 , tf ], i.e.,
+
+
+Z tf
+minimize E(N ,r)(t0 ,tf ] φ(m(tf ), n(tf )) +
+`(m(τ ), n(τ ), u(τ ))dτ
+u(t0 ,tf ]
+
+t0
+
+subject to u(t) ≥ 0 ∀t ∈ (t0 , tf ),
+
+(5)
+
+where u(t0 , tf ] denotes the item reviewing intensities from t0 to tf , the expectation is taken over all possible
+realizations of the associated counting processes and (item) recalls, denoted as (N , r)(t0 , tf ], the loss function
+is nonincreasing (nondecreasing) with respect to the recall probabilities (forgetting rates and intensities) so
+that it rewards long-lasting learning while limiting the number of item reviews, and φ(m(tf ), n(tf )) is an
+arbitrary penalty function. Finally, note that the forgetting rates n(t) and recall probabilities m(t), defined
+by Eq. 3 and Eq. 4, depend on the reviewing intensities u(t) we aim to optimize since E[dN (t)] = u(t)dt.
+
+3
+
+The Memorize Algorithm
+
+In this section, we tackle the spaced repetition problem defined by Eq. 5 from the perspective of stochastic
+optimal control of jump SDEs [11]. More specifically, we first derive a solution to the problem considering
+only one item, provide an efficient practical implementation of the solution, and then generalize it to the case
+of multiple items.
+Optimizing for one item. Given an item i with reviewing intensity ui (t) = u(t) and associated counting
+process Ni (t) = N (t), recall outcome ri (t) = r(t), recall probability mi (t) = m(t) and forgetting rate
+ni (t) = n(t), we can rewrite the spaced repetition problem defined by Eq. 5 as:
+
+
+Z tf
+minimize E(N,r)(t0 ,tf ] φ(m(tf ), n(tf )) +
+`(m(τ ), n(τ ), u(τ ))dτ
+u(t0 ,tf ]
+
+t0
+
+subject to u(t) ≥ 0 ∀t ∈ (t0 , tf ),
+
+(6)
+
+where, using Eq. 3 and Eq. 4, the forgetting rate n(t) and recall probability m(t) is defined by the following
+two coupled jump SDEs:
+dn(t) = − αn(t)r(t)dN (t) + βn(t)(1 − r(t))dN (t)
+dm(t) = − n(t)m(t)dt + (1 − m(t))dN (t)
+with initial conditions n(t0 ) = n0 and m(t0 ) = m0 .
+Next, we will define an optimal cost-to-go function J for the above problem, use Bellman’s principle of
+optimality to derive the corresponding Hamilton-Jacobi-Bellman (HJB) equation [4], and exploit the unique
+structure of the HJB equation to find the optimal solution to the problem.
+Definition 2 The optimal cost-to-go J(m(t), n(t), t) is defined as the minimum of the expected value of the
+cost of going from state (m(t), n(t)) at time t to the final state at time tf .
+
+
+Z tf
+J(m(t), n(t), t) = min E(N,r)(t,tf ] φ(m(tf ), n(tf )) +
+`(m(τ ), n(τ ), u(τ ))dτ
+(7)
+u(t,tf ]
+
+t
+
+4
+
+Algorithm 1: The Memorize Algorithm
+Input: Parameter q, α, β, n0 , tf
+Output: Next reviewing time t
+1: (u(t), n(t)) ← (q −1/2 , n0 );
+2: s ← Sample(u(t))
+3: while s < tf do
+4:
+r(s) ← ReviewItem(s)
+5:
+n(t) ← (1 − α)n(s)r(s) + (1 + β)n(s)(1 − r(s))
+6:
+m(t) ← exp(−(t − s)n(t))
+7:
+u(t) ← q −1/2 (1 − m(t))
+8:
+s ← Sample(u(t))
+9: end while
+10: return t ;
+
+// sample initial reviewing time
+// review item, r(s) ∈ {0, 1}
+// update forgetting rate
+// update recall probability
+// update reviewing intensity
+// sample next reviewing time
+
+Now, we use Bellman’s principle of optimality, which the above definition allows7 , to break the problem into
+smaller subproblems, and rewrite Eq. 7 as:
+J(m(t), n(t), t) =
+0=
+
+min E[J(m(t + dt), n(t + dt), t + dt)] + `(m(t), n(t), u(t))dt
+
+u(t,t+dt]
+
+min E[dJ(m(t), n(t), t)] + `(m(t), n(t), u(t))dt,
+
+u(t,t+dt]
+
+(8)
+
+where dJ(m(t), n(t), t) = J(m(t + dt), n(t + dt), t + dt) − J(m(t), n(t), t). Then, we differentiate J with respect
+to time t, m(t) and n(t) using the following Lemma (proven in Appendix B).
+Lemma 3 Let x(t) and y(t) be two jump-diffusion processes defined by the following jump SDEs:
+dx(t) = f (x(t), y(t), t)dt + g(x(t), y(t), t)z(t)dN (t) + h(x(t), y(t), t)(1 − z(t))dN (t)
+dy(t) = p(x(t), y(t), t)dt + q(x(t), y(t), t)dN (t)
+where N (t) is a jump process and z(t) ∈ {0, 1}. If function F (x(t), y(t), t) is once continuously differentiable
+in x(t), y(t) and t, then,
+dF (x, y, t) = (Ft + f Fx + pFy )(x, y, t)dt + [F (x + g, y + q, t)z(t) + F (x + h, y + q, t)(1 − z(t)) − F (x, y, t)]dN (t),
+where for notational simplicity we dropped the arguments of the functions f , g, h, p, q and argument of state
+variables.
+Specifically, consider x(t) = n(t), y(t) = m(t), z(t) = r(t) and J = F in the above Lemma, then,
+dJ(m, n, t) = Jt (m, n, t) − nmJm (m, n, t) + [J(1, (1 − α)n, t)r + J(1, (1 + β)n, t)(1 − r) − J(m, n, t)]dN (t).
+Then, if we substitute the above equation in Eq. 8, use that E[dN (t)] = u(t)dt and E[r(t)] = m(t), and
+rearrange terms, the HJB equation follows:
+
+0 = Jt (m, n, t)−nmJm (m, n, t)+ min `(m, n, u)[J(1, (1−α)n, t)m+J(1, (1+β)n, t)(1−m)−J(m, n, t)]u(t)
+u(t,t+dt]
+
+(9)
+To solve the above equation, we need to define the loss `. Following the literature on stochastic optimal
+control [4], we consider the following quadratic form, which is nonincreasing (nondecreasing) with respect to
+the recall probabilities (intensities) so that it rewards learning while limiting the number of item reviews:
+`(m(t), n(t), u(t)) =
+
+1
+1
+(1 − m(t))2 + qu2 (t).
+2
+2
+
+(10)
+
+7 Bellman’s principle of optimality readily follows using the Markov property of the recall probability m(t) and forgetting rate n(t).
+
+5
+
+where q is a given parameter, which trade-offs recall probability and number of item reviews. This particular
+choice of loss function does not directly place a hard constraint on number of reviews—instead, it limits the
+number of reviews by penalizing high reviewing intensities.
+Under these definitions, we can find the relationship between the optimal intensity and the optimal cost
+by taking the derivative with respect to u(t) in Eq. 9:
+u∗ (t) = q −1 [J(m(t), n(t), t) − J(1, (1 − α)n(t), t)m(t) − J(1, (1 + β)n(t), t)(1 − m(t))]+ .
+Finally, we plug in the above equation in Eq. 9 and find that the optimal cost-to-go J needs to satisfy the
+following nonlinear differential equation:
+1
+0 = Jt (m(t), n(t), t) − n(t)m(t)Jm (m(t), n(t), t) + (1 − m(t))2
+2
+2
+1 −1 
+J(m(t), n(t), t) − J(1, (1 − α)n(t), t)m(t) − J(1, (1 + β)n(t), t)(1 − m(t)) + .
+− q
+2
+
+(11)
+
+with J(m(tf ), n(tf ), tf ) = φ(m(tf ), n(tf )) as terminal condition. To continue further, we rely on a technical
+Lemma (refer to Appendix C), which derives the optimal cost-to-go J for a general family of losses `. Using
+this Lemma, the optimal reviewing intensity is readily given by following Theorem (proven in Appendix D):
+Theorem 4 Given a single item, the optimal reviewing intensity for the spaced repetition problem, defined
+by Eq. 6, under quadratic loss, defined by Eq. 10, is given by u∗ (t) = q −1/2 (1 − m(t)).
+Note that the optimal intensity only depends on the recall probability, whose dynamics are given by Eqs. 3
+and 4, and thus allows for a very efficient procedure to sample reviewing times. Algorithm 1 summarizes
+our sampling method, which we name Memorize. Within the algorithm, ReviewItem(s) returns the recall
+outcome r(s) of an item review at time s, where r(s) = 1 indicates the item was recalled successfully and
+r(s) = 0 indicates it was not recalled, and Sample(u(t)) samples from an inhomogeneous poisson process
+with intensity u(t) and it returns the sampled time. In practice, we sample from an inhomogeneous poisson
+process using a standard thinning algorithm [13].
+Optimizing for multiple items. Given a set of items I with reviewing intensities u(t) and associated
+counting processes N (t), recall outcomes r(t), recall probabilities m(t) and forgetting rates n(t), we can
+solve the spaced repetition problem defined by Eq. 5 similarly as in the case of a single item.
+More specifically, consider the following quadratic form for the loss `:
+`(m(t), n(t), u(t)) =
+
+1X
+1X
+(1 − mi (t))2 +
+qi u2i (t).
+2
+2
+i∈I
+
+i∈I
+
+where {qi }i∈I are given parameters, which trade-off recall probability and number of item reviews and may
+favor the learning of one item over another. Then, one can exploit the independence among items assumption
+to derive the optimal reviewing intensity for each item, proceeding similarly as in the case of a single item:
+Theorem 5 Given a set of items I, the optimal reviewing intensity for each item i ∈ I in the spaced
+−1/2
+repetition problem, defined by Eq. 5, under quadratic loss is given by u∗i (t) = qi
+(1 − mi (t)).
+Finally, note that we can easily sample item reviewing times simply by running |I| instances of Memorize
+(Algorithm 1), one per item.
+
+4
+
+Experiments
+
+4.1
+
+Experiments on synthetic data
+
+In this section, our goal is analyzing the performance of Memorize under a controlled setting using metrics
+and baselines that we cannot compute in the real data we have access to.
+6
+
+Uniform
+Memorize
+
+Threshold
+Last Minute
+
+Uniform
+Memorize
+
+Threshold
+Last Minute
+
+10−2
+
+precall (t + 15)
+
+precall (t + 5)
+
+n(t)
+
+100
+
+0.5
+
+0.0
+
+0
+
+5
+
+10
+t
+
+15
+
+(a) Forgetting rate
+
+20
+
+Threshold
+Last Minute
+
+Uniform
+Memorize
+
+1.0
+
+1.0
+
+102
+
+Uniform
+Memorize
+
+4.00
+u(t)
+
+Threshold
+Last Minute
+
+0.5
+
+0.0
+0
+
+5
+
+10
+t
+
+15
+
+20
+
+0.00
+
+0
+
+(b) Short-term recall prob.
+
+2.00
+
+5
+
+10
+t
+
+15
+
+20
+
+(c) Long-term recall prob.
+
+0
+
+5
+
+10
+t
+
+15
+
+20
+
+(d) Reviewing intensity
+
+Figure 1: Performance of Memorize in comparison with several baselines. The solid lines are median values
+and the shadowed regions are 30% confidence intervals. Short-term recall probability corresponds to m(t + 5)
+and long-term recall probability to m(t + 15). In all cases, we use α = 0.5, β = 1, n(0) = 1 and tf − t0 = 20.
+Moreover, we set q = 3 · 10−4 for Memorize, µ = 0.6 for the uniform reviewing schedule, tlm = 5 and
+µ = 2.38 for the last minute reviewing schedule, and mth = 0.7 and c = ζ = 5 for the threshold based
+reviewing schedule. Under these parameter values, the total number of reviewing events for all methods are
+equal (with a tolerance of 5%).
+Experimental setup. We evaluate the performance of Memorize using two quality metrics: recall
+probability m(t + τ ) at a given time in the future t + τ and forgetting rate n(t). Here, by considering high
+(low) values of τ , we can assess long-term (short-term) retention. Moreover, we compare the performance
+of our method with three baselines: (i) a uniform reviewing schedule, which sends item(s) for review at a
+constant rate µ; (ii) a last minute reviewing schedule, which only sends item(s) for review during a period
+[tlm , tf ], at a constant rate µ therein; and (iii) a threshold based reviewing schedule, which increases the
+reviewing intensity of an item by c exp ((t − s)/ζ) at time s, when its recall probability reaches a threshold
+mth . The threshold baseline is similar to the heuristics proposed by Metzler-Baddeley et al. [18] and Lindsey
+et al. [14]. We do not compare with the algorithm proposed by Reddy et al. [22] because, as it is specially
+designed for Leitner system, it assumes a discrete set of forgetting rate values and, as a consequence, is not
+applicable to our (more general) setting. Unless otherwise stated, we set the parameters of the baselines and
+our method such that the total number of reviewing events during (t0 , tf ] are equal.
+Solution quality. For each method, we run 100 independent simulations and compute the above quality
+metrics over time. Figure 1 summarizes the results, which show that our model: (i) consistently outperforms
+all the baselines in terms of both quality metrics; (ii) is more robust across runs both in terms of quality
+metrics and reviewing schedule; and (iii) reduces the reviewing intensity as times goes by and the recall
+probability improves, as one could have expected.
+Learning effort. The value of the parameter q controls the learning effort required by Memorize—the
+lower its value, the higher the number of reviewing events. Intuitively, one may also expect the learning effort
+to influence how quickly a learner memorizes a given item—the lower its value, the quicker a learner will
+memorize it. Figure 2a confirms this intuition by showing the average forgetting rate n(t) and number of
+reviewing events N (t) at several times t for different q values.
+Aptitude of the learner and item difficulty. The parameters α and β capture the aptitude of a learner
+and the difficulty of the item to be learned—the higher (lower) the value of α (β), the quicker a learner will
+memorize the item. In Figure 2b, we evaluate quantitatively this effect by means of the average time the
+learner takes to reach a forgetting rate of n(t) = 12 n(0) using Memorize for different parameter values.
+
+7
+
+20
+
+100
+1
+4
+8
+16
+
+10−4
+10
+
+−7
+
+10
+
+−6
+
+−5
+
+10
+qi
+
+10
+
+−4
+
+N (t)
+
+n(t)
+
+10
+
+2.0
+
+t
+
+t
+−2
+
+1
+4
+8
+16
+
+10
+
+10
+
+−7
+
+10
+
+−6
+
+−5
+
+10
+qi
+
+10
+
+t
+
+2.0
+
+1.8
+t
+
+1.6
+1.4
+
+1.6
+1.4
+
+1.2
+
+−4
+
+1.8
+
+1.2
+
+0.01
+
+0.2
+
+0.4
+α
+
+0.6
+
+0.8
+
+0.0
+
+0.2
+
+0.4
+β
+
+0.6
+
+0.8
+
+(b) Item difficulty and aptitude of the learner
+
+(a) Learning effort
+
+Figure 2: Learning effort, aptitude of the learner and item difficulty. Panel (a) shows the average forgetting
+rate n(t) and number of reviewing events N (t) for different values of the parameter q, which controls the
+learning effort. Panel (b) shows the average time the learner takes to reach a forgetting rate n(t) = 12 n(0) for
+different values of the parameters α and β, which capture the aptitude of the learner and the item difficulty.
+In Panel (a), we use α = 0.5, β = 1, n(0) = 1 and tf − t0 = 20. In Panel (b), we use n(0) = 20 and q = 0.02.
+In both panels, error bars are too small to be seen.
+
+4.2
+
+Experiments on real data
+
+In this section, our goal is to evaluate how well each reviewing schedule spaces the reviews leveraging a real
+dataset8 . Unlike the synthetic experiments, we cannot intervene and determine what would have happened if
+a user would follow Memorize or any of the baselines in the real dataset. As a consequence, measuring the
+performance of different algorithms is more challenging. We overcome this difficulty by relying on likelihood
+comparisons to determine how closely a (user, item) pair followed a particular reviewing schedule and compute
+quality metrics that do not depend on the choice of memory model.
+Datasets description. We use data gathered from Duolingo, a popular language-learning online platform9 .
+This dataset consists of ∼12 million sessions of study, involving ∼5.3 million unique (user, word) pairs, which
+we denote by D, collected over the period of two weeks. In a single session, a user answers multiple questions,
+each of which contains multiple words. Each word maps to an item i and the fraction of correct recalls of
+sentences containing a word i in the session is used as an estimate of its recall probability at the time of the
+session, as in previous work [23]. If a word is recalled perfectly during a session then it is considered as a
+successful recall, i.e., ri (t) = 1, and otherwise it is considered as an unsuccessful recall, i.e., ri (t) = 0. Since
+we can only expect the estimation of the model parameters to be accurate for users and items with enough
+number of reviewing events, we only consider users with at least 30 reviewing events and words that were
+reviewed at least 30 times. After this preprocessing step, our dataset consists of ∼5.2 million unique (user,
+word) pairs.
+Experimental setup and methodology. As pointed out previously, we cannot intervene in the real
+datasets and thus rely on likelihood comparisons to determine how closely a (user, item) pair followed a
+particular reviewing schedule. More in detail, we proceed as follows.
+First, we estimate the parameters α and β using half-life regression10 , where we fit a single set of parameters
+for all items, but a different initial forgetting rate ni (0) per item (refer to Appendix H for more details).
+Then, for each user, we use maximum likelihood estimation to fit the parameter q in Memorize and the
+parameter µ in the uniform reviewing schedule. For the threshold based reviewing schedule, we fit one set of
+parameters for each sequence of review events using maximum likelihood estimation for the parameter c and
+grid search for the parameter ζ.
+Then, we compute the likelihood of the times of the reviewing events for each (user, item) pair under the
+intensity given by Memorize, i.e., u(t) = q −1/2 (1 − m(t)) , the intensity given by the uniform schedule, i.e.,
+u(t) = µ, and the intensity given by the threshold based schedule, i.e., u(t) = c exp((t − s)/ζ). The likelihood
+8 Note that it is not the objective of this paper to evaluate the predictive power of the underlying memory models, we are relying on
+previous work for that [23, 24]. However, for completeness, we provide a series of benchmarks and evaluations for the models we used
+in this paper in Appendix H.
+9 The dataset is available at https://github.com/duolingo/halflife-regression.
+10 Half-life h is the inverse of our forgetting rate n(t) multiplied by a constant.
+
+8
+
+Memorize
+
+17.5
+
+Threshold
+
+Uniform
+
+20.0
+
+22.5
+t days
+
+25.0
+
+2
+
+4
+t minutes
+
+6
+
+7.5
+
+10.0 12.5 15.0
+t minutes
+
+27.5
+
+17.5
+
+Figure 3: Examples of (user, item) pairs whose corresponding reviewing times have high likelihood under
+Memorize (top), uniform reviewing schedule (bottom) and threshold based reviewing schedule (middle). In
+every figure, each candle stick corresponds to a reviewing event with a green circle (red cross) if the recall was
+(un)successful, and time t = 0 corresponds to the first time the user is exposed to the item in our dataset,
+which may or may not correspond with the first reviewing event. The pairs whose reviewing times follow more
+closely Memorize or the threshold based schedule tend to increase the time interval between reviews every
+time a recall is successful while, in contrast, the uniform reviewing schedule does not. Memorize tends to
+space the reviews more than the threshold based schedule, achieving the same recall pattern with less effort.
+LL({ti }) of a set of reviewing events {ti } given an intensity function u(t) can be computed as follows [1]:
+LL({ti }) =
+
+X
+
+Z T
+log u(ti ) −
+
+u(t) dt.
+0
+
+i
+
+This allows us to determine how closely a (user, item) pair follows a particular reviewing schedule11 , as shown
+in Figure 3. Distribution of the likelihood values under each reviewing schedule is provided in Appendix G.
+We do not compare to the last minute baseline since in Duolingo there is no terminal time tf which users
+target. Additionally, in many (user, item) pairs, the first review takes place close to t = 0 and thus the last
+minute baseline is equivalent to the uniform reviewing schedule.
+Finally, since measurements of the future recall probability m(t + τ ) are not forthcoming and depend
+on the memory model of choice, we concentrate on the following alternative quality metrics, which do not
+depend on the particular choice of memory model:
+(a) Effort: for each (user, item), we measure the effort by means of the empirical estimate of the inverse
+of the total reviewing period, i.e., ê = 1/(tn − t1 ). The lower the effort, the less burden on the user,
+allowing her to learn more items simultaneously.
+(b) Empirical forgetting rate: for each (user, item), we compute an empirical estimate of the forgetting rate by
+the time tn of the last reviewing event, i.e., n̂ = − log(m̂(tn ))/(tn − tn−1 ). Here, note that the estimate
+of the forgetting rate only depends on the observed data (not model/methods parameters). For a more
+fair comparison across items, we normalize each empirical forgetting rate using the average empirical
+initial forgetting rate of the corresponding
+item at the beginning of the observation window, i.e., for an
+P
+item i, n̂0 = | {u : (u, i) ∈ D} |−1 u:(u,i)∈D n̂0,u where n̂0,u = − log(m̂(tu,1 ))/(tu,1 − tu,0 ).
+Given a particular recall pattern, the lower the above quality metrics, the more effective the reviewing
+schedule.
+11 Duolingo uses hand-tuned spaced repetition algorithms, which propose reviewing times to the users. However, since users often do
+not perform reviews exactly at the recommended times, some pairs will be closer to uniform than threshold or Memorize and viceversa.
+
+9
+
+Effort, ê
+Pattern
+
+êM
+êT
+
+0.00∗
+0.01∗
+0.02∗
+0.00∗
+0.03∗
+0.03∗
+0.03∗
+
+Emp. forgetting, n̂
+
+êM
+êU
+
+0.01∗
+0.04∗
+0.07∗
+0.03∗
+0.06∗
+0.05∗
+0.05∗
+
+n̂M
+n̂T
+
+0.11∗
+0.14∗
+0.21∗
+0.10∗
+0.13∗
+0.11∗
+0.12∗
+
+n̂M
+n̂U
+
+0.11∗
+0.15∗
+0.22∗
+0.10∗
+0.14∗
+0.12∗
+0.12∗
+
+Figure 4: Performance of Memorize (M) in comparison with the uniform (U) and threshold (T) based
+reviewing schedules. Each row corresponds to a different recall pattern, depicted in the first column, where
+markers denote ordered recalls, green circles indicate successful recall and red crosses indicate unsuccessful
+ones. In the second column, each cell value corresponds to the ratio between the average effort for the top 25%
+pairs in terms of likelihood for the uniform (or threshold based) schedule and Memorize. In the right column,
+each cell value corresponds to the ratio between the median empirical forgetting rate for the same pairs for
+the uniform (or threshold based) schedule and Memorize. In both metrics, if the ratio is smaller than 1,
+Memorize is more effective than the uniform (or threshold based) schedule for the corresponding pattern.
+The symbol ∗ indicates whether the change is significant with p-value < 0.01 using the Kolmogrov-Smirnov
+2-sample test.
+Results. We first group (user, item) pairs by their recall pattern, i.e., the sequence of successful (r = 1)
+and unsuccessful (r = 0) recalls over time—if two pairs have the same recall pattern, then they have the
+same number of reviews and changes in their forgetting rates n(t). For each recall pattern in our observation
+window, we pick the top 25% pairs in terms of likelihood for each method and compute the average effort
+and empirical forgetting rate, as defined above. Figure 4 summarizes the results for the most common recall
+patterns12 , where we report the ratio between the effort and empirical forgetting rate values achieved by the
+uniform and threshold based reviewing schedules and the values achieved by Memorize. That means, if the
+reported value is smaller than 1, Memorize is more effective for the corresponding pattern. We find that
+both in terms of effort and empirical forgetting rate, Memorize outperforms the uniform and threshold based
+reviewing schedules for all recall patterns. For example, for the recall pattern consisting of two unsuccessful
+recalls followed by two successful recalls (red-red-green-green), Memorize achieves 0.05× lower effort and
+0.12× lower empirical forgetting rate than the second competitor.
+Next, we group (user, item) pairs by the number of reviews during a fixed period of time, i.e., we control
+for the effort, pick the top 25% pairs in terms of likelihood for each method and compute the average empirical
+forgetting rate. Figure 5 summarizes the results for sequences with up to seven given reviews since the
+beginning of the observation window, where lower values indicate better performance. The results show
+that Memorize offers a competitive advantage with respect to the other baselines, which is statistically
+significant.
+
+5
+
+Conclusions
+
+In this paper, we have first introduced a novel representation of spaced repetition using the framework
+of marked temporal point processes and SDEs with jumps and then designed a framework that exploits
+this novel representation to cast the design of spaced repetition algorithms as a stochastic optimal control
+problem of such SDEs. For ease of exposition, we have considered only two memory models, exponential
+and power-law forgetting curves, and a quadratic loss function, however, our framework is agnostic to this
+particular modeling choices and it provides a set of novel techniques to find reviewing schedules that are
+12 Results are qualitatively similar for other recall patterns.
+
+10
+
+Memorize
+
+Threshold
+
+Uniform
+
+n̂/nˆ0
+
+0.3
+0.2
+0.1
+0.0
+
+1
+
+2
+
+3
+4
+5
+# reviews
+
+6
+
+7
+
+Figure 5: Average empirical forgetting rate for the top 25% pairs in terms of likelihood for Memorize, the
+uniform reviewing schedule and the threshold based reviewing schedule for sequences with different number
+of reviews. Boxes indicate 25% and 75% quantiles and solid lines indicate median values, where lower values
+indicate better performance. In all cases, the competitive advantage Memorize achieves is statistically
+significant (p-value < 0.01 using the Kolmogrov-Smirnov 2-sample test).
+optimal under a given choice of memory model and loss. We experimented on both synthetic and real data
+gathered from Duolingo, a popular language-learning online platform, and showed that our framework may
+be able to help learners memorize more effectively than alternatives.
+There are many interesting directions for future work. For example, it would be interesting to perform
+large scale interventional experiments to assess the performance of our algorithm in comparison with existing
+spaced repetition algorithms deployed by, e.g., Duolingo. Moreover, in our work, we consider a particular
+quadratic loss, however, it would be useful to derive optimal reviewing intensities for other (non-quadratic)
+losses capturing particular learning goals. We assumed that, by reviewing an item, one can only influence its
+recall probability and forgetting rate. However, items may be dependent and thus, by reviewing an item, one
+can influence the recall probabilities and forgetting rates of several items. Finally, it would be very interesting
+to allow for reviewing events to be composed of groups of items, some reviewing times to be preferable over
+others, and then derive both the optimal reviewing schedule and optimal grouping of items.
+
+References
+[1] O. Aalen, O. Borgan, and H. K. Gjessing. Survival and event history analysis: a process point of view.
+Springer, 2008.
+[2] R. C. Atkinson. Optimizing the learning of a second-language vocabulary. Journal of Experimental
+Psychology, 96(1):124, 1972.
+[3] L. Averell and A. Heathcote. The form of the forgetting curve and the fate of memories. Journal of
+Mathematical Psychology, 55(1), 2011.
+[4] D. P. Bertsekas. Dynamic programming and optimal control. Athena Scientific Belmont, MA, 1995.
+[5] K. C. Bloom and T. J. Shuell. Effects of massed and distributed practice on the learning and retention
+of second-language vocabulary. The Journal of Educational Research, 74(4):245–248, 1981.
+[6] G. Branwen. Spaced repetition. https://www.gwern.net/Spaced%20repetition, 2016.
+[7] N. J. Cepeda, H. Pashler, E. Vul, J. T. Wixted, and D. Rohrer. Distributed practice in verbal recall
+tasks: A review and quantitative synthesis. Psychological bulletin, 132(3):354, 2006.
+
+11
+
+[8] N. J. Cepeda, E. Vul, D. Rohrer, J. T. Wixted, and H. Pashler. Spacing effects in learning: A temporal
+ridgeline of optimal retention. Psychological science, 19(11):1095–1102, 2008.
+[9] F. N. Dempster. Spacing effects and their implications for theory and practice. Educational Psychology
+Review, 1(4):309–330, 1989.
+[10] H. Ebbinghaus. Memory: a contribution to experimental psychology. Teachers College, Columbia
+University, 1885.
+[11] F. B. Hanson. Applied stochastic processes and control for Jump-diffusions: modeling, analysis, and
+computation. SIAM, 2007.
+[12] S. Leitner. So lernt man lernen. Herder, 1974.
+[13] P. A. Lewis and G. S. Shedler. Simulation of nonhomogeneous poisson processes by thinning. Naval
+research logistics quarterly, 26(3):403–413, 1979.
+[14] R. V. Lindsey, J. D. Shroyer, H. Pashler, and M. C. Mozer. Improving students’ long-term knowledge
+retention through personalized review. Psychological science, 25(3):639–647, 2014.
+[15] G. R. Loftus. Evaluating forgetting curves. Journal of Experimental Psychology: Learning, Memory,
+and Cognition, 11(2), 1985.
+[16] A. W. Melton. The situation with respect to the spacing of repetitions and memory. Journal of Verbal
+Learning and Verbal Behavior, 9(5):596–606, 1970.
+[17] E. Mettler, C. M. Massey, and P. J. Kellman. A comparison of adaptive and fixed schedules of practice.
+Journal of Experimental Psychology: General, 145(7):897, 2016.
+[18] C. Metzler-Baddeley and R. J. Baddeley. Does adaptive training work? Applied Cognitive Psychology,
+23(2):254–266, 2009.
+[19] T. P. Novikoff, J. M. Kleinberg, and S. H. Strogatz. Education of a model student. PNAS, 109(6):1868–
+1873, 2012.
+[20] H. Pashler, N. Cepeda, R. V. Lindsey, E. Vul, and M. C. Mozer. Predicting the optimal spacing of study:
+A multiscale context model of memory. In Advances in neural information processing systems, pages
+1321–1329, 2009.
+[21] P. I. Pavlik and J. R. Anderson. Using a model to compute the optimal schedule of practice. Journal of
+Experimental Psychology: Applied, 14(2):101, 2008.
+[22] S. Reddy, I. Labutov, S. Banerjee, and T. Joachims. Unbounded human learning: Optimal scheduling
+for spaced repetition. In KDD, 2016.
+[23] B. Settles and B. Meeder. A trainable spaced repetition model for language learning. In ACL, 2016.
+[24] J. T. Wixted and S. K. Carpenter. The wickelgren power law and the ebbinghaus savings function.
+Psychological Science, 18(2):133–134, 2007.
+[25] A. Zarezade, A. De, H. Rabiee, and M. Gomez-Rodriguez. Cheshire: An online algorithm for activity
+maximization in social networks. In arXiv preprint arXiv:1703.02059, 2017.
+[26] A. Zarezade, U. Upadhyay, H. Rabiee, and M. Gomez-Rodriguez. Redqueen: An online algorithm for
+smart broadcasting in social networks. In WSDM, 2017.
+
+12
+
+A
+
+Proof of Proposition 1
+
+According to Eq. 1, the recall probability m(t) depends on the forgetting rate, n(t), and the time elapsed since
+the last review, D(t) := t−tr . Moreover, we can readily write the differential of D(t) as dD(t) = dt−D(t)dN (t).
+We define the vector X(t) = [n(t), D(t)]T . Then, we use Eq. 3 and Itö’s calculus [11] to compute its
+differential:
+dt
+
+dX(t) = f (X(t), t)dt + h(X(t), t)dN (t)
+zol
+ 
+f (X(t), t) = 01
+ −αn(t)r(t)+βn(t)(1−r(t)) 
+h(X(t), t) =
+−D(t)
+Finally, using again Itö’s calculus and the above differential, we can compute the differential of the recall
+probability m(t) = e−n(t)D(t) := F (X(t)) as follows:
+dF (X(t)) = F (X(t + dt)) − F (X(t))
+= F (X(t) + dX(t)) − F (X(t))
+dt
+
+= (f T FX (X(t)))dt + F (X(t) + h(X(t), t)dN (t)) − F (X(t))
+
+zol
+dt
+
+= (f T FX (X(t)))dt + (F (X(t) + h(X(t), t)) − F (X(t)))dN (t)
+
+zol
+
+= (e−(D(t)−D(t))n(t)(1+αri (t)−β(1−ri (t))) − e−D(t)n(t) )dN (t) − n(t)e−D(t)n(t) dt
+= −n(t)e−D(t)n(t) dt + (1 − e−D(t)n(t) )dN (t)
+= −n(t)F (X(t))dt + (1 − F (X(t)))dN (t)
+= −n(t)m(t)dt + (1 − m(t))dN (t).
+
+B
+
+Proof of Lemma 3
+
+According to the definition of differential,
+dF := dF (x(t), y(t), t) = F (x(t + dt), y(t + dt), t + dt) − F (x(t), y(t), t)
+= F (x(t) + dx(t), y(t) + dy(t), t + dt) − F (x(t), y(t), t).
+Then, using Itö’s calculus, we can write
+dt
+
+dF = F (x + f dt + g, y + pdt + q, t + dt)dN (t)z + F (x + f dt + h, y + pdt + q, t + dt)dN (t)(1 − z)
+zol
+
++ F (x + f dt, y + pdt, t + dt)(1 − dN (t)) − F (x, y, t)
+
+(12)
+
+where for notational simplicity we drop arguments of all functions except F and dN . Then, we expand the
+first three terms:
+F (x + f dt + g, y + pdt + q, t + dt) = F (x + g, y + q, t) + Fx (x + g, y + q, t)f dt + Fy (x + g, y + q, t)pdt
++ Ft (x + g, y + q, t)dt
+F (x + f dt + h, y + pdt + q, t + dt) = F (x + h, y + q, t) + Fx (x + h, y + q, t)f dt + Fy (x + h, y + q, t)pdt
++ Ft (x + h, y + q, t)dt
+F (x + f dt, y + pdt, t + dt) = F (x, y, t) + Fx (x, y, t)f dt + Fy (x, y, t)pdt + Ft (x, y, t)dt
+using that the bilinear differential form dt dN (t) = 0. Finally, by substituting the above three equations into
+Eq. 12, we conclude that:
+
+dF (x(t), y(t), t) = (Ft + f Fx + pFy )(x(t), y(t), t)dt + F (x + g, y + q, t)z(t) + F (x + h, y + q, t)(1 − z(t))
+
+− F (x, y, t) dN (t),
+13
+
+C
+
+Lemma 6
+
+Lemma 6 Consider the following family of losses with parameter d > 0,
+1
+`d (m(t), n(t), u(t)) = hd (m(t), n(t)) + gd2 (m(t), n(t)) + qu(t)2 ,
+2
+
+
+
+
+log(d)
+log(d)
+1+β
+−1/2
+gd (m(t), n(t)) = 2
+c2
+−
+c
++
+c
+m(t)
+log
+−
+c
+log(1
++
+β)
+,
+2
+1
+1
+−m(t)2 + 2m(t) − d
+1−d
+1−α
++
+(−2m(t) + 2) log(d)
+√
+.
+hd (m(t), n(t)) = − qm(t)n(t)c2
+(−m(t)2 + 2m(t) − d)2
+
+(13)
+
+where c1 , c2 ∈ R are arbitrary constants. Then, the cost-to-go Jd (m(t), n(t), t) that satisfies the HJB equation,
+defined by Eq. 9, is given by:
+
+
+log(d)
+√
+Jd (m(t), n(t), t) = q c1 log(n(t)) + c2
+(14)
+−m(t)2 + 2m(t) − d
+and the optimal intensity is given by:
+u∗d (t) = q −1/2 [c2
+
+log(d)
+log(d)
+− c2
++ c1 m(t) log
+2
+−m(t) + 2m(t) − d
+1−d
+
+
+
+1+β
+1−α
+
+
+− c1 log(1 + β)]+ .
+
+Proof Consider the family of losses defined by Eq. 13 and the functional form for the cost-to-go defined by
+Eq. 14. Then, for any parameter value d > 0, the optimal intensity u∗d (t) is given by
+u∗d (t) = q −1 [Jd (m(t), n(t), t) − Jd (1, (1 − α)n(t), t)m(t) − Jd (1, (1 + β)n(t), t)(1 − m(t))]+
+
+
+
+
+log(d)
+1+β
+log(d)
+−1/2
+− c2
++ c1 m(t) log
+− c1 log(1 + β) ,
+=q
+c2
+−m2 + 2m − d
+1−d
+1−α
++
+and the HJB equation is satisfied:
+∂Jd (m, n, t)
+∂Jd (m, n, t)
+1
+− mn
++ hd (m, n) + gd2 (m, n) − q −1 Jd (m, n, t)
+∂t
+∂m
+2
+2
+− Jd (1, (1 − α)n, t)m − Jd (1, (1 + β)n, t)(1 − m) +
+
+1
+(−2m + 2) log(d)
+log(d)
+√
+2
+= qmnc2
++ hd (m, n) + gd (m, n) −
+c1 log(n) + c2
+2
+2
+2
+(−m + 2m − d)
+2
+−m + 2m − d
+
+
+
+2
+log(d)
+log(d)
+−m c1 log(n(1 − α)) + c2
+− (1 − m) c1 log(n(1 + β)) + c2
+1−d
+1−d +
+=
+
+√
+
+qmnc2
+
+(−2m + 2) log(d) √
+(−2m + 2) log(d)
+− qmnc2
+(−m2 + 2m − d)2
+(−m2 + 2m − d)2
+|
+{z
+}
+hd (m,n)
+
+2
+1
+log(d)
+log(d)
+1+β
+− c2
+− c2
++ c1 m log(
+) − c1 log(1 + β) +
+2
+2
+−m + 2m − d
+1−d
+1−α
+2
+1
+log(d)
+log(d)
+1+β
++ c2
+− c2
++ c1 m log(
+) − c1 log(1 + β) +
+2
+2
+−m + 2m − d
+1−d
+1−α
+where for notational simplicity m = m(t), n = n(t) and u = u(t).
+
+14
+
+D
+
+Proof of Theorem 4
+
+Consider the family of losses defined by Eq. 13 in Lemma 6 whose optimal intensity is given by:
+
+
+
+
+log(d)
+log(d)
+1+β
+u∗d (t) = q −1/2 c2
+−
+c
++
+c
+m(t)
+log
+−
+c
+log(1
++
+β)
+.
+2
+1
+1
+−m2 + 2m − d
+1−d
+1−α
++
+Now, set the constants c1 , c2 ∈ R to the following values:
+c1 =
+log
+
+−1
+
+
+1+β
+1−α
+
+c2 =
+
+− log (1 − α)
+
+ .
+1+β
+log 1−α
+
+Since the HJB equation is satisfied for any value of d > 0, we can recover the quadratic loss l(m, n, u) and
+derive its corresponding optimal intensity u∗ (t) using point wise convergence:
+1
+1
+(1 − m(t))2 + qu2 (t),
+2
+2
+u∗ (t) = lim u∗d (t) = q −1/2 (1 − m(t)),
+
+l(m(t), n(t), u(t)) = lim ld (m(t), n(t), u(t)) =
+d→1
+
+d→1
+
+where we used that limd→1 log(d)
+1−d = −1 (L’Hospital’s rule).
+This concludes the proof.
+
+E
+
+The Memorize Algorithm under the Power-Law Forgetting Curve
+Model
+
+In this section, we first derive the optimal reviewing schedule under the power-law forgetting curve model
+and then validate such schedule using the same Duolingo dataset as in the main section of the paper.
+Problem formulation and algorithm. Under the power-law forgetting curve model, the probability of
+recalling an item i at time t is given by [24]:
+mi (t) := P(ri (t)) = (1 + ω(t − tr ))−ni (t) ,
+
+(15)
+
+where tr is the time of the last review, ni (t) ∈ RR+ is the forgetting rate and ω is a time scale parameter.
+Similarly as in Proposition 1 for the exponential forgetting curve model, we can express the dynamics of
+the recall probability mi (t) by means of a SDE with jumps:
+dmi (t) = −
+
+ni (t)mi (t)ωdt
++ (1 − mi (t))dNi (t)
+(1 + ωDi (t))
+
+(16)
+
+where Di (t) := t − tr and thus the differential of Di (t) is readily given by dDi (t) = dt − Di (t)dNi (t).
+Next, similarly as in the case of the exponential forgetting curve model in the main paper, we consider
+a single item with ni (t) = n(t), mi (t) = m(t), Di (t) = D(t) and ri (t) = r(t), and adapt Lemma 3 to the
+power-law forgetting curve model as follows:
+Lemma 7 Let x(t) and y(t), k(t) be three jump-diffusion processes defined by the following jump SDEs:
+dx(t) =f (x(t), y(t), t)dt + g(x(t), y(t), t)z(t)dN (t) + h(x(t), y(t), t)(1 − z(t))dN (t)
+dy(t) =p(x(t), y(t), t)dt + q(x(t), y(t), t)dN (t)
+dk(t) =s(x(t), y(t), k(t), t)dt + v(x(t), y(t), k(t), t)dN (t)
+
+15
+
+where N (t) is a jump process and z(t) ∈ {0, 1}. If function F (x(t), y(t), k(t), t) is once continuously differentiable in x(t), y(t), z(t) and t, then,
+dF (x, y, k, t) = (Ft + f Fx + pFy + sFs )(x, y, k, t)dt + [F (x + g, y + q, k + v, t)z(t)
++ F (x + h, y + q, k + v, t)(1 − z(t)) − F (x, y, t)]dN (t),
+where for notational simplicity we dropped the arguments of the functions f , g, h, p, q, s, v and argument of
+state variables.
+Then, if we consider x(t) = n(t), y(t) = m(t), k(t) = D(t), z(t) = r(t) and J = F in the above Lemma,
+the differential of the optimal cost-to-go is readily given by
+ωnm
+Jm (m, n, D, t) + JD (m, n, D, t) + [J(1, (1 − α)n, 0, t)r(t)
+1 + ωD
++ J(1, (1 + ω)n, 0, t)(1 − r) − J(m, n, D, t)]dN (t).
+
+dJ(m, n, t) = Jt (m, n, t) −
+
+Moreover, under the same loss function `(m(t), n(t), u(t)) as in Eq. 10, it is easy to show that the optimal
+cost-to-go J needs to satisfy the following nonlinear partial differential equation:
+1
+JD (m(t), n(t), t) + (1 − m(t))2
+2
+2
+1 −1
+− q
+J(m(t), n(t), t) − J(1, (1 − α)n(t), t)m(t) − J(1, (1 + β)n(t), t)(1 − m(t)) + .
+2
+
+0 = Jt (m(t), n(t), t) −
+
+ωn(t)m(t)
+Jm (m(t), n(t), t) +
+1 + ωD
+
+(17)
+
+Then, we can adapt Lemma 6 to derive the optimal scheduling policy for a single item under the power-law
+forgetting curve model:
+Lemma 8 Consider the following family of losses with parameter d > 0,
+1
+`d (m(t), n(t), D(t), u(t)) = hd (m(t), n(t), D(t)) + gd2 (m(t), n(t)) + qu(t)2 ,
+2
+
+
+
+
+log(d)
+log(d)
+1+β
+−1/2
+gd (m(t), n(t)) = 2
+c2
+− c2
++ c1 m(t) log
+− c1 log(1 + β) ,
+−m(t)2 + 2m(t) − d
+1−d
+1−α
++
+(−2m(t) + 2) log(d)
+√ ωn(t)m(t)
+hd (m(t), n(t)) = − q
+c2
+.
+1 + ωD(t) (−m(t)2 + 2m(t) − d)2
+
+(18)
+
+where c1 , c2 ∈ R are arbitrary constants. Then, the cost-to-go Jd (m(t), n(t), t) that satisfies the HJB equation,
+defined by Eq. 17, is given by:
+
+
+log(d)
+√
+Jd (m(t), n(t), D(t), t) = q c1 log(n(t)) + c2
+(19)
+−m(t)2 + 2m(t) − d
+which is independent of D(t), and the optimal intensity is given by:
+u∗d (t) = q −1/2 [c2
+
+log(d)
+log(d)
+− c2
++ c1 m(t) log
+−m(t)2 + 2m(t) − d
+1−d
+
+
+
+1+β
+1−α
+
+
+− c1 log(1 + β)]+ .
+
+Proof Consider the family of losses defined by Eq. 18 and the functional form for the cost-to-go defined by
+Eq. 19. Then, for any parameter value d > 0, the optimal intensity u∗d (t) is given by
+u∗d (t) = q −1 [Jd (m(t), n(t), t) − Jd (1, (1 − α)n(t), t)m(t) − Jd (1, (1 + β)n(t), t)(1 − m(t))]+
+
+
+
+
+log(d)
+log(d)
+1+β
+= q −1/2 c2
+−
+c
++
+c
+m(t)
+log
+−
+c
+log(1
++
+β)
+,
+2
+1
+1
+−m2 + 2m − d
+1−d
+1−α
++
+
+16
+
+Effort, ê
+Pattern
+
+êM
+êT
+
+0.00∗
+0.01∗
+0.02∗
+0.01∗
+0.04∗
+0.03∗
+0.04∗
+
+Emp. forgetting, n̂
+
+êM
+êU
+
+0.02∗
+0.05∗
+0.07∗
+0.03∗
+0.07∗
+0.06∗
+0.06∗
+
+n̂M
+n̂T
+
+0.11∗
+0.14∗
+0.20∗
+0.10∗
+0.13∗
+0.11∗
+0.13∗
+
+n̂M
+n̂U
+
+0.11∗
+0.15∗
+0.20∗
+0.10∗
+0.13∗
+0.11∗
+0.13∗
+
+Figure 6: Performance of Memorize (M) in comparison with uniform (U) and threshold (T) based reviewing
+schedule for the power-law forgetting curve model. Each row of each table corresponds to a different recall
+pattern, depicted in the first column, where markers denote ordered recalls, green circles indicate successful
+recall and red crosses indicate unsuccessful ones. In the second column, each cell value corresponds to the
+ratio between the average effort for the top 25% pairs in terms of likelihood for the uniform (or threshold
+based) schedule and Memorize. In the right column, each cell value corresponds to the ratio between the
+median empirical forgetting rate. The symbol ∗ indicates whether the change is significant with p-value
+< 0.01 using the Kolmogrov-Smirnov 2-sample test.
+and the HJB equation is satisfied:
+∂Jd (m, n, t)
+ωnm ∂Jd (m, n, t)
+1
+−
++ hd (m, n) + gd2 (m, n) − q −1 Jd (m, n, t)
+∂t
+1 + ωD
+∂m
+2
+2
+− Jd (1, (1 − α)n, t)m − Jd (1, (1 + β)n, t)(1 − m) +
+
+1
+log(d)
+√ βc2 nm (−2m + 2) log(d)
+2
++ hd (m, n) + gd (m, n) −
+c1 log(n) + c2
+= q
+1 + ωD (−m2 + 2m − d)2
+2
+−m2 + 2m − d
+
+
+
+2
+log(d)
+log(d)
+−m c1 log(n(1 − α)) + c2
+− (1 − m) c1 log(n(1 + β)) + c2
+1−d
+1−d +
+=
+
+√
+
+q
+
+ωnmc2 (−2m + 2) log(d) √ ωnmc2 (−2m + 2) log(d)
+− q
+1 + ωD(t) (−m2 + 2m − d)2
+1 + ωD (−m2 + 2m − d)2
+|
+{z
+}
+hd (m,n)
+
+2
+1
+log(d)
+log(d)
+1+β
+− c2
+− c2
++ c1 m log(
+) − c1 log(1 + β) +
+2
+2
+−m + 2m − d
+1−d
+1−α
+2
+1
+log(d)
+log(d)
+1+β
++ c2
+− c2
++ c1 m log(
+) − c1 log(1 + β) +
+2
+2
+−m + 2m − d
+1−d
+1−α
+where for notational simplicity m = m(t), n = n(t), D = D(t) and u = u(t).
+
+Finally, reusing Theorem 4, the optimal reviewing intensity for a single item under the power-law forgetting
+curve model is given by
+u∗ (t) = lim u∗d (t) = q −1/2 (1 − m(t)).
+d→1
+
+It is then straightforward to derive the optimal reviewing intensity for a set of items, which adopts the same
+form as in Theorem 5.
+Experimental evaluation. In this section, the dataset, baselines, experimental setup and quality metrics
+are the same as in the main paper.
+17
+
+Memorize
+
+Threshold
+
+Uniform
+
+n̂/nˆ0
+
+0.3
+0.2
+0.1
+0.0
+
+1
+
+2
+
+3
+4
+5
+# reviews
+
+6
+
+7
+
+Figure 7: Performance of Memorize with the power-law forgetting curve model compared to the uniform
+and threshold schedules. Boxes indicate 25% and 75% quantiles and solid lines indicate median value. Lower
+values indicate better performance. In all cases, the competitive advantage Memorize achieves is statistically
+significant (p-value < 0.01 using the Kolmogrov-Smirnov 2-sample test).
+Figure 6 summarizes the results for the average effort and empirical forgetting rate for the most common
+recall patterns. Here, we report the ratio between the effort and empirical forgetting rate values achieved by
+the uniform and threshold schedules and the values achieved by Memorizewith the power-law forgetting
+curve model. We find that both in terms of effort and empirical forgetting rate, Memorize outperforms
+the baselines for all recall patterns. For example, for the recall pattern consisting of two unsuccessful recalls
+followed by two successful recalls (red-red-green-green), Memorize achieves 0.06× lower effort and 0.11×
+lower empirical forgetting rate than the second competitor. Figure 7 summarizes the results for the average
+effort for sequences with different number of reviews, which show that Memorize with the power-law
+forgetting curve model also outperforms the baselines.
+Overall, we would like to highlight that we did not find a clear winner in performance between Memorize
+with the exponential forgetting curve model and Memorize with the power-law forgetting curve model.
+
+F
+
+Our Modeling Framework Using the Multiscale Context Model
+
+In this section, we will briefly describe the Multiscale Context Model (MCM) of memory [20] and sketch how
+derive the optimal reviewing schedule for this model.
+MCM models memory as activation of M time-varying context units with the values {xi (t)}[M ] . The
+units are leaky and lose their activation at different decay rates {τi }[M ] ; τi+1 > τi , such that ∆xi (t + ∆t) =
+xi (t) exp (−∆t/τi ). The accumulated activity of the units, each scaled by {γi }[M ] , represents the total trace
+strength of the item at time t, i.e., sM (t) =
+
+PM
+γ x (t)
+i=0
+PM i i
+.
+i=0 γi
+
+The probability of recall of the item at time t is
+
+then calculated as mM CM (t) = min {1, sM (t)}.
+Each time a review happens, the activation of the context pools jumps by an amount which depends on
+how much activation at timescale i, i.e., xi (t) had contributed to the recall. So if a review happens at time tr ,
+−
+∆xi (t+
+si (t) represents the strength of all activations which decay faster than the
+r ) = ε(1 − si (tr )), where
+P
+current trace, i.e., si (t) =
+
+i
+j=1 γj xj (t)
+Pi
+j=1 γj
+
+. The value of ε is set to εα if the recall was successful and to εβ if the
+
+recall was unsuccessful. For a more detailed description of MCM, we refer the readers to [20].
+The dynamics of the context pools {xi (t)}[M ] can be converted to the corresponding SDEs readily as
+
+18
+
+106
+
+106
+
+106
+
+104
+
+104
+
+104
+
+102
+
+102
+
+102
+
+100
+
+−4000 −3000 −2000 −1000
+
+100
+
+0
+
+(a) Memorize
+
+0
+
+500
+
+1000
+
+100
+
+−200
+
+(b) threshold
+
+0
+
+200
+
+400
+
+600
+
+(c) uniform
+
+Figure 8: Empirical distribution of log-likelihood values for all (user, item) pairs under different reviewing
+schedules. Since Duolingo uses a near-optimal hand-tuned reviewing schedule, the peak of the distribution
+for Memorize corresponds to the highest likelihood values, i.e., there are many (user, item) pairs who follow
+Memorize closely.
+follows.
+Pi
+si (t) =
+
+j=1 γj xj (t)
+Pi
+j=1 γj
+
+xi (t)
+dt
+dxi (t) = εα r(t)(1 − si (t))dN (t) + εβ (1 − r(t))(1 − si (t))dN (t) −
+τi
+PM
+j=1 γj dxj (t)
+dsM (t) =
+.
+PM
+j=1 γj
+
+(20)
+
+For modeling the probability of recall mM CM (t), we can use a differentiable approximation to the
+min {1, sM (t)} function. For example, we can use hyperbolic-tan, and approximate mM CM (t) via m̃M CM (t):
+m̃M CM (t) = tanh sM (t)
+=⇒ dm̃M CM (t) =(1 − m̃2M CM (t))dsM (t).
+
+(21)
+
+One can contrast Eq. 20 and Eq. 21 with Eq. 3 and Eq. 4 (or Eq. 16) respectively to compare the derivations
+for the exponential forgetting curve model and the MCM.
+Extension of Lemma 6 for Eq. 21 is straight-forward and the nonlinear partial differential equation
+corresponding to Eq. 9 (or Eq. 17) can be solved to arrive at the optimal scheduling for the MCM model.
+The resulting equation, however, may not readily admit to an analytical solution as was the case for the
+exponential and power-law forgetting curve models.
+
+G
+
+Distribution of likelihood values for different reviewing schedules
+
+In this section, we compute the likelihood of each sequence of review events in our dataset under different
+reviewing schedules. Figure 8 summarizes the results by showing the empirical distribution of estimated
+likelihood values for Memorize, threshold and uniform schedules. Since Duolingo uses a near-optimal
+hand-tuned reviewing schedule, the peak of the distribution for Memorize corresponds to the highest
+likelihood values, i.e., there are many (user, item) pairs who follow Memorize closely.
+
+H
+
+Predictive performance of the memory model
+
+Before we evaluate the predictive performance of the exponential and power-law forgetting curve models,
+whose forgetting rates we estimated using a variant of Half-life regression (HLR) [23], we highlight the
+differences between the original HLR and the variant we used.
+19
+
+MAE↓
+AUC↑
+CORh ↑
+
+HLR
+Exponential
+0.128
+0.538
+0.201
+
+Our Model
+Exponential
+0.129
+0.542
+0.165
+
+Our Model
+Power-law
+0.105
+0.533
+0.123
+
+Table 1: Predictive performance of the exponential and power-law forgetting curve models in comparison
+with the results reported by Settles et al. [23]. The arrows indicate whether a higher value of the metric is
+better (↑) or a lower value (↓).
+The original HLR and the variant we used differ in the way successful and unsuccessful
+R t recalls change
+the forgetting rate. In our work, the forgetting rate at time t depends on n3 (t) = 0 r(τ )dN (τ ) and
+Rt
+n7 (t) = 0 (1 − r(τ ))dN (τ ). In contrast, in the original HLR, the forgetting rate at time t depends on
+p
+p
+n3 (t) + 1 and n7 (t) + 1. The rationale behind our modeling choice is to be able to express the dynamics
+of the forgetting rate using a linear stochastic differential equation with jumps. Moreover, Settles et al.
+consider each session to contain multiple review events for each item. Hence, within a session, the n7 (t) and
+n3 (t) may increase by more than one. In contrast, we consider each session to contain a single review event
+for each item because the reviews in each session take place in a very short time and it is likely that after the
+first review, the user will recall the item correctly during that session. Hence, we only increase one of n3 (t)
+or n7 (t) by exactly 1 after each session and consider an item has been successfully recalled during a session if
+all reviews were successful, i.e., precall = 1. Noticeably, ∼83% of the items were successfully recalled during a
+session.
+Table 1 summarizes our results on the Duolingo dataset in terms of mean absolute error (MAE), area
+under curve (AUC) and correlation (CORh ), which show that the performance of both the exponential and
+power-law forgetting curve models with forgetting rates estimated using the variant of HLR is comparable to
+the performance of the exponential forgetting curve model with forgetting rates estimated using the original
+HLR.
+
+I
+
+Effect of review time on forgetting rate
+
+In previous studies, it has been shown that the interval between reviews has an effect on the forgetting rate,
+especially at large review/retention time-scales [8]. In this section, we discuss how we tested for such effects
+in our dataset and justify our decision to employ the simpler model with constant updates to the forgetting
+rate, independent of the review interval.
+Formulation. In Eq. 3, we have considered α and β as constants, i.e., they do not vary with the review
+interval t − tr , where tr is the time of last review. We have dropped the subscript i denoting the item for
+ease of exposition. We can make a zeroth-order approximation to time varying (α, β)
+ by allowing them to be
+piecewise constant for K mutually exclusive and exhaustive review-time intervals B (i) [K] . We denote the
+value that α (β) takes in interval B (i) as α(i) (β (i) ) and modify the forgetting rate update equation to
+dn(t) = −α(i) n(t)r(t)dN (t) + β (i) n(t)(1 − r(t))dN (t)
+|
+{z
+}
+i such that t−tr ∈B (i)
+
+If we find that ∃ {i, j} ⊂ [K] such that α(i) (β (i) ) is significantly different from α(j) (β (j) ), then we would
+conclude that α (β) vary with review-time.
+
+
+We obtain repeated estimates of α(i) [K] and β (i) [K] by fitting our model to datasets sampled with
+replacement from our Duolingo dataset, i.e., via bootstrapping. The Welch’s t-test is used to test if the
+difference in mean values of the parameters in different bins is significant.
+Experimental setup. We set the bins boundaries by determining the K-quantiles of the review times in
+our dataset. Table 2 shows that the bin boundaries for different K are quite varied and adequately cover long
+20
+
+K
+
+Interval boundaries
+
+3
+4
+5
+
+[0, 20 minutes, 2.9 days, ∞]
+[0, 9 minutes, 21.5 hours, 5.2 days, ∞]
+[0, 6 minutes, 1.5 hours, 1.8 days, 7.3 days, ∞]
+
+Table 2: The boundaries of intervals used to divide review times into bins based on K-quantiles of inter-review
+times in the Duolingo dataset.
+
+1
+2
+3
+4
+
+2
+0.317
+
+3
+0.317
+0.312
+
+4
+0.317
+0.312
+0.317
+
+5
+0.317
+0.312
+0.317
+0.318
+
+1
+2
+3
+4
+
+(a) Comparing α(row) and α(col)
+
+2
+0.165
+
+3
+0.172
+0.318
+
+4
+0.165
+0.302
+0.318
+
+5
+0.165
+0.302
+0.318
+0.302
+
+(b) Comparing β (row) and β (col)
+
+Table 3: p-values obtained after using Welch’s t-test for populations with different variance to reject the null
+hypothesis that the samples (i.e., 400 samples of {α(i) } and {β (i) } for i ∈ [5]) have the same mean value. In
+all cases, we find no evidence to reject the null hypothesis. The results for other values of K were qualitatively
+similar.
+time-scales as well as review intervals which are short enough to capture massed practicing. This method of
+binning also ensures that we have sufficient samples for accurate estimation (∼5.2e6/K) for all parameters.
+Then we use the variant of HLR described in Appendix H to fit the parameters in 400 different datasets
+using bootstrapping. The regularization
+parameters
+are determined via grid-search using a train/test dataset.
+
+
+We thus obtain 400 samples of α(i) [K] and β (i) [K] for K ∈ {3, 4, 5} and i ∈ [K]. Using Welch’s t-test
+
+for distributions with varying variances, we observe that the mean values of the distributions of α(i) [K]
+
+
+
+( β (i) [K] ) and α(j) [K] ( β (j) [K] ) are not significantly different for any {i, j}. As an example, the p-values
+obtained for K = 5 are shown in Table 3.
+As discussed in Section 2, a possible explanation for this is that our model takes the recall of the learners
+at each review r(t) into account to update the forgetting rate while in [8], the updates do not take the recall
+into account.
+
+21
+
+

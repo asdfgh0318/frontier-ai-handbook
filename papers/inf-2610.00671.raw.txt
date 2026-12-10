@@ -1,0 +1,996 @@
+                                         Preprint
+
+
+
+
+                                         M EGA F LUX : S KEW-R ESILIENT M O E M EGAKERNELS
+                                         VIA P IPELINED E XPERT R EPLICATION
+
+                                          Jianzhu Yao1 , Siva Kumar Sastry Hari2 , Vignesh Balaji2 ,
+                                          Sana Damani2 , Insu Jang2 , Pramod Viswanath1 , Christos Kozyrakis2
+                                          1
+                                            Princeton University 2 NVIDIA
+                                          {jy0246,pramodv}@princeton.edu
+                                          {shari,vbalaji,sdamani,insuj,ckozyrakis}@nvidia.com
+arXiv:2610.00671v1 [cs.DC] 30 Sep 2026
+
+
+
+
+                                                                                       A BSTRACT
+
+                                                    Mixture-of-experts (MoE) megakernels fuse expert-parallel communication with
+                                                    expert computation. However, under fixed expert placement, routing skew creates
+                                                    GPU stragglers: overloaded GPUs determine layer latency while others sit idle.
+                                                    Replicating hot experts can shift work to underloaded GPUs, but dynamic replicas
+                                                    introduce additional work: replicas must receive expert weights to execute and,
+                                                    during training, their partial weight gradients must be reduced at the expert own-
+                                                    ers. We present MegaFlux, which makes expert replication a runtime decision and
+                                                    pipelines the communication induced by replication within persistent MoE execu-
+                                                    tion. An on-device planner jointly selects replica locations and assigns tile-aligned
+                                                    token blocks under a per-GPU replica budget, leaving router outputs unchanged.
+                                                    The forward and backward megakernels realize pipelined expert replication: repli-
+                                                    cas begin computation as their required weights arrive, while backward overlaps
+                                                    replica-gradient reduction with ongoing expert computation. MegaFlux extends
+                                                    TensorRT-LLM’s CuTeDSL MegaMoE forward kernel and introduces a new back-
+                                                    ward MoE megakernel. Across 147 configurations per direction on eight NVIDIA
+                                                    B200 GPUs, MegaFlux achieves geometric-mean speedups of 1.45× for forward
+                                                    and 1.28× for backward over the same megakernels with fixed placement, peak-
+                                                    ing at 2.14× and 2.64×. In ablations, pipelining hides 56–76% of replica-weight
+                                                    transfer cost in forward and 91–100% of combined weight-transfer and replica-
+                                                    gradient-reduction cost in backward, yielding up to 13.2% and 26.7% additional
+                                                    layer-latency reductions over the same replication plans with these operations ex-
+                                                    ecuted separately. Integrated into vLLM for DeepSeek-V4-Pro prefill, MegaFlux
+                                                    delivers 1.13–1.26× median end-to-end speedups over fixed placement.
+
+
+                                         1   I NTRODUCTION
+
+                                         Scaling MoE with expert parallelism. Mixture-of-experts (MoE) has become a common scaling
+                                         strategy in recent large language models, including DeepSeek-V3, Qwen3, GLM-4.5, and Kimi
+                                         K2 (DeepSeek-AI, 2024; Yang et al., 2025; Zeng et al., 2025; Kimi Team et al., 2025). By activating
+                                         only a few experts per token, MoE increases parameter capacity without proportionally increasing
+                                         per-token computation (Shazeer et al., 2017). A learned router selects a small set of feed-forward
+                                         experts for each token, whose outputs are combined according to the routing weights. To scale
+                                         MoE capacity across multiple GPUs, expert parallelism (EP) partitions experts across GPUs, with
+                                         each GPU storing only a subset of the expert parameters and routed activations sent to the GPUs
+                                         hosting their selected experts (Lepikhin et al., 2021). This distributed execution introduces two
+                                         system challenges: communication for moving routed activations and load imbalance when input-
+                                         dependent routing concentrates work on experts hosted by only a few GPUs.
+                                         Megakernels pipeline communication under fixed placement. Conventional EP executes token
+                                         dispatch, expert computation, and token return as separate stages. Recent MoE megakernels instead
+                                         fuse them into persistent kernels, enabling fine-grained pipelining of token movement and expert
+                                         computation (Aimuyo et al., 2025; NVIDIA, 2026b; Zheng et al., 2026; Sul et al., 2026). However,
+                                         expert ownership remains fixed: a GPU can execute an expert only if it holds that expert’s weights.
+
+
+                                                                                             1
+Preprint
+
+
+
+
+Megakernels make each GPU’s assigned work run efficiently, but do not change where that work
+can execute across GPUs.
+Routing skew motivates dynamic expert replication. Input-dependent routing can concentrate
+work on a few experts, leaving some GPUs underutilized while the GPUs hosting hot experts deter-
+mine layer latency. Training-time balancing mechanisms, including auxiliary load-balancing objec-
+tives and auxiliary-loss-free balancing, reduce such realized skew (DeepSeek-AI, 2024; Yang et al.,
+2025; Muennighoff et al., 2025). In our captured Qwen3 and OLMoE workloads, routing skew
+slows fixed-placement MegaMoE by 7.3–41.0%. Runtime systems therefore replicate hot experts
+and shift part of their routed work to underloaded GPUs (He et al., 2022; Nie et al., 2023; Nguyen
+et al., 2026; Chen et al., 2026a; Wei et al., 2026). But dynamic replication introduces new commu-
+nication: replicas must receive expert weights to execute and, during training, their partial weight
+gradients must be reduced at the expert owners. UltraEP, for example, distributes replica weights
+before forward token dispatch and aggregates replica gradients after expert backward (Wei et al.,
+2026). The key challenge is to realize dynamic replication within the fine-grained communication–
+computation pipeline of MoE megakernels.
+Our solution. We present MegaFlux, which plans and executes dynamic expert replication within
+persistent MoE kernels. Given the router’s output, an on-device planner jointly chooses which ex-
+perts to replicate, replica locations, and tile-aligned token-block assignment under a per-GPU replica
+budget. The plan preserves token counts, expert selections, and routing weights, avoiding quality
+trade-offs from altering or dropping routed work.
+Efficiently executing this plan requires integrating replica-induced communication into the persis-
+tent schedule. We exploit two observations. First, a replica need not be fully materialized before
+computation begins: forward can begin its input projection once the corresponding weights and an
+input block are ready, while output-projection weights are still being transferred. Second, early
+gradient reduction requires early production of the corresponding partials on all GPUs executing
+the replicated expert. Our backward therefore prioritizes gradient production for replicated experts
+across all participating GPUs, then reduces completed gradient tiles at their owners while other tiles
+are still being computed. We also use otherwise idle intervals in the persistent pipeline for replica-
+weight transfers and low-precision operand requantization, avoiding dedicated workers. Together,
+these mechanisms pipeline replica materialization and gradient reduction with tile-level expert com-
+putation, rather than executing them as separate stages around the megakernel.
+Evaluation. We build MegaFlux on TensorRT-LLM’s CuTeDSL MegaMoE (NVIDIA, 2026b),
+extending its forward kernel and introducing a new backward MoE megakernel. On eight B200
+GPUs spanning routing distributions and workload sizes, MegaFlux achieves geometric-mean for-
+ward/backward speedups of 1.45×/1.28× over fixed placement, peaking at 2.14×/2.64×. Abla-
+tions isolate the two effects: separate-stage replication reduces forward/backward latency by up to
+42.4%/51.2%, with pipelining providing a further 13.2%/26.7% reduction. We also compare with
+Megatron-Core, UltraEP, and Mixture-of-Kittens in BF16. Integrated into vLLM for DeepSeek-V4-
+Pro, MegaFlux delivers 1.13–1.26× end-to-end prefill speedups over fixed placement.
+Contributions.
+• We formulate block-granular runtime expert replication and develop an on-device planner for
+replica placement and token-block assignment under per-GPU replica capacity limits.
+• We extend CuTeDSL MegaMoE forward with pipelined expert replication, using phase-level
+weight readiness to overlap replica materialization with expert computation.
+• We design a backward MoE megakernel that pipelines data- and weight-gradient computation, re-
+quantization, token movement, replica-weight transfer, and gradient reduction within one persistent
+schedule.
+
+2     M EGA M O E E XECUTION AND M OTIVATION
+2.1   F IXED -P LACEMENT M EGA M O E E XECUTION
+
+Expert-parallel MoE. Expert parallelism (EP) distributes E experts across P GPUs, one rank per
+GPU (Lepikhin et al., 2021). Each expert’s owner stores its original weights. Each rank initially
+holds M input tokens, each routed to k distinct experts; expert outputs return to their source ranks for
+
+
+                                                   2
+Preprint
+
+
+
+
+weighted combination. Let St and pt,e be token t’s selected experts and routing weights. Grouping
+the routed input rows as Xe , expert e computes
+                                                                        X
+             Ze = Xe W1,e , Ae = f (Ze ), Oe = Ae W2,e ,          yt =       pt,e Oe [t],     (1)
+                                                                                       e∈St
+
+
+Here Ze = [Ge , Ue ], f (Ze ) = SiLU(Ge ) ⊙ Ue , and Oe [t] denotes expert e’s output for token t. We
+refer to the two projections as FC1 and FC2. The equations omit quantization.
+Persistent MoE execution. Conventional EP implementations often execute token dispatch, expert
+computation, and token return as separate GPU kernels, introducing repeated launch and synchro-
+nization boundaries and limiting overlap across stages. Persistent MoE megakernels instead keep
+cooperative thread arrays (CTAs) resident and use warp-specialized workers for scheduling, token
+movement, matrix multiply–accumulate (MMA), and epilogues. Readiness flags and barriers ex-
+pose tile-level producer–consumer dependencies, allowing communication and computation to pro-
+ceed concurrently. Our implementation targets Blackwell and uses tcgen05 MMA with FP32
+accumulation in tensor memory (TMEM) (NVIDIA, 2026c). Native block-scaled MMA supports
+MXFP4/MXFP8 computation, including FP4 weights with FP8 activations; the low-precision for-
+ward path further uses two-CTA MMA and a runtime MMA token dimension to reduce padding
+overhead. Tensor Memory Accelerator (TMA) stages operands into shared memory (NVIDIA,
+2026a).
+Fixed-placement MegaMoE forward. Our forward baseline is TensorRT-LLM’s CuTe DSL Meg-
+aMoE implementation (NVIDIA, 2026b), which overlaps token transfers with tiled FC1/FC2 com-
+putation instead of using separate kernel stages. As FC1’s epilogue produces each complete activa-
+tion block, the corresponding FC2 work can begin while other blocks remain in flight; output return
+begins after all FC2 blocks of the expert complete. Metadata routing and the final top-k sum remain
+separate launches. This schedule overlaps communication with computation, but every expert tile
+still executes on its owner.
+Fixed-placement MegaMoE backward. We implement a fixed-placement backward megakernel
+for data gradients (DGrad) and weight gradients (WGrad). Ignoring quantization, define De [t] =
+pt,e dyt and let dZe be the SwiGLU backward result from (Ze , dAe ). Then
+                      ⊤                        ⊤
+            dAe = De W2,e ,         dXe = dZe W1,e ,           dW2,e = A⊤
+                                                                        e De ,       dW1,e = Xe⊤ dZe .              (2)
+
+The megakernel streams token blocks through DGrad, fusing SwiGLU backward and feature-axis
+quantization, while preparing token-axis-quantized De and dZe for dW2,e and dW1,e (DGrad and
+WGrad reduce along different dimensions). CTAs independently transition from DGrad to WGrad,
+allowing token return and requantization to overlap with ongoing expert computation; the final top-k
+sum remains separate.
+
+2.2    ROUTING S KEW IN R EAL W ORKLOADS
+
+Routing profiles. We collect expert-routing pro-                        Routing skew vs. slowdown
+files from Qwen3-30B-A3B (Yang et al., 2025)               Blue: Training workload         Yellow: Inference workload
+serving PG19 and InfiniteBench retrieval (Rae
+                                                                 Slowdown (×)
+
+
+
+
+                                                        1.4
+et al., 2020; Zhang et al., 2024), as well as from
+                                                        1.2
+OLMoE-1B-7B (Muennighoff et al., 2025) dur-
+ing training on DCLM, OpenWebMath, Alge-                1.0
+                                                               1                 2                   4                 8
+braic Stack, and StarCoder Python (Li et al.,                                  Routing skew κ (log scale)
+                                                                    OLMoE-1B-7B                            Qwen3-30B-A3B
+2024; Paster et al., 2024; Azerbayev et al., 2024;    DCLM             OpenWebMath      Algebraic Stack        PG19
+Li et al., 2023). We also use OLMoE infer-            Python           Finance          Contrast               Retrieval
+
+ence routes on Finance and Contrast (Betances,
+2026). These workloads span inference and Figure 1: Routing skew increases fixed-
+training with varied expert-load imbalance.        placement MegaMoE latency. Points correspond
+                                                   to the P95-skew routes from OLMoE-1B-7B and
+Quantifying routing skew. For each layer invo- Qwen3-30B-A3B workloads. Slowdowns are
+cation or recorded-token window, let ce denote relative to an equal-token balanced route.
+the number of tokens routed to expert e among
+
+
+                                                           3
+Preprint
+
+
+
+
+E experts. Following DA-MoE (Huang et al., 2026), we measure routing skew as
+                                          E
+                                                        !2
+                                         X        ce
+                                κ=E            P           .
+                                         e=1       j cj
+
+Uniform routing gives κ = 1; larger values indicate more uneven expert loads.
+Latency impact under fixed placement. Fig. 1 evaluates the 95th -percentile-skew (P95-skew)
+routing profile from each workload using CuTeDSL MegaMoE with the source model’s native MoE
+configuration and trained checkpoint weights. We use BF16 on eight B200 GPUs (EP8), with 8K
+tokens/rank for Finance and Contrast and 16K for the other six datasets. We replay captured hid-
+den states and routing weights and compare against a balanced route that changes only the expert
+IDs while preserving the token count. Across the OLMoE and Qwen3 workloads, these P95 routes
+incur 7.3–41.0% higher latency than their balanced counterparts. Thus, even when communica-
+tion and expert computation are already pipelined within MegaMoE, fixed expert placement leaves
+substantial latency exposed to input-dependent routing skew.
+
+
+3     M EGA F LUX
+
+An on-device planner converts the current routing into a block-granular replica placement and work
+assignment (§ 3.1). The executor realizes this plan inside the forward and backward megakernels,
+pipelining replica-weight transfers and gradient reduction with expert computation (§ 3.2).
+
+3.1   P LANNER : R EPLICA P LACEMENT AND T OKEN -B LOCK A SSIGNMENT
+
+For each MoE layer, given the current routing profile, the planner places expert replicas across
+available GPUs and assigns tile-aligned token blocks subject to a per-GPU replica budget. This
+optimization leaves expert selections and routing weights unchanged.
+Problem formulation. Splitting token counts among copies can create a partial tile at each copy.
+We instead partition each expert’s routed rows into token blocks of at most β rows, matching the
+token dimension of the megakernel’s tiled FC1/FC2 computation, leaving at most one partial block
+per expert regardless of replication. The same assignment determines which GPU processes each
+DGrad row and which copies contribute partial WGrad tiles.
+Let ce be the number of tokens routed to expert e across all GPUs, h(e) its owner, and be = ⌈ce /β⌉
+its block count. Let qer denote the number of expert e’s blocks assigned to GPU r, and s the replica
+budget per GPU. Since experts share dimensions, tile-aligned block counts provide a lightweight
+proxy for compute load. We model the compute load of GPU r, and seek to balance this load
+subject to the replica-capacity constraint:
+                                                          X
+                   min     max ℓr ,                 ℓr =      qer ,
+                q∈ZE×P       r
+                   ≥0                                          e
+                            X                             X                                         (3)
+                     s.t.        qer = be   (∀e),                   1[qer > 0] ≤ s   (∀r).
+                             r                          e:h(e)̸=r
+
+For r ̸= h(e), qer > 0 requires a replica. q jointly specifies replica placement and block assignment.
+Bounded greedy search. MegaFlux runs four greedy searches in parallel. Each    Pstarts from the
+no-replica assignment and shifts blocks from overloaded owners toward τ = ⌈ e be /P ⌉, using
+existing replicas before opening new copies on the least-loaded eligible GPUs.
+The searches combine donor priority (decreasing total overload or largest remaining home-expert
+load) with fan-out (at most one new copy per expert per round, or multiple copies). Each round
+visits overloaded owners once. A donor visit ends when its load falls to τ or below or its expert scan
+finishes; an expert’s fan-out stops when its local blocks are exhausted or no eligible receiver remains.
+Each search stops after s + 2 rounds or a round with no block movement. We minimize maximum
+GPU load, breaking ties by replica count, then prune redundant replicas and refine assignments
+without increasing that maximum. This defines load-only planning (App. A.1). For backward, we
+use a reduction-aware variant that additionally accounts for the owner-side cost of replica-gradient
+
+
+                                                    4
+Preprint
+
+
+
+
+                                                  (a) Forward                                 Time                                                  (b) Backward                                    Time
+  Fixed placement                                       Example: e1: 6 token blocks; e2: 2 token blocks.
+              Input    Xe1 0 1 2 3 4 5                                                                            Input     Pull De1               RQ De1            RQ dZe1
+              warps                                                                                               warps
+ GPU 0                                       FC1→Ae1                                 FC2e1                                         dAe1                                   dW2,e1                      dW1,e1
+           Compute                                                                                               Compute                            dXe1
+ owns e1                              0    1 2 3 4               5           0   1   2       3     4   5                           dZe1                             τ0          τ1   …         τ0       τ1     …
+              Return                                                                                       Oe1    Return     RQ De1                                      dXe1
+              warps                                                                                               warps
+
+              Input    Xe2 0 1                                                                                    Input    Pull De2RQ De2 RQ dZe2
+              warps                                                                                               warps
+ GPU 1                               FC1→Ae2 FC2e2                                                                              dAe2       dW2,e2 dW1,e2
+           Compute                                                                       idle                    Compute             dXe2                                                      idle
+ owns e2                              0 1    0 1                                                                                dZe2      τ0 τ1 … τ0 τ1 …
+              Return                                       Oe2                                                    Return    RQ De2          dXe2
+              warps                                                                                               warps
+
+       MegaFlux                                        Move e1 blocks 4–5 to GPU 1                                                                                   Prioritize e1 gradients on both GPUs
+              Input                   Xe1 0 1 2 3                                                                 Input    Pull De1       RQ De1       RQ dZe1
+              warps                                                                                               warps
+ GPU 0                                         FC1→Ae1                   FC2e1                                                   dAe1                 dW2,e1(0)            dW1,e1(0)
+           Compute                                                                                               Compute                    dXe1                                           3
+ owns e1                                   0    1 2 3            0       1       2   3                                           dZe1                 τ0 τ1 …             τ0 τ1      …
+                       GPU planner
+
+
+
+
+                                                                                                       Time                                                                                                  Time
+              Return                                                                         Oe1                  Return     RQ De1                    dXe1              Σr dW2,e1(r)    Σr dW1,e1(r)
+              warps                                                                                    saved      warps                                                                                      saved
+                                                                     1                                                                                         2
+              Input                   Xe2 0 1 Xe1 4 5 W1,e1 W2,e1                                                 Input    De2, De1 W2,e1    W1,e1 RQ De1,De2 RQ dZe1 RQ dZe2
+              warps                                                                                               warps
+ GPU 1                                   FC1→Ae2 FC2e2 FC1→Ae1 FC2e1                                                        dAe2             dAe1                dW2,e1(1) dW1,e1(1) dW2,e2 dW1,e2
+           Compute                                                                                               Compute         dXe2                 dXe1
+ owns e2                                   0      1   0 1        4       5       4   5                                      dZe2             dZe1                τ0 τ1 … τ0 τ1 … τ0 τ1 … τ0 τ1 …
+ replica e1
+              Return                      W1,e1                  Oe2                         Oe1                  Return      W2,e1       RQ De1      dXe2           dXe1
+              warps                                                                                               warps
+
+       Compute / epilogue                             Token transfer                         Weight-transfer chunk               Requantization (RQ)                Gradient reduction              (r) GPU index
+
+        Local dependency                              Operand / tile ready                    Remote dependency              4    Block ID (per expert)          τi Gradient tile
+   1   Overlap weight transfer with FC1                                                  2   Prioritize replicated-expert gradients                          3    Reduce completed gradient tiles
+
+Figure 2: Pipelined expert replication in MegaFlux. We compare fixed placement MegaMoE
+(top) with MegaFlux (bottom), whose on-device planner redistributes token blocks across GPUs.
+Forward (left): separate W1,e /W2,e readiness allows replica FC1 to overlap W2,e transfer and expert
+computation. Backward (right): replica-weight transfer and requantization (RQ) overlap DGrad;
+prioritizing e1 ’s weight-gradient production on both GPUs enables earlier gradient reduction at e1 ’s
+owner that overlaps remaining computation. Timelines are schematic.
+
+reduction. During pruning, it uses the fixed proxy maxr (ℓr + λnr ), where nr counts remote replicas
+of experts owned by GPU r. We fix λ = 12 for all reported backward configurations (App. A.2).
+On-device planning and route construction. Four warps evaluate the four candidates indepen-
+dently in parallel. After selecting the best candidate, the planner warps cooperatively materialize a
+block-to-GPU table from q. A stable ordering within each expert gives every routed assignment a
+block index that directly selects its destination GPU.
+
+
+3.2           E XECUTOR : P IPELINED E XPERT R EPLICATION
+
+MegaFlux pipelines replica-weight transfer and, in backward, replica-gradient reduction with expert
+computation. Phase- and tile-level readiness lets each operation begin as soon as its dependencies
+are satisfied (Fig. 2).
+Forward. A replica can begin useful work before all of its weights arrive: FC1 requires only W1
+and an input token block, while FC2 requires W2 and the completed activation block from FC1.
+Separate readiness for the two weight matrices therefore overlaps FC1 with W2 transfer (Fig. 2, 1 ),
+while owned-expert computation overlaps either transfer. Operand loaders enforce these conditions
+within the existing tile schedule, without a replica-wide barrier. Replica-weight movement reuses
+the communication warps rather than reserving a separate worker group. A small subset services
+the replica-weight queue from megakernel entry, while the remaining input-transfer warps first drain
+their assigned token blocks and then join the same queue. This progressively increases the resources
+available for replica-weight transfer while preserving the existing token-movement pipeline.
+Backward. Backward overlaps both replica materialization and replica-specific gradient reduction
+with the existing DGrad–WGrad pipeline. DGrad consumes W2,e before W1,e , so we apply the
+same per-projection readiness in the reverse order, overlapping both transfers with ongoing DGrad.
+Our MXFP8 backward additionally prepares token-axis De and dZe by requantization for WGrad
+because DGrad and WGrad reduce along different dimensions. We schedule this conversion in
+otherwise idle communication intervals, and each worker transitions independently from DGrad to
+WGrad after retiring its previous accumulator state, avoiding a device-wide phase barrier.
+
+
+                                                                                                                 5
+Preprint
+
+
+
+
+Speedup (×)                                                                             E=64           E=128         E=256
+                  Balanced         Real-low    Real-med         Real-high        Real-ext        Zipf-κ3           Zipf-κ6
+            2.5
+    Forward   2
+            1.5
+              1
+            2.5
+Backward      2
+            1.5
+              1
+                  1   8   64   1      8   64   1   8   64       1   8   64   1      8   64   1     8     64    1     8   64
+                                                       Tokens per rank (K)
+Figure 3: MegaFlux speedup over fixed placement in the same megakernel on EP8. Forward uses
+MXFP4/MXFP8 and includes online planning; backward uses MXFP8. Columns show routing
+distributions and curves vary expert count. Trace-derived skew labels are source-relative.
+Overlapping replica-gradient reduction requires more than producing one partial early: the owner
+can reduce a gradient tile only after matching partials from all participating GPUs are ready.
+MegaFlux therefore prioritizes WGrad preparation and gradient-tile production for replicated ex-
+perts across all participants (Fig. 2, 2 ). As soon as the required partials for a tile become available,
+owner-side workers pull and accumulate them in FP32 in a fixed order while other gradient tiles
+continue to be produced (Fig. 2, 3 ). This moves the complete reduction dependency earlier and
+pipelines gradient reduction with the remaining expert computation.
+
+
+4     E VALUATION
+
+We evaluate MegaFlux along three axes: the latency benefit of dynamic expert replication across
+routing skew and workload sizes, the benefit of pipelining replica operations inside the megaker-
+nel over executing the same replication plan in separate stages, and the cost and quality of online
+planning. We also compare MegaFlux against other existing MoE baselines.
+
+4.1     E XPERIMENTAL S ETUP
+
+Platform and configurations. We evaluate on eight NVIDIA B200 GPUs within one NVLink
+domain (EP8). Each layer uses hidden/intermediate dimensions 7168/2048, SwiGLU, and top-8
+routing. Each GPU owns E/P experts and has capacity for s = E/(4P ) additional replicas, giving
+25% spare expert capacity; the planner uses β = 128 token rows per block. The main grid covers
+E ∈ {64, 128, 256} and M ∈ {1, 2, 4, 8, 16, 32, 64}K input tokens per rank, where 1K is 1024.
+Forward uses MXFP4 weights and MXFP8 activations; backward uses MXFP8 operands, with FP32
+accumulation and BF16 outputs in both. Our primary baseline is the same MegaMoE kernel with
+fixed expert placement. All variants pass numerical correctness checks. To enable a finer-grained
+controlled sweep across expert counts, workload sizes, and routing distributions, we use synthetic
+weights and activations while preserving trace-derived and synthetic Zipf expert-load distributions.
+Routing workload construction. We construct trace-derived routing workloads from Qwen3 re-
+trieval histograms for forward and OLMoE training histograms for backward (§ 2.2). From captures
+with 32K input tokens per rank, we select three histograms at each of four skew levels: real-low,
+real-median, real-high, and real-extreme. We rebin their normalized expert loads to the target expert
+count and rescale to the target token count, enforcing k distinct experts per token. We then per-
+mute expert loads across fixed owners and construct routes that realize the resulting counts. These
+workloads preserve observed expert-load distributions while allowing controlled sweeps over expert
+count and token count; they are not end-to-end replays of the source models. We add balanced
+routing (κ = 1) and Zipf distributions ρe (α) ∝ e−α (α calibrated to achieve κ ≈ 3 or 6), a com-
+mon controlled model for nonuniform expert popularity (Li et al., 2026). All methods evaluated use
+identical routes, routing weights, and initial expert ownership. App. B.1 provides more details.
+Measurement. We time forward and backward separately. For the main comparisons, each mea-
+surement includes token transport, expert computation, output combination, and required replica-
+weight transfers; backward additionally includes replica-gradient reduction. We exclude the router
+and shared expert and report rank-maximum latency. Forward uses load-only planning, with plan-
+ner latency included. Backward reuses a reduction-aware plan selected before the corresponding
+training forward step; planning is charged once to that forward pass. On real-high training routes
+
+
+                                                            6
+Preprint
+
+
+
+
+                         Fixed expert placement    Separate-stage replication       Pipelined replication (MegaFlux)
+                                  Real-low             Real-high                    Zipf-κ3                   Zipf-κ6
+                         2
+
+
+              Forward
+                         1
+Speedup (×)
+
+                         0
+                             1   2   4   8 16 32   1   2   4   8 16 32      1   2    4   8 16 32       1   2   4   8 16 32
+              Backward
+
+
+                         2
+                         1
+                         0
+                             1   2   4   8 16 32   1   2   4   8 16 32      1   2    4   8 16 32       1   2   4   8 16 32
+                                                                Tokens / rank (K)
+Figure 4: Speedup over fixed placement for separate-stage and pipelined expert replication (EP8,
+E = 256, top-8, 25% spare expert capacity). Both use identical replica-placement and token-block-
+assignment plans. The separate-stage variant transfers replica weights before expert computation
+and, in backward, reduces replica gradients afterward; MegaFlux pipelines these replica operations
+with expert computation inside the megakernel.
+(E = 256, 1K–32K tokens/rank), reduction-aware planning changes forward execution latency by
+just −0.8% to +0.5% versus load-only planning.
+
+4.2                 P ERFORMANCE R ELATIVE TO F IXED P LACEMENT
+
+Dynamic expert replication reduces straggler latency. Fig. 3 reports geometric-mean speedups
+of 1.45× for forward and 1.28× for backward over fixed placement. Peak speedups (for-
+ward/backward) are 2.14×/1.43× for real-median, 1.99×/1.46× for real-high, and 1.93×/1.92× for
+real-extreme. All 84 Zipf settings improve, with peak forward/backward speedups of 1.53×/1.75×
+for Zipf-κ3 and 1.86×/2.64× for Zipf-κ6. MegaFlux reduces the busiest GPU’s excess token–expert
+assignments above the per-GPU average by a median 99.6%/98.2% in forward/backward (App. B.2).
+Workload size determines the payoff. Gains generally strengthen as more computation amortizes
+planning and replica-operation overhead. For example, at E = 256 under real-high routing, forward
+speedup increases from 1.29× at 1K to 1.77× at 64K tokens per rank. Balanced routes remain near
+parity (0.985× forward, 0.999× backward geometric mean). Small skewed backward workloads
+can still regress to 0.91×. Thus, near-balanced assignments do not guarantee lower latency; exposed
+replica-operation costs may outweigh the benefit of redistributing work.
+
+4.3                 D ECOMPOSING P IPELINED E XPERT R EPLICATION
+
+Rebalancing and pipelining provide complementary gains. Fig. 4 compares separate-stage repli-
+cation with MegaFlux using identical replica-placement and token-block-assignment plans. Across
+real-low/high and Zipf-κ3/κ6 at 1K–32K tokens/rank, separate-stage replication reduces latency
+by up to 42.4% forward and 51.2% backward; while pipelining provides an additional 13.2% and
+26.7% reduction relative to the separate-stage variant. For small workloads, pipelining is partic-
+ularly effective: exposed replica-operation costs can outweigh the compute saved by rebalancing,
+but pipelining recovers these gains by hiding much of that overhead. For backward Zipf-κ6 at 1K,
+pipelining turns a 27.4% slowdown into a 5.6% latency reduction versus fixed placement.
+Workload size changes the relative contribu-                      Mean cost hidden (%)
+tions. More tokens amortize replica-operation             (a) Forward:               (b) Backward:
+costs over more computation. In separate-stage           weight transfer         transfer + reduction
+                                                                                  100 95 91 94
+replication, forward speedup grows from 1.03–    100                   76
+                                                       56   65 68
+1.17× at 1K to 1.37–1.74× at 32K, while the
+                                                  50
+additional saving from pipelining falls from
+9.6–13.2% to −0.3–0.2%. Backward retains           0
+                                                        1    2     4    6          1     2   4     6
+3.4–7.0% additional savings from pipelining                          Tokens / rank (K)
+at 32K, where replica-gradient reductions also
+overlap computation; for Zipf-κ6, pipelining Figure 5: Estimated replica-operation cost hidden
+raises speedup from 2.05× to 2.20×.            by pipelining on real-high routes (EP8, E = 256,
+                                               top-8, 25% spare capacity). Bars show the mean
+Hidden replica-operation cost. Fig. 5 fixes of two runs.
+real-high routes at 1K/2K/4K/6K tokens per
+
+
+                                                                  7
+Preprint
+
+
+
+
+Speedup over Megatron-Core (×)                                                                       Megatron-Core MoE     UltraEP        MoK        MegaFlux
+                     Real-low                           Real-high                                     Zipf-κ3                             Zipf-κ6
+                                                           2.5× 2.7× 2.8×                                                                                 2.8×
+           3                    2.4× 2.4×          2.4×                                                                                     2.5× 2.7×
+               2.0× 2.1× 2.2×               2.1×                                           2.0× 2.0× 2.1× 2.2× 2.2×         2.1× 2.3×
+           2
+ Forward
+           1
+
+               1K     2K   4K   8K   16K    1K     2K     4K    8K    16K                  1K   2K      4K      8K   16K    1K       2K    4K       8K   16K
+
+           3
+                                                                                                                                            2.1× 2.0× 1.9×
+Backward
+           2   1.6×
+                      1.3× 1.2× 1.2× 1.1×   1.6× 1.4× 1.4× 1.4×                            1.6× 1.7× 1.7× 1.7× 1.5×         1.5× 1.8×
+                                                                         1.2×
+           1
+
+               1K     2K   4K   8K   16K    1K     2K     4K    8K    16K                  1K   2K      4K      8K   16K    1K       2K    4K       8K   16K
+                                                                     Tokens per rank
+Figure 6: BF16 layer speedup relative to Megatron-Core on EP8, E = 256, with 25% capac-
+ity for replicas. Rows show forward/backward; columns show routing distributions. Unmodified
+MoK additionally computes a shared expert and, in backward, shared-expert gradients and routing-
+coefficient gradients; the text reports comparable-work estimates.
+rank. The estimated hidden fraction is 56–76% for forward weight transfer and approximately
+91–100% for backward weight transfer plus gradient reduction. We estimate the hidden fraction
+as one minus the residual overhead under pipelined execution divided by the cost of executing the
+replica operations separately. The residual overhead is MegaFlux’s excess latency over a same-plan
+baseline MegaMoE latency that excludes replica operations. The separate cost covers replica-weight
+transfer in forward, and replica-weight transfer plus replica-gradient reduction in backward.
+
+4.4    M EGA F LUX COMPARED TO PRIOR ART
+
+We compare MegaFlux to Megatron-Core and UltraEP, both of which use DeepEP 2.1.0 and Trans-
+former Engine 2.9.0 grouped GEMMs. We also compare to unmodified Mixture-of-Kittens 0.1.0
+(MoK) (Sul et al., 2026). For a fair comparison, we implement a BF16 variant of MegaFlux and
+evaluate three other baselines in BF16; we evaluate E = 256, 1K–16K tokens/rank, and four rout-
+ing distributions (Fig. 6). Timings include layer computation, planning, and replica operations;
+MegaFlux and UltraEP use the same replica budget. UltraEP’s gradient reduction completes within
+the measured layer, without overlapping non-MoE work.
+MegaFlux achieves geometric-mean forward/backward speedups of 2.31×/1.53× over Megatron-
+Core, 1.74×/2.35× over UltraEP, and 1.84×/1.37× over unmodified MoK. MoK additionally
+computes a shared expert and, in backward, its gradients and routing-coefficient gradients. For
+a comparable-work estimate, we benchmark this extra work with cuBLAS GEMMs and a fused
+routing-gradient kernel and add its cost serially to MegaFlux without assuming overlap. The ad-
+justed speedups over MoK are 1.70× forward and 1.26× backward.
+
+4.5    O NLINE P LANNER
+
+Planner cost. We evaluate planner cost with a                         Planner   Fwd     Bwd
+real-high experiment with E = 128/256 from                    (a) E = 128            (b) E = 256
+                                                                            Latency (ms)
+
+
+
+
+1K to 128K tokens per rank (Fig. 7). Plan-            100
+ning takes 42.6–65.9 µs for E = 128 and 49.8–          10
+                                                        1
+72.0 µs for E = 256, growing much less than           0.1
+layer execution. At E = 256, the ratio of plan-           1     8    32   128     1    8    32   128
+ning time to median forward latency decreases                         Tokens per rank (K)
+from 9.17% to 0.14% as tokens per rank in-
+crease from 1K to 128K. Considering the sum Figure 7: Planner and forward/backward latency
+of separately measured forward and backward on EP8, real-high routes (log scale).
+median latencies, this ratio decreases from 1.24% to 0.03%. Planning is therefore most visible at
+small token counts, whereas larger workloads amortize it over more expert computation.
+Plan quality. We compare our planner with UltraEP’s (E = 256, real-high routes, eight replica
+slots/rank). First, we apply both planners’ assignments to MegaFlux. Across 1K–32K tokens/rank,
+our plans deliver 0.981–1.102× the forward-plus-backward (F+B) performance of UltraEP’s plans,
+remaining within 2% beyond 1K. Second, we apply both planners’ assignments to the UltraEP base-
+line built on DeepEP communication and Transformer Engine grouped GEMMs. At 1/4/8/16K to-
+kens/rank, our plans deliver 2.21/1.37/1.07/0.99× the F+B performance of UltraEP’s plans, with
+the gap narrowing as workload size increases. At 1K and 4K tokens/rank, our reduction-aware
+
+
+                                                                     8
+Preprint
+
+
+
+
+planner chooses not to create replicas, whereas UltraEP creates five to eight in total. This avoids
+replica-weight transfers and gradient reductions, whose costs are harder to amortize at small work-
+loads. Finally, comparing planner execution alone, our on-device planner is 1.31–2.35× faster than
+UltraEP’s planner with CUDA-graph replay. Together, these results show that the observed plan
+quality is not specific to the MegaFlux executor, while our planner incurs lower planning overhead.
+
+4.6   E ND - TO -E ND E VALUATION AND D ISCUSSION
+
+End-to-end inference. We integrate MegaFlux into vLLM 0.27.1          Table 1: End-to-end prefill
+for DeepSeek-V4-Pro-0813 on eight B200 GPUs (EP8), using 160          speedup over fixed placement.
+LongBench-Pro prompts (Chen et al., 2026b), batches of 8/16/32,
+16K/32K prefill chunk budgets per GPU, and two replica slots          Batch 16K chunk 32K chunk
+per rank. We measure batch latency until every request produces       8      1.128×    1.133×
+one output token; MegaFlux yields 1.13–1.26× median end-to-           16     1.227×    1.238×
+end speedups over fixed placement (Tbl. 1).                           32     1.165×    1.260×
+Applicability and limitations. MegaFlux is most effective when
+routing creates substantial work imbalance and sufficient expert computation exists to amortize plan-
+ning and replica operations. Balanced workloads remain near parity, while small skewed backward
+workloads can regress to 0.91×. A runtime gate could therefore enable replication only when pre-
+dicted straggler-time savings exceed planning and exposed transfer/reduction costs; we leave such
+gating to future work. Our evaluation is limited to a single NVLink domain; topology-aware, cross-
+node replication is also left to future work.
+
+5     R ELATED W ORK
+Megakernels and fused MoE execution. FLUX and COMET overlap distributed communica-
+tion with computation through fine-grained fusion and scheduling (Chang et al., 2024; Zhang et al.,
+2025). FlashMoE, DeepGEMM’s Mega MoE, CuTeDSL MegaMoE, UniEP, and Mixture-of-Kittens
+further fuse MoE communication and expert computation into persistent or megakernel execu-
+tion (Aimuyo et al., 2025; Zhao et al., 2025; NVIDIA, 2026b; Zheng et al., 2026; Sul et al., 2026);
+MPK provides a more general in-kernel task runtime (Cheng et al., 2026). These systems opti-
+mize execution for a given expert placement. MegaFlux builds on CuTeDSL MegaMoE and couples
+persistent execution with runtime expert replication.
+Runtime expert replication and load balancing. FasterMoE and FlexMoE adapt expert replication
+or placement to workload skew (He et al., 2022; Nie et al., 2023), while EPLB, LPLB, and CRAFT
+optimize replica placement or work assignment under resource constraints (DeepSeek-AI, 2025a;b;
+Zhao et al., 2026). LLEP, MoonEP, and UltraEP react to post-gating loads by moving expert state
+and redistributing routed work (Nguyen et al., 2026; Chen et al., 2026a; Wei et al., 2026); MoonEP
+and UltraEP also aggregate gradients from replicas during training. Related planners increasingly
+model execution cost beyond token counts: METRO accounts for activated experts, while TEMPO
+models weight streaming and tile-rounded computation (Yu et al., 2025; Li et al., 2026). Our fo-
+cus is not replication alone, but integrating the resulting weight-transfer and gradient-consolidation
+dependencies into persistent expert computation with a token-block-granular planner.
+Overlapping the cost of rebalancing. Libra, FEPLB, and PROBE overlap balancing overhead
+using predictive prefetching, copy engines, or lookahead pipelines (Yang et al., 2026; Qi et al.,
+2026; Zhu et al., 2026); PROBE additionally jointly plans replicas and token assignments subject
+to a transfer-hiding window. MegaFlux instead plans from the current routing and integrates replica
+operations into the persistent MoE schedule itself: weight availability gates forward progress, while
+backward gradient consolidation proceeds concurrently with expert computation.
+
+6     C ONCLUSION
+We present MegaFlux, which resolves GPU stragglers due to work imbalance in persistent MoE
+execution via dynamic expert replication. An on-device planner assigns replicas and token blocks,
+while the forward and backward megakernels pipeline replica-weight transfers and gradient reduc-
+tions with expert computation. Across diverse routing skew and workload sizes on eight NVIDIA
+
+
+                                                  9
+Preprint
+
+
+
+
+B200 GPUs, MegaFlux achieves geometric-mean speedups of 1.45× in forward and 1.28× in back-
+ward execution over fixed placement, peaking at 2.14× and 2.64×. This shows that persistent MoE
+execution can adapt to routing skew without being constrained by fixed expert placement.
+
+R EFERENCES
+Osayamen Aimuyo, Byungsoo Oh, and Rachee Singh.     FlashMoE: Fast distributed MoE
+  in a single kernel.   In Advances in Neural Information Processing Systems, vol-
+  ume 38, 2025. URL https://papers.nips.cc/paper_files/paper/2025/hash/
+  918d938bd209e5b56072777366f8a211-Abstract-Conference.html.
+Zhangir Azerbayev, Hailey Schoelkopf, Keiran Paster, Marco Dos Santos, Stephen McAleer,
+  Qiaochu Jiang, Jia Deng, Stella R Biderman, and Sean Welleck. Llemma: An open language
+  model for mathematics. In International Conference on Learning Representations, volume 2024,
+  pp. 40622–40649, 2024.
+Miguel Betances. OLMoE finance vs. general: Expert routing & specialization. Hugging
+ Face dataset, 2026. URL https://huggingface.co/datasets/miguelbetances/
+ moe-finance-specialization.
+Li-Wen Chang, Wenlei Bao, Qi Hou, Chengquan Jiang, Ningxin Zheng, Yinmin Zhong, Xuanrun
+  Zhang, Zuquan Song, Chengji Yao, Ziheng Jiang, et al. Flux: Fast software-based communication
+  overlap on gpus through kernel fusion. arXiv preprint arXiv:2406.06858, 2024.
+Yutian Chen, Cong Li, Yucheng Wang, and Ming Wei. MoonEP: A perfectly balanced expert
+  parallelism library via dynamic redundant experts. https://github.com/MoonshotAI/
+  MoonEP, 2026a.
+Ziyang Chen, Xing Wu, Junlong Jia, Chaochen Gao, Qi Fu, Debing Zhang, and Songlin Hu. Long-
+  bench pro: A more realistic and comprehensive bilingual long-context evaluation benchmark.
+  arXiv preprint arXiv:2601.02872, 2026b.
+Xinhao Cheng, Zhihao Zhang, Yu Zhou, Jianan Ji, Jinchen Jiang, Zepeng Zhao, Ziruo Xiao, Zihao
+  Ye, Yingyi Huang, Ruihang Lai, et al. {MPK}: A compiler and runtime for {Mega-Kernelizing}
+  tensor programs. In 20th USENIX Symposium on Operating Systems Design and Implementation
+  (OSDI 26), pp. 1909–1926, 2026.
+DeepSeek-AI. DeepSeek-V3 technical report. arXiv preprint arXiv:2412.19437, 2024. URL
+  https://arxiv.org/abs/2412.19437.
+DeepSeek-AI. Expert parallelism load balancer. GitHub repository, 2025a. URL https://
+  github.com/deepseek-ai/EPLB.
+DeepSeek-AI. LPLB: A linear-programming expert-parallel load balancer. GitHub repository,
+  2025b. URL https://github.com/deepseek-ai/LPLB.
+Jiaao He, Jidong Zhai, Tiago Antunes, Haojie Wang, Fuwen Luo, Shangfeng Shi, and Qin Li. Faster-
+   MoE: Modeling and optimizing training of large-scale dynamic pre-trained models. In Proceed-
+   ings of the 27th ACM SIGPLAN Symposium on Principles and Practice of Parallel Programming,
+   pp. 120–134, 2022. doi: 10.1145/3503221.3508418. URL https://doi.org/10.1145/
+   3503221.3508418.
+En-Ming Huang, An-Cheng Chang, Bai-Cheng Jeng, Shih-Hao Hung, and HT Kung. Decod-
+  ing the skew: Distribution-aware moe inference with adaptive kernel dispatch. arXiv preprint
+  arXiv:2607.23099, 2026.
+Kimi Team, Yifan Bai, Yiping Bao, Y Charles, Cheng Chen, Guanduo Chen, Haiting Chen, Huarong
+  Chen, Jiahao Chen, Ningxin Chen, et al. Kimi k2: Open agentic intelligence. arXiv preprint
+  arXiv:2507.20534, 2025.
+Dmitry Lepikhin, HyoukJoong Lee, Yuanzhong Xu, Dehao Chen, Orhan Firat, Yanping Huang,
+ Maxim Krikun, Noam Shazeer, and Zhifeng Chen. GShard: Scaling giant models with conditional
+ computation and automatic sharding. In International Conference on Learning Representations,
+ 2021. URL https://arxiv.org/abs/2006.16668.
+
+
+                                              10
+Preprint
+
+
+
+
+Jeffrey Li, Alex Fang, Georgios Smyrnis, Maor Ivgi, Matt Jordan, Samir Gadre, Hritik Bansal, Etash
+   Guha, Sedrick Keh, Kushal Arora, et al. Datacomp-lm: In search of the next generation of training
+   sets for language models. Advances in Neural Information Processing Systems, 37:14200–14282,
+   2024.
+
+Jie Li, Chenxin Jia, Jinliang Shen, Cunzhuang Liu, Ruiyi Ding, Jianwen Xian, Kang He, and
+   Chengru Song. TEMPO: Makespan-aware expert-parallel load balancing across memory- and
+   compute-bound regimes. arXiv preprint arXiv:2608.13057, 2026. URL https://arxiv.
+   org/abs/2608.13057.
+
+Raymond Li, Loubna Ben allal, Yangtian Zi, Niklas Muennighoff, Denis Kocetkov, Chenghao
+  Mou, Marc Marone, Christopher Akiki, Jia LI, Jenny Chim, Qian Liu, Evgenii Zheltonozhskii,
+  Terry Yue Zhuo, Thomas Wang, Olivier Dehaene, Joel Lamy-Poirier, Joao Monteiro, Nicolas
+  Gontier, Ming-Ho Yee, Logesh Kumar Umapathi, Jian Zhu, Ben Lipkin, Muhtasham Oblokulov,
+  Zhiruo Wang, Rudra Murthy, Jason T Stillerman, Siva Sankalp Patel, Dmitry Abulkhanov, Marco
+  Zocca, Manan Dey, Zhihan Zhang, Urvashi Bhattacharyya, Wenhao Yu, Sasha Luccioni, Paulo
+  Villegas, Fedor Zhdanov, Tony Lee, Nadav Timor, Jennifer Ding, Claire S Schlesinger, Hailey
+  Schoelkopf, Jan Ebert, Tri Dao, Mayank Mishra, Alex Gu, Carolyn Jane Anderson, Brendan
+  Dolan-Gavitt, Danish Contractor, Siva Reddy, Daniel Fried, Dzmitry Bahdanau, Yacine Jernite,
+  Carlos Muñoz Ferrandis, Sean Hughes, Thomas Wolf, Arjun Guha, Leandro Von Werra, and
+  Harm de Vries. Starcoder: may the source be with you! Transactions on Machine Learn-
+  ing Research, 2023. ISSN 2835-8856. URL https://openreview.net/forum?id=
+  KoFOg41haE. Reproducibility Certification.
+
+Niklas Muennighoff, Luca Soldaini, Dirk Groeneveld, Kyle Lo, Jacob Morrison, Sewon Min, Wei-
+  jia Shi, Pete Walsh, Oyvind Tafjord, Nathan Lambert, et al. Olmoe: Open mixture-of-experts
+  language models. In International Conference on Learning Representations, volume 2025, pp.
+  62061–62121, 2025.
+
+Xuan-Phi Nguyen, Shrey Pandit, Austin Xu, Caiming Xiong, and Shafiq Joty. Least-loaded ex-
+  pert parallelism: Load balancing an imbalanced mixture-of-experts. In Forty-third International
+  Conference on Machine Learning, 2026. URL https://openreview.net/forum?id=
+  DFi6hHce5t.
+
+Xiaonan Nie, Xupeng Miao, Zilong Wang, Zichao Yang, Jilong Xue, Lingxiao Ma, Gang Cao, and
+  Bin Cui. FlexMoE: Scaling large-scale sparse pre-trained model training via dynamic device
+  placement. Proceedings of the ACM on Management of Data, 1(1), 2023. doi: 10.1145/3588964.
+  URL https://doi.org/10.1145/3588964.
+
+NVIDIA. NVIDIA Hopper Tuning Guide. CUDA documentation, 2026a. URL https://docs.
+ nvidia.com/cuda/hopper-tuning-guide/. Accessed September 25, 2026.
+
+NVIDIA.           CuTeDSL  MegaMoE.       Source  code  in    TensorRT-LLM,
+ 2026b.              URL  https://github.com/NVIDIA/TensorRT-LLM/tree/
+ b5011b14415d45c2f0cfeb31cf50e2ab68377867/tensorrt_llm/_torch/
+ cute_dsl_kernels/cutedsl_megamoe. Public forward implementation, snapshot of
+ September 18, 2026.
+
+NVIDIA. tcgen05 MMA Programming Guide. CUTLASS documentation, 2026c. URL
+ https://docs.nvidia.com/cutlass/4.5.2/media/docs/pythonDSL/mma_
+ docs/tcgen05_programming.html. Accessed September 25, 2026.
+
+Keiran Paster, Marco Dos Santos, Zhangir Azerbayev, and Jimmy Ba. Openwebmath: An open
+  dataset of high-quality mathematical web text. In International Conference on Learning Repre-
+  sentations, volume 2024, pp. 20357–20379, 2024.
+
+Shuyao Qi, Haoyuan Liu, and Shizhen Zhao. FEPLB: Exploiting copy engines for nearly free MoE
+  load balancing in distributed training. arXiv preprint arXiv:2604.19654, 2026. URL https:
+  //arxiv.org/abs/2604.19654.
+
+
+                                                11
+Preprint
+
+
+
+
+Jack W. Rae, Anna Potapenko, Siddhant M. Jayakumar, Chloe Hillier, and Timothy P. Lilli-
+  crap. Compressive transformers for long-range sequence modelling. In International Confer-
+  ence on Learning Representations, 2020. URL https://openreview.net/forum?id=
+  SylKikSYDH.
+
+Noam Shazeer, Azalia Mirhoseini, Krzysztof Maziarz, Andy Davis, Quoc Le, Geoffrey Hinton, and
+  Jeff Dean. Outrageously large neural networks: The sparsely-gated mixture-of-experts layer. In
+  International Conference on Learning Representations, 2017. URL https://arxiv.org/
+  abs/1701.06538.
+
+Stuart H. Sul, Nash Brown, Henry Wildermuth, William Lin, and Federico Cassano. Mixture-of-
+  kittens: MoE megakernel for NVL72s. GitHub repository, 2026. URL https://github.
+  com/cursor/mixture-of-kittens.
+
+Xinming Wei, Chao Jin, Tuo Dai, Yinmin Zhong, Shan Yu, Chengxu Yang, Bingyang Wu, Zili
+  Zhang, Jing Mai, Qianchao Zhu, Zhouyang Li, Yuliang Liu, and Guojie Luo. UltraEP: Unleash
+  MoE training and inference on rack-scale nodes with near-optimal load balancing. arXiv preprint
+  arXiv:2606.04101, 2026. URL https://arxiv.org/abs/2606.04101.
+
+An Yang, Anfeng Li, Baosong Yang, Beichen Zhang, Binyuan Hui, Bo Zheng, Bowen Yu,
+  Chang Gao, Chengen Huang, Chenxu Lv, et al. Qwen3 technical report. arXiv preprint
+  arXiv:2505.09388, 2025.
+
+Jaehoon Yang, Yushin Kim, Seokwon Moon, Yeonhong Park, and Jae W.
+  Lee.   Libra:   Effective yet efficient load balancing for large-scale MoE infer-
+  ence.   In International Conference on Learning Representations, 2026.      URL
+  https://proceedings.iclr.cc/paper_files/paper/2026/hash/
+  9ff1ac9a659085fed0735362cafe5e53-Abstract-Conference.html.
+
+Yanpeng Yu, Haiyue Ma, Krish Agarwal, Nicolai Oswald, Qijing Huang, Hugo Linsenmaier, Chun-
+  hui Mei, Ritchie Zhao, Ritika Borkar, Bita Darvish Rouhani, David Nellans, Ronny Krashin-
+  sky, and Anurag Khandelwal. Efficient MoE serving in the memory-bound regime: Bal-
+  ance activated experts, not tokens. arXiv preprint arXiv:2512.09277, 2025. URL https:
+  //arxiv.org/abs/2512.09277.
+
+Aohan Zeng, Xin Lv, Qinkai Zheng, Zhenyu Hou, Bin Chen, Chengxing Xie, Cunxiang Wang,
+  Da Yin, Hao Zeng, Jiajie Zhang, et al. Glm-4.5: Agentic, reasoning, and coding (arc) foundation
+  models. arXiv preprint arXiv:2508.06471, 2025.
+
+Shulai Zhang, Ningxin Zheng, Haibin Lin, Ziheng Jiang, Wenlei Bao, Chengquan
+  Jiang, Qi Hou, Weihao Cui, Size Zheng, Li-Wen Chang, Quan Chen, and Xin
+  Liu.     COMET: Fine-grained computation-communication overlapping for mixture-of-
+  experts.  In Proceedings of Machine Learning and Systems, volume 7, 2025.    URL
+  https://proceedings.mlsys.org/paper_files/paper/2025/hash/
+  e27ea0cd50b798ff8942caf9203f0992-Abstract-Conference.html.
+
+Xinrong Zhang, Yingfa Chen, Shengding Hu, Zihang Xu, Junhao Chen, Moo Hao, Xu Han, Zhen
+  Thai, Shuo Wang, Zhiyuan Liu, et al. ∞ bench: Extending long context evaluation beyond
+  100k tokens. In Proceedings of the 62nd Annual Meeting of the Association for Computational
+  Linguistics (Volume 1: Long Papers), pp. 15262–15277, 2024.
+
+Adrian Zhao, Zhenkun Cai, Zhenyu Song, Lingfan Yu, Haozheng Fan, Jun Wu, Yida Wang, and
+  Nandita Vijaykumar. Craft: Fine-grained cost-aware expert replication for efficient mixture-of-
+  experts serving. Proceedings of Machine Learning and Systems, 8:689–700, 2026.
+
+Chenggang Zhao, Zhean Xu, Liang Zhao, Jiashi Li, Chenhao Xu, Anyi Xu, Shengyu Liu, Kexing
+  Zhou, and Kuai Yu. DeepGEMM: Clean and efficient BLAS kernel library on GPU. https:
+  //github.com/deepseek-ai/DeepGEMM, 2025. Mega MoE interface released in 2026.
+
+Size Zheng, Xuegui Zheng, Li-wen Chang, and Jidong Zhai. Uniep: Unified expert-parallel moe
+  megakernel for llm training. arXiv preprint arXiv:2604.19241, 2026.
+
+
+                                               12
+Preprint
+
+
+
+
+Qianchao Zhu, Xucheng Ye, Yuliang Liu, Haodong Ouyang, and Chengru Song. Probe: Co-
+  balancing computation and communication in moe inference via real-time predictive prefetching.
+  arXiv preprint arXiv:2602.00509, 2026.
+
+
+A     P LANNER D ETAILS
+A.1   G REEDY P LACEMENT AND R EFINEMENT
+                                                                               0
+Candidate construction.
+                  P         Each search starts from the no-replica assignment qer = be 1[r = h(e)]
+and targets τ = ⌈ e be /P ⌉ blocks per GPU. The four candidates combine donor priority (decreas-
+ing total overload or largest remaining home-expert load) with fan-out (one new copy per expert per
+round, or multiple copies).
+A donor first uses its existing replicas, ordered by receiver capacity at visit entry, then considers its
+remaining expert allocations in decreasing size. A new replica goes to the least-loaded GPU below
+τ that has a free replica slot and does not already hold the expert. For either an existing or a new
+replica of expert e on GPU r, we move
+                                                                    
+                                  v = min qe,h(e) , max(0, τ − ℓr )                                  (4)
+blocks from the owner, updating allocations and GPU loads after each move. We do not cap v by
+the donor’s excess above τ ; the donor may become underloaded and receive other experts’ work in
+later rounds. A donor visit ends when its load reaches τ or below, or its scan finishes. Each search
+stops after s + 2 rounds or a round with no movement; s + 2 is a bounded search budget, not a
+convergence guarantee.
+Refinement. We select the candidate with the smallest maximum GPU load, breaking ties by replica
+count. We then visit replicas in increasing allocation size at pass entry and remove any whose entire
+allocation fits on an existing copy under the selected maximum load, preferring the owner and then
+the least-loaded eligible copy. Finally, a bounded pass moves single blocks from the most-loaded
+GPU to the least-loaded GPU when they share an expert and their loads differ by more than one.
+Neither refinement opens new replicas or increases the maximum compute load.
+
+A.2   R EDUCTION - AWARE P LANNING
+
+Owner-side reduction cost. Each remote replica produces full dW1,e and dW2,e partials, whose
+sizes do not shrink with its token count. Balancing computation can therefore concentrate gradient
+reduction at some owners. After load-only candidate selection and refinement, we prune using
+                            X X                                                 
+                nr (q) =              1[qeu > 0],     Cλ (q) = max ℓr + λnr (q) .              (5)
+                                                                     r
+                          e:h(e)=r u̸=r
+
+Here nr counts remote replicas of experts owned by GPU r, not replicas hosted there; multiple
+remote copies of one expert count separately. This proxy guides pruning rather than candidate
+construction and does not explicitly model transfer time or overlap.
+Reduction-aware penalty. We use the heuristic penalty λ = 12, corresponding to 12 token blocks
+of augmented owner load per remote replica. We select this value and keep it fixed. The penalty
+is not intended as a precise conversion between reduction and compute time. A more principled,
+workload-adaptive cost model that derives this penalty from measured reduction and computation
+costs is left to future work.
+Pruning rule. At each iteration, select the GPU d with the largest ℓd + λnd , and among remote
+replicas of experts owned by d, select the one with the smallest positive allocation v. If v < λ,
+remove the replica and return its blocks to d. The owner’s augmented load changes by
+                                      ∆(ℓd + λnd ) = v − λ < 0,                                      (6)
+while the receiver’s load decreases by v and its owner-side replica count is unchanged. All other
+augmented loads are unchanged, so Cλ cannot increase. We repeat until the selected owner has no
+remote replica or its smallest replica allocation is at least λ. Ties are broken by GPU ID, then by ex-
+pert and receiver IDs. Since each GPU hosts at most s replicas, at most P s replicas can be removed.
+
+
+                                                   13
+Preprint
+
+
+
+
+Finally, we revert to q 0 unless the pruned plan strictly improves the proxy, i.e., Cλ (q) < Cλ (q 0 ). Un-
+like load-only refinement, this pass may increase the maximum compute load in exchange for lower
+owner-side reduction cost. Inference omits this pruning pass. For backward, the reduction-aware
+plan is selected before forward and reused unchanged for backward, including replica locations and
+routed-assignment destinations; planning is charged once, to forward.
+Mapping blocks to routed assignments. The planner determines how many token blocks of each
+expert execute on each copy, but not their individual token identities. For each expert, we determin-
+istically order routed assignments by source GPU and local (token, top-k position), partition them
+into blocks of at most β rows, and assign exactly qer blocks to each selected GPU. This preserves at
+most one partial block per expert. Token identities, top-k positions, and routing weights are retained
+for output combination, while replica gradients are reduced at the expert owner.
+
+B     A DDITIONAL E VALUATION D ETAILS
+
+B.1   T RACE - DERIVED W ORKLOAD C ONSTRUCTION
+
+Source histograms. Forward uses Qwen3 retrieval histograms and backward uses OLMoE training
+histograms from § 2.2, restricted to captures with 32K input tokens per rank. Within each source, the
+5–20, 40–60, 80–95, and 97–100 percentiles of κ define real-low, real-median, real-high, and real-
+extreme. For each band, we sort event–layer histograms by κ and select those nearest its 25th, 50th,
+and 75th percentile positions, requiring distinct source events. Forward events are scheduler steps;
+backward events are (optimizer step, microbatch, EP group) tuples. These three selections are fixed
+across expert-count and token-count sweeps. Thus, each trace-derived configuration contains three
+distinct routing realizations; skew labels are relative within each source and do not imply matched
+κ across forward and backward.
+Resizing and route construction. Let ρ1 ≥ · · · ≥ ρE0 be a source histogram’s normalized expert
+counts, and let F linearly interpolate its cumulative distribution, with F (0) = 0 and F (i/E0 ) =
+Pi
+  j=1 ρj . For E target experts, we set
+
+                                    ρee = F (e/E) − F ((e − 1)/E).                                     (7)
+We scale toPP M k assignments, enforce the top-k feasibility constraint ce ≤ P M , and round while
+preserving e ce = P M k. We then permute counts over expert IDs, with E/P experts owned
+per GPU, and construct top-k routes realizing the counts exactly. The three realizations use fixed
+seeds 17, 29, and 43 for deterministic expert permutation and route construction. All methods
+use identical routes, routing weights, and initial ownership. We compute κ from the constructed
+routes. This procedure preserves trace-derived expert-load distributions subject to rebinning and
+top-k feasibility, but does not replay the original token-level expert combinations.
+Aggregation. In Fig. 3, a configuration is an (E, M, routing family) tuple. Each routing family,
+including balanced and Zipf controls, has three seeded realizations. For each realization and method,
+we run two fresh processes, each with five warmup and 20 timed iterations, and take the median rank-
+maximum latency. Forward adds the separately measured median planner latency; backward reuses
+the saved plan without another planning charge. We define each method’s configuration latency
+as the median over the six realization–run measurements and compute speedup as fixed-placement
+latency divided by MegaFlux latency.
+
+B.2   R EDUCTION IN A SSIGNMENT I MBALANCE
+      (a)
+Let Nr denote the number of valid token–expert assignments executed on GPU r under variant
+a ∈ {fixed, MegaFlux}, including work assigned to owned experts and replicas. We count valid
+rows rather than padded blocks or routing-weighted assignments. Because rebalancing preserves all
+              P     (a)
+routed work, r Nr = P M k, so the per-GPU mean is M k.
+We measure the fraction of the busiest GPU’s excess assignments removed:
+                                                     (MegaFlux)
+                                           maxr Nr                − Mk
+                                 η =1−              (fixed)
+                                                                         .                             (8)
+                                              maxr Nr       − Mk
+
+                                                    14
+Preprint
+
+
+
+
+Cases with zero fixed-placement excess are excluded. We compute η for each routing realization,
+average within each setting, and report the median over the 126 nonbalanced settings per direc-
+tion. This yields 99.6% for forward and 98.2% for backward. These values measure assignment
+redistribution, not latency reduction.
+
+
+
+
+                                              15
+
