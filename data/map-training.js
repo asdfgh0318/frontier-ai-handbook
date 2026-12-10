@@ -476,7 +476,7 @@ window.HANDBOOK.register({
       q: 'In the NanoGPT speedrun, what is minimized, and what is the condition a run must meet?',
       a: 'Wall-clock training time on 8 H100 GPUs, for a run whose mean validation loss on FineWeb is at most 3.28.' },
     { id: 'training.speedrun.biggest-saving',
-      q: 'Record 92 of the NanoGPT speedrun cut the time from 74 to 40 seconds. Which mechanism does its own ablation list as the largest saving?',
+      q: 'Record 92 of the NanoGPT speedrun ran in 40 seconds, against 74 for record 89 on the same machine. Which mechanism does its own ablation list as the largest saving?',
       a: 'Sampled softmax: for most of training the loss is computed over a subset of candidate tokens instead of the full 50,304-token vocabulary.' },
     { id: 'training.architecture-tweaks.zero-init',
       q: 'Speedrun records often add a new mechanism behind a gate or projection that is initialized to zero. Why?',

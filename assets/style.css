@@ -1103,3 +1103,21 @@ ol.steps li[data-blank="open"] { background: var(--track-soft); border-radius: 6
   .seg-nav, .read-modes, .review-link, .predict-ui, .rcard-actions { display: none !important; }
   .seg-off { display: block !important; }
 }
+
+/* ---------- final pass: touch targets and long inline code on a phone ---------- */
+/* a long path or command in running text wraps instead of widening the page */
+.prose :not(pre) > code, .recall code, .rcard code { overflow-wrap: anywhere; }
+@media (max-width: 600px), (pointer: coarse) {
+  .link-btn { min-height: 44px; padding: .6rem 0; }
+  .predict-skip { min-height: 44px; }
+  .brand { min-height: 44px; }
+  .viz-control input[type="range"], .predict-number input[type="range"] { height: 44px; }
+  .viz-check { min-height: 44px; }
+  .viz-check input[type="checkbox"] { width: 1.5rem; height: 1.5rem; flex: none; }
+  .viz-check .viz-label { padding: .7rem 0; }
+}
+@media (max-width: 600px) {
+  /* a long slider label wraps; it may not squeeze the slider to nothing */
+  .viz-control:has(input[type="range"]) { grid-template-columns: minmax(0, auto) minmax(150px, 1fr) auto; }
+  .viz-control:has(input[type="range"]) .viz-label { overflow-wrap: anywhere; }
+}

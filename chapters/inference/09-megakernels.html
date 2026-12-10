@@ -248,7 +248,7 @@ print(round(passes_per_s(2.48, 3350, 112, 5)))
     <div class="recall" data-prompt="inference.megakernel.definition"></div>
 
     <p>Inside each SM's thread block, the warps of the previous chapter take fixed jobs for the life of the kernel: in the released code, 16 "consumer" warps compute and four others load weights, store results, launch, and control (fetch and decode the next instruction).<a class="cite" href="#src-mk-code">mk-code</a> The kernel's entry point is a single <code>__global__</code> function named <code>mk</code>.</p>
-    <p>The reported result on an H100: 78% of memory bandwidth used, where the engines used at most 50%, and a forward pass "in under one millisecond".<a class="cite" href="#src-hazy-bubbles">hazy-bubbles</a> The figure in the previous section marks the three bars of the post's chart. Where the rest goes, by the authors' own breakdown of a 600 µs pass on a B200:<a class="cite" href="#src-hazy-bubbles">hazy-bubbles</a></p>
+    <p>The reported result on an H100: 78% of memory bandwidth used, where the engines used at most 50%, and a forward pass "in under one millisecond".<a class="cite" href="#src-hazy-bubbles">hazy-bubbles</a> The figure "Speed lost to kernel boundaries" marks the three bars of the post's chart. Where the rest goes, by the authors' own breakdown of a 600 µs pass on a B200:<a class="cite" href="#src-hazy-bubbles">hazy-bubbles</a></p>
     <div class="table-wrap">
       <table>
         <thead><tr><th>Part of a 600 µs pass (B200)</th><th>Time</th></tr></thead>

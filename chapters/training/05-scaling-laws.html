@@ -62,7 +62,8 @@
           [6, 7, 8, 9, 10, 11, 12].forEach(function (k) { p.text(k, 0.1, '10' + String(k).split('').map(function (d) { return '⁰¹²³⁴⁵⁶⁷⁸⁹'[+d]; }).join(''), { align: 'center', dy: -8, size: 11, color: t.muted }); });
           [1.5, 2, 3, 4].forEach(function (v) { p.text(5.6, Math.log10(v), String(v), { dx: 4, size: 11, color: t.muted }); p.line([[5.9, Math.log10(v)], [12.4, Math.log10(v)]], { color: t.grid, width: 1 }); });
         } else {
-          p.grid({ step: 0.2 }).axes({ xLabel: 'parameters (trillions)', yLabel: 'loss', step: 0.2 });
+          p.grid({ step: 0.2, yStep: 1 }).axes({ yLabel: 'loss', step: 0.2, yStep: 1 });
+          p.text(1.04, 0, 'parameters (trillions)', { align: 'right', dy: -30, size: 12, color: t.muted });
         }
         p.line(pts, { color: t.series[0], width: 2.5 });
         var q = pt(s.e);
@@ -147,12 +148,12 @@
       var s = Viz.state({ c: C0, n: Math.log10(280e9) });
       var f = Viz.figure('#fig-split', { title: 'One budget, every split (Chinchilla formula)' });
       var c = Viz.canvas(f.stage, { height: 310, label: 'Loss against model size at a fixed compute budget, with the optimum marked' });
-      var p = Viz.plot(c, { x: [6.6, 12.6], y: [1.6, 4.4], pad: 10 });
+      var p = Viz.plot(c, { x: [6.6, 12.6], y: [1.3, 4.4], pad: 10 });
       c.draw = function () {
         var t = Viz.theme(), C = Math.pow(10, s.c), pts = [], e;
         for (e = 7; e <= 12.4; e += 0.02) { var N = Math.pow(10, e); pts.push([e, Math.min(L(N, C / 6 / N), 4.4)]); }
         p.grid({ step: 1 });
-        [7, 8, 9, 10, 11, 12].forEach(function (k) { p.text(k, 1.6, ['10M', '100M', '1B', '10B', '100B', '1T'][k - 7], { align: 'center', dy: -9, size: 11, color: t.muted }); });
+        [7, 8, 9, 10, 11, 12].forEach(function (k) { p.text(k, 1.3, ['10M', '100M', '1B', '10B', '100B', '1T'][k - 7], { align: 'center', dy: -9, size: 11, color: t.muted }); });
         [2, 3, 4].forEach(function (v) { p.text(6.6, v, String(v), { dx: 4, size: 11, color: t.muted }); });
         p.line([[6.6, E], [12.6, E]], { color: t.axis, dash: [4, 4], width: 1 });
         p.text(12.5, E, 'floor 1.69', { align: 'right', dy: -9, size: 11, color: t.muted });

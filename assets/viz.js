@@ -219,13 +219,21 @@
       for (; v <= hi + 1e-9; v += step) out.push(Math.abs(v) < step * 1e-6 ? 0 : v);
       return out;
     }
+    // The y axis gets its own step unless the plot is equal-scaled or the caller fixed one step
+    // for both axes (o.step); o.yStep sets it alone. One shared step drew hundreds of lines on a
+    // plot whose y range is far larger than its x range.
+    function yStepFor(o, b, xstep) {
+      if (o.yStep) return o.yStep;
+      if (o.step || opts.equal) return xstep;
+      return niceStep(b.y1 - b.y0, b.h / 44);
+    }
     p.grid = function (o) {
       o = o || {};
       var t = Viz.theme(), ctx = c.ctx, b = box();
-      var step = o.step || niceStep(b.x1 - b.x0, b.w / 60);
+      var step = o.step || niceStep(b.x1 - b.x0, b.w / 60), ystep = yStepFor(o, b, step);
       ctx.save(); ctx.strokeStyle = o.color || t.grid; ctx.lineWidth = 1; ctx.beginPath();
       ticks(b.x0, b.x1, step).forEach(function (v) { var x = Math.round(p.X(v)) + 0.5; ctx.moveTo(x, b.t); ctx.lineTo(x, b.t + b.h); });
-      ticks(b.y0, b.y1, step).forEach(function (v) { var y = Math.round(p.Y(v)) + 0.5; ctx.moveTo(b.l, y); ctx.lineTo(b.l + b.w, y); });
+      ticks(b.y0, b.y1, ystep).forEach(function (v) { var y = Math.round(p.Y(v)) + 0.5; ctx.moveTo(b.l, y); ctx.lineTo(b.l + b.w, y); });
       ctx.stroke(); ctx.restore();
       return p;
     };
@@ -233,7 +241,7 @@
     p.axes = function (o) {
       o = o || {};
       var t = Viz.theme(), ctx = c.ctx, b = box();
-      var step = o.step || niceStep(b.x1 - b.x0, b.w / 60);
+      var step = o.step || niceStep(b.x1 - b.x0, b.w / 60), ystep = yStepFor(o, b, step);
       var ax = Viz.clamp(p.Y(0), b.t, b.t + b.h), ay = Viz.clamp(p.X(0), b.l, b.l + b.w);
       ctx.save(); ctx.strokeStyle = t.axis; ctx.fillStyle = t.muted; ctx.lineWidth = 1.25;
       ctx.beginPath(); ctx.moveTo(b.l, Math.round(ax) + 0.5); ctx.lineTo(b.l + b.w, Math.round(ax) + 0.5);
@@ -243,7 +251,8 @@
         var dec = step < 1 ? Math.min(4, Math.ceil(-Math.log10(step))) : 0;
         ticks(b.x0, b.x1, step).forEach(function (v) { if (v !== 0) ctx.fillText(Viz.fmt(v, dec), p.X(v), Math.min(ax + 4, b.t + b.h - 12)); });
         ctx.textAlign = 'right'; ctx.textBaseline = 'middle';
-        ticks(b.y0, b.y1, step).forEach(function (v) { if (v !== 0) ctx.fillText(Viz.fmt(v, dec), Math.max(ay - 5, b.l + 22), p.Y(v)); });
+        var ydec = ystep < 1 ? Math.min(4, Math.ceil(-Math.log10(ystep))) : 0;
+        ticks(b.y0, b.y1, ystep).forEach(function (v) { if (v !== 0) ctx.fillText(Viz.fmt(v, ydec), Math.max(ay - 5, b.l + 22), p.Y(v)); });
       }
       ctx.font = 'italic 13px ' + t.font; ctx.fillStyle = t.ink;
       if (o.xLabel) { ctx.textAlign = 'right'; ctx.textBaseline = 'bottom'; ctx.fillText(o.xLabel, b.l + b.w - 4, ax - 4); }
@@ -427,7 +436,9 @@
     var input = h('input'); input.type = 'range'; input.id = ct.id;
     input.min = o.min; input.max = o.max; input.step = o.step || 'any';
     var out = h('output', 'viz-value');
-    var format = o.format || function (v) { return Viz.fmt(v, 2); };
+    // whole-number sliders read "96", not "96.00"
+    var whole = [o.min, o.max, o.step].every(function (v) { return typeof v === 'number' && v === Math.round(v); });
+    var format = o.format || function (v) { return Viz.fmt(v, whole ? 0 : 2); };
     function show() { input.value = o.state[o.key]; out.textContent = format(o.state[o.key]); }
     input.addEventListener('input', function () { o.state[o.key] = parseFloat(input.value); out.textContent = format(o.state[o.key]); });
     o.state.$on(show);

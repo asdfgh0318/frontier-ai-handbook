@@ -15,9 +15,15 @@ It grew out of five questions:
 plus inference engineering (kernels, serving as a service) and the compute you can reach from a
 laptop and Google Colab.
 
-**Status: work in progress.** The site shell, the authoring contract and the tooling are in
-place. Chapters are being written track by track; a track with no chapters yet shows as empty on
-the map. Until then, `index.html?demo` runs the whole learning loop on two specimen lessons.
+**Status (2026-12-10): all six tracks are written.** 54 chapters, 179 concepts on the map, 350
+review prompts, 62 labs. The laptop labs were run on the reference laptop; **none of the ten
+Colab notebooks has been run on Colab**, and two laptop labs that need a local llama.cpp build
+have not been run either. `STATUS.md` says what was verified and how, what is untested, which
+sources are still missing, and the known gaps. Read it before relying on a number.
+
+Live site: https://asdfgh0318.github.io/frontier-ai-handbook/ (GitHub Pages, served from the
+repository root). `index.html?demo` runs the whole learning loop on two specimen lessons without
+touching real progress.
 
 ## Open it
 
@@ -104,16 +110,22 @@ assets/style.css              the one stylesheet (light and dark)
 examples/viz-demo.html        specimen: figures that open with a prediction
 examples/demo-data.js         registration for the two specimen pages (demo mode only)
 sw.js, manifest.webmanifest   offline reading and installation as a web app
-research/learning-science.md  the learning research the design follows
 labs/<track>/                 lab scripts (.py) and Colab notebooks (.ipynb)
-research/<track>.md           verbatim extracts from the sources, per track
+research/<track>.md           verbatim extracts from the sources, per track: these govern the chapters
+research/learning-science.md  the learning research the design follows: this governs learn.html
+research/<track>-src/, raw/   text copies of the fetched sources the extracts were taken from
 research/transcripts/         video transcripts
 research/MISSING.md           sources that could not be retrieved
 papers/                       downloaded papers (PDFs are not committed)
 source-screenshots/           the chat thread the brief came from
 tools/check.js                contract checker: node tools/check.js
 CONTRACT.md                   the rules chapter writers follow
+STATUS.md                     what was verified and how, what is untested, missing sources, known gaps
+.nojekyll                     tells GitHub Pages to serve the files as they are
 ```
+
+The six tracks have nine chapters each: `foundations`, `training`, `compression`, `inference`,
+`harness`, `compute`.
 
 Everything is plain HTML, CSS and JavaScript loaded with `<script>` tags. There is no framework,
 no script CDN and no `fetch()`, so the site works from `file://`, from any static server and from
@@ -133,7 +145,8 @@ the passage it rests on is kept verbatim, with its URL, in `research/<track>.md`
 **Where a chapter and its source disagree, the source wins.** The chapters are derived
 documents; the extracts under `research/` are the authority, and the original source is the
 authority over the extract. Sources that could not be retrieved are listed in
-`research/MISSING.md`, and no claim is made from them.
+`research/MISSING.md`, and no claim is made from them. `STATUS.md` and this README are derived
+documents too: where either disagrees with the files it describes, the files govern.
 
 ## Contributing
 

@@ -860,6 +860,8 @@ https://arxiv.org/abs/2608.30320
   - Establishes: Architecture of Qwen3.8-Flash-Next (the model that won ARC-AGI-2 for the Chen team).
 - **[QWEN-2]** (Abstract) "at 1/3 the activated parameters, 1/3 the training tokens, and roughly 1/9 the training FLOPs."
   - Establishes: Efficiency claim versus the 397B-A17B predecessor (Qwen's own claim).
+- **[QWEN-2b]** (Abstract; papers/arxiv-2608.30320.txt lines 14 to 15; added by the final verification pass, 2026-12-10) "On fourteen pre-training benchmarks the model leads the 397B-A17B predecessor on eight and trails it on the rest by at most 2.6 points"
+  - Establishes: The benchmark comparison that training chapter 7 states ("eight of fourteen", "at most 2.6 points"). Qwen's own claim.
 - **[QWEN-3]** (Abstract) "Token mixing uses a layer-wise hybrid of Gated DeltaNet (GDN) and global attention, with one full-attention layer in every four"
   - Establishes: Hybrid recurrent/attention design.
 - **[QWEN-4]** (Abstract) "Capacity is added outside the backbone by a single n-gram embedding layer whose tables are prefetched from host memory."

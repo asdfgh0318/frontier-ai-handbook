@@ -27,7 +27,7 @@
   <section id="question">
     <h2>A chip that can do 939 trillion operations a second writes 480 tokens</h2>
     <p>A language model writes text one token at a time (<a class="node" data-node="foundations.language-model"></a>). To produce one token, every weight of the model takes part in one multiplication and one addition. Take Llama-1B stored in 16-bit numbers: its weights occupy 2.48 GB,<a class="cite" href="#src-hazy-bubbles">hazy-bubbles</a> which is 1.24 billion weights, so one token costs about 2.5 billion arithmetic operations.</p>
-    <p>NVIDIA advertises 939 TFLOPS for the H100 GPU: 939 trillion floating-point operations per second.<a class="cite" href="#src-thundermla">thundermla</a> Divide, and the arithmetic alone allows about 380,000 tokens per second. In May 2025 a Stanford group measured what a well-known serving engine, vLLM, gets from that chip for one conversation with that model: about 480 forward passes per second (a value read off their published chart).<a class="cite" href="#src-hazy-chart">hazy-chart</a> That is 800 times less.</p>
+    <p>NVIDIA advertises 939 TFLOPS for the H100 GPU: 939 trillion floating-point operations per second, in the words of the Stanford group quoted here.<a class="cite" href="#src-thundermla">thundermla</a> (The Compute track uses 990, the figure its own source gives for the same chip; published peak rates differ by a few percent between sources, and nothing in this track depends on the difference.) Divide, and the arithmetic alone allows about 380,000 tokens per second. In May 2025 a Stanford group measured what a well-known serving engine, vLLM, gets from that chip for one conversation with that model: about 480 forward passes per second (a value read off their published chart).<a class="cite" href="#src-hazy-chart">hazy-chart</a> That is 800 times less.</p>
 
     <div class="predict" id="open">
       <p class="ask">The arithmetic would allow 380,000 tokens per second and the engine delivers about 480. What do you think the chip spends the rest of its time on? One line.</p>
@@ -102,9 +102,9 @@
           p.text(2.0, lim(m.bw, 2.0), m.short, { dy: -12, align: 'center', size: 12 });
         });
         var x0 = Math.log10(2.48);
-        [[1010, 'megakernel ≈ 1,010'], [480, 'vLLM ≈ 480']].forEach(function (q) {
+        [[1010, 'megakernel 1,010', -11], [480, 'vLLM 480', 11]].forEach(function (q) {
           p.line([[x0 - 0.09, Math.log10(q[0])], [x0 - 0.02, Math.log10(q[0])]], { color: t.ink, width: 2 });
-          p.text(x0 - 0.11, Math.log10(q[0]), q[1], { align: 'right', size: 11, color: t.muted });
+          p.text(x0 - 0.13, Math.log10(q[0]), q[1], { align: 'right', dy: q[2], size: 11, color: t.muted });
         });
         if (s.guess != null) p.dot(x0, Math.log10(s.guess), { r: 7, hollow: true, label: 'your prediction' });
         MEM.forEach(function (m, k) { p.dot(s.lg, lim(m.bw, s.lg), { r: k === 0 ? 8 : 5, color: t.series[k] }); });
@@ -213,7 +213,7 @@ print(round(bound(2.48e9, 3.35e12)))   <span class="c"># Llama-1B on an H100</sp
       var s = Viz.state({ lb: 0, bpp: '2' });
       var f = Viz.figure('#fig-batch', { title: 'Total tokens per second against batch size (model, not measurement)' });
       var c = Viz.canvas(f.stage, { height: 300, label: 'Tokens per second against batch size on logarithmic axes: a rising line that turns flat at the batch size where arithmetic time equals memory time' });
-      var p = Viz.plot(c, { x: [-0.3, 10.3], y: [2.8, 6.1], pad: { l: 52, r: 10, t: 10, b: 30 } });
+      var p = Viz.plot(c, { x: [-0.3, 10.3], y: [2.8, 6.1], pad: { l: 66, r: 10, t: 10, b: 30 } });
       function stepTime(B, bpp) { return Math.max(P * bpp / BW, 2 * P * B / F); }
       function rate(lb, bpp) { var B = Math.pow(2, lb); return B / stepTime(B, bpp); }
       function num(v) { return Math.round(v).toLocaleString('en-US'); }
