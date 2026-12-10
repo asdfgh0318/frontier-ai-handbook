@@ -112,7 +112,7 @@
       var NAMES = ['the', 'a', 'this', 'his', 'one', 'other'];
       var P = [0.60, 0.20, 0.10, 0.05, 0.03, 0.02];
       var q = P.slice(), s = Viz.state({ n: 0 });
-      var f = Viz.figure('#fig-kl', { title: 'Two models, one position' });
+      var f = Viz.figure('#fig-kl', { title: 'Two models, one position' }); f.readout.style.display = 'block'; f.readout.style.whiteSpace = 'pre-line';
       var c = Viz.canvas(f.stage, { height: 260, label: 'Paired bars of next-token probabilities for the original and the quantized model' });
       var p = Viz.plot(c, { x: [0, 6], y: [0, 0.8], pad: { l: 8, r: 8, t: 10, b: 26 } });
       function setQ(i, v) {
@@ -225,7 +225,7 @@
     (function () {
       var s = Viz.state({ n: 89, gap: 0, runs: 0, guess: null });
       var diffs = [];
-      var f = Viz.figure('#fig-noise', { title: 'Score of B minus score of A' });
+      var f = Viz.figure('#fig-noise', { title: 'Score of B minus score of A' }); f.readout.style.display = 'block'; f.readout.style.whiteSpace = 'pre-line';
       var c = Viz.canvas(f.stage, { height: 260, label: 'Histogram of differences between two benchmark scores' });
       var p = Viz.plot(c, { x: [-30, 30], y: [0, 1], pad: { l: 8, r: 8, t: 12, b: 24 } });
       function score(n, pr) { var k = 0; for (var i = 0; i < n; i++) if (Math.random() < pr) k++; return 100 * k / n; }

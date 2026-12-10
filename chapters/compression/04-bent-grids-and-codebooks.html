@@ -65,7 +65,7 @@
       for (i = 0; i < 20000; i++) G.push(gauss());
       for (i = 0; i < 20000; i++) { var z = gauss(), c2 = 0; for (k = 0; k < 4; k++) { var g = gauss(); c2 += g * g; } T.push(z / Math.sqrt(c2 / 4) / Math.SQRT2); }
       var s = Viz.state({ a: 0.5, b: 1.5, heavy: false });
-      var f = Viz.figure('#fig-levels', { title: 'Four grid values, placed by hand' });
+      var f = Viz.figure('#fig-levels', { title: 'Four grid values, placed by hand' }); f.readout.style.display = 'block'; f.readout.style.whiteSpace = 'pre-line';
       var c = Viz.canvas(f.stage, { height: 230, label: 'Histogram of weights with four movable grid values' });
       var p = Viz.plot(c, { x: [-4, 4], y: [0, 1], pad: { l: 8, r: 8, t: 14, b: 22 } });
       function data() { return s.heavy ? T : G; }
@@ -142,7 +142,7 @@
         return { err: e / P.length / 2, sums: sums };
       }
       function improve(n) { for (var k = 0; k < n; k++) { var a = assign(); cb = cb.map(function (q, j) { return a.sums[j][2] ? [a.sums[j][0] / a.sums[j][2], a.sums[j][1] / a.sums[j][2]] : q; }); } s.steps += n; }
-      var f = Viz.figure('#fig-codebook', { title: 'Sixteen points for pairs of weights' });
+      var f = Viz.figure('#fig-codebook', { title: 'Sixteen points for pairs of weights' }); f.readout.style.display = 'block'; f.readout.style.whiteSpace = 'pre-line';
       var c = Viz.canvas(f.stage, { aspect: 1, maxHeight: 380, label: 'Scatter of weight pairs with sixteen codebook entries' });
       var p = Viz.plot(c, { x: [-3.2, 3.2], y: [-3.2, 3.2], equal: true, pad: 6 });
       c.draw = function () {

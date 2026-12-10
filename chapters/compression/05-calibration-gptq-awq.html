@@ -64,7 +64,7 @@
     <script>
     (function () {
       var s = Viz.state({ w1: 0.4, w2: 0.4, a: 1, rho: 0.9 });
-      var f = Viz.figure('#fig-ellipse', { title: 'Nearest in weights, or nearest in output' });
+      var f = Viz.figure('#fig-ellipse', { title: 'Nearest in weights, or nearest in output' }); f.readout.style.display = 'block'; f.readout.style.whiteSpace = 'pre-line';
       var c = Viz.canvas(f.stage, { aspect: 1, maxHeight: 380, label: 'A grid of weight pairs with ovals of equal output error around the original weights' });
       var p = Viz.plot(c, { x: [-1.5, 2.5], y: [-1.5, 2.5], equal: true, pad: 6 });
       function H() { return [s.a * s.a, s.rho * s.a, 1]; }          // [h11, h12, h22]

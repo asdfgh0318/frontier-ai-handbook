@@ -74,7 +74,7 @@
             [45, 4, 'u32', 'STORAGE TYPE of this tensor (ggml_type; 1 means F16)'], [49, 8, 'u64', 'offset of its data inside the data section']] }
       };
       var s = Viz.state({ part: 'start', i: 0 });
-      var f = Viz.figure('#fig-hex', { title: 'The first bytes of a GGUF file' });
+      var f = Viz.figure('#fig-hex', { title: 'The first bytes of a GGUF file' }); f.readout.style.display = 'block'; f.readout.style.whiteSpace = 'pre-line';
       var c = Viz.canvas(f.stage, { height: 250, label: 'Hex dump of a GGUF header with one field highlighted' });
       function bytes(hex) { var b = []; for (var k = 0; k < hex.length; k += 2) b.push(parseInt(hex.substr(k, 2), 16)); return b; }
       function decode(b, fd) {
@@ -140,7 +140,7 @@
         'IQ3_S': { label: 'IQ3_S', card: '3.50', rows: [['IQ1_M', 2, 536870912], ['IQ2_XXS', 4, 1073741824], ['IQ2_XS', 2, 536870912], ['IQ2_S', 5, 1342177280], ['IQ3_XXS', 16, 4294967296], ['IQ3_S', 91, 24427626496], ['IQ4_XS', 10, 201326592], ['Q4_K', 29, 1041301504], ['Q5_K', 39, 654311424], ['Q6_K', 14, 676331520], ['Q8_0', 286, 514326528], ['BF16', 78, 573079552], ['F32', 335, 23299968]] }
       };
       var s = Viz.state({ build: 'IQ3_XXS', by: 'weights', guess: null });
-      var f = Viz.figure('#fig-types', { title: 'What is in a file labeled …' });
+      var f = Viz.figure('#fig-types', { title: 'What is in a file labeled …' }); f.readout.style.display = 'block'; f.readout.style.whiteSpace = 'pre-line';
       var c = Viz.canvas(f.stage, { height: 380, label: 'Horizontal bars of storage types in a released GGUF file' });
       c.draw = function () {
         var t = Viz.theme(), ctx = c.ctx, b = B[s.build], col = s.by === 'weights' ? 2 : 1, total = 0, max = 0;

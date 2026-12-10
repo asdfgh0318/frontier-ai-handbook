@@ -185,7 +185,7 @@ print(q, 0.225 * q)
         var data = cfg.data, top0 = 0, lo0 = Infinity, hi0 = -Infinity;
         data.forEach(function (v) { top0 = Math.max(top0, Math.abs(v)); lo0 = Math.min(lo0, v); hi0 = Math.max(hi0, v); });
         var s = Viz.state({ bits: cfg.bits, top: top0, zp: !!cfg.zp });
-        var f = Viz.figure('#' + cfg.id, { title: cfg.title });
+        var f = Viz.figure('#' + cfg.id, { title: cfg.title }); f.readout.style.display = 'block'; f.readout.style.whiteSpace = 'pre-line';
         var c = Viz.canvas(f.stage, { height: 300, label: cfg.label });
         var p1 = Viz.plot(c, { x: cfg.x, y: [0, 1], pad: { l: 8, r: 8, t: 22, b: 128 } });
         var p2 = Viz.plot(c, { x: cfg.x, y: [0, 1.6], pad: { l: 8, r: 8, t: 196, b: 20 } });

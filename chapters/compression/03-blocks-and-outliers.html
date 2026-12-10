@@ -64,7 +64,7 @@
       var W = [], OUT = 21, i;
       for (i = 0; i < 64; i++) W.push(gauss());
       var s = Viz.state({ out: 3, bits: 4, group: 64 });
-      var f = Viz.figure('#fig-outlier', { title: 'One outlier, shared scales' });
+      var f = Viz.figure('#fig-outlier', { title: 'One outlier, shared scales' }); f.readout.style.display = 'block'; f.readout.style.whiteSpace = 'pre-line';
       var c = Viz.canvas(f.stage, { height: 280, label: 'Sixty-four weights, their rebuilt values, and group boundaries' });
       function quant() {
         var w = W.slice(), half = 1 << (s.bits - 1), reb = [], e = 0, zeros = 0, g, k, G = +s.group;
@@ -199,7 +199,7 @@ typedef struct {
     <script>
     (function () {
       var s = Viz.state({ bits: 4, block: 32, cbits: 6, mins: true, two: true, guess: null });
-      var f = Viz.figure('#fig-budget', { title: 'Bit budget of 256 weights' });
+      var f = Viz.figure('#fig-budget', { title: 'Bit budget of 256 weights' }); f.readout.style.display = 'block'; f.readout.style.whiteSpace = 'pre-line';
       var c = Viz.canvas(f.stage, { height: 150, label: 'A bar split into code bits, block constants and super-block constants' });
       function parts() {
         var B = +s.block, CB = +s.cbits, nb = 256 / B, codes = 256 * s.bits;

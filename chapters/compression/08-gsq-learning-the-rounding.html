@@ -106,7 +106,8 @@ print(soft_weight(np.array([0.0, 2.0, 1.0, -1.0]), 0.5))
     <p>Two names. The <span class="term">temperature</span> τ is a number the logits are divided by before the softmax: a high temperature flattens the probabilities, a low one pushes them toward a single 1. <span class="term">Gumbel noise</span> is random numbers from one particular distribution, with a useful property known as the Gumbel-Max identity: add an independent Gumbel number to each logit and pick the largest, and you have drawn an option with exactly the softmax probabilities.<a class="cite" href="#src-gsq">gsq</a></p>
 
     <p><span class="term">Gumbel-Softmax</span> combines the two. The paper that introduced it replaces "the non-differentiable sample from a categorical distribution with a differentiable sample" which "can be smoothly annealed into a categorical distribution": as the temperature approaches 0 the samples become one-hot.<a class="cite" href="#src-jang">jang</a> GSQ computes, for the logits <span class="math">ℓ</span> of one weight and fresh noise <span class="math">g</span>,</p>
-    <p class="math-block">p = <span class="rm">softmax</span>( (κ ℓ + g) / τ ) &nbsp;&nbsp;&nbsp; <span class="rm">soft code</span> = <span class="big">∑</span><sub>i</sub> p<sub>i</sub> G<sub>i</sub></p>
+    <p class="math-block">p = <span class="rm">softmax</span>( (κ ℓ + g) / τ )</p>
+    <p class="math-block"><span class="rm">soft code</span> = <span class="big">∑</span><sub>i</sub> p<sub>i</sub> G<sub>i</sub></p>
     <p>where, as the paper puts it, "the logit scale κ controls the categorical sampling probabilities, whereas the temperature τ controls the softness of each relaxed sample".<a class="cite" href="#src-gsq">gsq</a></p>
 
     <div class="predict" id="predict-gumbel" data-for="fig-gumbel">
@@ -135,7 +136,7 @@ print(soft_weight(np.array([0.0, 2.0, 1.0, -1.0]), 0.5))
         return { p: p, code: p.reduce(function (a, v, i) { return a + v * GRID[i]; }, 0), top: Math.max.apply(null, p), arg: p.indexOf(Math.max.apply(null, p)) };
       }
       function many(n) { cloud = []; for (var i = 0; i < n; i++) cloud.push(draw1()); cur = cloud[cloud.length - 1]; s.n++; }
-      var f = Viz.figure('#fig-gumbel', { title: 'One weight, sampled' });
+      var f = Viz.figure('#fig-gumbel', { title: 'One weight, sampled' }); f.readout.style.display = 'block'; f.readout.style.whiteSpace = 'pre-line';
       var c = Viz.canvas(f.stage, { height: 290, label: 'Sampled probabilities over four grid values and the resulting soft codes' });
       var p1 = Viz.plot(c, { x: [0, 4], y: [0, 1.05], pad: { l: 8, r: 8, t: 8, b: 124 } });
       var p2 = Viz.plot(c, { x: [-2.3, 1.3], y: [0, 1], pad: { l: 8, r: 8, t: 196, b: 30 } });

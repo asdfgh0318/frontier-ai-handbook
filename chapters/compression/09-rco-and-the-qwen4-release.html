@@ -63,7 +63,7 @@
       var pick = [1, 1, 1, 1, 1, 1, 1, 1], best = null, s = Viz.state({ n: 0 });
       function loss(pk) { var n = pk.map(function (k, i) { return SENS[i] * ERR[k]; }), sum = 0, c = 0, i; n.forEach(function (v) { sum += v; }); for (i = 0; i < 7; i++) c += n[i] * n[i + 1]; return Math.log(1 + 30 * sum) + 40 * c; }
       function spent(pk) { return pk.reduce(function (a, k, i) { return a + W[i] * COST[k]; }, 0); }
-      var f = Viz.figure('#fig-alloc', { title: 'Spend 64.6 bits on 8 tensors' });
+      var f = Viz.figure('#fig-alloc', { title: 'Spend 64.6 bits on 8 tensors' }); f.readout.style.display = 'block'; f.readout.style.whiteSpace = 'pre-line';
       var ROW = 44, c = Viz.canvas(f.stage, { height: ROW * 8 + 8, label: 'Eight rows, one per tensor, with the bits spent on each and buttons to change its type' });
       c.draw = function () {
         var t = Viz.theme(), ctx = c.ctx, L = 86, R = c.w - 150, i;
@@ -183,7 +183,7 @@
       </div>
     </div>
 
-    <figure id="fig-manifold" data-caption="Two tensors (sizes 1 and 3), two types each (2 and 4 bits). Horizontal: how strongly tensor 1 prefers 4 bits (a logit difference); vertical: the same for tensor 2. The curve is every setting whose expected cost is exactly 11 bits. Shading: an invented loss; the readout gives its value at the point."></figure>
+    <figure id="fig-manifold" data-caption="Two tensors (sizes 1 and 3), two types each (2 and 4 bits). Horizontal: how strongly tensor 1 prefers 4 bits (a logit difference); vertical: the same for tensor 2. The outlined curve is every setting whose expected cost is exactly 11 bits. Shading: an invented loss; the readout gives its value at the point."></figure>
     <script>
     (function () {
       function sg(x) { return 1 / (1 + Math.exp(-x)); }
@@ -195,7 +195,7 @@
       var B = 11, LR = 2.5;
       var s = Viz.state({ x: 1.386, y: onCurve(1.386), phase: 0, plain: false, steps: 0 });
       var from = null, moved = null;
-      var f = Viz.figure('#fig-manifold', { title: 'One RCO step on the budget curve' });
+      var f = Viz.figure('#fig-manifold', { title: 'One RCO step on the budget curve' }); f.readout.style.display = 'block'; f.readout.style.whiteSpace = 'pre-line';
       var c = Viz.canvas(f.stage, { aspect: 1.25, maxHeight: 360, label: 'A loss surface with the curve of constant expected cost and the current point' });
       var p = Viz.plot(c, { x: [-3.6, 3.2], y: [-3.2, 1.6], pad: 6 });
       function tangent() { var g = gradL(s.x, s.y), n = gradC(s.x, s.y), k = (g[0] * n[0] + g[1] * n[1]) / (n[0] * n[0] + n[1] * n[1]); return { g: g, t: [g[0] - k * n[0], g[1] - k * n[1]] }; }
@@ -211,17 +211,18 @@
       c.draw = function () {
         var t = Viz.theme(), tg = tangent();
         p.heat(function (x, y) { return -L(x, y); }, { domain: [-11, 0], res: 8 });
-        p.contour(function (x, y) { return C(x, y); }, [B], { color: t.ink, width: 2.5 });
+        p.contour(function (x, y) { return C(x, y); }, [B], { color: '#ffffff', width: 5 });
+        p.contour(function (x, y) { return C(x, y); }, [B], { color: '#111111', width: 2 });
         if (from) p.line([from, moved || [s.x, s.y]], { color: t.series[1], width: 2 });
         if (moved && s.phase === 0) p.line([moved, [s.x, s.y]], { color: t.series[1], width: 2, dash: [4, 4] });
         if (!s.plain && s.phase === 1) {
-          p.arrow(s.x, s.y, s.x - LR * tg.g[0], s.y - LR * tg.g[1], { color: t.muted, width: 2 });
+          p.arrow(s.x, s.y, s.x - 0.4 * tg.g[0], s.y - 0.4 * tg.g[1], { color: t.muted, width: 2 });
           p.arrow(s.x, s.y, s.x - LR * tg.t[0], s.y - LR * tg.t[1], { color: t.series[1], width: 3 });
         }
         p.dot(s.x, s.y, { r: 8, color: t.series[1] });
         var cost = C(s.x, s.y), msg = s.plain ? 'plain gradient descent: nothing keeps the cost at 11' :
           s.phase === 0 ? 'on the curve. Press Next to see the gradient and its projection' :
-          s.phase === 1 ? 'grey arrow: the loss gradient step. Colored arrow: its part along the curve' : 'moved along the projected direction: slightly off the curve. Next: retract';
+          s.phase === 1 ? 'grey arrow: direction of the plain gradient step (drawn shortened). Colored arrow: the projected step, along the curve' : 'moved along the projected direction: slightly off the curve. Next: retract';
         f.readout.textContent = 'expected cost ' + cost.toFixed(4) + ' bits (budget 11)   off by ' + (cost - B).toFixed(4) + '\n' +
           'loss ' + L(s.x, s.y).toFixed(4) + '   tensor 1 at ' + (2 + 2 * sg(s.x)).toFixed(2) + ' bits, tensor 2 at ' + (2 + 2 * sg(s.y)).toFixed(2) + ' bits on average\n' + msg + '   (full steps: ' + s.steps + ')';
       };
@@ -306,7 +307,7 @@
       };
       var ROWS = ['experts: gate + up', 'experts: down', 'attention: input', 'attention: output'], TARGET = { 'IQ2_S': '2.75', 'Q2_K_XL': '3.00', 'IQ3_XXS': '3.25', 'IQ3_S': '3.50' };
       var s = Viz.state({ build: 'IQ3_XXS', layer: 0, row: 0 });
-      var f = Viz.figure('#fig-heat', { title: 'Which tensor got which type' });
+      var f = Viz.figure('#fig-heat', { title: 'Which tensor got which type' }); f.readout.style.display = 'block'; f.readout.style.whiteSpace = 'pre-line';
       var c = Viz.canvas(f.stage, { height: 250, label: 'Heat map of bits per weight by layer and tensor kind' });
       var geo = { x0: 4, y0: 24, cw: 8, ch: 46 };
       function idx(r, l) { return DATA[s.build][r].charCodeAt(l) - 97; }
@@ -342,7 +343,7 @@
     })();
     </script>
 
-    <p>Things to read off the real data. The routed experts sit between 1.56 and 3.44 bits, the attention tensors between 4.25 and 8.5: the search spends where a bit is cheap (2.3 billion weights) and saves where it is expensive (32.2 billion). Within the experts, the gate and up matrices of the first few layers get among the fewest bits in every build, and neighboring layers often get quite different types: this is not a pattern a hand-written rule would produce. The granularity is per layer because, as the card says, a type per individual expert is something "GGUF cannot express".<a class="cite" href="#src-gguf-card">gguf-card</a></p>
+    <p>Things to read off the real data. The routed experts sit between 1.56 and 3.44 bits, the attention tensors between 4.25 and 8.5: the routed experts hold 32.2 billion of the 34.5 billion counted weights, so one more bit per weight there costs about fourteen times as much as one more bit on everything else together. The search saves where a bit is expensive and spends where it is cheap. Within the experts, the gate and up matrices of the first few layers get among the fewest bits in every build, and neighboring layers often get quite different types: this is not a pattern a hand-written rule would produce. The granularity is per layer because, as the card says, a type per individual expert is something "GGUF cannot express".<a class="cite" href="#src-gguf-card">gguf-card</a></p>
 
     <aside class="callout warn">
       <strong>What is not established</strong>

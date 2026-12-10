@@ -126,7 +126,7 @@ print(gigabytes(34.53e9, 16))
     <script>
     (function () {
       var s = Viz.state({ e: Math.log10(0.0123) });
-      var f = Viz.figure('#fig-floats', { title: 'One number, two 16-bit formats' });
+      var f = Viz.figure('#fig-floats', { title: 'One number, two 16-bit formats' }); f.readout.style.display = 'block'; f.readout.style.whiteSpace = 'pre-line';
       var c = Viz.canvas(f.stage, { height: 250, label: 'Representable values of FP16 and BF16 around a chosen number' });
       var f32 = new Float32Array(1), u32 = new Uint32Array(f32.buffer);
       function bf16(x) {
@@ -223,7 +223,7 @@ print(gigabytes(34.53e9, 16))
         }
         s.tokens += n;
       }
-      var f = Viz.figure('#fig-moe', { title: 'Loaded versus used' });
+      var f = Viz.figure('#fig-moe', { title: 'Loaded versus used' }); f.readout.style.display = 'block'; f.readout.style.whiteSpace = 'pre-line';
       var c = Viz.canvas(f.stage, { aspect: 1.6, maxHeight: 300, label: 'A 16 by 16 grid of experts; eight are active for the current token' });
       c.draw = function () {
         var t = Viz.theme(), ctx = c.ctx, cols = 32, rows = 8;
@@ -297,7 +297,7 @@ print(gigabytes(34.53e9, 16))
     (function () {
       var EXP = 32.212254720e9, REST = 34.529047680e9 - 32.212254720e9;
       var s = Viz.state({ be: 3.01, br: 6.6, guess: null });
-      var f = Viz.figure('#fig-budget', { title: 'GPU bytes of Qwen4-35B-A3B' });
+      var f = Viz.figure('#fig-budget', { title: 'GPU bytes of Qwen4-35B-A3B' }); f.readout.style.display = 'block'; f.readout.style.whiteSpace = 'pre-line';
       var c = Viz.canvas(f.stage, { height: 220, label: 'Stacked bars of gigabytes for the routed experts and the other counted weights' });
       c.draw = function () {
         var t = Viz.theme(), ctx = c.ctx, L = 12, R = c.w - 12, max = 72;
