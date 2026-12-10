@@ -1,7 +1,7 @@
 /* Frontier AI Handbook: service worker. Makes the handbook installable and readable offline.
    Same-origin files: answer from cache at once, refresh the cache in the background.
    Bump VERSION to drop old caches. */
-var VERSION = 'v3';
+var VERSION = 'v4';
 var CACHE = 'handbook-' + VERSION;
 var CORE = ['./', 'index.html', 'review.html', 'learn.html', 'manifest.webmanifest', 'assets/style.css', 'assets/core.js',
   'assets/map.js', 'assets/viz.js', 'assets/lesson.js', 'assets/chapter.js', 'assets/home.js', 'assets/review.js',
@@ -35,17 +35,31 @@ self.addEventListener('fetch', function (e) {
   if (req.method !== 'GET') return;
   var url = new URL(req.url);
   var fonts = url.hostname === 'fonts.googleapis.com' || url.hostname === 'fonts.gstatic.com';
-  if (url.origin !== self.location.origin && !fonts) return;
+  var own = url.origin === self.location.origin;
+  if (!own && !fonts) return;
   e.respondWith(caches.open(CACHE).then(function (cache) {
-    return cache.match(req, { ignoreSearch: url.origin === self.location.origin }).then(function (hit) {
-      var fresh = fetch(req).then(function (res) {
+    function cached() { return cache.match(req, { ignoreSearch: own }); }
+    function network() {
+      return fetch(req, own ? { cache: 'no-cache' } : undefined).then(function (res) {
         if (res && (res.ok || res.type === 'opaque')) cache.put(req, res.clone());
         return res;
       });
-      if (hit) { fresh.catch(function () {}); return hit; }
-      return fresh.catch(function () {
-        if (req.mode === 'navigate') return cache.match('index.html');
-        return new Response('', { status: 504, statusText: 'Offline' });
+    }
+    function offline() {
+      if (req.mode === 'navigate') return cache.match('index.html');
+      return new Response('', { status: 504, statusText: 'Offline' });
+    }
+    // fonts never change: cache first
+    if (fonts) return cached().then(function (hit) { return hit || network().catch(offline); });
+    // the handbook's own files: the network wins, so an update shows on the first load;
+    // the cached copy answers when offline or when the network takes longer than 3 s
+    return new Promise(function (resolve) {
+      var done = false;
+      function finish(r) { if (!done && r) { done = true; resolve(r); } }
+      var timer = setTimeout(function () { cached().then(finish); }, 3000);
+      network().then(function (res) { clearTimeout(timer); finish(res); }, function () {
+        clearTimeout(timer);
+        cached().then(function (hit) { finish(hit || offline()); });
       });
     });
   }));
