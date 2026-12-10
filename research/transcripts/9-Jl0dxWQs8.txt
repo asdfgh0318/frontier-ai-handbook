@@ -1,0 +1,646 @@
+[0:00] If you feed a large language model the
+[0:01] phrase Michael Jordan plays the sport of
+[0:04] blank and you have it predict what comes
+[0:06] next and it correctly predicts
+[0:08] basketball, this would suggest that
+[0:10] somewhere inside its hundreds of
+[0:12] billions of parameters, it's baked-in
+[0:14] knowledge about a specific person and
+[0:17] his specific sport. And I think in
+[0:19] general, anyone who's played around with
+[0:20] one of these models has the clear sense
+[0:22] that it's memorized tons and tons of
+[0:24] facts. So, a reasonable question you
+[0:26] could ask is how exactly does that work
+[0:29] and where do those facts live?
+[0:35] Last December, a few researchers from
+[0:37] Google DeepMind posted about work on
+[0:39] this question and they were using the
+[0:41] specific example of matching athletes to
+[0:43] their sports. And although a full
+[0:45] mechanistic understanding of how facts
+[0:47] are stored remains unsolved, they had
+[0:49] some interesting partial results,
+[0:51] including the very general high-level
+[0:53] conclusion that the facts seem to live
+[0:55] inside a specific part of these networks
+[0:57] known fancifully as the multi-layer
+[0:59] perceptrons or MLPs for short. In the
+[1:03] last couple of chapters, you and I have
+[1:04] been digging into the details behind
+[1:06] transformers, the architecture
+[1:08] underlying large language models and
+[1:10] also underlying a lot of other modern
+[1:12] AI. In the most recent chapter, we were
+[1:14] focusing on a piece called attention and
+[1:16] the next step for you and me is to dig
+[1:18] into the details of what happens inside
+[1:21] these multi-layer perceptrons which make
+[1:23] up the other big portion of the network.
+[1:25] The computation here is actually
+[1:27] relatively simple, especially when you
+[1:29] compare it to attention. It boils down
+[1:31] essentially to a pair of matrix
+[1:32] multiplications with a simple something
+[1:34] in between.
+[1:35] However, interpreting what these
+[1:37] computations are doing is exceedingly
+[1:39] challenging.
+[1:41] Our main goal here is to step through
+[1:43] the computations and make them
+[1:44] memorable, but I'd like to do it in the
+[1:46] context of showing a specific example of
+[1:48] how one of these blocks could, at least
+[1:50] in principle, store a concrete fact.
+[1:53] Specifically, it'll be storing the the
+[1:55] that Michael Jordan plays basketball.
+[1:58] I should mention the layout here is
+[1:59] inspired by a conversation I had with
+[2:01] one of those deep mind researchers, Neil
+[2:02] Nanda.
+[2:04] For the most part, I will assume that
+[2:05] you've either watched the last two
+[2:06] chapters or otherwise you have a basic
+[2:08] sense for what a transformer is, but
+[2:10] refreshers never hurt, so here's the
+[2:12] quick reminder of the overall flow.
+[2:15] You and I have been studying a model
+[2:16] that's trained to take in a piece of
+[2:19] text and predict what comes next. That
+[2:21] input text is first broken into a bunch
+[2:23] of tokens, which means little chunks
+[2:26] that are typically words or little
+[2:27] pieces of words, and each token is
+[2:30] associated with a high-dimensional
+[2:32] vector, which is to say a long list of
+[2:34] numbers. This sequence of vectors then
+[2:37] repeatedly passes through two kinds of
+[2:40] operation, attention, which allows the
+[2:42] vectors to pass information between one
+[2:44] another, and then the multi-layer
+[2:46] perceptrons, the thing that we're going
+[2:48] to dig into today. And also there's a
+[2:50] certain normalization step in between.
+[2:53] After the sequence of vectors has flowed
+[2:55] through many, many different iterations
+[2:57] of both of these blocks, by the end, the
+[2:59] hope is that each vector has soaked up
+[3:02] enough information both from the
+[3:04] context, all of the other words in the
+[3:06] input, and also from the general
+[3:08] knowledge that was baked into the model
+[3:10] weights through training, that it can be
+[3:12] used to make a prediction of what token
+[3:15] comes next.
+[3:16] One of the key ideas that I want you to
+[3:18] have in your mind is that all of these
+[3:20] vectors live in a very, very
+[3:21] high-dimensional space, and when you
+[3:23] think about that space, different
+[3:25] directions can encode different kinds of
+[3:28] meaning.
+[3:30] So, a very classic example that I like
+[3:31] to refer back to is how if you look at
+[3:33] the embedding of woman and subtract the
+[3:36] embedding of man,
+[3:37] and you take that little step and you
+[3:39] add it to another masculine noun,
+[3:41] something like uncle, you land somewhere
+[3:43] very, very close to the corresponding
+[3:45] feminine noun. In this sense, this
+[3:47] particular direction encodes gender
+[3:50] information.
+[3:51] The idea is that many other distinct
+[3:53] directions in this super
+[3:54] high-dimensional space could correspond
+[3:57] to other features that the model might
+[3:58] want to represent.
+[4:01] In a transformer, these vectors don't
+[4:03] merely encode the meaning of a single
+[4:05] word, though.
+[4:06] As they flow through the network, they
+[4:08] imbibe a much richer meaning based on
+[4:11] all the context around them, and also
+[4:13] based on the model's knowledge.
+[4:15] Ultimately, each one needs to encode
+[4:17] something far, far beyond the meaning of
+[4:19] a single word, since it needs to be
+[4:21] sufficient to predict what will come
+[4:23] next.
+[4:24] We've already seen how attention blocks
+[4:26] let you incorporate context, but a
+[4:28] majority of the model parameters
+[4:30] actually live inside the MLP blocks. And
+[4:33] one thought for what they might be doing
+[4:35] is that they offer extra capacity to
+[4:37] store facts. Like I said, the lesson
+[4:39] here is going to center on the concrete
+[4:41] toy example of how exactly it could
+[4:43] store the fact that Michael Jordan plays
+[4:45] basketball.
+[4:47] Now, this toy example is going to
+[4:48] require that you and I make a couple of
+[4:49] assumptions about that high-dimensional
+[4:51] space. First, we'll suppose that one of
+[4:53] the directions represents the idea of a
+[4:55] first name Michael, and then another
+[4:58] nearly perpendicular direction
+[5:00] represents the idea of the last name
+[5:02] Jordan. And then, yet a third direction
+[5:04] will represent the idea of basketball.
+[5:07] So, specifically what I mean by this is
+[5:09] if you look in the network and you pluck
+[5:10] out one of the vectors being processed,
+[5:12] if it's dot product with this first name
+[5:14] Michael direction is one, that's what it
+[5:17] would mean for the vector to be encoding
+[5:19] the idea of a person with that first
+[5:21] name.
+[5:23] Otherwise, that dot product would be
+[5:25] zero or negative, meaning the vector
+[5:26] doesn't really align with that
+[5:28] direction.
+[5:29] And for simplicity, let's completely
+[5:31] ignore the very reasonable question of
+[5:32] what it might mean if that dot product
+[5:34] was bigger than one.
+[5:36] Similarly, its dot product with these
+[5:38] other directions would tell you whether
+[5:40] it represents the last name Jordan
+[5:42] or basketball.
+[5:44] So, let's say a vector is meant to
+[5:46] represent the full name, Michael Jordan.
+[5:49] Then its dot product with both of these
+[5:51] directions would have to be one.
+[5:53] Since the text Michael Jordan spans two
+[5:55] different tokens, this would also mean
+[5:57] we have to assume that an earlier
+[5:59] attention block has successfully passed
+[6:01] information to the second of these two
+[6:03] vectors so as to ensure that it can
+[6:05] encode both names.
+[6:07] With all of those as the assumptions,
+[6:09] let's now dive into the meat of the
+[6:11] lesson. What happens inside a
+[6:13] multi-layer perceptron?
+[6:17] You might think of this sequence of
+[6:18] vectors flowing into the block. And
+[6:20] remember, each vector was originally
+[6:22] associated with one of the tokens from
+[6:24] the input text. What's going to happen
+[6:26] is that each individual vector from that
+[6:28] sequence goes through a short series of
+[6:30] operations. We'll unpack them in just a
+[6:32] moment. And at the end, we'll get
+[6:34] another vector with the same dimension.
+[6:36] That other vector is going to get added
+[6:38] to the original one that flowed in, and
+[6:40] that sum is the result flowing out. This
+[6:43] sequence of operations is something you
+[6:45] apply to every vector in the sequence
+[6:47] associated with every token in the
+[6:49] input, and it all happens in parallel.
+[6:51] In particular, the vectors don't talk to
+[6:53] each other in this step. They're all
+[6:54] kind of doing their own thing. And for
+[6:56] you and me, that actually makes it a lot
+[6:58] simpler because it means if we
+[6:59] understand what happens to just one of
+[7:01] the vectors through this block, we
+[7:03] effectively understand what happens to
+[7:05] all of them.
+[7:07] When I say this block is going to encode
+[7:08] the fact that Michael Jordan plays
+[7:10] basketball, what I mean is that if a
+[7:12] vector flows in that encodes first name
+[7:14] Michael and last name Jordan, then this
+[7:17] sequence of computations will produce
+[7:18] something that includes that direction
+[7:20] basketball, which is what we'll add on
+[7:22] to the vector in that position.
+[7:25] The first step of this process looks
+[7:27] like multiplying that vector by a very
+[7:28] big matrix. No surprises there, this is
+[7:31] deep learning.
+[7:32] And this matrix, like all of the other
+[7:34] ones we've seen, is filled with model
+[7:36] parameters that are learned from data,
+[7:38] which you might think of as a bunch of
+[7:39] knobs and dials that get tweaked and
+[7:41] tuned to determine what the model
+[7:42] behavior is.
+[7:44] Now, one nice way to think about matrix
+[7:45] multiplication is to imagine each row of
+[7:48] that matrix as being its own vector and
+[7:50] taking a bunch of dot products between
+[7:52] those rows and the vector being
+[7:54] processed, which I'll label as E for
+[7:56] embedding. For example, suppose that
+[7:58] very first row happened to equal this
+[8:00] first name Michael direction that we're
+[8:02] presuming exists.
+[8:04] That would mean that the first component
+[8:06] in this output, this dot product right
+[8:08] here, would be one if that vector
+[8:11] encodes the first name Michael and zero
+[8:13] or negative otherwise.
+[8:15] Even more fun, take a moment to think
+[8:17] about what it would mean if that first
+[8:19] row was this first name Michael plus
+[8:21] last name Jordan direction. And for
+[8:23] simplicity, let me go ahead and write
+[8:25] that down as M plus J. Then taking a dot
+[8:28] product with this embedding E, things
+[8:30] distribute really nicely, so it looks
+[8:32] like M.E. plus J.E. And notice how that
+[8:35] means the ultimate value would be two if
+[8:38] the vector encodes the full name Michael
+[8:40] Jordan, and otherwise it would be one or
+[8:43] something smaller than one.
+[8:45] And that's just one row in this matrix.
+[8:47] You might think of all of the other rows
+[8:49] as in parallel asking some other kinds
+[8:51] of questions, probing at some other
+[8:53] sorts of features of the vector being
+[8:55] processed. Very often this step also
+[8:57] involves adding another vector to the
+[8:59] output, which is full of model
+[9:00] parameters learned from data. This other
+[9:02] vector is known as the bias. For our
+[9:05] example, I want you to imagine that the
+[9:06] value of this bias in that very first
+[9:09] component is -1, meaning our final
+[9:12] output looks like that relevant dot
+[9:13] product, but minus one.
+[9:16] You might very reasonably ask why I
+[9:18] would want you to assume that the model
+[9:19] has learned this, and in a moment you'll
+[9:21] see why it's very clean and nice if we
+[9:24] have a value here which is positive if
+[9:26] and only if our vector encodes the full
+[9:28] name Michael Jordan, and otherwise it's
+[9:31] zero or negative.
+[9:32] The total number of rows in this matrix,
+[9:35] which is something like the number of
+[9:36] questions being asked in the case of
+[9:38] GPT-3, whose numbers we've been
+[9:40] following, is just under 50,000. In
+[9:43] fact, it's exactly four times the number
+[9:44] of dimensions in this embedding space.
+[9:46] That's a design choice. You could make
+[9:48] it more, you could make it less, but
+[9:49] having a clean multiple tends to be
+[9:51] friendly for hardware. Since this matrix
+[9:53] full of weights maps us into a
+[9:55] higher-dimensional space, I'm going to
+[9:57] give it the shorthand W up. I'll
+[9:59] continue labeling the vector we're
+[10:00] processing as E, and let's label this
+[10:03] bias vector as B up and put that all
+[10:06] back down in the diagram.
+[10:09] At this point, the problem is that this
+[10:10] operation is purely linear, but language
+[10:13] is a very non-linear process. If the
+[10:16] entry that we're measuring is high for
+[10:18] Michael plus Jordan, it would also
+[10:20] necessarily be somewhat triggered by
+[10:22] Michael plus Phelps and also Alexis plus
+[10:25] Jordan, despite those being unrelated
+[10:27] conceptually. What you really want is a
+[10:29] simple yes or no for the full name.
+[10:32] So, the next step is to pass this large
+[10:34] intermediate vector through a very
+[10:36] simple non-linear function. A common
+[10:38] choice is one that takes all of the
+[10:40] negative values and maps them to zero
+[10:42] and leaves all of the positive values
+[10:44] unchanged.
+[10:46] And continuing with the deep learning
+[10:47] tradition of overly fancy names, this
+[10:50] very simple function is often called the
+[10:52] rectified linear unit or ReLU for short.
+[10:56] Here's what the graph looks like. So,
+[10:58] taking our imagined example where this
+[11:00] first entry of the intermediate vector
+[11:02] is one if and only if the full name is
+[11:04] Michael Jordan and zero or negative
+[11:07] otherwise, after you pass it through the
+[11:09] ReLU, you end up with a very clean value
+[11:12] where all of the zero and negative
+[11:13] values just get clipped to zero. So,
+[11:16] this output would be one for the full
+[11:17] name Michael Jordan and zero otherwise.
+[11:20] In other words, it very directly mimics
+[11:22] the behavior of an AND gate.
+[11:25] Often, models will use a slightly
+[11:27] modified function that's called the
+[11:28] GELU, which has have same basic shape,
+[11:30] but it's just a bit smoother. But for
+[11:32] our purposes, it's a little bit cleaner
+[11:34] if we only think about the ReLU.
+[11:36] Also, when you hear people refer to the
+[11:38] neurons of a transformer, they're
+[11:40] talking about these values right here.
+[11:42] Whenever you see that common neural
+[11:44] network picture with a layer of dots and
+[11:46] a bunch of lines connecting to the
+[11:47] previous layer, which we had earlier in
+[11:49] this series, that's typically meant to
+[11:51] convey this combination of a linear
+[11:54] step, a matrix multiplication, followed
+[11:56] by some simple term-wise non-linear
+[11:59] function like a ReLU.
+[12:02] You would say that this neuron is active
+[12:04] whenever this value is positive and that
+[12:06] it's inactive if that value is zero.
+[12:10] The next step looks very similar to the
+[12:11] first one. You multiply by a very large
+[12:14] matrix and you add on a certain bias
+[12:16] term. In this case, the number of
+[12:17] dimensions in the output is back down to
+[12:20] the size of that embedding space, so I'm
+[12:22] going to go ahead and call this the down
+[12:24] projection matrix. And this time,
+[12:26] instead of thinking of things row by
+[12:28] row, it's actually nicer to think of it
+[12:30] column by column. You see, another way
+[12:32] that you can hold matrix multiplication
+[12:34] in your head is to imagine taking each
+[12:36] column of the matrix and multiplying it
+[12:39] by the corresponding term in the vector
+[12:41] that it's processing and adding together
+[12:43] all of those rescaled columns.
+[12:46] The reason it's nicer to think about
+[12:48] this way is because here the columns
+[12:50] have the same dimension as the embedding
+[12:52] space, so we can think of them as
+[12:54] directions in that space. For instance,
+[12:56] we will imagine that the model has
+[12:58] learned to make that first column into
+[13:00] this basketball that we suppose exists.
+[13:04] What that would mean is that when the
+[13:05] relevant neuron in that first position
+[13:07] is active, we'll be adding this column
+[13:09] to the final result. But if that neuron
+[13:11] was inactive, if that number was zero,
+[13:14] then this would have no effect.
+[13:16] And it doesn't just have to be
+[13:17] basketball. The model could also bake
+[13:19] into this column many other features
+[13:21] that it wants to associate with
+[13:23] something that has the full name Michael
+[13:24] Jordan.
+[13:26] And at the same time, all of the other
+[13:29] columns in this matrix are telling you
+[13:31] what will be added to the final result
+[13:34] if the corresponding neuron is active.
+[13:37] And if you have a bias in this case,
+[13:39] it's something that you're just adding
+[13:40] every single time regardless of the
+[13:42] neuron values. You might wonder what's
+[13:44] that doing? As with all parameter filled
+[13:46] objects here, it's kind of hard to say
+[13:48] exactly. Maybe there's some bookkeeping
+[13:50] that the network needs to do, but you
+[13:52] can feel free to ignore it for now.
+[13:54] Making my notation a little more compact
+[13:56] again, I'll call this big matrix W down
+[13:59] and similarly call that bias vector B
+[14:01] down and put that back into our diagram.
+[14:04] Like I previewed earlier, what you do
+[14:06] with this final result is add it to the
+[14:08] vector that flowed into the block at
+[14:10] that position, and that gets you this
+[14:12] final result. So, for example, if the
+[14:15] vector flowing in encoded both first
+[14:17] name Michael and last name Jordan, then
+[14:20] because this sequence of operations will
+[14:22] trigger that and gate, it will add on
+[14:24] the basketball direction, so what pops
+[14:26] out will encode all of those together.
+[14:29] And remember, this is a process
+[14:31] happening to every one of those vectors
+[14:33] in parallel. In particular, taking the
+[14:35] GPT-3 numbers, it means that this block
+[14:38] doesn't just have 50,000 neurons in it,
+[14:40] it has 50,000 times the number of tokens
+[14:43] in the input.
+[14:48] So, that is the entire operation. Two
+[14:51] matrix products, each with a bias added,
+[14:53] and a simple clipping function in
+[14:54] between.
+[14:55] Any of you who watched the earlier
+[14:57] videos of the series will recognize the
+[14:59] structure as the most basic kind of
+[15:01] neural network that we studied there. In
+[15:03] that example, it was trained to
+[15:04] recognize handwritten digits. Over here,
+[15:07] in the context of a transformer for a
+[15:09] large language model, this is one piece
+[15:11] in a larger architecture, and any
+[15:14] attempt to interpret what exactly it's
+[15:16] doing is heavily intertwined with the
+[15:18] idea of encoding information into
+[15:20] vectors of a high-dimensional embedding
+[15:22] space.
+[15:24] That is the core lesson, but I do want
+[15:26] to step back and reflect on two
+[15:27] different things. The first of which is
+[15:29] a kind of bookkeeping, and the second of
+[15:31] which involves a very thought-provoking
+[15:33] fact about higher dimensions that I
+[15:35] actually didn't know until I dug into
+[15:37] transformers.
+[15:41] In the last two chapters, you and I
+[15:42] started counting up the total number of
+[15:44] parameters in GPT-3 and seeing exactly
+[15:47] where they live. So, let's quickly
+[15:49] finish up the game here. I already
+[15:51] mentioned how this up projection matrix
+[15:53] has just under 50,000 rows, and that
+[15:56] each row matches the size of the
+[15:58] embedding space, which for GPT-3 is
+[16:00] 12,288.
+[16:03] Multiplying those together, it gives us
+[16:05] 604 million parameters just for that
+[16:07] matrix.
+[16:09] And the down projection has the same
+[16:11] number of parameters just with a
+[16:12] transposed shape. So, together, they
+[16:15] give about 1.2 billion parameters.
+[16:18] The bias vector also accounts for a
+[16:19] couple more parameters, but it's a
+[16:21] trivial proportion of the total, so I'm
+[16:23] not even going to show it.
+[16:24] In GPT-3, this sequence of embedding
+[16:26] vectors flows through not one, but 96
+[16:29] distinct MLPs. So, the total number of
+[16:32] parameters devoted to all of these
+[16:34] blocks adds up to about 116 billion.
+[16:38] This is around 2/3 of the total
+[16:40] parameters in the network, and when you
+[16:42] add it to everything that we had before
+[16:44] for the attention blocks, the embedding,
+[16:45] and the unembedding, you do indeed get
+[16:48] that grand total of 175 billion as
+[16:50] advertised.
+[16:53] It's probably worth mentioning there's
+[16:54] another set of parameters associated
+[16:56] with those normalization steps that this
+[16:57] explanation has skipped over, but like
+[17:00] the bias vector, they account for a very
+[17:02] trivial proportion of the total.
+[17:06] As to that second point of reflection,
+[17:07] you might be wondering if this central
+[17:09] toy example we've been spending so much
+[17:11] time on reflects how facts are actually
+[17:13] stored in real large language models. It
+[17:16] is true that the rows of that first
+[17:18] matrix can be thought of as directions
+[17:20] in this embedding space, and that means
+[17:22] the activation of each neuron tells you
+[17:24] how much a given vector aligns with some
+[17:26] specific direction. It's also true that
+[17:28] the columns of that second matrix tell
+[17:31] you what will be added to the result if
+[17:33] that neuron is active. Both of those are
+[17:35] just mathematical facts.
+[17:37] However, the evidence does suggest that
+[17:40] individual neurons very rarely represent
+[17:42] a single clean feature like Michael
+[17:44] Jordan. And there may actually be a very
+[17:47] good reason this is the case, related to
+[17:49] an idea floating around interpretability
+[17:51] researchers these days known as
+[17:53] superposition. This is a hypothesis that
+[17:55] might help to explain both why the
+[17:57] models are especially hard to interpret,
+[17:59] and also why they scale surprisingly
+[18:01] well.
+[18:03] The basic idea is that if you have an
+[18:05] n-dimensional space and you want to
+[18:07] represent a bunch of different features
+[18:09] using directions that are all
+[18:11] perpendicular to one another in that
+[18:13] space, you know, that way if you add a
+[18:15] component in one direction, it doesn't
+[18:16] influence any of the other directions,
+[18:19] then the maximum number of vectors you
+[18:20] can fit is only n, the number of
+[18:23] dimensions. To a mathematician,
+[18:25] actually, this is the definition of
+[18:27] dimension. But, where it gets
+[18:29] interesting is if you relax that
+[18:30] constraint a little bit and you tolerate
+[18:32] some noise. Say you allow those features
+[18:35] to be represented by vectors that aren't
+[18:37] exactly perpendicular, they're just
+[18:39] nearly perpendicular, maybe between 89
+[18:42] and 91 degrees apart.
+[18:44] If we were in two or three dimensions,
+[18:47] this makes no difference. That gives you
+[18:48] hardly any extra wiggle room to fit more
+[18:50] vectors in, which makes it all the more
+[18:52] counterintuitive that for higher
+[18:54] dimensions, the answer changes
+[18:56] dramatically.
+[18:57] I can give you a really quick and dirty
+[18:59] illustration of this using some scrappy
+[19:00] Python that's going to create a list of
+[19:03] 100-dimensional vectors, each one
+[19:05] initialized randomly, and this list is
+[19:07] going to contain 10,000 distinct
+[19:10] vectors. So, 100 times as many vectors
+[19:13] as there are dimensions.
+[19:15] This plot right here shows the
+[19:16] distribution of angles between pairs of
+[19:19] these vectors.
+[19:20] So, because they started at random,
+[19:22] those angles could be anything from 0 to
+[19:24] 180°, but you'll notice that already,
+[19:27] even just for random vectors, there's
+[19:29] this heavy bias for things to be closer
+[19:30] to 90°. Then what I'm going to do is run
+[19:33] a certain optimization process that
+[19:35] iteratively nudges all of these vectors
+[19:38] so that they try to become more
+[19:40] perpendicular to one another. After
+[19:42] repeating this many different times,
+[19:44] here's what the distribution of angles
+[19:45] looks like.
+[19:47] We have to actually zoom in on it here
+[19:49] because all of the possible angles
+[19:51] between pairs of vectors sit inside this
+[19:53] narrow range between 89 and 91°.
+[19:58] In general, a consequence of something
+[19:59] known as the Johnson-Lindenstrauss lemma
+[20:02] is that the number of vectors you can
+[20:03] cram into a space that are nearly
+[20:05] perpendicular like this grows
+[20:08] exponentially with the number of
+[20:10] dimensions.
+[20:11] This is very significant for large
+[20:13] language models, which might benefit
+[20:15] from associating independent ideas with
+[20:18] nearly perpendicular directions. It
+[20:20] means that it's possible for it to store
+[20:22] many, many more ideas than there are
+[20:24] dimensions in the space that it's
+[20:25] allotted.
+[20:27] This might partially explain why model
+[20:29] performance seems to scale so well with
+[20:31] size.
+[20:32] A space that has 10 times as many
+[20:34] dimensions can store way, way more than
+[20:37] 10 times as many independent ideas.
+[20:40] And this is relevant not just to that
+[20:42] embedding space where the vectors
+[20:43] flowing through the model live, but also
+[20:45] to that vector full of neurons in the
+[20:47] middle of that multi-layer perceptron
+[20:49] that we just studied. That is to say, at
+[20:51] the sizes of GPT-3, it might not just be
+[20:54] probing at 50,000 features, but if it
+[20:57] instead leveraged this enormous added
+[20:59] capacity by using nearly perpendicular
+[21:01] directions of the space, it could be
+[21:03] probing at many, many more features of
+[21:05] the vector being processed. But, if it
+[21:08] was doing that, what it means is that
+[21:10] individual features aren't going to be
+[21:12] visible as a single neuron lighting up.
+[21:14] It would have to look like some specific
+[21:16] combination of neurons instead, a
+[21:18] superposition.
+[21:20] For any of you curious to learn more, a
+[21:22] key relevant search term here is sparse
+[21:24] autoencoder, which is a tool that some
+[21:26] of the interpretability people use to
+[21:28] try to extract what the true features
+[21:30] are, even if they're very superimposed
+[21:31] on all these neurons.
+[21:33] I'll link to a couple really great
+[21:35] Anthropic posts all about this.
+[21:37] At this point, we haven't touched every
+[21:39] detail of a transformer, but you and I
+[21:41] have hit the most important points. The
+[21:43] main thing that I want to cover in a
+[21:45] next chapter is the training process.
+[21:48] On the one hand, the short answer for
+[21:49] how training works is that it's all
+[21:51] backpropagation, and we covered
+[21:53] backpropagation in a separate context
+[21:55] with earlier chapters in the series.
+[21:57] But, there is more to discuss, like the
+[21:59] specific cost function used for language
+[22:01] models, the idea of fine-tuning using
+[22:04] reinforcement learning with human
+[22:05] feedback, and the notion of scaling
+[22:07] laws.
+[22:08] Quick note for the active followers
+[22:10] among you, there are a number of
+[22:11] non-machine learning-related videos that
+[22:13] I'm excited to sink my teeth into before
+[22:15] I make that next chapter. So, it might
+[22:17] be a while, but I do promise it'll come
+[22:19] in due time.

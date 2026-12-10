@@ -1,0 +1,2112 @@
+WEBVTT
+Kind: captions
+Language: en
+
+00:00:04.300 --> 00:00:05.990 align:start position:0%
+ 
+The<00:00:04.500><c> hard</c><00:00:04.700><c> assumption</c><00:00:05.100><c> here</c><00:00:05.400><c> is</c><00:00:05.600><c> that</c><00:00:05.800><c> you've</c>
+
+00:00:05.990 --> 00:00:06.000 align:start position:0%
+The hard assumption here is that you've
+ 
+
+00:00:06.000 --> 00:00:07.990 align:start position:0%
+The hard assumption here is that you've
+watched<00:00:06.400><c> part</c><00:00:06.600><c> three,</c><00:00:07.100><c> giving</c><00:00:07.300><c> an</c><00:00:07.400><c> intuitive</c>
+
+00:00:07.990 --> 00:00:08.000 align:start position:0%
+watched part three, giving an intuitive
+ 
+
+00:00:08.000 --> 00:00:09.390 align:start position:0%
+watched part three, giving an intuitive
+walkthrough<00:00:08.400><c> of</c><00:00:08.500><c> the</c><00:00:08.600><c> back</c><00:00:08.800><c> propagation</c>
+
+00:00:09.390 --> 00:00:09.400 align:start position:0%
+walkthrough of the back propagation
+ 
+
+00:00:09.400 --> 00:00:10.990 align:start position:0%
+walkthrough of the back propagation
+algorithm.
+
+00:00:10.990 --> 00:00:11.000 align:start position:0%
+algorithm.
+ 
+
+00:00:11.000 --> 00:00:12.590 align:start position:0%
+algorithm.
+Here,<00:00:11.400><c> we</c><00:00:11.500><c> get</c><00:00:11.600><c> a</c><00:00:11.700><c> little</c><00:00:11.900><c> bit</c><00:00:12.000><c> more</c><00:00:12.200><c> formal</c>
+
+00:00:12.590 --> 00:00:12.600 align:start position:0%
+Here, we get a little bit more formal
+ 
+
+00:00:12.600 --> 00:00:14.790 align:start position:0%
+Here, we get a little bit more formal
+and<00:00:12.800><c> dive</c><00:00:13.000><c> into</c><00:00:13.300><c> the</c><00:00:13.400><c> relevant</c><00:00:13.700><c> calculus.</c>
+
+00:00:14.790 --> 00:00:14.800 align:start position:0%
+and dive into the relevant calculus.
+ 
+
+00:00:14.800 --> 00:00:16.190 align:start position:0%
+and dive into the relevant calculus.
+It's<00:00:14.900><c> normal</c><00:00:15.200><c> for</c><00:00:15.300><c> this</c><00:00:15.500><c> to</c><00:00:15.600><c> be</c><00:00:15.800><c> at</c><00:00:15.900><c> least</c><00:00:16.100><c> a</c>
+
+00:00:16.190 --> 00:00:16.200 align:start position:0%
+It's normal for this to be at least a
+ 
+
+00:00:16.200 --> 00:00:17.790 align:start position:0%
+It's normal for this to be at least a
+little<00:00:16.400><c> confusing,</c><00:00:17.000><c> so</c><00:00:17.200><c> the</c><00:00:17.300><c> mantra</c><00:00:17.600><c> to</c>
+
+00:00:17.790 --> 00:00:17.800 align:start position:0%
+little confusing, so the mantra to
+ 
+
+00:00:17.800 --> 00:00:19.490 align:start position:0%
+little confusing, so the mantra to
+regularly<00:00:18.300><c> pause</c><00:00:18.600><c> and</c><00:00:18.700><c> ponder</c><00:00:19.200><c> certainly</c>
+
+00:00:19.490 --> 00:00:19.500 align:start position:0%
+regularly pause and ponder certainly
+ 
+
+00:00:19.500 --> 00:00:21.890 align:start position:0%
+regularly pause and ponder certainly
+applies<00:00:19.900><c> as</c><00:00:20.000><c> much</c><00:00:20.200><c> here</c><00:00:20.500><c> as</c><00:00:20.600><c> anywhere</c><00:00:21.000><c> else.</c>
+
+00:00:21.890 --> 00:00:21.900 align:start position:0%
+applies as much here as anywhere else.
+ 
+
+00:00:21.900 --> 00:00:23.990 align:start position:0%
+applies as much here as anywhere else.
+Our<00:00:22.000><c> main</c><00:00:22.200><c> goal</c><00:00:22.700><c> is</c><00:00:22.800><c> to</c><00:00:22.900><c> show</c><00:00:23.300><c> how</c><00:00:23.600><c> people</c><00:00:23.900><c> in</c>
+
+00:00:23.990 --> 00:00:24.000 align:start position:0%
+Our main goal is to show how people in
+ 
+
+00:00:24.000 --> 00:00:25.990 align:start position:0%
+Our main goal is to show how people in
+machine<00:00:24.400><c> learning</c><00:00:25.100><c> commonly</c><00:00:25.500><c> think</c><00:00:25.700><c> about</c>
+
+00:00:25.990 --> 00:00:26.000 align:start position:0%
+machine learning commonly think about
+ 
+
+00:00:26.000 --> 00:00:27.890 align:start position:0%
+machine learning commonly think about
+the<00:00:26.100><c> chain</c><00:00:26.400><c> rule</c><00:00:26.600><c> from</c><00:00:26.800><c> calculus</c><00:00:27.600><c> in</c><00:00:27.800><c> the</c>
+
+00:00:27.890 --> 00:00:27.900 align:start position:0%
+the chain rule from calculus in the
+ 
+
+00:00:27.900 --> 00:00:30.090 align:start position:0%
+the chain rule from calculus in the
+context<00:00:28.400><c> of</c><00:00:28.500><c> networks,</c><00:00:29.400><c> which</c><00:00:29.600><c> has</c><00:00:29.800><c> kind</c><00:00:30.000><c> of</c><00:00:30.000><c> a</c>
+
+00:00:30.090 --> 00:00:30.100 align:start position:0%
+context of networks, which has kind of a
+ 
+
+00:00:30.100 --> 00:00:31.290 align:start position:0%
+context of networks, which has kind of a
+different<00:00:30.400><c> feel</c><00:00:30.700><c> from</c><00:00:30.900><c> how</c><00:00:31.000><c> most</c>
+
+00:00:31.290 --> 00:00:31.300 align:start position:0%
+different feel from how most
+ 
+
+00:00:31.300 --> 00:00:33.090 align:start position:0%
+different feel from how most
+introductory<00:00:31.900><c> calculus</c><00:00:32.300><c> courses</c><00:00:32.800><c> approach</c>
+
+00:00:33.090 --> 00:00:33.100 align:start position:0%
+introductory calculus courses approach
+ 
+
+00:00:33.100 --> 00:00:34.490 align:start position:0%
+introductory calculus courses approach
+the<00:00:33.200><c> subject.</c>
+
+00:00:34.490 --> 00:00:34.500 align:start position:0%
+the subject.
+ 
+
+00:00:34.500 --> 00:00:35.890 align:start position:0%
+the subject.
+For those<00:00:34.700><c> of</c><00:00:34.800><c> you</c><00:00:35.100><c> uncomfortable</c><00:00:35.700><c> with</c><00:00:35.800><c> the</c>
+
+00:00:35.890 --> 00:00:35.900 align:start position:0%
+For those of you uncomfortable with the
+ 
+
+00:00:35.900 --> 00:00:37.690 align:start position:0%
+For those of you uncomfortable with the
+relevant<00:00:36.200><c> calculus,</c><00:00:36.800><c> I</c><00:00:37.000><c> do</c><00:00:37.300><c> have</c><00:00:37.500><c> a</c><00:00:37.500><c> whole</c>
+
+00:00:37.690 --> 00:00:37.700 align:start position:0%
+relevant calculus, I do have a whole
+ 
+
+00:00:37.700 --> 00:00:40.290 align:start position:0%
+relevant calculus, I do have a whole
+series<00:00:38.100><c> on</c><00:00:38.200><c> the</c><00:00:38.300><c> topic.</c>
+
+00:00:40.290 --> 00:00:40.300 align:start position:0%
+series on the topic.
+ 
+
+00:00:40.300 --> 00:00:41.990 align:start position:0%
+series on the topic.
+Let's<00:00:40.500><c> just</c><00:00:40.600><c> start</c><00:00:40.800><c> off</c><00:00:41.000><c> with</c><00:00:41.300><c> an</c><00:00:41.400><c> extremely</c>
+
+00:00:41.990 --> 00:00:42.000 align:start position:0%
+Let's just start off with an extremely
+ 
+
+00:00:42.000 --> 00:00:44.290 align:start position:0%
+Let's just start off with an extremely
+simple<00:00:42.400><c> network,</c><00:00:43.100><c> one</c><00:00:43.300><c> where</c><00:00:43.500><c> each</c><00:00:43.700><c> layer</c><00:00:44.100><c> has</c>
+
+00:00:44.290 --> 00:00:44.300 align:start position:0%
+simple network, one where each layer has
+ 
+
+00:00:44.300 --> 00:00:46.290 align:start position:0%
+simple network, one where each layer has
+a<00:00:44.400><c> single</c><00:00:44.800><c> neuron</c><00:00:45.200><c> in</c><00:00:45.400><c> it.</c>
+
+00:00:46.290 --> 00:00:46.300 align:start position:0%
+a single neuron in it.
+ 
+
+00:00:46.300 --> 00:00:48.390 align:start position:0%
+a single neuron in it.
+So<00:00:46.600><c> this</c><00:00:46.800><c> particular</c><00:00:47.300><c> network</c><00:00:47.700><c> is</c><00:00:47.900><c> determined</c>
+
+00:00:48.390 --> 00:00:48.400 align:start position:0%
+So this particular network is determined
+ 
+
+00:00:48.400 --> 00:00:50.690 align:start position:0%
+So this particular network is determined
+by<00:00:48.700><c> three</c><00:00:48.900><c> weights</c><00:00:49.300><c> and</c><00:00:49.500><c> three</c><00:00:49.700><c> biases,</c><00:00:50.600><c> and</c>
+
+00:00:50.690 --> 00:00:50.700 align:start position:0%
+by three weights and three biases, and
+ 
+
+00:00:50.700 --> 00:00:52.890 align:start position:0%
+by three weights and three biases, and
+our<00:00:50.800><c> goal</c><00:00:51.200><c> is</c><00:00:51.300><c> to</c><00:00:51.400><c> understand</c><00:00:51.900><c> how</c><00:00:52.100><c> sensitive</c>
+
+00:00:52.890 --> 00:00:52.900 align:start position:0%
+our goal is to understand how sensitive
+ 
+
+00:00:52.900 --> 00:00:55.490 align:start position:0%
+our goal is to understand how sensitive
+the<00:00:53.000><c> cost</c><00:00:53.300><c> function</c><00:00:53.700><c> is</c><00:00:53.900><c> to</c><00:00:54.100><c> these</c><00:00:54.300><c> variables.</c>
+
+00:00:55.490 --> 00:00:55.500 align:start position:0%
+the cost function is to these variables.
+ 
+
+00:00:55.500 --> 00:00:57.090 align:start position:0%
+the cost function is to these variables.
+That<00:00:55.600><c> way</c><00:00:55.800><c> we</c><00:00:55.900><c> know</c><00:00:56.200><c> which</c><00:00:56.500><c> adjustments</c><00:00:57.000><c> to</c>
+
+00:00:57.090 --> 00:00:57.100 align:start position:0%
+That way we know which adjustments to
+ 
+
+00:00:57.100 --> 00:00:58.690 align:start position:0%
+That way we know which adjustments to
+those<00:00:57.300><c> terms</c><00:00:57.800><c> is</c><00:00:57.900><c> going</c><00:00:58.000><c> to</c><00:00:58.100><c> cause</c><00:00:58.400><c> the</c><00:00:58.500><c> most</c>
+
+00:00:58.690 --> 00:00:58.700 align:start position:0%
+those terms is going to cause the most
+ 
+
+00:00:58.700 --> 00:01:01.890 align:start position:0%
+those terms is going to cause the most
+efficient<00:00:59.300><c> decrease</c><00:00:59.800><c> to</c><00:01:00.000><c> the</c><00:01:00.000><c> cost</c><00:01:00.300><c> function.</c>
+
+00:01:01.890 --> 00:01:01.900 align:start position:0%
+efficient decrease to the cost function.
+ 
+
+00:01:01.900 --> 00:01:02.990 align:start position:0%
+efficient decrease to the cost function.
+And<00:01:02.000><c> we're</c><00:01:02.100><c> just</c><00:01:02.300><c> going</c><00:01:02.400><c> to</c><00:01:02.500><c> focus</c><00:01:02.800><c> on</c><00:01:02.900><c> the</c>
+
+00:01:02.990 --> 00:01:03.000 align:start position:0%
+And we're just going to focus on the
+ 
+
+00:01:03.000 --> 00:01:05.790 align:start position:0%
+And we're just going to focus on the
+connection<00:01:03.400><c> between</c><00:01:03.700><c> the</c><00:01:03.900><c> last</c><00:01:04.199><c> two</c><00:01:04.400><c> neurons.</c>
+
+00:01:05.790 --> 00:01:05.800 align:start position:0%
+connection between the last two neurons.
+ 
+
+00:01:05.800 --> 00:01:07.590 align:start position:0%
+connection between the last two neurons.
+Let's<00:01:06.000><c> label</c><00:01:06.300><c> the</c><00:01:06.500><c> activation</c><00:01:07.000><c> of</c><00:01:07.100><c> that</c><00:01:07.300><c> last</c>
+
+00:01:07.590 --> 00:01:07.600 align:start position:0%
+Let's label the activation of that last
+ 
+
+00:01:07.600 --> 00:01:10.190 align:start position:0%
+Let's label the activation of that last
+neuron<00:01:08.100><c> with</c><00:01:08.300><c> a</c><00:01:08.400><c> superscript</c><00:01:09.200><c> L,</c><00:01:09.800><c> indicating</c>
+
+00:01:10.190 --> 00:01:10.200 align:start position:0%
+neuron with a superscript L, indicating
+ 
+
+00:01:10.200 --> 00:01:12.490 align:start position:0%
+neuron with a superscript L, indicating
+which<00:01:10.400><c> layer</c><00:01:10.700><c> it's</c><00:01:10.900><c> in.</c><00:01:11.600><c> So</c><00:01:11.800><c> the</c><00:01:12.000><c> activation</c>
+
+00:01:12.490 --> 00:01:12.500 align:start position:0%
+which layer it's in. So the activation
+ 
+
+00:01:12.500 --> 00:01:16.390 align:start position:0%
+which layer it's in. So the activation
+of<00:01:12.600><c> the</c><00:01:12.700><c> previous</c><00:01:13.100><c> neuron</c><00:01:13.600><c> is</c><00:01:14.200><c> a</c><00:01:14.600><c> L</c><00:01:14.800><c> -</c><00:01:15.200><c> 1.</c>
+
+00:01:16.390 --> 00:01:16.400 align:start position:0%
+of the previous neuron is a L - 1.
+ 
+
+00:01:16.400 --> 00:01:18.090 align:start position:0%
+of the previous neuron is a L - 1.
+These<00:01:16.600><c> are</c><00:01:16.600><c> not</c><00:01:16.900><c> exponents,</c><00:01:17.600><c> they're</c><00:01:17.700><c> just</c><00:01:18.000><c> a</c>
+
+00:01:18.090 --> 00:01:18.100 align:start position:0%
+These are not exponents, they're just a
+ 
+
+00:01:18.100 --> 00:01:19.990 align:start position:0%
+These are not exponents, they're just a
+way<00:01:18.300><c> of</c><00:01:18.400><c> indexing</c><00:01:18.900><c> what</c><00:01:19.100><c> we're</c><00:01:19.200><c> talking</c><00:01:19.500><c> about</c>
+
+00:01:19.990 --> 00:01:20.000 align:start position:0%
+way of indexing what we're talking about
+ 
+
+00:01:20.000 --> 00:01:21.390 align:start position:0%
+way of indexing what we're talking about
+since<00:01:20.200><c> I</c><00:01:20.200><c> want</c><00:01:20.400><c> to</c><00:01:20.400><c> save</c><00:01:20.600><c> subscripts</c><00:01:21.200><c> for</c>
+
+00:01:21.390 --> 00:01:21.400 align:start position:0%
+since I want to save subscripts for
+ 
+
+00:01:21.400 --> 00:01:23.690 align:start position:0%
+since I want to save subscripts for
+different<00:01:21.700><c> indices</c><00:01:22.200><c> later</c><00:01:22.500><c> on.</c>
+
+00:01:23.690 --> 00:01:23.700 align:start position:0%
+different indices later on.
+ 
+
+00:01:23.700 --> 00:01:25.290 align:start position:0%
+different indices later on.
+Now<00:01:23.800><c> let's</c><00:01:23.900><c> say</c><00:01:24.000><c> that</c><00:01:24.200><c> the</c><00:01:24.300><c> value</c><00:01:24.900><c> we</c><00:01:25.000><c> want</c>
+
+00:01:25.290 --> 00:01:25.300 align:start position:0%
+Now let's say that the value we want
+ 
+
+00:01:25.300 --> 00:01:27.690 align:start position:0%
+Now let's say that the value we want
+this<00:01:25.500><c> last</c><00:01:25.900><c> activation</c><00:01:26.400><c> to</c><00:01:26.600><c> be</c><00:01:27.200><c> for</c><00:01:27.400><c> a</c><00:01:27.400><c> given</c>
+
+00:01:27.690 --> 00:01:27.700 align:start position:0%
+this last activation to be for a given
+ 
+
+00:01:27.700 --> 00:01:30.090 align:start position:0%
+this last activation to be for a given
+training<00:01:28.000><c> example</c><00:01:28.800><c> is</c><00:01:29.000><c> Y.</c>
+
+00:01:30.090 --> 00:01:30.100 align:start position:0%
+training example is Y.
+ 
+
+00:01:30.100 --> 00:01:32.890 align:start position:0%
+training example is Y.
+For<00:01:30.200><c> example,</c><00:01:30.600><c> Y</c><00:01:30.800><c> might</c><00:01:30.900><c> be</c><00:01:31.100><c> 0</c><00:01:31.600><c> or</c><00:01:31.700><c> 1.</c>
+
+00:01:32.890 --> 00:01:32.900 align:start position:0%
+For example, Y might be 0 or 1.
+ 
+
+00:01:32.900 --> 00:01:34.890 align:start position:0%
+For example, Y might be 0 or 1.
+So<00:01:33.000><c> the</c><00:01:33.100><c> cost</c><00:01:33.600><c> of</c><00:01:33.700><c> this</c><00:01:33.900><c> simple</c><00:01:34.300><c> network</c><00:01:34.700><c> for</c><00:01:34.800><c> a</c>
+
+00:01:34.890 --> 00:01:34.900 align:start position:0%
+So the cost of this simple network for a
+ 
+
+00:01:34.900 --> 00:01:38.890 align:start position:0%
+So the cost of this simple network for a
+single<00:01:35.300><c> training</c><00:01:35.600><c> example</c><00:01:36.600><c> is</c><00:01:36.900><c> a</c><00:01:37.200><c> L</c><00:01:37.800><c> -</c><00:01:38.200><c> Y</c>
+
+00:01:38.890 --> 00:01:38.900 align:start position:0%
+single training example is a L - Y
+ 
+
+00:01:38.900 --> 00:01:40.190 align:start position:0%
+single training example is a L - Y
+squared.
+
+00:01:40.190 --> 00:01:40.200 align:start position:0%
+squared.
+ 
+
+00:01:40.200 --> 00:01:41.990 align:start position:0%
+squared.
+We'll<00:01:40.300><c> denote</c><00:01:40.600><c> the</c><00:01:40.800><c> cost</c><00:01:41.200><c> of</c><00:01:41.400><c> that</c><00:01:41.700><c> one</c>
+
+00:01:41.990 --> 00:01:42.000 align:start position:0%
+We'll denote the cost of that one
+ 
+
+00:01:42.000 --> 00:01:45.990 align:start position:0%
+We'll denote the cost of that one
+training<00:01:42.400><c> example</c><00:01:43.100><c> as</c><00:01:43.600><c> C</c><00:01:43.900><c> 0.</c>
+
+00:01:45.990 --> 00:01:46.000 align:start position:0%
+training example as C 0.
+ 
+
+00:01:46.000 --> 00:01:48.290 align:start position:0%
+training example as C 0.
+As<00:01:46.100><c> a</c><00:01:46.200><c> reminder,</c><00:01:46.800><c> this</c><00:01:47.000><c> last</c><00:01:47.300><c> activation</c><00:01:48.200><c> is</c>
+
+00:01:48.290 --> 00:01:48.300 align:start position:0%
+As a reminder, this last activation is
+ 
+
+00:01:48.300 --> 00:01:50.190 align:start position:0%
+As a reminder, this last activation is
+determined<00:01:48.700><c> by</c><00:01:49.100><c> a</c><00:01:49.200><c> weight,</c><00:01:49.800><c> which</c><00:01:50.000><c> I'm</c><00:01:50.000><c> going</c>
+
+00:01:50.190 --> 00:01:50.200 align:start position:0%
+determined by a weight, which I'm going
+ 
+
+00:01:50.200 --> 00:01:53.190 align:start position:0%
+determined by a weight, which I'm going
+to<00:01:50.300><c> call</c><00:01:50.700><c> W</c><00:01:51.000><c> L</c><00:01:51.900><c> times</c><00:01:52.200><c> the</c><00:01:52.300><c> previous</c><00:01:52.800><c> neuron's</c>
+
+00:01:53.190 --> 00:01:53.200 align:start position:0%
+to call W L times the previous neuron's
+ 
+
+00:01:53.200 --> 00:01:55.790 align:start position:0%
+to call W L times the previous neuron's
+activation<00:01:54.400><c> plus</c><00:01:54.700><c> some</c><00:01:54.900><c> bias,</c><00:01:55.600><c> which</c><00:01:55.800><c> I'll</c>
+
+00:01:55.790 --> 00:01:55.800 align:start position:0%
+activation plus some bias, which I'll
+ 
+
+00:01:55.800 --> 00:01:57.490 align:start position:0%
+activation plus some bias, which I'll
+call<00:01:56.100><c> B</c><00:01:56.500><c> L.</c>
+
+00:01:57.490 --> 00:01:57.500 align:start position:0%
+call B L.
+ 
+
+00:01:57.500 --> 00:01:58.590 align:start position:0%
+call B L.
+And<00:01:57.600><c> then</c><00:01:57.700><c> you</c><00:01:57.800><c> pump</c><00:01:58.000><c> that</c><00:01:58.200><c> through</c><00:01:58.400><c> some</c>
+
+00:01:58.590 --> 00:01:58.600 align:start position:0%
+And then you pump that through some
+ 
+
+00:01:58.600 --> 00:02:00.182 align:start position:0%
+And then you pump that through some
+special<00:01:58.900><c> non-linear</c><00:01:59.400><c> function</c><00:01:59.800><c> like</c><00:02:00.092><c> the</c>
+
+00:02:00.182 --> 00:02:00.192 align:start position:0%
+special non-linear function like the
+ 
+
+00:02:00.192 --> 00:02:02.282 align:start position:0%
+special non-linear function like the
+sigmoid<00:02:00.692><c> or</c><00:02:00.892><c> a</c><00:02:00.892><c> ReLU.</c><00:02:01.792><c> It's</c><00:02:01.892><c> actually</c><00:02:02.192><c> going</c>
+
+00:02:02.282 --> 00:02:02.292 align:start position:0%
+sigmoid or a ReLU. It's actually going
+ 
+
+00:02:02.292 --> 00:02:03.882 align:start position:0%
+sigmoid or a ReLU. It's actually going
+to make<00:02:02.492><c> things</c><00:02:02.692><c> easier</c><00:02:03.092><c> for</c><00:02:03.292><c> us</c><00:02:03.392><c> if</c><00:02:03.592><c> we</c><00:02:03.692><c> give</c>
+
+00:02:03.882 --> 00:02:03.892 align:start position:0%
+to make things easier for us if we give
+ 
+
+00:02:03.892 --> 00:02:05.982 align:start position:0%
+to make things easier for us if we give
+a special<00:02:04.392><c> name</c><00:02:04.692><c> to</c><00:02:04.892><c> this</c><00:02:05.092><c> weighted</c><00:02:05.392><c> sum,</c>
+
+00:02:05.982 --> 00:02:05.992 align:start position:0%
+a special name to this weighted sum,
+ 
+
+00:02:05.992 --> 00:02:08.182 align:start position:0%
+a special name to this weighted sum,
+like<00:02:06.192><c> Z,</c><00:02:06.892><c> with</c><00:02:07.092><c> the</c><00:02:07.092><c> same</c><00:02:07.392><c> superscript</c><00:02:07.992><c> as</c><00:02:08.092><c> the</c>
+
+00:02:08.182 --> 00:02:08.192 align:start position:0%
+like Z, with the same superscript as the
+ 
+
+00:02:08.192 --> 00:02:10.282 align:start position:0%
+like Z, with the same superscript as the
+relevant<00:02:08.492><c> activations.</c>
+
+00:02:10.282 --> 00:02:10.292 align:start position:0%
+relevant activations.
+ 
+
+00:02:10.292 --> 00:02:11.882 align:start position:0%
+relevant activations.
+So<00:02:10.392><c> this</c><00:02:10.592><c> is</c><00:02:10.692><c> a</c><00:02:10.692><c> lot</c><00:02:10.892><c> of</c><00:02:10.992><c> terms,</c><00:02:11.392><c> and</c><00:02:11.592><c> a</c><00:02:11.692><c> way</c>
+
+00:02:11.882 --> 00:02:11.892 align:start position:0%
+So this is a lot of terms, and a way
+ 
+
+00:02:11.892 --> 00:02:14.082 align:start position:0%
+So this is a lot of terms, and a way
+that<00:02:12.092><c> you</c><00:02:12.192><c> might</c><00:02:12.392><c> conceptualize</c><00:02:13.292><c> it</c><00:02:13.692><c> is</c><00:02:13.892><c> that</c>
+
+00:02:14.082 --> 00:02:14.092 align:start position:0%
+that you might conceptualize it is that
+ 
+
+00:02:14.092 --> 00:02:15.982 align:start position:0%
+that you might conceptualize it is that
+the<00:02:14.292><c> weight,</c><00:02:14.792><c> the</c><00:02:14.892><c> previous</c><00:02:15.392><c> action,</c><00:02:15.792><c> and</c><00:02:15.892><c> the</c>
+
+00:02:15.982 --> 00:02:15.992 align:start position:0%
+the weight, the previous action, and the
+ 
+
+00:02:15.992 --> 00:02:19.282 align:start position:0%
+the weight, the previous action, and the
+bias<00:02:16.892><c> all</c><00:02:17.092><c> together</c><00:02:17.492><c> are</c><00:02:17.592><c> used</c><00:02:17.892><c> to</c><00:02:17.992><c> compute</c><00:02:18.492><c> Z,</c>
+
+00:02:19.282 --> 00:02:19.292 align:start position:0%
+bias all together are used to compute Z,
+ 
+
+00:02:19.292 --> 00:02:21.882 align:start position:0%
+bias all together are used to compute Z,
+which<00:02:19.492><c> in</c><00:02:19.592><c> turn</c><00:02:19.992><c> lets</c><00:02:20.192><c> us</c><00:02:20.292><c> compute</c><00:02:20.792><c> A,</c><00:02:21.692><c> which</c>
+
+00:02:21.882 --> 00:02:21.892 align:start position:0%
+which in turn lets us compute A, which
+ 
+
+00:02:21.892 --> 00:02:24.282 align:start position:0%
+which in turn lets us compute A, which
+finally,<00:02:22.392><c> along</c><00:02:22.692><c> with</c><00:02:22.892><c> a</c><00:02:22.892><c> constant</c><00:02:23.392><c> Y,</c><00:02:24.092><c> lets</c>
+
+00:02:24.282 --> 00:02:24.292 align:start position:0%
+finally, along with a constant Y, lets
+ 
+
+00:02:24.292 --> 00:02:27.182 align:start position:0%
+finally, along with a constant Y, lets
+us<00:02:24.492><c> compute</c><00:02:24.892><c> the</c><00:02:24.992><c> cost.</c>
+
+00:02:27.182 --> 00:02:27.192 align:start position:0%
+us compute the cost.
+ 
+
+00:02:27.192 --> 00:02:29.882 align:start position:0%
+us compute the cost.
+And<00:02:27.292><c> of</c><00:02:27.392><c> course,</c><00:02:27.892><c> A</c><00:02:28.092><c> L</c><00:02:28.292><c> -</c><00:02:28.592><c> 1</c><00:02:28.992><c> is</c><00:02:29.192><c> influenced</c><00:02:29.692><c> by</c>
+
+00:02:29.882 --> 00:02:29.892 align:start position:0%
+And of course, A L - 1 is influenced by
+ 
+
+00:02:29.892 --> 00:02:32.682 align:start position:0%
+And of course, A L - 1 is influenced by
+its<00:02:29.992><c> own</c><00:02:30.292><c> weight</c><00:02:30.492><c> and</c><00:02:30.692><c> bias</c><00:02:31.092><c> and</c><00:02:31.192><c> such.</c>
+
+00:02:32.682 --> 00:02:32.692 align:start position:0%
+its own weight and bias and such.
+ 
+
+00:02:32.692 --> 00:02:34.282 align:start position:0%
+its own weight and bias and such.
+But<00:02:32.992><c> we're</c><00:02:33.192><c> not</c><00:02:33.392><c> going</c><00:02:33.492><c> to</c><00:02:33.592><c> focus</c><00:02:33.892><c> on</c><00:02:34.092><c> that</c>
+
+00:02:34.282 --> 00:02:34.292 align:start position:0%
+But we're not going to focus on that
+ 
+
+00:02:34.292 --> 00:02:35.582 align:start position:0%
+But we're not going to focus on that
+right<00:02:34.392><c> now.</c>
+
+00:02:35.582 --> 00:02:35.592 align:start position:0%
+right now.
+ 
+
+00:02:35.592 --> 00:02:37.282 align:start position:0%
+right now.
+Now<00:02:35.792><c> all</c><00:02:35.992><c> of</c><00:02:36.092><c> these</c><00:02:36.392><c> are</c><00:02:36.492><c> just</c><00:02:36.792><c> numbers,</c>
+
+00:02:37.282 --> 00:02:37.292 align:start position:0%
+Now all of these are just numbers,
+ 
+
+00:02:37.292 --> 00:02:38.982 align:start position:0%
+Now all of these are just numbers,
+right?<00:02:37.992><c> And</c><00:02:38.092><c> it</c><00:02:38.192><c> can</c><00:02:38.292><c> be</c><00:02:38.392><c> nice</c><00:02:38.592><c> to</c><00:02:38.692><c> think</c><00:02:38.892><c> of</c>
+
+00:02:38.982 --> 00:02:38.992 align:start position:0%
+right? And it can be nice to think of
+ 
+
+00:02:38.992 --> 00:02:40.682 align:start position:0%
+right? And it can be nice to think of
+each<00:02:39.192><c> one</c><00:02:39.392><c> as</c><00:02:39.492><c> having</c><00:02:39.792><c> its</c><00:02:39.992><c> own</c><00:02:40.192><c> little</c><00:02:40.392><c> number</c>
+
+00:02:40.682 --> 00:02:40.692 align:start position:0%
+each one as having its own little number
+ 
+
+00:02:40.692 --> 00:02:41.782 align:start position:0%
+each one as having its own little number
+line.
+
+00:02:41.782 --> 00:02:41.792 align:start position:0%
+line.
+ 
+
+00:02:41.792 --> 00:02:44.182 align:start position:0%
+line.
+Our<00:02:41.992><c> first</c><00:02:42.292><c> goal</c><00:02:42.892><c> is</c><00:02:42.992><c> to</c><00:02:43.092><c> understand</c><00:02:43.892><c> how</c>
+
+00:02:44.182 --> 00:02:44.192 align:start position:0%
+Our first goal is to understand how
+ 
+
+00:02:44.192 --> 00:02:46.782 align:start position:0%
+Our first goal is to understand how
+sensitive<00:02:44.692><c> the</c><00:02:44.792><c> cost</c><00:02:45.192><c> function</c><00:02:45.592><c> is</c><00:02:46.292><c> to</c><00:02:46.392><c> small</c>
+
+00:02:46.782 --> 00:02:46.792 align:start position:0%
+sensitive the cost function is to small
+ 
+
+00:02:46.792 --> 00:02:49.582 align:start position:0%
+sensitive the cost function is to small
+changes<00:02:47.192><c> in</c><00:02:47.392><c> our</c><00:02:47.492><c> weight,</c><00:02:48.092><c> W</c><00:02:48.492><c> L.</c>
+
+00:02:49.582 --> 00:02:49.592 align:start position:0%
+changes in our weight, W L.
+ 
+
+00:02:49.592 --> 00:02:51.482 align:start position:0%
+changes in our weight, W L.
+Or<00:02:49.892><c> phrased</c><00:02:50.192><c> differently,</c><00:02:50.992><c> what</c><00:02:51.192><c> is</c><00:02:51.292><c> the</c>
+
+00:02:51.482 --> 00:02:51.492 align:start position:0%
+Or phrased differently, what is the
+ 
+
+00:02:51.492 --> 00:02:55.582 align:start position:0%
+Or phrased differently, what is the
+derivative<00:02:52.192><c> of</c><00:02:52.392><c> C</c><00:02:53.192><c> with</c><00:02:53.392><c> respect</c><00:02:53.892><c> to</c><00:02:53.992><c> W</c><00:02:54.392><c> L?</c>
+
+00:02:55.582 --> 00:02:55.592 align:start position:0%
+derivative of C with respect to W L?
+ 
+
+00:02:55.592 --> 00:02:58.282 align:start position:0%
+derivative of C with respect to W L?
+When<00:02:55.692><c> you</c><00:02:55.892><c> see</c><00:02:56.092><c> this</c><00:02:56.392><c> del</c><00:02:56.892><c> W</c><00:02:57.292><c> term,</c><00:02:57.992><c> think</c><00:02:58.192><c> of</c>
+
+00:02:58.282 --> 00:02:58.292 align:start position:0%
+When you see this del W term, think of
+ 
+
+00:02:58.292 --> 00:03:00.782 align:start position:0%
+When you see this del W term, think of
+it as<00:02:58.492><c> meaning</c><00:02:58.892><c> some</c><00:02:59.192><c> tiny</c><00:02:59.592><c> nudge</c><00:02:59.892><c> to</c><00:02:59.992><c> W,</c><00:03:00.592><c> like</c>
+
+00:03:00.782 --> 00:03:00.792 align:start position:0%
+it as meaning some tiny nudge to W, like
+ 
+
+00:03:00.792 --> 00:03:03.082 align:start position:0%
+it as meaning some tiny nudge to W, like
+a<00:03:00.892><c> change</c><00:03:01.192><c> by</c><00:03:01.392><c> 0.01.</c>
+
+00:03:03.082 --> 00:03:03.092 align:start position:0%
+a change by 0.01.
+ 
+
+00:03:03.092 --> 00:03:05.782 align:start position:0%
+a change by 0.01.
+And<00:03:03.192><c> think</c><00:03:03.392><c> of</c><00:03:03.492><c> this</c><00:03:03.792><c> del</c><00:03:04.092><c> C</c><00:03:04.392><c> term</c><00:03:04.992><c> as</c><00:03:05.092><c> meaning</c>
+
+00:03:05.782 --> 00:03:05.792 align:start position:0%
+And think of this del C term as meaning
+ 
+
+00:03:05.792 --> 00:03:07.682 align:start position:0%
+And think of this del C term as meaning
+whatever<00:03:06.192><c> the</c><00:03:06.292><c> resulting</c><00:03:06.792><c> nudge</c><00:03:07.092><c> to</c><00:03:07.192><c> the</c><00:03:07.292><c> cost</c>
+
+00:03:07.682 --> 00:03:07.692 align:start position:0%
+whatever the resulting nudge to the cost
+ 
+
+00:03:07.692 --> 00:03:08.682 align:start position:0%
+whatever the resulting nudge to the cost
+is.
+
+00:03:08.682 --> 00:03:08.692 align:start position:0%
+is.
+ 
+
+00:03:08.692 --> 00:03:11.082 align:start position:0%
+is.
+What<00:03:08.792><c> we</c><00:03:08.892><c> want</c><00:03:09.392><c> is</c><00:03:09.492><c> their</c><00:03:09.692><c> ratio.</c>
+
+00:03:11.082 --> 00:03:11.092 align:start position:0%
+What we want is their ratio.
+ 
+
+00:03:11.092 --> 00:03:14.182 align:start position:0%
+What we want is their ratio.
+Conceptually,<00:03:11.892><c> this</c><00:03:12.192><c> tiny</c><00:03:12.592><c> nudge</c><00:03:12.892><c> to</c><00:03:13.092><c> W</c><00:03:13.492><c> L</c>
+
+00:03:14.182 --> 00:03:14.192 align:start position:0%
+Conceptually, this tiny nudge to W L
+ 
+
+00:03:14.192 --> 00:03:17.182 align:start position:0%
+Conceptually, this tiny nudge to W L
+causes<00:03:14.592><c> some</c><00:03:14.792><c> nudge</c><00:03:15.192><c> to</c><00:03:15.392><c> Z</c><00:03:15.792><c> L,</c><00:03:16.492><c> which</c><00:03:16.692><c> in</c><00:03:16.792><c> turn</c>
+
+00:03:17.182 --> 00:03:17.192 align:start position:0%
+causes some nudge to Z L, which in turn
+ 
+
+00:03:17.192 --> 00:03:19.982 align:start position:0%
+causes some nudge to Z L, which in turn
+causes<00:03:17.492><c> some</c><00:03:17.792><c> nudge</c><00:03:18.092><c> to</c><00:03:18.192><c> A</c><00:03:18.492><c> L,</c><00:03:19.192><c> which</c><00:03:19.492><c> directly</c>
+
+00:03:19.982 --> 00:03:19.992 align:start position:0%
+causes some nudge to A L, which directly
+ 
+
+00:03:19.992 --> 00:03:23.082 align:start position:0%
+causes some nudge to A L, which directly
+influences<00:03:20.692><c> the</c><00:03:20.792><c> cost.</c>
+
+00:03:23.082 --> 00:03:23.092 align:start position:0%
+influences the cost.
+ 
+
+00:03:23.092 --> 00:03:24.782 align:start position:0%
+influences the cost.
+So<00:03:23.192><c> we</c><00:03:23.292><c> break</c><00:03:23.492><c> things</c><00:03:23.692><c> up</c><00:03:24.092><c> by</c><00:03:24.192><c> first</c><00:03:24.492><c> looking</c>
+
+00:03:24.782 --> 00:03:24.792 align:start position:0%
+So we break things up by first looking
+ 
+
+00:03:24.792 --> 00:03:27.582 align:start position:0%
+So we break things up by first looking
+at<00:03:24.892><c> the</c><00:03:24.992><c> ratio</c><00:03:25.492><c> of</c><00:03:25.592><c> a</c><00:03:25.692><c> tiny</c><00:03:25.992><c> change</c><00:03:26.392><c> to</c><00:03:26.592><c> Z</c><00:03:26.992><c> L</c><00:03:27.492><c> to</c>
+
+00:03:27.582 --> 00:03:27.592 align:start position:0%
+at the ratio of a tiny change to Z L to
+ 
+
+00:03:27.592 --> 00:03:29.882 align:start position:0%
+at the ratio of a tiny change to Z L to
+this<00:03:27.792><c> tiny</c><00:03:28.092><c> change</c><00:03:28.392><c> W.</c><00:03:29.192><c> That</c><00:03:29.392><c> is</c><00:03:29.792><c> the</c>
+
+00:03:29.882 --> 00:03:29.892 align:start position:0%
+this tiny change W. That is the
+ 
+
+00:03:29.892 --> 00:03:33.682 align:start position:0%
+this tiny change W. That is the
+derivative<00:03:30.392><c> of</c><00:03:30.592><c> Z</c><00:03:30.992><c> L</c><00:03:31.492><c> with</c><00:03:31.692><c> respect</c><00:03:32.092><c> to</c><00:03:32.192><c> W</c><00:03:32.592><c> L.</c>
+
+00:03:33.682 --> 00:03:33.692 align:start position:0%
+derivative of Z L with respect to W L.
+ 
+
+00:03:33.692 --> 00:03:35.682 align:start position:0%
+derivative of Z L with respect to W L.
+Likewise,<00:03:34.292><c> you</c><00:03:34.392><c> then</c><00:03:34.592><c> consider</c><00:03:34.992><c> the</c><00:03:35.092><c> ratio</c><00:03:35.592><c> of</c>
+
+00:03:35.682 --> 00:03:35.692 align:start position:0%
+Likewise, you then consider the ratio of
+ 
+
+00:03:35.692 --> 00:03:38.182 align:start position:0%
+Likewise, you then consider the ratio of
+the<00:03:35.792><c> change</c><00:03:36.192><c> to</c><00:03:36.392><c> A</c><00:03:36.692><c> L</c><00:03:37.292><c> to</c><00:03:37.392><c> the</c><00:03:37.492><c> tiny</c><00:03:37.792><c> change</c><00:03:38.092><c> in</c>
+
+00:03:38.182 --> 00:03:38.192 align:start position:0%
+the change to A L to the tiny change in
+ 
+
+00:03:38.192 --> 00:03:40.682 align:start position:0%
+the change to A L to the tiny change in
+Z<00:03:38.492><c> L</c><00:03:38.692><c> that</c><00:03:38.792><c> caused</c><00:03:39.092><c> it,</c><00:03:39.792><c> as</c><00:03:39.992><c> well</c><00:03:40.192><c> as</c><00:03:40.292><c> the</c><00:03:40.392><c> ratio</c>
+
+00:03:40.682 --> 00:03:40.692 align:start position:0%
+Z L that caused it, as well as the ratio
+ 
+
+00:03:40.692 --> 00:03:42.982 align:start position:0%
+Z L that caused it, as well as the ratio
+between<00:03:40.992><c> the</c><00:03:41.092><c> final</c><00:03:41.492><c> nudge</c><00:03:41.892><c> to</c><00:03:41.992><c> C</c><00:03:42.592><c> and</c><00:03:42.692><c> this</c>
+
+00:03:42.982 --> 00:03:42.992 align:start position:0%
+between the final nudge to C and this
+ 
+
+00:03:42.992 --> 00:03:45.582 align:start position:0%
+between the final nudge to C and this
+intermediate<00:03:43.592><c> nudge</c><00:03:43.992><c> to</c><00:03:44.192><c> A</c><00:03:44.392><c> L.</c>
+
+00:03:45.582 --> 00:03:45.592 align:start position:0%
+intermediate nudge to A L.
+ 
+
+00:03:45.592 --> 00:03:47.882 align:start position:0%
+intermediate nudge to A L.
+This<00:03:45.992><c> right</c><00:03:46.092><c> here</c><00:03:46.592><c> is</c><00:03:46.892><c> the</c><00:03:46.992><c> chain</c><00:03:47.292><c> rule,</c><00:03:47.792><c> where</c>
+
+00:03:47.882 --> 00:03:47.892 align:start position:0%
+This right here is the chain rule, where
+ 
+
+00:03:47.892 --> 00:03:50.482 align:start position:0%
+This right here is the chain rule, where
+multiplying<00:03:48.492><c> together</c><00:03:48.992><c> these</c><00:03:49.292><c> three</c><00:03:49.492><c> ratios</c>
+
+00:03:50.482 --> 00:03:50.492 align:start position:0%
+multiplying together these three ratios
+ 
+
+00:03:50.492 --> 00:03:53.382 align:start position:0%
+multiplying together these three ratios
+gives<00:03:50.792><c> us</c><00:03:50.992><c> the</c><00:03:51.192><c> sensitivity</c><00:03:51.892><c> of</c><00:03:52.092><c> C</c><00:03:52.892><c> to</c><00:03:52.992><c> small</c>
+
+00:03:53.382 --> 00:03:53.392 align:start position:0%
+gives us the sensitivity of C to small
+ 
+
+00:03:53.392 --> 00:03:57.182 align:start position:0%
+gives us the sensitivity of C to small
+changes<00:03:53.892><c> in</c><00:03:54.092><c> W</c><00:03:54.492><c> L.</c>
+
+00:03:57.182 --> 00:03:57.192 align:start position:0%
+ 
+ 
+
+00:03:57.192 --> 00:03:59.182 align:start position:0%
+ 
+So<00:03:57.592><c> on</c><00:03:57.792><c> screen</c><00:03:58.092><c> right</c><00:03:58.292><c> now,</c><00:03:58.592><c> there's</c><00:03:58.892><c> kind</c><00:03:59.092><c> of</c>
+
+00:03:59.182 --> 00:03:59.192 align:start position:0%
+So on screen right now, there's kind of
+ 
+
+00:03:59.192 --> 00:04:00.782 align:start position:0%
+So on screen right now, there's kind of
+a lot<00:03:59.392><c> of</c><00:03:59.492><c> symbols,</c><00:03:59.992><c> and</c><00:04:00.292><c> take</c><00:04:00.392><c> a</c><00:04:00.392><c> moment</c><00:04:00.692><c> to</c>
+
+00:04:00.782 --> 00:04:00.792 align:start position:0%
+a lot of symbols, and take a moment to
+ 
+
+00:04:00.792 --> 00:04:02.484 align:start position:0%
+a lot of symbols, and take a moment to
+just<00:04:00.992><c> make</c><00:04:01.092><c> sure</c><00:04:01.292><c> it's</c><00:04:01.492><c> clear</c><00:04:01.794><c> what</c><00:04:02.094><c> they</c><00:04:02.194><c> all</c>
+
+00:04:02.484 --> 00:04:02.494 align:start position:0%
+just make sure it's clear what they all
+ 
+
+00:04:02.494 --> 00:04:03.584 align:start position:0%
+just make sure it's clear what they all
+are.
+
+00:04:03.584 --> 00:04:03.594 align:start position:0%
+are.
+ 
+
+00:04:03.594 --> 00:04:05.184 align:start position:0%
+are.
+Because<00:04:03.794><c> now</c><00:04:04.294><c> we're</c><00:04:04.394><c> going</c><00:04:04.494><c> to</c><00:04:04.594><c> compute</c><00:04:05.094><c> the</c>
+
+00:04:05.184 --> 00:04:05.194 align:start position:0%
+Because now we're going to compute the
+ 
+
+00:04:05.194 --> 00:04:07.384 align:start position:0%
+Because now we're going to compute the
+relevant<00:04:05.694><c> derivatives.</c>
+
+00:04:07.384 --> 00:04:07.394 align:start position:0%
+relevant derivatives.
+ 
+
+00:04:07.394 --> 00:04:10.284 align:start position:0%
+relevant derivatives.
+The derivative<00:04:07.894><c> of</c><00:04:08.094><c> C</c><00:04:08.594><c> with</c><00:04:08.894><c> respect</c><00:04:09.294><c> to</c><00:04:09.394><c> AL</c>
+
+00:04:10.284 --> 00:04:10.294 align:start position:0%
+The derivative of C with respect to AL
+ 
+
+00:04:10.294 --> 00:04:13.984 align:start position:0%
+The derivative of C with respect to AL
+works<00:04:10.494><c> out</c><00:04:10.694><c> to</c><00:04:10.794><c> be</c><00:04:11.194><c> two</c><00:04:11.494><c> times</c><00:04:11.894><c> AL</c><00:04:12.294><c> minus</c><00:04:12.694><c> Y.</c>
+
+00:04:13.984 --> 00:04:13.994 align:start position:0%
+works out to be two times AL minus Y.
+ 
+
+00:04:13.994 --> 00:04:15.984 align:start position:0%
+works out to be two times AL minus Y.
+Notice<00:04:14.294><c> this</c><00:04:14.494><c> means</c><00:04:14.694><c> that</c><00:04:14.894><c> its</c><00:04:15.194><c> size</c><00:04:15.894><c> is</c>
+
+00:04:15.984 --> 00:04:15.994 align:start position:0%
+Notice this means that its size is
+ 
+
+00:04:15.994 --> 00:04:17.884 align:start position:0%
+Notice this means that its size is
+proportional<00:04:16.794><c> to</c><00:04:16.894><c> the</c><00:04:16.994><c> difference</c><00:04:17.594><c> between</c>
+
+00:04:17.884 --> 00:04:17.894 align:start position:0%
+proportional to the difference between
+ 
+
+00:04:17.894 --> 00:04:19.984 align:start position:0%
+proportional to the difference between
+the<00:04:17.994><c> network's</c><00:04:18.494><c> output</c><00:04:19.294><c> and</c><00:04:19.494><c> the</c><00:04:19.594><c> thing</c><00:04:19.794><c> that</c>
+
+00:04:19.984 --> 00:04:19.994 align:start position:0%
+the network's output and the thing that
+ 
+
+00:04:19.994 --> 00:04:21.384 align:start position:0%
+the network's output and the thing that
+we<00:04:20.094><c> want</c><00:04:20.294><c> it</c><00:04:20.394><c> to</c><00:04:20.494><c> be.</c>
+
+00:04:21.384 --> 00:04:21.394 align:start position:0%
+we want it to be.
+ 
+
+00:04:21.394 --> 00:04:23.284 align:start position:0%
+we want it to be.
+So<00:04:21.494><c> if</c><00:04:21.494><c> that</c><00:04:21.694><c> output</c><00:04:21.994><c> was</c><00:04:22.194><c> very</c><00:04:22.494><c> different,</c>
+
+00:04:23.284 --> 00:04:23.294 align:start position:0%
+So if that output was very different,
+ 
+
+00:04:23.294 --> 00:04:25.384 align:start position:0%
+So if that output was very different,
+even<00:04:23.594><c> slight</c><00:04:23.994><c> changes</c><00:04:24.494><c> stand</c><00:04:24.794><c> to</c><00:04:24.894><c> have</c><00:04:24.994><c> a</c><00:04:25.094><c> big</c>
+
+00:04:25.384 --> 00:04:25.394 align:start position:0%
+even slight changes stand to have a big
+ 
+
+00:04:25.394 --> 00:04:28.284 align:start position:0%
+even slight changes stand to have a big
+impact<00:04:25.894><c> on</c><00:04:25.994><c> the</c><00:04:26.094><c> final</c><00:04:26.394><c> cost</c><00:04:26.694><c> function.</c>
+
+00:04:28.284 --> 00:04:28.294 align:start position:0%
+impact on the final cost function.
+ 
+
+00:04:28.294 --> 00:04:31.384 align:start position:0%
+impact on the final cost function.
+The<00:04:28.394><c> derivative</c><00:04:28.894><c> of</c><00:04:29.194><c> AL</c><00:04:29.794><c> with</c><00:04:29.994><c> respect</c><00:04:30.394><c> to</c><00:04:30.494><c> ZL</c>
+
+00:04:31.384 --> 00:04:31.394 align:start position:0%
+The derivative of AL with respect to ZL
+ 
+
+00:04:31.394 --> 00:04:33.284 align:start position:0%
+The derivative of AL with respect to ZL
+is<00:04:31.594><c> just</c><00:04:31.894><c> the</c><00:04:32.094><c> derivative</c><00:04:32.594><c> of</c><00:04:32.694><c> our</c><00:04:32.794><c> sigmoid</c>
+
+00:04:33.284 --> 00:04:33.294 align:start position:0%
+is just the derivative of our sigmoid
+ 
+
+00:04:33.294 --> 00:04:35.284 align:start position:0%
+is just the derivative of our sigmoid
+function<00:04:33.894><c> or</c><00:04:34.094><c> whatever</c><00:04:34.494><c> nonlinearity</c><00:04:35.194><c> you</c>
+
+00:04:35.284 --> 00:04:35.294 align:start position:0%
+function or whatever nonlinearity you
+ 
+
+00:04:35.294 --> 00:04:37.284 align:start position:0%
+function or whatever nonlinearity you
+choose<00:04:35.594><c> to</c><00:04:35.694><c> use.</c>
+
+00:04:37.284 --> 00:04:37.294 align:start position:0%
+choose to use.
+ 
+
+00:04:37.294 --> 00:04:39.484 align:start position:0%
+choose to use.
+And<00:04:37.394><c> the</c><00:04:37.494><c> derivative</c><00:04:37.894><c> of</c><00:04:38.094><c> ZL</c><00:04:38.894><c> with</c><00:04:39.094><c> respect</c><00:04:39.394><c> to</c>
+
+00:04:39.484 --> 00:04:39.494 align:start position:0%
+And the derivative of ZL with respect to
+ 
+
+00:04:39.494 --> 00:04:41.484 align:start position:0%
+And the derivative of ZL with respect to
+WL
+
+00:04:41.484 --> 00:04:41.494 align:start position:0%
+WL
+ 
+
+00:04:41.494 --> 00:04:43.684 align:start position:0%
+WL
+in this<00:04:41.694><c> case</c><00:04:41.994><c> comes</c><00:04:42.194><c> out</c><00:04:42.394><c> just</c><00:04:42.494><c> to</c><00:04:42.694><c> be</c><00:04:43.294><c> AL</c>
+
+00:04:43.684 --> 00:04:43.694 align:start position:0%
+in this case comes out just to be AL
+ 
+
+00:04:43.694 --> 00:04:46.084 align:start position:0%
+in this case comes out just to be AL
+minus<00:04:44.094><c> one.</c>
+
+00:04:46.084 --> 00:04:46.094 align:start position:0%
+minus one.
+ 
+
+00:04:46.094 --> 00:04:47.384 align:start position:0%
+minus one.
+Now I<00:04:46.194><c> don't</c><00:04:46.394><c> know</c><00:04:46.494><c> about</c><00:04:46.694><c> you,</c><00:04:46.894><c> but</c><00:04:47.094><c> I</c><00:04:47.194><c> think</c>
+
+00:04:47.384 --> 00:04:47.394 align:start position:0%
+Now I don't know about you, but I think
+ 
+
+00:04:47.394 --> 00:04:48.984 align:start position:0%
+Now I don't know about you, but I think
+it's<00:04:47.494><c> easy</c><00:04:47.694><c> to</c><00:04:47.894><c> get</c><00:04:48.094><c> stuck</c><00:04:48.394><c> head</c><00:04:48.594><c> down</c><00:04:48.794><c> in</c><00:04:48.894><c> the</c>
+
+00:04:48.984 --> 00:04:48.994 align:start position:0%
+it's easy to get stuck head down in the
+ 
+
+00:04:48.994 --> 00:04:50.884 align:start position:0%
+it's easy to get stuck head down in the
+formulas<00:04:49.494><c> without</c><00:04:49.794><c> taking</c><00:04:50.094><c> a</c><00:04:50.194><c> moment</c><00:04:50.494><c> to</c><00:04:50.694><c> sit</c>
+
+00:04:50.884 --> 00:04:50.894 align:start position:0%
+formulas without taking a moment to sit
+ 
+
+00:04:50.894 --> 00:04:52.584 align:start position:0%
+formulas without taking a moment to sit
+back<00:04:51.294><c> and</c><00:04:51.494><c> remind</c><00:04:51.794><c> yourself</c><00:04:52.194><c> of</c><00:04:52.294><c> what</c><00:04:52.494><c> they</c>
+
+00:04:52.584 --> 00:04:52.594 align:start position:0%
+back and remind yourself of what they
+ 
+
+00:04:52.594 --> 00:04:54.084 align:start position:0%
+back and remind yourself of what they
+all<00:04:52.794><c> actually</c><00:04:53.194><c> mean.</c>
+
+00:04:54.084 --> 00:04:54.094 align:start position:0%
+all actually mean.
+ 
+
+00:04:54.094 --> 00:04:56.184 align:start position:0%
+all actually mean.
+In<00:04:54.194><c> the</c><00:04:54.294><c> case</c><00:04:54.494><c> of</c><00:04:54.494><c> this</c><00:04:54.694><c> last</c><00:04:54.994><c> derivative,</c><00:04:55.994><c> the</c>
+
+00:04:56.184 --> 00:04:56.194 align:start position:0%
+In the case of this last derivative, the
+ 
+
+00:04:56.194 --> 00:04:57.984 align:start position:0%
+In the case of this last derivative, the
+amount<00:04:56.694><c> that</c><00:04:56.894><c> that</c><00:04:57.094><c> small</c><00:04:57.494><c> nudge</c><00:04:57.794><c> to</c><00:04:57.894><c> the</c>
+
+00:04:57.984 --> 00:04:57.994 align:start position:0%
+amount that that small nudge to the
+ 
+
+00:04:57.994 --> 00:05:00.584 align:start position:0%
+amount that that small nudge to the
+weight<00:04:58.294><c> influenced</c><00:04:58.894><c> the</c><00:04:58.994><c> last</c><00:04:59.294><c> layer</c><00:04:59.994><c> depends</c>
+
+00:05:00.584 --> 00:05:00.594 align:start position:0%
+weight influenced the last layer depends
+ 
+
+00:05:00.594 --> 00:05:03.284 align:start position:0%
+weight influenced the last layer depends
+on<00:05:00.794><c> how</c><00:05:01.094><c> strong</c><00:05:01.494><c> the</c><00:05:01.594><c> previous</c><00:05:01.994><c> neuron</c><00:05:02.394><c> is.</c>
+
+00:05:03.284 --> 00:05:03.294 align:start position:0%
+on how strong the previous neuron is.
+ 
+
+00:05:03.294 --> 00:05:04.984 align:start position:0%
+on how strong the previous neuron is.
+Remember,<00:05:03.794><c> this</c><00:05:03.994><c> is</c><00:05:04.094><c> where</c><00:05:04.294><c> that</c><00:05:04.594><c> neurons</c>
+
+00:05:04.984 --> 00:05:04.994 align:start position:0%
+Remember, this is where that neurons
+ 
+
+00:05:04.994 --> 00:05:06.884 align:start position:0%
+Remember, this is where that neurons
+that<00:05:05.194><c> fire</c><00:05:05.494><c> together</c><00:05:05.894><c> wire</c><00:05:06.194><c> together</c><00:05:06.594><c> idea</c>
+
+00:05:06.884 --> 00:05:06.894 align:start position:0%
+that fire together wire together idea
+ 
+
+00:05:06.894 --> 00:05:09.184 align:start position:0%
+that fire together wire together idea
+comes<00:05:07.094><c> in.</c>
+
+00:05:09.184 --> 00:05:09.194 align:start position:0%
+comes in.
+ 
+
+00:05:09.194 --> 00:05:11.084 align:start position:0%
+comes in.
+And<00:05:09.294><c> all</c><00:05:09.594><c> of</c><00:05:09.694><c> this</c><00:05:09.994><c> is</c><00:05:10.094><c> the</c><00:05:10.294><c> derivative</c><00:05:10.894><c> with</c>
+
+00:05:11.084 --> 00:05:11.094 align:start position:0%
+And all of this is the derivative with
+ 
+
+00:05:11.094 --> 00:05:13.784 align:start position:0%
+And all of this is the derivative with
+respect<00:05:11.494><c> to</c><00:05:11.594><c> WL</c><00:05:12.594><c> only</c><00:05:12.894><c> of</c><00:05:12.994><c> the</c><00:05:13.094><c> cost</c><00:05:13.494><c> for</c><00:05:13.694><c> a</c>
+
+00:05:13.784 --> 00:05:13.794 align:start position:0%
+respect to WL only of the cost for a
+ 
+
+00:05:13.794 --> 00:05:16.384 align:start position:0%
+respect to WL only of the cost for a
+specific<00:05:14.494><c> single</c><00:05:14.894><c> training</c><00:05:15.194><c> example.</c>
+
+00:05:16.384 --> 00:05:16.394 align:start position:0%
+specific single training example.
+ 
+
+00:05:16.394 --> 00:05:18.184 align:start position:0%
+specific single training example.
+Since<00:05:16.594><c> the</c><00:05:16.694><c> full</c><00:05:16.894><c> cost</c><00:05:17.194><c> function</c><00:05:17.694><c> involves</c>
+
+00:05:18.184 --> 00:05:18.194 align:start position:0%
+Since the full cost function involves
+ 
+
+00:05:18.194 --> 00:05:20.084 align:start position:0%
+Since the full cost function involves
+averaging<00:05:18.694><c> together</c><00:05:19.194><c> all</c><00:05:19.494><c> those</c><00:05:19.694><c> costs</c>
+
+00:05:20.084 --> 00:05:20.094 align:start position:0%
+averaging together all those costs
+ 
+
+00:05:20.094 --> 00:05:22.084 align:start position:0%
+averaging together all those costs
+across<00:05:20.394><c> many</c><00:05:20.594><c> different</c><00:05:20.894><c> training</c><00:05:21.194><c> examples,</c>
+
+00:05:22.084 --> 00:05:22.094 align:start position:0%
+across many different training examples,
+ 
+
+00:05:22.094 --> 00:05:24.484 align:start position:0%
+across many different training examples,
+its<00:05:22.294><c> derivative</c><00:05:23.094><c> requires</c><00:05:23.694><c> averaging</c><00:05:24.194><c> this</c>
+
+00:05:24.484 --> 00:05:24.494 align:start position:0%
+its derivative requires averaging this
+ 
+
+00:05:24.494 --> 00:05:26.484 align:start position:0%
+its derivative requires averaging this
+expression<00:05:24.994><c> that</c><00:05:25.094><c> we</c><00:05:25.294><c> found</c><00:05:25.994><c> over</c><00:05:26.294><c> all</c>
+
+00:05:26.484 --> 00:05:26.494 align:start position:0%
+expression that we found over all
+ 
+
+00:05:26.494 --> 00:05:28.484 align:start position:0%
+expression that we found over all
+training<00:05:26.794><c> examples.</c>
+
+00:05:28.484 --> 00:05:28.494 align:start position:0%
+training examples.
+ 
+
+00:05:28.494 --> 00:05:30.484 align:start position:0%
+training examples.
+And of<00:05:28.594><c> course</c><00:05:28.794><c> that</c><00:05:29.294><c> is</c><00:05:29.394><c> just</c><00:05:29.694><c> one</c><00:05:29.894><c> component</c>
+
+00:05:30.484 --> 00:05:30.494 align:start position:0%
+And of course that is just one component
+ 
+
+00:05:30.494 --> 00:05:32.684 align:start position:0%
+And of course that is just one component
+of<00:05:30.594><c> the</c><00:05:30.694><c> gradient</c><00:05:31.094><c> vector,</c><00:05:31.894><c> which</c><00:05:32.094><c> itself</c><00:05:32.494><c> is</c>
+
+00:05:32.684 --> 00:05:32.694 align:start position:0%
+of the gradient vector, which itself is
+ 
+
+00:05:32.694 --> 00:05:35.084 align:start position:0%
+of the gradient vector, which itself is
+built<00:05:33.094><c> up</c><00:05:33.494><c> from</c><00:05:33.794><c> the</c><00:05:33.894><c> partial</c><00:05:34.294><c> derivatives</c><00:05:34.894><c> of</c>
+
+00:05:35.084 --> 00:05:35.094 align:start position:0%
+built up from the partial derivatives of
+ 
+
+00:05:35.094 --> 00:05:37.084 align:start position:0%
+built up from the partial derivatives of
+the<00:05:35.194><c> cost</c><00:05:35.494><c> function</c><00:05:36.294><c> with</c><00:05:36.494><c> respect</c><00:05:36.894><c> to</c><00:05:36.994><c> all</c>
+
+00:05:37.084 --> 00:05:37.094 align:start position:0%
+the cost function with respect to all
+ 
+
+00:05:37.094 --> 00:05:40.684 align:start position:0%
+the cost function with respect to all
+those<00:05:37.294><c> weights</c><00:05:37.594><c> and</c><00:05:37.694><c> biases.</c>
+
+00:05:40.684 --> 00:05:40.694 align:start position:0%
+ 
+ 
+
+00:05:40.694 --> 00:05:41.984 align:start position:0%
+ 
+But<00:05:40.794><c> even</c><00:05:40.994><c> though</c><00:05:41.094><c> that's</c><00:05:41.294><c> just</c><00:05:41.594><c> one</c><00:05:41.894><c> of</c><00:05:41.894><c> the</c>
+
+00:05:41.984 --> 00:05:41.994 align:start position:0%
+But even though that's just one of the
+ 
+
+00:05:41.994 --> 00:05:43.784 align:start position:0%
+But even though that's just one of the
+many<00:05:42.294><c> partial</c><00:05:42.594><c> derivatives</c><00:05:43.094><c> we</c><00:05:43.194><c> need,</c><00:05:43.494><c> it's</c>
+
+00:05:43.784 --> 00:05:43.794 align:start position:0%
+many partial derivatives we need, it's
+ 
+
+00:05:43.794 --> 00:05:46.384 align:start position:0%
+many partial derivatives we need, it's
+more<00:05:44.094><c> than</c><00:05:44.194><c> 50%</c><00:05:44.794><c> of</c><00:05:44.894><c> the</c><00:05:44.894><c> work.</c>
+
+00:05:46.384 --> 00:05:46.394 align:start position:0%
+more than 50% of the work.
+ 
+
+00:05:46.394 --> 00:05:48.084 align:start position:0%
+more than 50% of the work.
+The<00:05:46.494><c> sensitivity</c><00:05:47.094><c> to</c><00:05:47.194><c> the</c><00:05:47.294><c> bias,</c><00:05:47.994><c> for</c>
+
+00:05:48.084 --> 00:05:48.094 align:start position:0%
+The sensitivity to the bias, for
+ 
+
+00:05:48.094 --> 00:05:50.484 align:start position:0%
+The sensitivity to the bias, for
+example,<00:05:48.594><c> is</c><00:05:48.894><c> almost</c><00:05:49.294><c> identical.</c><00:05:50.194><c> We</c><00:05:50.294><c> just</c>
+
+00:05:50.484 --> 00:05:50.494 align:start position:0%
+example, is almost identical. We just
+ 
+
+00:05:50.494 --> 00:05:53.384 align:start position:0%
+example, is almost identical. We just
+need<00:05:50.694><c> to</c><00:05:50.794><c> change</c><00:05:51.094><c> out</c><00:05:51.294><c> this</c><00:05:51.694><c> del</c><00:05:51.894><c> Z</c><00:05:52.194><c> del</c><00:05:52.394><c> W</c><00:05:52.794><c> term</c>
+
+00:05:53.384 --> 00:05:53.394 align:start position:0%
+need to change out this del Z del W term
+ 
+
+00:05:53.394 --> 00:05:58.684 align:start position:0%
+need to change out this del Z del W term
+for<00:05:53.594><c> a</c><00:05:53.794><c> del</c><00:05:54.094><c> Z</c><00:05:54.294><c> del</c><00:05:54.594><c> B.</c>
+
+00:05:58.684 --> 00:05:58.694 align:start position:0%
+ 
+ 
+
+00:05:58.694 --> 00:06:00.484 align:start position:0%
+ 
+And<00:05:58.994><c> if</c><00:05:59.094><c> you</c><00:05:59.194><c> look</c><00:05:59.394><c> at</c><00:05:59.494><c> the</c><00:05:59.594><c> relevant</c><00:05:59.894><c> formula,</c>
+
+00:06:00.484 --> 00:06:00.494 align:start position:0%
+And if you look at the relevant formula,
+ 
+
+00:06:00.494 --> 00:06:06.184 align:start position:0%
+And if you look at the relevant formula,
+that<00:06:00.694><c> derivative</c><00:06:01.194><c> comes</c><00:06:01.394><c> out</c><00:06:01.594><c> to</c><00:06:01.694><c> be</c><00:06:01.994><c> one.</c>
+
+00:06:06.184 --> 00:06:06.194 align:start position:0%
+ 
+ 
+
+00:06:06.194 --> 00:06:07.885 align:start position:0%
+ 
+Also,<00:06:06.794><c> and</c><00:06:07.094><c> this</c><00:06:07.195><c> is</c><00:06:07.295><c> where</c><00:06:07.395><c> the</c><00:06:07.595><c> idea</c><00:06:07.795><c> of</c>
+
+00:06:07.885 --> 00:06:07.895 align:start position:0%
+Also, and this is where the idea of
+ 
+
+00:06:07.895 --> 00:06:10.485 align:start position:0%
+Also, and this is where the idea of
+propagating<00:06:08.595><c> backwards</c><00:06:09.195><c> comes</c><00:06:09.495><c> in,</c><00:06:10.195><c> you</c><00:06:10.295><c> can</c>
+
+00:06:10.485 --> 00:06:10.495 align:start position:0%
+propagating backwards comes in, you can
+ 
+
+00:06:10.495 --> 00:06:12.985 align:start position:0%
+propagating backwards comes in, you can
+see<00:06:10.895><c> how</c><00:06:11.195><c> sensitive</c><00:06:11.695><c> this</c><00:06:11.895><c> cost</c><00:06:12.195><c> function</c><00:06:12.595><c> is</c>
+
+00:06:12.985 --> 00:06:12.995 align:start position:0%
+see how sensitive this cost function is
+ 
+
+00:06:12.995 --> 00:06:16.185 align:start position:0%
+see how sensitive this cost function is
+to<00:06:13.095><c> the</c><00:06:13.395><c> activation</c><00:06:14.395><c> of</c><00:06:14.595><c> the</c><00:06:14.695><c> previous</c><00:06:15.195><c> layer.</c>
+
+00:06:16.185 --> 00:06:16.195 align:start position:0%
+to the activation of the previous layer.
+ 
+
+00:06:16.195 --> 00:06:18.185 align:start position:0%
+to the activation of the previous layer.
+Namely,<00:06:16.895><c> this</c><00:06:17.095><c> initial</c><00:06:17.495><c> derivative</c><00:06:17.995><c> in</c><00:06:18.095><c> the</c>
+
+00:06:18.185 --> 00:06:18.195 align:start position:0%
+Namely, this initial derivative in the
+ 
+
+00:06:18.195 --> 00:06:20.485 align:start position:0%
+Namely, this initial derivative in the
+chain<00:06:18.395><c> rule</c><00:06:18.595><c> expression,</c><00:06:19.595><c> the</c><00:06:19.795><c> sensitivity</c>
+
+00:06:20.485 --> 00:06:20.495 align:start position:0%
+chain rule expression, the sensitivity
+ 
+
+00:06:20.495 --> 00:06:23.485 align:start position:0%
+chain rule expression, the sensitivity
+of<00:06:20.695><c> Z</c><00:06:21.295><c> to</c><00:06:21.295><c> the</c><00:06:21.395><c> previous</c><00:06:22.095><c> activation</c>
+
+00:06:23.485 --> 00:06:23.495 align:start position:0%
+of Z to the previous activation
+ 
+
+00:06:23.495 --> 00:06:26.585 align:start position:0%
+of Z to the previous activation
+comes<00:06:23.695><c> out</c><00:06:23.795><c> to</c><00:06:23.895><c> be</c><00:06:24.095><c> the</c><00:06:24.295><c> weight</c><00:06:24.895><c> WL.</c>
+
+00:06:26.585 --> 00:06:26.595 align:start position:0%
+comes out to be the weight WL.
+ 
+
+00:06:26.595 --> 00:06:27.785 align:start position:0%
+comes out to be the weight WL.
+And again,<00:06:26.995><c> even</c><00:06:27.295><c> though</c><00:06:27.395><c> we're</c><00:06:27.495><c> not</c><00:06:27.695><c> going</c>
+
+00:06:27.785 --> 00:06:27.795 align:start position:0%
+And again, even though we're not going
+ 
+
+00:06:27.795 --> 00:06:29.685 align:start position:0%
+And again, even though we're not going
+to be<00:06:27.895><c> able</c><00:06:28.095><c> to</c><00:06:28.295><c> directly</c><00:06:28.895><c> influence</c><00:06:29.495><c> that</c>
+
+00:06:29.685 --> 00:06:29.695 align:start position:0%
+to be able to directly influence that
+ 
+
+00:06:29.695 --> 00:06:31.885 align:start position:0%
+to be able to directly influence that
+previous<00:06:30.195><c> layer</c><00:06:30.395><c> activation,</c><00:06:31.495><c> it's</c><00:06:31.595><c> helpful</c>
+
+00:06:31.885 --> 00:06:31.895 align:start position:0%
+previous layer activation, it's helpful
+ 
+
+00:06:31.895 --> 00:06:34.385 align:start position:0%
+previous layer activation, it's helpful
+to<00:06:31.995><c> keep</c><00:06:32.195><c> track</c><00:06:32.495><c> of</c><00:06:32.995><c> because</c><00:06:33.295><c> now</c><00:06:33.995><c> we</c><00:06:34.095><c> can</c><00:06:34.195><c> just</c>
+
+00:06:34.385 --> 00:06:34.395 align:start position:0%
+to keep track of because now we can just
+ 
+
+00:06:34.395 --> 00:06:37.185 align:start position:0%
+to keep track of because now we can just
+keep<00:06:34.795><c> iterating</c><00:06:35.395><c> the</c><00:06:35.495><c> same</c><00:06:35.995><c> chain</c><00:06:36.295><c> rule</c><00:06:36.495><c> idea</c>
+
+00:06:37.185 --> 00:06:37.195 align:start position:0%
+keep iterating the same chain rule idea
+ 
+
+00:06:37.195 --> 00:06:39.685 align:start position:0%
+keep iterating the same chain rule idea
+backwards<00:06:38.095><c> to</c><00:06:38.295><c> see</c><00:06:38.495><c> how</c><00:06:38.795><c> sensitive</c><00:06:39.295><c> the</c><00:06:39.395><c> cost</c>
+
+00:06:39.685 --> 00:06:39.695 align:start position:0%
+backwards to see how sensitive the cost
+ 
+
+00:06:39.695 --> 00:06:41.385 align:start position:0%
+backwards to see how sensitive the cost
+function<00:06:39.995><c> is</c><00:06:40.295><c> to</c><00:06:40.395><c> previous</c><00:06:40.795><c> weights</c><00:06:41.195><c> and</c>
+
+00:06:41.385 --> 00:06:41.395 align:start position:0%
+function is to previous weights and
+ 
+
+00:06:41.395 --> 00:06:43.685 align:start position:0%
+function is to previous weights and
+previous<00:06:41.895><c> biases.</c>
+
+00:06:43.685 --> 00:06:43.695 align:start position:0%
+previous biases.
+ 
+
+00:06:43.695 --> 00:06:44.685 align:start position:0%
+previous biases.
+And you<00:06:43.795><c> might</c><00:06:43.895><c> think</c><00:06:44.195><c> that</c><00:06:44.295><c> this</c><00:06:44.495><c> is</c><00:06:44.595><c> an</c>
+
+00:06:44.685 --> 00:06:44.695 align:start position:0%
+And you might think that this is an
+ 
+
+00:06:44.695 --> 00:06:46.785 align:start position:0%
+And you might think that this is an
+overly<00:06:45.095><c> simple</c><00:06:45.395><c> example</c><00:06:45.995><c> since</c><00:06:46.295><c> all</c><00:06:46.495><c> layers</c>
+
+00:06:46.785 --> 00:06:46.795 align:start position:0%
+overly simple example since all layers
+ 
+
+00:06:46.795 --> 00:06:48.285 align:start position:0%
+overly simple example since all layers
+just<00:06:46.995><c> have</c><00:06:47.095><c> one</c><00:06:47.295><c> neuron</c><00:06:47.795><c> and</c><00:06:47.895><c> that</c><00:06:47.995><c> things</c><00:06:48.295><c> are</c>
+
+00:06:48.285 --> 00:06:48.295 align:start position:0%
+just have one neuron and that things are
+ 
+
+00:06:48.295 --> 00:06:49.485 align:start position:0%
+just have one neuron and that things are
+going<00:06:48.495><c> to</c><00:06:48.495><c> get</c><00:06:48.695><c> exponentially</c><00:06:49.295><c> more</c>
+
+00:06:49.485 --> 00:06:49.495 align:start position:0%
+going to get exponentially more
+ 
+
+00:06:49.495 --> 00:06:51.685 align:start position:0%
+going to get exponentially more
+complicated<00:06:50.195><c> for</c><00:06:50.295><c> a</c><00:06:50.295><c> real</c><00:06:50.595><c> network.</c>
+
+00:06:51.685 --> 00:06:51.695 align:start position:0%
+complicated for a real network.
+ 
+
+00:06:51.695 --> 00:06:54.085 align:start position:0%
+complicated for a real network.
+But<00:06:51.795><c> honestly,</c><00:06:52.495><c> not</c><00:06:52.795><c> that</c><00:06:53.095><c> much</c><00:06:53.395><c> changes</c><00:06:53.895><c> when</c>
+
+00:06:54.085 --> 00:06:54.095 align:start position:0%
+But honestly, not that much changes when
+ 
+
+00:06:54.095 --> 00:06:56.285 align:start position:0%
+But honestly, not that much changes when
+we<00:06:54.195><c> give</c><00:06:54.395><c> the</c><00:06:54.495><c> layers</c><00:06:54.895><c> multiple</c><00:06:55.295><c> neurons.</c>
+
+00:06:56.285 --> 00:06:56.295 align:start position:0%
+we give the layers multiple neurons.
+ 
+
+00:06:56.295 --> 00:06:57.885 align:start position:0%
+we give the layers multiple neurons.
+Really,<00:06:56.495><c> it's</c><00:06:56.595><c> just</c><00:06:56.795><c> a</c><00:06:56.895><c> few</c><00:06:57.095><c> more</c><00:06:57.295><c> indices</c><00:06:57.795><c> to</c>
+
+00:06:57.885 --> 00:06:57.895 align:start position:0%
+Really, it's just a few more indices to
+ 
+
+00:06:57.895 --> 00:06:59.385 align:start position:0%
+Really, it's just a few more indices to
+keep<00:06:58.095><c> track</c><00:06:58.395><c> of.</c>
+
+00:06:59.385 --> 00:06:59.395 align:start position:0%
+keep track of.
+ 
+
+00:06:59.395 --> 00:07:00.785 align:start position:0%
+keep track of.
+Rather<00:06:59.595><c> than</c><00:06:59.695><c> the</c><00:06:59.895><c> activation</c><00:07:00.395><c> of</c><00:07:00.495><c> a</c><00:07:00.595><c> given</c>
+
+00:07:00.785 --> 00:07:00.795 align:start position:0%
+Rather than the activation of a given
+ 
+
+00:07:00.795 --> 00:07:03.385 align:start position:0%
+Rather than the activation of a given
+layer<00:07:01.095><c> simply</c><00:07:01.495><c> being</c><00:07:01.795><c> AL,</c><00:07:02.895><c> it's</c><00:07:02.995><c> also</c><00:07:03.195><c> going</c>
+
+00:07:03.385 --> 00:07:03.395 align:start position:0%
+layer simply being AL, it's also going
+ 
+
+00:07:03.395 --> 00:07:05.385 align:start position:0%
+layer simply being AL, it's also going
+to have<00:07:03.695><c> a</c><00:07:03.695><c> subscript</c><00:07:04.395><c> indicating</c><00:07:05.095><c> which</c>
+
+00:07:05.385 --> 00:07:05.395 align:start position:0%
+to have a subscript indicating which
+ 
+
+00:07:05.395 --> 00:07:07.785 align:start position:0%
+to have a subscript indicating which
+neuron<00:07:05.795><c> of</c><00:07:05.895><c> that</c><00:07:06.095><c> layer</c><00:07:06.495><c> it</c><00:07:06.695><c> is.</c>
+
+00:07:07.785 --> 00:07:07.795 align:start position:0%
+neuron of that layer it is.
+ 
+
+00:07:07.795 --> 00:07:09.585 align:start position:0%
+neuron of that layer it is.
+Let's<00:07:07.895><c> go</c><00:07:07.995><c> ahead</c><00:07:08.295><c> and</c><00:07:08.395><c> use</c><00:07:08.595><c> the</c><00:07:08.695><c> letter</c><00:07:08.895><c> K</c><00:07:09.495><c> to</c>
+
+00:07:09.585 --> 00:07:09.595 align:start position:0%
+Let's go ahead and use the letter K to
+ 
+
+00:07:09.595 --> 00:07:13.585 align:start position:0%
+Let's go ahead and use the letter K to
+index<00:07:09.995><c> the</c><00:07:10.195><c> layer</c><00:07:10.595><c> L</c><00:07:10.695><c> -</c><00:07:11.095><c> 1</c><00:07:11.795><c> and</c><00:07:12.295><c> J</c><00:07:12.995><c> to</c><00:07:13.095><c> index</c><00:07:13.395><c> the</c>
+
+00:07:13.585 --> 00:07:13.595 align:start position:0%
+index the layer L - 1 and J to index the
+ 
+
+00:07:13.595 --> 00:07:15.285 align:start position:0%
+index the layer L - 1 and J to index the
+layer<00:07:14.095><c> L.</c>
+
+00:07:15.285 --> 00:07:15.295 align:start position:0%
+layer L.
+ 
+
+00:07:15.295 --> 00:07:17.085 align:start position:0%
+layer L.
+For<00:07:15.395><c> the</c><00:07:15.395><c> cost,</c><00:07:15.995><c> again,</c><00:07:16.395><c> we</c><00:07:16.595><c> look</c><00:07:16.795><c> at</c><00:07:16.895><c> what</c><00:07:16.995><c> the</c>
+
+00:07:17.085 --> 00:07:17.095 align:start position:0%
+For the cost, again, we look at what the
+ 
+
+00:07:17.095 --> 00:07:19.885 align:start position:0%
+For the cost, again, we look at what the
+desired<00:07:17.695><c> output</c><00:07:18.095><c> is,</c><00:07:18.895><c> but</c><00:07:18.995><c> this</c><00:07:19.095><c> time</c><00:07:19.395><c> we</c><00:07:19.595><c> add</c>
+
+00:07:19.885 --> 00:07:19.895 align:start position:0%
+desired output is, but this time we add
+ 
+
+00:07:19.895 --> 00:07:21.885 align:start position:0%
+desired output is, but this time we add
+up<00:07:20.295><c> the</c><00:07:20.295><c> squares</c><00:07:20.795><c> of</c><00:07:20.895><c> the</c><00:07:20.995><c> differences</c>
+
+00:07:21.885 --> 00:07:21.895 align:start position:0%
+up the squares of the differences
+ 
+
+00:07:21.895 --> 00:07:24.185 align:start position:0%
+up the squares of the differences
+between<00:07:22.295><c> these</c><00:07:22.495><c> last</c><00:07:22.795><c> layer</c><00:07:22.995><c> activations</c><00:07:23.895><c> and</c>
+
+00:07:24.185 --> 00:07:24.195 align:start position:0%
+between these last layer activations and
+ 
+
+00:07:24.195 --> 00:07:26.085 align:start position:0%
+between these last layer activations and
+the<00:07:24.295><c> desired</c><00:07:24.695><c> output.</c>
+
+00:07:26.085 --> 00:07:26.095 align:start position:0%
+the desired output.
+ 
+
+00:07:26.095 --> 00:07:30.485 align:start position:0%
+the desired output.
+That<00:07:26.195><c> is</c><00:07:26.395><c> you</c><00:07:26.495><c> take</c><00:07:26.695><c> a</c><00:07:26.795><c> sum</c><00:07:27.495><c> over</c><00:07:27.895><c> AL</c><00:07:28.395><c> J</c><00:07:29.195><c> -</c><00:07:29.495><c> YJ</c>
+
+00:07:30.485 --> 00:07:30.495 align:start position:0%
+That is you take a sum over AL J - YJ
+ 
+
+00:07:30.495 --> 00:07:33.085 align:start position:0%
+That is you take a sum over AL J - YJ
+squared.
+
+00:07:33.085 --> 00:07:33.095 align:start position:0%
+ 
+ 
+
+00:07:33.095 --> 00:07:34.685 align:start position:0%
+ 
+Since<00:07:33.295><c> there's</c><00:07:33.495><c> a</c><00:07:33.495><c> lot</c><00:07:33.695><c> more</c><00:07:33.895><c> weights,</c><00:07:34.495><c> each</c>
+
+00:07:34.685 --> 00:07:34.695 align:start position:0%
+Since there's a lot more weights, each
+ 
+
+00:07:34.695 --> 00:07:36.285 align:start position:0%
+Since there's a lot more weights, each
+one<00:07:34.795><c> has</c><00:07:34.995><c> to</c><00:07:35.095><c> have</c><00:07:35.295><c> a</c><00:07:35.295><c> couple</c><00:07:35.595><c> more</c><00:07:35.695><c> indices</c><00:07:36.195><c> to</c>
+
+00:07:36.285 --> 00:07:36.295 align:start position:0%
+one has to have a couple more indices to
+ 
+
+00:07:36.295 --> 00:07:38.485 align:start position:0%
+one has to have a couple more indices to
+keep<00:07:36.495><c> track</c><00:07:36.795><c> of</c><00:07:36.895><c> where</c><00:07:37.095><c> it</c><00:07:37.195><c> is.</c><00:07:37.995><c> So</c><00:07:38.095><c> let's</c><00:07:38.295><c> call</c>
+
+00:07:38.485 --> 00:07:38.495 align:start position:0%
+keep track of where it is. So let's call
+ 
+
+00:07:38.495 --> 00:07:40.185 align:start position:0%
+keep track of where it is. So let's call
+the<00:07:38.595><c> weight</c><00:07:38.895><c> of</c><00:07:38.995><c> the</c><00:07:39.195><c> edge</c><00:07:39.395><c> connecting</c><00:07:39.895><c> this</c>
+
+00:07:40.185 --> 00:07:40.195 align:start position:0%
+the weight of the edge connecting this
+ 
+
+00:07:40.195 --> 00:07:45.685 align:start position:0%
+the weight of the edge connecting this
+Kth<00:07:40.595><c> neuron</c><00:07:41.395><c> to</c><00:07:41.495><c> the</c><00:07:41.895><c> Jth</c><00:07:42.295><c> neuron</c><00:07:43.295><c> WL</c><00:07:44.095><c> JK.</c>
+
+00:07:45.685 --> 00:07:45.695 align:start position:0%
+Kth neuron to the Jth neuron WL JK.
+ 
+
+00:07:45.695 --> 00:07:46.885 align:start position:0%
+Kth neuron to the Jth neuron WL JK.
+Those<00:07:45.795><c> indices</c><00:07:46.195><c> might</c><00:07:46.395><c> feel</c><00:07:46.595><c> a</c><00:07:46.695><c> little</c>
+
+00:07:46.885 --> 00:07:46.895 align:start position:0%
+Those indices might feel a little
+ 
+
+00:07:46.895 --> 00:07:49.085 align:start position:0%
+Those indices might feel a little
+backwards<00:07:47.395><c> at</c><00:07:47.595><c> first,</c><00:07:48.195><c> but</c><00:07:48.495><c> it</c><00:07:48.595><c> aligns</c><00:07:48.895><c> up</c>
+
+00:07:49.085 --> 00:07:49.095 align:start position:0%
+backwards at first, but it aligns up
+ 
+
+00:07:49.095 --> 00:07:50.785 align:start position:0%
+backwards at first, but it aligns up
+with<00:07:49.195><c> how</c><00:07:49.395><c> you'd</c><00:07:49.495><c> index</c><00:07:49.895><c> the</c><00:07:49.995><c> weight</c><00:07:50.195><c> matrix</c>
+
+00:07:50.785 --> 00:07:50.795 align:start position:0%
+with how you'd index the weight matrix
+ 
+
+00:07:50.795 --> 00:07:52.285 align:start position:0%
+with how you'd index the weight matrix
+that<00:07:50.995><c> I</c><00:07:50.995><c> talked</c><00:07:51.295><c> about</c><00:07:51.495><c> in</c><00:07:51.595><c> the</c><00:07:51.795><c> part</c><00:07:52.095><c> one</c>
+
+00:07:52.285 --> 00:07:52.295 align:start position:0%
+that I talked about in the part one
+ 
+
+00:07:52.295 --> 00:07:53.685 align:start position:0%
+that I talked about in the part one
+video.
+
+00:07:53.685 --> 00:07:53.695 align:start position:0%
+video.
+ 
+
+00:07:53.695 --> 00:07:55.285 align:start position:0%
+video.
+Just<00:07:53.895><c> as</c><00:07:53.895><c> before,</c><00:07:54.395><c> it's</c><00:07:54.595><c> still</c><00:07:54.795><c> nice</c><00:07:54.995><c> to</c><00:07:55.095><c> give</c>
+
+00:07:55.285 --> 00:07:55.295 align:start position:0%
+Just as before, it's still nice to give
+ 
+
+00:07:55.295 --> 00:07:57.685 align:start position:0%
+Just as before, it's still nice to give
+a<00:07:55.395><c> name</c><00:07:55.795><c> to</c><00:07:55.995><c> the</c><00:07:56.095><c> relevant</c><00:07:56.495><c> weighted</c><00:07:56.795><c> sum</c><00:07:57.495><c> like</c>
+
+00:07:57.685 --> 00:07:57.695 align:start position:0%
+a name to the relevant weighted sum like
+ 
+
+00:07:57.695 --> 00:08:00.185 align:start position:0%
+a name to the relevant weighted sum like
+Z<00:07:58.295><c> so</c><00:07:58.495><c> that</c><00:07:58.595><c> the</c><00:07:58.795><c> activation</c><00:07:59.595><c> of</c><00:07:59.695><c> the</c><00:07:59.795><c> last</c>
+
+00:08:00.185 --> 00:08:00.195 align:start position:0%
+Z so that the activation of the last
+ 
+
+00:08:00.195 --> 00:08:02.385 align:start position:0%
+Z so that the activation of the last
+layer<00:08:00.795><c> is</c><00:08:00.895><c> just</c><00:08:01.195><c> your</c><00:08:01.295><c> special</c><00:08:01.595><c> function</c><00:08:02.195><c> like</c>
+
+00:08:02.385 --> 00:08:02.395 align:start position:0%
+layer is just your special function like
+ 
+
+00:08:02.395 --> 00:08:05.085 align:start position:0%
+layer is just your special function like
+the<00:08:02.495><c> sigmoid</c><00:08:03.295><c> applied</c><00:08:03.695><c> to</c><00:08:03.895><c> Z.</c>
+
+00:08:05.085 --> 00:08:05.095 align:start position:0%
+the sigmoid applied to Z.
+ 
+
+00:08:05.095 --> 00:08:06.185 align:start position:0%
+the sigmoid applied to Z.
+You can<00:08:05.195><c> kind</c><00:08:05.395><c> of</c><00:08:05.495><c> see</c><00:08:05.595><c> what</c><00:08:05.695><c> I</c><00:08:05.795><c> mean,</c><00:08:05.995><c> right?</c>
+
+00:08:06.185 --> 00:08:06.195 align:start position:0%
+You can kind of see what I mean, right?
+ 
+
+00:08:06.195 --> 00:08:07.987 align:start position:0%
+You can kind of see what I mean, right?
+Where<00:08:06.495><c> all</c><00:08:06.695><c> of</c><00:08:06.795><c> these</c><00:08:06.995><c> are</c><00:08:07.197><c> essentially</c><00:08:07.897><c> the</c>
+
+00:08:07.987 --> 00:08:07.997 align:start position:0%
+Where all of these are essentially the
+ 
+
+00:08:07.997 --> 00:08:09.987 align:start position:0%
+Where all of these are essentially the
+same<00:08:08.197><c> equations</c><00:08:08.697><c> that</c><00:08:08.797><c> we</c><00:08:08.897><c> had</c><00:08:09.097><c> before</c><00:08:09.697><c> in</c><00:08:09.797><c> the</c>
+
+00:08:09.987 --> 00:08:09.997 align:start position:0%
+same equations that we had before in the
+ 
+
+00:08:09.997 --> 00:08:11.987 align:start position:0%
+same equations that we had before in the
+one<00:08:10.197><c> neuron</c><00:08:10.497><c> per</c><00:08:10.597><c> layer</c><00:08:10.997><c> case.</c><00:08:11.697><c> It's</c><00:08:11.797><c> just</c>
+
+00:08:11.987 --> 00:08:11.997 align:start position:0%
+one neuron per layer case. It's just
+ 
+
+00:08:11.997 --> 00:08:15.287 align:start position:0%
+one neuron per layer case. It's just
+that<00:08:12.297><c> it</c><00:08:12.397><c> looks</c><00:08:12.597><c> a</c><00:08:12.597><c> little</c><00:08:12.797><c> more</c><00:08:12.997><c> complicated.</c>
+
+00:08:15.287 --> 00:08:15.297 align:start position:0%
+that it looks a little more complicated.
+ 
+
+00:08:15.297 --> 00:08:17.287 align:start position:0%
+that it looks a little more complicated.
+And<00:08:15.497><c> indeed,</c><00:08:16.097><c> the</c><00:08:16.197><c> chain</c><00:08:16.497><c> rule</c><00:08:16.797><c> derivative</c>
+
+00:08:17.287 --> 00:08:17.297 align:start position:0%
+And indeed, the chain rule derivative
+ 
+
+00:08:17.297 --> 00:08:19.687 align:start position:0%
+And indeed, the chain rule derivative
+expression<00:08:18.197><c> describing</c><00:08:18.897><c> how</c><00:08:19.097><c> sensitive</c><00:08:19.597><c> the</c>
+
+00:08:19.687 --> 00:08:19.697 align:start position:0%
+expression describing how sensitive the
+ 
+
+00:08:19.697 --> 00:08:22.487 align:start position:0%
+expression describing how sensitive the
+cost<00:08:20.097><c> is</c><00:08:20.497><c> to</c><00:08:20.597><c> a</c><00:08:20.697><c> specific</c><00:08:21.197><c> weight</c><00:08:21.997><c> looks</c>
+
+00:08:22.487 --> 00:08:22.497 align:start position:0%
+cost is to a specific weight looks
+ 
+
+00:08:22.497 --> 00:08:24.287 align:start position:0%
+cost is to a specific weight looks
+essentially<00:08:22.997><c> the</c><00:08:23.097><c> same.</c><00:08:23.897><c> I'll</c><00:08:23.997><c> leave</c><00:08:24.097><c> it</c><00:08:24.197><c> to</c>
+
+00:08:24.287 --> 00:08:24.297 align:start position:0%
+essentially the same. I'll leave it to
+ 
+
+00:08:24.297 --> 00:08:25.887 align:start position:0%
+essentially the same. I'll leave it to
+you<00:08:24.497><c> to</c><00:08:24.697><c> pause</c><00:08:25.097><c> and</c><00:08:25.197><c> think</c><00:08:25.397><c> about</c><00:08:25.697><c> each</c><00:08:25.797><c> of</c>
+
+00:08:25.887 --> 00:08:25.897 align:start position:0%
+you to pause and think about each of
+ 
+
+00:08:25.897 --> 00:08:29.287 align:start position:0%
+you to pause and think about each of
+those<00:08:25.997><c> terms</c><00:08:26.297><c> if</c><00:08:26.397><c> you</c><00:08:26.497><c> want.</c>
+
+00:08:29.287 --> 00:08:29.297 align:start position:0%
+ 
+ 
+
+00:08:29.297 --> 00:08:31.587 align:start position:0%
+ 
+What<00:08:29.497><c> does</c><00:08:29.897><c> change</c><00:08:30.197><c> here,</c><00:08:30.597><c> though,</c><00:08:31.297><c> is</c><00:08:31.397><c> the</c>
+
+00:08:31.587 --> 00:08:31.597 align:start position:0%
+What does change here, though, is the
+ 
+
+00:08:31.597 --> 00:08:33.487 align:start position:0%
+What does change here, though, is the
+derivative<00:08:32.097><c> of</c><00:08:32.297><c> the</c><00:08:32.397><c> cost</c><00:08:32.897><c> with</c><00:08:33.097><c> respect</c><00:08:33.497><c> to</c>
+
+00:08:33.487 --> 00:08:33.497 align:start position:0%
+derivative of the cost with respect to
+ 
+
+00:08:33.497 --> 00:08:36.287 align:start position:0%
+derivative of the cost with respect to
+one<00:08:33.697><c> of</c><00:08:33.797><c> the</c><00:08:33.997><c> activations</c><00:08:35.197><c> in</c><00:08:35.297><c> the</c><00:08:35.397><c> layer</c><00:08:35.797><c> L</c><00:08:35.997><c> -</c>
+
+00:08:36.287 --> 00:08:36.297 align:start position:0%
+one of the activations in the layer L -
+ 
+
+00:08:36.297 --> 00:08:37.687 align:start position:0%
+one of the activations in the layer L -
+1.
+
+00:08:37.687 --> 00:08:37.697 align:start position:0%
+1.
+ 
+
+00:08:37.697 --> 00:08:39.087 align:start position:0%
+1.
+In<00:08:37.797><c> this</c><00:08:37.997><c> case,</c><00:08:38.297><c> the</c><00:08:38.397><c> difference</c><00:08:38.797><c> is</c><00:08:38.897><c> that</c><00:08:38.997><c> the</c>
+
+00:08:39.087 --> 00:08:39.097 align:start position:0%
+In this case, the difference is that the
+ 
+
+00:08:39.097 --> 00:08:41.287 align:start position:0%
+In this case, the difference is that the
+neuron<00:08:39.697><c> influences</c><00:08:40.397><c> the</c><00:08:40.497><c> cost</c><00:08:40.897><c> function</c>
+
+00:08:41.287 --> 00:08:41.297 align:start position:0%
+neuron influences the cost function
+ 
+
+00:08:41.297 --> 00:08:44.687 align:start position:0%
+neuron influences the cost function
+through<00:08:41.497><c> multiple</c><00:08:41.997><c> different</c><00:08:42.297><c> paths.</c>
+
+00:08:44.687 --> 00:08:44.697 align:start position:0%
+through multiple different paths.
+ 
+
+00:08:44.697 --> 00:08:47.287 align:start position:0%
+through multiple different paths.
+That<00:08:44.797><c> is,</c><00:08:45.097><c> on</c><00:08:45.197><c> the</c><00:08:45.297><c> one</c><00:08:45.497><c> hand,</c><00:08:46.197><c> it</c><00:08:46.297><c> influences</c>
+
+00:08:47.287 --> 00:08:47.297 align:start position:0%
+That is, on the one hand, it influences
+ 
+
+00:08:47.297 --> 00:08:49.887 align:start position:0%
+That is, on the one hand, it influences
+AL0,<00:08:48.697><c> which</c><00:08:48.897><c> plays</c><00:08:49.197><c> a</c><00:08:49.197><c> role</c><00:08:49.397><c> in</c><00:08:49.497><c> the</c><00:08:49.597><c> cost</c>
+
+00:08:49.887 --> 00:08:49.897 align:start position:0%
+AL0, which plays a role in the cost
+ 
+
+00:08:49.897 --> 00:08:50.987 align:start position:0%
+AL0, which plays a role in the cost
+function,
+
+00:08:50.987 --> 00:08:50.997 align:start position:0%
+function,
+ 
+
+00:08:50.997 --> 00:08:53.687 align:start position:0%
+function,
+but<00:08:51.197><c> it</c><00:08:51.397><c> also</c><00:08:51.697><c> has</c><00:08:51.897><c> an</c><00:08:51.997><c> influence</c><00:08:52.497><c> on</c><00:08:52.697><c> AL1,</c>
+
+00:08:53.687 --> 00:08:53.697 align:start position:0%
+but it also has an influence on AL1,
+ 
+
+00:08:53.697 --> 00:08:55.587 align:start position:0%
+but it also has an influence on AL1,
+which<00:08:53.997><c> also</c><00:08:54.297><c> plays</c><00:08:54.597><c> a</c><00:08:54.697><c> role</c><00:08:54.997><c> in</c><00:08:55.197><c> the</c><00:08:55.297><c> cost</c>
+
+00:08:55.587 --> 00:08:55.597 align:start position:0%
+which also plays a role in the cost
+ 
+
+00:08:55.597 --> 00:09:00.087 align:start position:0%
+which also plays a role in the cost
+function.<00:08:56.297><c> And</c><00:08:56.397><c> you</c><00:08:56.497><c> have</c><00:08:56.597><c> to</c><00:08:56.697><c> add</c><00:08:56.897><c> those</c><00:08:57.097><c> up.</c>
+
+00:09:00.087 --> 00:09:00.097 align:start position:0%
+ 
+ 
+
+00:09:00.097 --> 00:09:01.487 align:start position:0%
+ 
+And<00:09:00.397><c> that</c>
+
+00:09:01.487 --> 00:09:01.497 align:start position:0%
+And that
+ 
+
+00:09:01.497 --> 00:09:03.487 align:start position:0%
+And that
+well,<00:09:01.997><c> that's</c><00:09:02.197><c> pretty</c><00:09:02.397><c> much</c><00:09:02.597><c> it.</c>
+
+00:09:03.487 --> 00:09:03.497 align:start position:0%
+well, that's pretty much it.
+ 
+
+00:09:03.497 --> 00:09:05.287 align:start position:0%
+well, that's pretty much it.
+Once<00:09:03.797><c> you</c><00:09:03.897><c> know</c><00:09:04.197><c> how</c><00:09:04.397><c> sensitive</c><00:09:04.897><c> the</c><00:09:04.997><c> cost</c>
+
+00:09:05.287 --> 00:09:05.297 align:start position:0%
+Once you know how sensitive the cost
+ 
+
+00:09:05.297 --> 00:09:07.287 align:start position:0%
+Once you know how sensitive the cost
+function<00:09:05.597><c> is</c><00:09:05.797><c> to</c><00:09:05.897><c> the</c><00:09:06.097><c> activations</c><00:09:06.997><c> in</c><00:09:07.097><c> the</c>
+
+00:09:07.287 --> 00:09:07.297 align:start position:0%
+function is to the activations in the
+ 
+
+00:09:07.297 --> 00:09:09.187 align:start position:0%
+function is to the activations in the
+second<00:09:07.597><c> to</c><00:09:07.697><c> last</c><00:09:07.997><c> layer,</c><00:09:08.797><c> you</c><00:09:08.897><c> can</c><00:09:08.997><c> just</c>
+
+00:09:09.187 --> 00:09:09.197 align:start position:0%
+second to last layer, you can just
+ 
+
+00:09:09.197 --> 00:09:10.887 align:start position:0%
+second to last layer, you can just
+repeat<00:09:09.497><c> the</c><00:09:09.697><c> process</c><00:09:10.197><c> for</c><00:09:10.397><c> all</c><00:09:10.497><c> the</c><00:09:10.597><c> weights</c>
+
+00:09:10.887 --> 00:09:10.897 align:start position:0%
+repeat the process for all the weights
+ 
+
+00:09:10.897 --> 00:09:13.787 align:start position:0%
+repeat the process for all the weights
+and<00:09:10.997><c> biases</c><00:09:11.597><c> feeding</c><00:09:11.997><c> into</c><00:09:12.197><c> that</c><00:09:12.397><c> layer.</c>
+
+00:09:13.787 --> 00:09:13.797 align:start position:0%
+and biases feeding into that layer.
+ 
+
+00:09:13.797 --> 00:09:15.887 align:start position:0%
+and biases feeding into that layer.
+So<00:09:13.897><c> pat</c><00:09:14.097><c> yourself</c><00:09:14.497><c> on</c><00:09:14.597><c> the</c><00:09:14.697><c> back.</c><00:09:15.297><c> If</c><00:09:15.597><c> all</c><00:09:15.797><c> of</c>
+
+00:09:15.887 --> 00:09:15.897 align:start position:0%
+So pat yourself on the back. If all of
+ 
+
+00:09:15.897 --> 00:09:17.987 align:start position:0%
+So pat yourself on the back. If all of
+this<00:09:15.997><c> makes</c><00:09:16.197><c> sense,</c><00:09:16.897><c> you</c><00:09:17.097><c> have</c><00:09:17.297><c> now</c><00:09:17.597><c> looked</c>
+
+00:09:17.987 --> 00:09:17.997 align:start position:0%
+this makes sense, you have now looked
+ 
+
+00:09:17.997 --> 00:09:20.387 align:start position:0%
+this makes sense, you have now looked
+deep<00:09:18.297><c> into</c><00:09:18.597><c> the</c><00:09:18.697><c> heart</c><00:09:18.997><c> of</c><00:09:19.097><c> back</c><00:09:19.397><c> propagation,</c>
+
+00:09:20.387 --> 00:09:20.397 align:start position:0%
+deep into the heart of back propagation,
+ 
+
+00:09:20.397 --> 00:09:22.287 align:start position:0%
+deep into the heart of back propagation,
+the<00:09:20.497><c> workhorse</c><00:09:21.097><c> behind</c><00:09:21.397><c> how</c><00:09:21.497><c> neural</c><00:09:21.897><c> networks</c>
+
+00:09:22.287 --> 00:09:22.297 align:start position:0%
+the workhorse behind how neural networks
+ 
+
+00:09:22.297 --> 00:09:23.587 align:start position:0%
+the workhorse behind how neural networks
+learn.
+
+00:09:23.587 --> 00:09:23.597 align:start position:0%
+learn.
+ 
+
+00:09:23.597 --> 00:09:25.287 align:start position:0%
+learn.
+These<00:09:23.797><c> chain</c><00:09:23.997><c> rule</c><00:09:24.197><c> expressions</c><00:09:24.997><c> give</c><00:09:25.197><c> you</c>
+
+00:09:25.287 --> 00:09:25.297 align:start position:0%
+These chain rule expressions give you
+ 
+
+00:09:25.297 --> 00:09:27.287 align:start position:0%
+These chain rule expressions give you
+the<00:09:25.497><c> derivatives</c><00:09:26.497><c> that</c><00:09:26.597><c> determine</c><00:09:27.097><c> each</c>
+
+00:09:27.287 --> 00:09:27.297 align:start position:0%
+the derivatives that determine each
+ 
+
+00:09:27.297 --> 00:09:29.587 align:start position:0%
+the derivatives that determine each
+component<00:09:27.997><c> in</c><00:09:28.097><c> the</c><00:09:28.197><c> gradient</c><00:09:29.297><c> that</c><00:09:29.397><c> helps</c>
+
+00:09:29.587 --> 00:09:29.597 align:start position:0%
+component in the gradient that helps
+ 
+
+00:09:29.597 --> 00:09:31.887 align:start position:0%
+component in the gradient that helps
+minimize<00:09:30.097><c> the</c><00:09:30.297><c> cost</c><00:09:30.897><c> of</c><00:09:31.097><c> the</c><00:09:31.197><c> network</c><00:09:31.697><c> by</c>
+
+00:09:31.887 --> 00:09:31.897 align:start position:0%
+minimize the cost of the network by
+ 
+
+00:09:31.897 --> 00:09:34.987 align:start position:0%
+minimize the cost of the network by
+repeatedly<00:09:32.397><c> stepping</c><00:09:32.797><c> downhill.</c>
+
+00:09:34.987 --> 00:09:34.997 align:start position:0%
+repeatedly stepping downhill.
+ 
+
+00:09:34.997 --> 00:09:36.187 align:start position:0%
+repeatedly stepping downhill.
+If<00:09:35.097><c> you</c><00:09:35.097><c> sit</c><00:09:35.297><c> back</c><00:09:35.597><c> and</c><00:09:35.697><c> think</c><00:09:35.897><c> about</c><00:09:36.097><c> all</c>
+
+00:09:36.187 --> 00:09:36.197 align:start position:0%
+If you sit back and think about all
+ 
+
+00:09:36.197 --> 00:09:38.087 align:start position:0%
+If you sit back and think about all
+that,<00:09:36.797><c> this</c><00:09:36.997><c> is</c><00:09:37.097><c> a</c><00:09:37.197><c> lot</c><00:09:37.497><c> of</c><00:09:37.597><c> layers</c><00:09:37.897><c> of</c>
+
+00:09:38.087 --> 00:09:38.097 align:start position:0%
+that, this is a lot of layers of
+ 
+
+00:09:38.097 --> 00:09:40.287 align:start position:0%
+that, this is a lot of layers of
+complexity<00:09:38.697><c> to</c><00:09:38.797><c> wrap</c><00:09:38.997><c> your</c><00:09:39.097><c> mind</c><00:09:39.397><c> around.</c><00:09:40.097><c> So</c>
+
+00:09:40.287 --> 00:09:40.297 align:start position:0%
+complexity to wrap your mind around. So
+ 
+
+00:09:40.297 --> 00:09:41.787 align:start position:0%
+complexity to wrap your mind around. So
+don't<00:09:40.597><c> worry</c><00:09:40.797><c> if</c><00:09:40.997><c> it</c><00:09:41.097><c> takes</c><00:09:41.297><c> time</c><00:09:41.497><c> for</c><00:09:41.697><c> your</c>
+
+00:09:41.787 --> 00:09:41.797 align:start position:0%
+don't worry if it takes time for your
+ 
+
+00:09:41.797 --> 00:10:07.888 align:start position:0%
+don't worry if it takes time for your
+mind<00:09:42.097><c> to</c><00:09:42.097><c> digest</c><00:09:42.597><c> it</c><00:09:42.697><c> all.</c>
+
+00:10:07.888 --> 00:10:07.898 align:start position:0%
+ 
+ 
+
+00:10:07.898 --> 00:10:09.898 align:start position:0%
+👂
+👂
+

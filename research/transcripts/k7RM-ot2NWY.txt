@@ -1,0 +1,273 @@
+[0:12] In the last video, along with the ideas
+[0:13] of vector addition and scalar
+[0:15] multiplication, I described vector
+[0:17] coordinates where there's this back and
+[0:18] forth between, for example, pairs of
+[0:21] numbers and two-dimensional vectors.
+[0:23] Now, I imagine the vector coordinates
+[0:25] were already familiar to a lot of you,
+[0:27] but there's another kind of interesting
+[0:28] way to think about these coordinates,
+[0:30] which is pretty central to linear
+[0:31] algebra.
+[0:32] When you have a pair of numbers that's
+[0:34] meant to describe a vector, like 3 -2,
+[0:37] I want you to think about each
+[0:38] coordinate as a scalar, meaning think
+[0:41] about how each one stretches or squishes
+[0:43] vectors.
+[0:45] In the XY coordinate system, there are
+[0:47] two very special vectors, the one
+[0:49] pointing to the right with length one,
+[0:51] commonly called I hat or the unit vector
+[0:53] in the X direction, and the one pointing
+[0:55] straight up with length one, commonly
+[0:57] called J hat or the unit vector in the Y
+[1:00] direction.
+[1:02] Now, think of the X coordinate of our
+[1:04] vector as a scalar that scales I hat,
+[1:06] stretching it by a factor of three, and
+[1:09] the Y coordinate as a scalar that scales
+[1:11] J hat, flipping it and stretching it by
+[1:13] a factor of two.
+[1:14] In this sense, the vector that these
+[1:16] coordinates describe is the sum of two
+[1:19] scaled vectors.
+[1:21] That's a surprisingly important concept,
+[1:22] this idea of adding together two scaled
+[1:25] vectors.
+[1:27] Those two vectors, I hat and J hat, have
+[1:29] a special name by the way. Together,
+[1:31] they're called the basis of a coordinate
+[1:33] system.
+[1:34] What this means basically is that when
+[1:36] you think about coordinates as scalars,
+[1:38] the basis vectors are what those scalars
+[1:40] actually, you know, scale.
+[1:42] There's also a more technical
+[1:43] definition, but I'll get to that later.
+[1:47] By framing our coordinate system in
+[1:49] terms of these two special basis
+[1:50] vectors, it raises a pretty interesting
+[1:53] and subtle point. We could have chosen
+[1:55] different basis vectors and gotten a
+[1:57] completely reasonable new coordinate
+[2:00] system.
+[2:01] For example, take some vector pointing
+[2:02] up and to the right along with some
+[2:04] other vector pointing down into the
+[2:06] right in some way.
+[2:07] Take a moment to think about all the
+[2:09] different vectors that you can get by
+[2:10] choosing two scalars,
+[2:12] using each one to scale one of the
+[2:14] vectors, then adding together what you
+[2:16] get.
+[2:17] Which two-dimensional vectors can you
+[2:19] reach by altering the choices of
+[2:20] scalars?
+[2:24] The answer is that you can reach every
+[2:26] possible two-dimensional vector, and I
+[2:28] think it's a good puzzle to contemplate
+[2:30] why.
+[2:32] A new pair of basis vectors like this
+[2:34] still gives us a valid way to go back
+[2:36] and forth between pairs of numbers and
+[2:38] two-dimensional vectors,
+[2:39] but the association is definitely
+[2:41] different from the one that you get
+[2:42] using the more standard basis of I hat
+[2:45] and J hat.
+[2:46] This is something I'll go into much more
+[2:47] detail on later, describing the exact
+[2:50] relationship between different
+[2:51] coordinate systems, but for right now, I
+[2:53] just want you to appreciate the fact
+[2:55] that anytime we describe vectors
+[2:56] numerically, it depends on an implicit
+[2:59] choice of what basis vectors we're
+[3:00] using.
+[3:02] So anytime that you're scaling two
+[3:04] vectors and adding them like this, it's
+[3:05] called a linear combination of those two
+[3:08] vectors.
+[3:11] Where does this word linear come from?
+[3:12] Why does this have anything to do with
+[3:14] lines? Well, this isn't the etymology,
+[3:16] but one way I like to think about it is
+[3:18] that if you fix one of those scalars and
+[3:20] let the other one change its value
+[3:21] freely, the tip of the resulting vector
+[3:24] draws a straight line.
+[3:29] Now, if you let both scalars range
+[3:30] freely and consider every possible
+[3:32] vector that you can get, there are two
+[3:34] things that can happen.
+[3:36] For most pairs of vectors, you'll be
+[3:37] able to reach every possible point in
+[3:39] the plane. Every two-dimensional vector
+[3:41] is within your grasp. However, in the
+[3:44] unlucky case where your two original
+[3:45] vectors happen to line up, the tip of
+[3:48] the resulting vector is limited to just
+[3:50] this single line passing through the
+[3:51] origin.
+[3:53] Actually, technically there's a third
+[3:55] possibility, too. Both your vectors
+[3:56] could be zero, in which case you'd just
+[3:58] be stuck at the origin.
+[4:01] Here's some more terminology. The set of
+[4:03] all possible vectors that you can reach
+[4:05] with a linear combination of a given
+[4:07] pair of vectors is called the span of
+[4:09] those two vectors.
+[4:14] So restating what we just saw in this
+[4:16] lingo, the span of most pairs of 2D
+[4:18] vectors is all vectors of 2D space, but
+[4:21] when they line up, their span is all
+[4:23] vectors whose tip sit on a certain line.
+[4:27] Remember how I said that linear algebra
+[4:28] revolves around vector addition and
+[4:30] scalar multiplication?
+[4:32] Well, the span of two vectors is
+[4:34] basically a way of asking, what are all
+[4:36] the possible vectors you can reach using
+[4:38] only these two fundamental operations,
+[4:40] vector addition and scalar
+[4:41] multiplication?
+[4:43] This is a good time to talk about how
+[4:44] people commonly think about vectors as
+[4:46] points.
+[4:47] It gets really crowded to think about a
+[4:49] whole collection of vectors sitting on a
+[4:51] line, and more crowded still to think
+[4:53] about all two-dimensional vectors all at
+[4:55] once filling up the plane.
+[4:57] So when dealing with collections of
+[4:58] vectors like this, it's common to
+[5:00] represent each one with just a point in
+[5:02] space, the point at the tip of that
+[5:04] vector, where as usual, I want you
+[5:07] thinking about that vector with its tail
+[5:08] on the origin.
+[5:10] That way, if you want to think about
+[5:12] every possible vector whose tip sits on
+[5:14] a certain line, just think about the
+[5:16] line itself.
+[5:20] Likewise, to think about all possible
+[5:21] two-dimensional vectors all at once,
+[5:24] conceptualize each one as the point
+[5:26] where its tip sits. So in effect, what
+[5:28] you'll be thinking about is the infinite
+[5:30] flat sheet of two-dimensional space
+[5:32] itself, leaving the arrows out of it.
+[5:36] In general, if you're thinking about a
+[5:37] vector on its own, think of it as an
+[5:39] arrow.
+[5:40] And if you're dealing with a collection
+[5:41] of vectors, it's convenient to think of
+[5:43] them all as points.
+[5:45] So for a span example, the span of most
+[5:47] pairs of vectors ends up being the
+[5:49] entire infinite sheet of two-dimensional
+[5:51] space, but if they line up, their span
+[5:53] is just a line.
+[5:58] The idea of span gets a lot more
+[5:59] interesting if we start thinking about
+[6:01] vectors in three-dimensional space.
+[6:03] For example, if you take two vectors in
+[6:06] 3D space that are not pointing in the
+[6:07] same direction,
+[6:09] what does it mean to take their span?
+[6:13] Well, their span is the collection of
+[6:15] all possible linear combinations of
+[6:17] those two vectors, meaning all possible
+[6:20] vectors you get by scaling each of the
+[6:22] two of them in some way and then adding
+[6:24] them together.
+[6:25] You can kind of imagine turning two
+[6:27] different knobs to change the two
+[6:29] scalars defining the linear combination,
+[6:31] adding the scaled vectors and following
+[6:33] the tip of the resulting vector.
+[6:35] That tip will trace out some kind of
+[6:37] flat sheet cutting through the origin of
+[6:39] three-dimensional space.
+[6:41] This flat sheet is the span of the two
+[6:43] vectors, or more precisely, the set of
+[6:46] all possible vectors whose tips sit on
+[6:48] that flat sheet is the span of your two
+[6:50] vectors. Isn't that a beautiful mental
+[6:52] image?
+[6:54] So what happens if we add a third vector
+[6:57] and consider the span of all three of
+[6:58] those guys?
+[7:00] A linear combination of three vectors is
+[7:02] defined pretty much the same way as it
+[7:04] is for two. You'll choose three
+[7:05] different scalars, scale each of those
+[7:08] vectors, and then add them all together.
+[7:16] And again, the span of these vectors is
+[7:18] the set of all possible linear
+[7:20] combinations.
+[7:24] Two different things could happen here.
+[7:26] If your third vector happens to be
+[7:28] sitting on the span of the first two,
+[7:30] then the span doesn't change. You're
+[7:31] sort of trapped on that same flat sheet.
+[7:34] In other words, adding a scaled version
+[7:36] of that third vector to the linear
+[7:37] combination doesn't really give you
+[7:39] access to any new vectors.
+[7:42] But if you just randomly choose a third
+[7:44] vector, it's almost certainly not
+[7:46] sitting on the span of those first two.
+[7:48] Then, since it's pointing in a separate
+[7:50] direction, it unlocks access to every
+[7:52] possible three-dimensional vector.
+[7:55] One way I like to think about this is
+[7:57] that as you scale that new third vector,
+[7:59] it moves around that span sheet of the
+[8:02] first two, sweeping it through all of
+[8:04] space.
+[8:05] Another way to think about it is that
+[8:07] you're making full use of the three
+[8:09] freely changing scalars that you have at
+[8:10] your disposal to access the full three
+[8:12] dimensions of space.
+[8:16] Now, in the case where the third vector
+[8:18] was already sitting on the span of the
+[8:20] first two, or the case where two vectors
+[8:22] happen to line up, we want some
+[8:23] terminology to describe the fact that at
+[8:25] least one of these vectors is redundant,
+[8:28] not adding anything to our span.
+[8:30] Whenever this happens, where you have
+[8:32] multiple vectors and you could remove
+[8:33] one without reducing the span, the
+[8:35] relevant terminology is to say that they
+[8:37] are linearly dependent.
+[8:40] Another way of phrasing that would be to
+[8:42] say that one of the vectors can be
+[8:43] expressed as a linear combination of the
+[8:45] others, since it's already in the span
+[8:47] of the others.
+[8:52] On the other hand, if each vector really
+[8:54] does add another dimension to the span,
+[8:57] they're said to be linearly independent.
+[9:06] So, with all of that terminology, and
+[9:08] hopefully with some good mental images
+[9:09] to go with it, let me leave you with a
+[9:11] puzzle before we go.
+[9:12] The technical definition of a basis of a
+[9:14] space is a set of linearly independent
+[9:17] vectors that span that space.
+[9:21] Now, given how I described a basis
+[9:23] earlier,
+[9:24] and given your current understanding of
+[9:26] the words span and linearly independent,
+[9:29] think about why this definition would
+[9:30] make sense.
+[9:34] In the next video, I'll get into
+[9:35] matrices and transforming space. See you
+[9:37] then.

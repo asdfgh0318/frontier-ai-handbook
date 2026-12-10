@@ -1,0 +1,138 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Chapter template · Frontier AI Handbook</title>
+<link rel="stylesheet" href="../../assets/style.css">
+<script src="../../assets/core.js"></script>
+<script src="../../data/map-foundations.js"></script>
+<script src="../../data/map-training.js"></script>
+<script src="../../data/map-compression.js"></script>
+<script src="../../data/map-inference.js"></script>
+<script src="../../data/map-harness.js"></script>
+<script src="../../data/map-compute.js"></script>
+<script src="../../assets/viz.js"></script>
+<script src="../../assets/chapter.js"></script>
+<!-- TEMPLATE ONLY: delete this block in a real chapter. A real chapter is registered in data/map-<track>.js.
+     It registers this page and two specimen nodes so that the template renders with a sidebar. -->
+<script>
+HANDBOOK.register({
+  track: 'foundations',
+  chapters: [{ path: 'chapters/_template/00-template.html', title: 'Chapter template' }],
+  nodes: [
+    { id: 'foundations.template-first', title: 'Specimen concept one', track: 'foundations',
+      summary: 'A specimen node, registered only inside the template page.', prereqs: [],
+      chapter: 'chapters/_template/00-template.html', videos: [], repos: [] },
+    { id: 'foundations.template-second', title: 'Specimen concept two', track: 'foundations',
+      summary: 'A second specimen node. It depends on the first and on an id that is not on the map yet.',
+      prereqs: ['foundations.template-first', 'foundations.vectors'],
+      chapter: 'chapters/_template/00-template.html#second', videos: [], repos: [] }
+  ]
+});
+</script>
+<!-- END TEMPLATE ONLY -->
+</head>
+<body>
+<article class="chapter">
+
+  <header>
+    <h1>Chapter template</h1>
+    <p class="lede">One or two sentences that say what the reader will be able to do after this chapter. This page is a specimen of every component; it is not handbook content.</p>
+  </header>
+
+  <section id="first">
+    <h2>A section heading says what the section shows</h2>
+    <p>Body text is written for a programmer with no ML background. Introduce a <span class="term">term</span> with the <code>term</code> class at the point where it is defined, and define it in the same sentence. Refer to a concept on the map with a node link, such as <a class="node" data-node="foundations.template-first"></a>; the title and the target are filled in for you.</p>
+
+    <p>A sourced claim carries a citation right after it.<a class="cite" href="#src-repo">repo</a> Inline maths is plain HTML: <span class="math">y = w·x + b</span>, with subscripts as <span class="math">x<sub>i</sub></span> and powers as <span class="math">x<sup>2</sup></span>. A displayed formula:</p>
+
+    <p class="math-block">L(<b>w</b>) = <span class="frac"><span>1</span><span>n</span></span> ∑<sub>i=1</sub><sup>n</sup> (ŷ<sub>i</sub> − y<sub>i</sub>)<sup>2</sup></p>
+
+    <p>A static matrix: <span class="math"><b>A</b> =</span> <span class="mat" data-cols="2"><span>1</span><span>0.5</span><span>0</span><span>2</span></span></p>
+
+    <pre data-lang="python"><code>import math
+
+def loss(w, xs, ys):
+    <span class="c"># mean squared error of the line y = w * x</span>
+    return sum((w * x - y) ** 2 for x, y in zip(xs, ys)) / len(xs)
+
+print(loss(2.0, [1, 2, 3], [2, 4, 6]))
+<span class="o">0.0</span></code></pre>
+
+    <aside class="callout key">
+      <strong>Key idea</strong>
+      <p>One sentence the reader should still remember next week.</p>
+    </aside>
+
+    <aside class="callout warn">
+      <strong>Common mistake</strong>
+      <p>A trap, and how to notice you are in it.</p>
+    </aside>
+
+    <aside class="callout frontier">
+      <strong>Frontier, as of 2026-12</strong>
+      <p>A statement about current practice. It always carries a date and a citation.<a class="cite" href="#src-repo">repo</a></p>
+    </aside>
+
+    <details class="deeper">
+      <summary>Going deeper: an optional derivation</summary>
+      <p>Material that can be skipped without losing the thread.</p>
+    </details>
+  </section>
+
+  <section id="second">
+    <h2>An interactive figure</h2>
+    <p>Say what to try before the figure, and what it shows in the caption.</p>
+
+    <figure id="fig-line" data-caption="Drag the slider: the line y = w·x pivots around the origin. The caption says what the reader is looking at."></figure>
+    <script>
+    (function () {
+      var s = Viz.state({ w: 1 });
+      var f = Viz.figure('#fig-line', { title: 'The line y = w·x' });
+      var c = Viz.canvas(f.stage, { height: 260, label: 'A line through the origin with slope w' });
+      var p = Viz.plot(c, { x: [-4, 4], y: [-3, 3], equal: true });
+      c.draw = function () {
+        p.grid().axes({ xLabel: 'x', yLabel: 'y' });
+        p.fn(function (x) { return s.w * x; });
+        f.readout.textContent = 'w = ' + Viz.fmt(s.w);
+      };
+      s.$on(c.redraw);
+      Viz.slider(f.controls, { label: 'w', min: -3, max: 3, step: 0.1, state: s, key: 'w' });
+    })();
+    </script>
+
+    <h3>A table</h3>
+    <div class="table-wrap">
+      <table>
+        <thead><tr><th>Setting</th><th class="num">Value</th><th>Note</th></tr></thead>
+        <tbody>
+          <tr><td>Numbers are right-aligned</td><td class="num">12.5</td><td>Use the <code>num</code> class</td></tr>
+          <tr><td>Every number from a source</td><td class="num">3</td><td>has a citation<a class="cite" href="#src-repo">repo</a></td></tr>
+        </tbody>
+      </table>
+    </div>
+
+    <blockquote>
+      <p>A verbatim quotation from a source goes in a blockquote.</p>
+      <footer>Author, title, section <a class="cite" href="#src-repo">repo</a></footer>
+    </blockquote>
+
+    <section class="lab" data-tier="laptop-cpu" data-time="2 min" data-tested="no" data-script="labs/foundations/example.py">
+      <h3>Lab: what the reader will see happen</h3>
+      <p>One or two sentences: what to run and what to look for in the output.</p>
+      <pre data-lang="shell"><code>python3 labs/foundations/example.py</code></pre>
+    </section>
+  </section>
+
+  <section class="sources" id="sources">
+    <h2>Sources</h2>
+    <ol>
+      <li id="src-repo"><a href="https://github.com/asdfgh0318/frontier-ai-handbook">Frontier AI Handbook repository</a>. <span class="where">README, section "Structure". Retrieved 2026-12-10.</span>
+        <span class="extract">research/foundations.md</span></li>
+    </ol>
+  </section>
+
+</article>
+</body>
+</html>

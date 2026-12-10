@@ -1,0 +1,64 @@
+Option to disable automatic fallback to lower-tier GPUs (L4/T4) + wait queue & estimated wait time for high-tier accelerators (H100/G4/A100/v6e-1)
+2026-12-04T06:30:03Z
+### Problem Statement
+
+Currently, when requesting a high-tier accelerator (such as **H100, G4, A100, or TPU v6e-1**) and capacity is temporarily unavailable, Colab automatically falls back / routes the session to a much lower-tier runtime (e.g., **L4 or T4**).
+
+For modern training workloads, this silent/forced downgrade creates a severely degraded user experience:
+
+1. **Immediate workload incompatibility**: Workloads designed for 80–96 GB VRAM (or TPU XLA / native `bfloat16` / high FP16/BF16 throughput) immediately OOM, fail on unsupported precision (e.g., `bfloat16` on T4), or slow down by 3–5×, making the fallback runtime unusable.
+2. **Wasted Compute Units & setup time**: Automatically provisioning an L4/T4 still consumes startup time and Compute Units before the user realizes the wrong accelerator was assigned and manually terminates it.
+3. **Blind "slot-machine" retry loop**: Without any visibility into availability or wait time, users are forced to repeatedly connect, see an unwanted L4/T4, disconnect, and retry—which is frustrating for users and creates unnecessary VM spin-up/teardown churn on Colab's infrastructure.
+
+---
+
+### Proposed Solutions
+
+#### 1. Add a "Disable Automatic Fallback / Strict Accelerator Selection" toggle (Quick Win)
+In the **Change runtime type** dialog, add an explicit checkbox or option such as:
+- `[ ] Allow automatic fallback to lower-tier accelerators when unavailable` (or **Strict mode: only assign the selected accelerator**)
+
+When fallback is disabled, Colab should **never** silently assign a T4/L4 (or CPU) when the user explicitly requested H100 / G4 / A100 / v6e-1. Instead, it should either enter a wait state or return a clear "requested accelerator currently unavailable" prompt.
+
+#### 2. Add an Optional Provisioning Queue (Wait-to-Connect)
+When the requested accelerator is temporarily out of capacity, allow users to opt into a **wait queue** rather than manually spamming reconnect:
+- Automatically attach the session once a matching accelerator becomes available (with an optional browser notification and configurable max wait timeout).
+- Allow users to cancel the queue request at any time without burning Compute Units while waiting.
+
+#### 3. Show Accelerator Availability & Estimated Wait Time
+Expose basic, coarse-grained capacity visibility in the runtime selector or connection modal, such as:
+- Availability status (e.g., **Available**, **Limited**, **High Demand**)
+- Queue position and/or a rough **estimated wait time** (e.g., `< 5 min`, `10–20 min`, `> 30 min`)
+
+Even approximate indicators would let users plan their training runs rationally (e.g., deciding whether to wait for an H100/G4 or adjust batch size/config intentionally for an A100-40G/L4) instead of guessing blindly.
+
+---
+
+### Why This Helps Both Users and Colab
+- **Users** avoid wasted Compute Units, broken training scripts, and tedious manual retries.
+- **Colab infrastructure** avoids unnecessary cold-start/teardown churn on L4/T4 instances that users immediately discard.
+
+### Environment / Tier
+- Tier: Colab Pro+ / Compute Units (Pay-as-you-go)
+- Target Accelerators: H100, G4, A100, TPU v6e-1
+- Unwanted Fallbacks Observed: L4, T4
+pageswebdesign-dev 2026-12-05T09:08:22Z
+And do you think Google cares about its customers? The only response from their employee was saying everything is great, 
+almost a week without being able to connect to any good GPU, even while paying for Colab Pro+. They put you on a different GPU on purpose just to make users lose credits. There's nothing honest about Google; they've even destroyed the service, raised GPU prices, and offer them to other users practically for free while the ones paying the most don't even get a response. What a disgrace of a company.
+JellyfishKnight 2026-12-05T09:38:37Z
+> And do you think Google cares about its customers? The only response from their employee was saying everything is great, almost a week without being able to connect to any good GPU, even while paying for Colab Pro+. They put you on a different GPU on purpose just to make users lose credits. There's nothing honest about Google; they've even destroyed the service, raised GPU prices, and offer them to other users practically for free while the ones paying the most don't even get a response. What a disgrace of a company.
+
+Not that I’m holding out much hope, but what if someone sees this and makes it happen? It doesn’t hurt to make a wish sometimes.
+Also, I was stuck in the queue for what felt like an hour and a half to two hours, and eventually got assigned a G4 instance. It didn’t auto-route me to L4 or A100 or anything like that. Not sure if they’ve changed something on their end.
+pageswebdesign-dev 2026-12-05T09:58:51Z
+The funniest part in my case is that I have Google Colab Pro+, and someone else who only has Pro ( Free with AI PRO trial) managed to get an A100 GPU right away, while I can't get any. For three days now, it's just been loading, and yeah, now it doesn't even assign me to one, it just loads endlessly. They say a higher plan has priority, but the reality is it doesn't, because someone on a lower tier gets ahead of you. That's why, with all of Google's products, it's very hard for them to be a reliable company. Anyone who needs this for professional work gets stuck in these unresolved crises, and almost all of their products are like this: one moment they're wonderful, until they come along and ruin them, just like what's happening now. There are no more GPUs left because they gave them away to everyone for free, while we're paying to get no service at all, it's a joke.
+JellyfishKnight 2026-12-05T10:05:44Z
+My personal take is that Google is massively overselling Colab compute units under the Google One Ultra subscription. At $200 a month, on top of the existing Gemini and Antigravity allocations, they even throw in 2500 Colab compute units, that’s really absurd.
+And gemini 4 just came out, so a lot of people signed up for the Google One plan, and Colab has taken a huge hit as a result. That said, if they hand out 2500 compute units but nobody can actually use them reliably, what’s the difference from printing excess currency? The only ones getting burned are long-term regular Colab users.
+ICodeDiffusion 2026-12-06T12:26:02Z
+> And do you think Google cares about its customers? The only response from their employee was saying everything is great, almost a week without being able to connect to any good GPU, even while paying for Colab Pro+. They put you on a different GPU on purpose just to make users lose credits. There's nothing honest about Google; they've even destroyed the service, raised GPU prices, and offer them to other users practically for free while the ones paying the most don't even get a response. What a disgrace of a company.
+
+yeah , they don't have auto shutoff timer after idle gpu setting to set on when to close the runtime, and if you randomly get disconnected and it reconnects while colab cell is running then the notifications don't work... 
+I have to build my own edits to colab just to avoid Google's lazy way of handling Colab. I kinda wouldn't be surprised that the high ups told their engineers to leave out specific features that would save people a lot of credits. And google makes extra from people forgetting to check back over a dumb broken notification system and no auto shut off timer setting.
+JellyfishKnight 2026-12-08T09:57:54Z
+I’m wondering if these issues are being abandoned. I checked, and there hasn’t been any response from Google staff for many days now, not even just closing the tickets. Seems like nobody cares about this

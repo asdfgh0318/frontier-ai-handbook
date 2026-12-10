@@ -1,0 +1,28 @@
+Sudden, unannounced spike in Compute Unit (CU) consumption rates (A100 at 13.1 CU/h, G4 at 11.2 CU/h) amid ongoing GPU allocation failures
+2026-12-03T05:27:52Z
+I would like to report an alarming, unannounced surge in Compute Unit (CU) consumption rates alongside the ongoing GPU allocation failures.
+
+### Environment & Account Context
+- **Plan:** Google AI Ultra subscriber (upgraded in late November specifically for G4 GPU access, with ample remaining Compute Units)
+- **Region:** Japan (JST)
+- **Usage level:** Light recent usage (e.g., only ~2 hours the day prior), so this is not an account-level cooldown or quota throttle.
+
+### What I observed
+- **Ongoing allocation failures (since ~Nov 22):** Repeatedly hitting `CreateAssignment` (POST) failures returning `400 Bad Request` (`AssignFailure [4]`), with the frontend retrying every 30 seconds and failing indefinitely when attempting to connect to high-tier GPUs (G4 / A100).
+- **G4 rate spike (Dec 1, 2026):** During a brief successful connection to a **G4** runtime, the consumption rate was **11.2 CU/hour** (up from ~8 CU/hour a month ago).
+- **A100 rate spike (Dec 3, 2026):** After finally managing to connect to an **A100** runtime today, the consumption rate jumped to **13.1 CU/hour** (compared to ~7.5–8.9 CU/hour previously).
+- **Price/performance inversion:** An older A100 is now consuming *more* Compute Units per hour than a G4.
+
+### Core concerns
+1. **No prior notice or transparency:** There is no official rate table, and users only discover the current consumption rate *after* connecting to a runtime.
+2. **Devaluation of paid Compute Units:** Raising consumption rates this drastically without notice effectively devalues the Compute Units that paid subscribers and pay-as-you-go users already purchased under previous expectations.
+3. **Lack of communication:** Despite nearly two weeks of widespread allocation failures affecting paid tiers, there has been no official status update or explanation.
+
+Could the Colab team please clarify:
+- Whether this **13.1 CU/h** rate for A100 is an intentional pricing change or a billing/telemetry bug?
+- Whether there are plans to publish transparent, upfront CU rates before users connect to a runtime?
+- What the current status and ETA are for resolving the `AssignFailure [4]` allocation issues?
+
+michaelmanly 2026-12-03T11:05:31Z
+@taichihara 
+What workloads are you running on the A100/G4? I work on AI Badgr and can offer some free GPU compute to compare costs and availability if you're open to alternatives.

@@ -1,0 +1,214 @@
+[0:01] Imagine you happen across a short movie
+[0:03] script that describes a scene between a
+[0:05] person and their AI assistant. The
+[0:07] script has what the person asks the AI,
+[0:10] but the AI's response has been torn off.
+[0:13] Suppose you also have this powerful
+[0:15] magical machine that can take any text
+[0:17] and provide a sensible prediction of
+[0:19] what word comes next. You could then
+[0:21] finish the script by feeding in what you
+[0:23] have to the machine, seeing what it
+[0:25] would predict to start the AI's answer,
+[0:28] and then repeating this over and over
+[0:30] with a growing script completing the
+[0:32] dialogue. When you interact with a
+[0:34] chatbot, this is exactly what's
+[0:36] happening. A large language model is a
+[0:38] sophisticated mathematical function that
+[0:40] predicts what word comes next for any
+[0:43] piece of text. Instead of predicting one
+[0:45] word with certainty, though, what it
+[0:47] does is assign a probability to all
+[0:49] possible next words.
+[0:51] To build a chatbot, what you do is lay
+[0:53] out some text that describes an
+[0:55] interaction between a user and a
+[0:57] hypothetical AI assistant. You add on
+[1:00] whatever the user types in as the first
+[1:01] part of that interaction, and then you
+[1:04] have the model repeatedly predict the
+[1:05] next word that such a hypothetical AI
+[1:08] assistant would say in response, and
+[1:10] that's what's presented to the user. In
+[1:13] doing this, the output tends to look a
+[1:14] lot more natural if you allow it to
+[1:16] select less likely words along the way
+[1:18] at random. So, what this means is even
+[1:21] though the model itself is
+[1:22] deterministic, a given prompt typically
+[1:24] gives a different answer each time it's
+[1:26] run.
+[1:27] Models learn how to make these
+[1:29] predictions by processing an enormous
+[1:31] amount of text, typically pulled from
+[1:33] the internet. For a standard human to
+[1:35] read the amount of text that was used to
+[1:37] train GPT-3, for example, if they read
+[1:40] non-stop 24/7, it would take over 2,600
+[1:43] years. Larger models since then train on
+[1:46] much, much more.
+[1:48] You can think of training a little bit
+[1:49] like tuning the dials on a big machine.
+[1:52] The way that a language model behaves is
+[1:54] entirely determined by these many
+[1:56] different continuous values, usually
+[1:58] called parameters or weights.
+[2:01] Changing those parameters will change
+[2:03] the probabilities that the model gives
+[2:05] for the next word on a given input. What
+[2:07] puts the large in large language model
+[2:10] is how they can have hundreds of
+[2:12] billions of these parameters.
+[2:15] No human ever deliberately sets those
+[2:17] parameters. Instead, they begin at
+[2:19] random, meaning the model just outputs
+[2:21] gibberish, but they're repeatedly
+[2:23] refined based on many example pieces of
+[2:26] text.
+[2:27] One of these training examples could be
+[2:28] just a handful of words, or it could be
+[2:30] thousands, but in either case, the way
+[2:32] this works is to pass in all but the
+[2:34] last word from that example into the
+[2:37] model and compare the prediction that it
+[2:39] makes with the true last word from the
+[2:41] example.
+[2:43] An algorithm called backpropagation is
+[2:45] used to tweak all of the parameters in
+[2:48] such a way that it makes the model a
+[2:49] little more likely to choose the true
+[2:51] last word and a little less likely to
+[2:54] choose all the others.
+[2:56] When you do this for many, many
+[2:58] trillions of examples, not only does the
+[3:00] model start to give more accurate
+[3:01] predictions on the training data, but it
+[3:04] also starts to make more reasonable
+[3:05] predictions on text that it's never seen
+[3:07] before.
+[3:09] Given the huge number of parameters and
+[3:11] the enormous amount of training data,
+[3:13] the scale of computation involved in
+[3:15] training a large language model is
+[3:17] mind-boggling.
+[3:19] To illustrate, imagine that you could
+[3:21] perform 1 billion additions and
+[3:23] multiplications every single second. How
+[3:26] long do you think that it would take for
+[3:27] you to do all of the operations involved
+[3:30] in training the largest language models?
+[3:33] Do you think it would take a year?
+[3:35] Maybe something like 10,000 years?
+[3:38] The answer is actually much more than
+[3:40] that. It's well over 100 million years.
+[3:45] This is only part of the story, though.
+[3:47] This whole process is called
+[3:48] pre-training. The goal of autocompleting
+[3:50] a random passage of text from the
+[3:52] internet is very different from the goal
+[3:54] of being a good AI assistant. To address
+[3:57] this, chatbots undergo another type of
+[3:59] training, just as important, called
+[4:01] reinforcement learning with human
+[4:03] feedback.
+[4:04] Workers flag unhelpful or problematic
+[4:06] predictions, and their corrections
+[4:08] further change the model's parameters,
+[4:11] making them more likely to give
+[4:12] predictions that users prefer.
+[4:15] Looking back at the pre-training though,
+[4:17] this staggering amount of computation is
+[4:19] only made possible by using special
+[4:21] computer chips that are optimized for
+[4:23] running many, many operations in
+[4:25] parallel, known as GPUs. However, not
+[4:28] all language models can be easily
+[4:30] parallelized. Prior to 2017, most
+[4:34] language models would process text one
+[4:36] word at a time. But then, a team of
+[4:38] researchers at Google introduced a new
+[4:40] model known as the Transformer.
+[4:43] Transformers don't read text from the
+[4:45] start to the finish. They soak it all in
+[4:47] at once, in parallel. The very first
+[4:50] step a transformer, and most other
+[4:52] language models for that matter, is to
+[4:54] associate each word with a long list of
+[4:56] numbers. The reason for this is that the
+[4:59] training process only works with
+[5:00] continuous values, so you have to
+[5:02] somehow encode language using numbers.
+[5:05] And each of these list of numbers may
+[5:07] somehow encode the meaning of the
+[5:09] corresponding word.
+[5:10] What makes Transformers unique is their
+[5:12] reliance on a special operation known as
+[5:15] attention.
+[5:16] This operation gives all of these lists
+[5:18] of numbers a chance to talk to one
+[5:20] another, and refine the meanings that
+[5:22] they encode based on the context around,
+[5:25] all done in parallel.
+[5:27] For example, the numbers encoding the
+[5:28] word bank might be changed based on the
+[5:31] context surrounding it to somehow encode
+[5:33] the more specific notion of a river
+[5:35] bank.
+[5:37] Transformers typically also include a
+[5:39] second type of operation known as a
+[5:41] feedforward neural network, and this
+[5:43] gives the model extra capacity to store
+[5:45] more patterns about language learned
+[5:47] during training.
+[5:49] All of this data repeatedly flows
+[5:50] through many different iterations of
+[5:52] these two fundamental operations. And as
+[5:55] it does so, the hope is that each list
+[5:57] of numbers is enriched to encode
+[5:59] whatever information might be needed to
+[6:02] make an accurate prediction of what word
+[6:04] follows in the passage.
+[6:06] At the end, one final function is
+[6:08] performed on the last vector in this
+[6:10] sequence, which now has had a chance to
+[6:13] be influenced by all the other context
+[6:15] from the input as well as everything the
+[6:17] model learned during training to produce
+[6:20] a prediction of the next word. Again,
+[6:22] the model's prediction looks like a
+[6:24] probability for every possible next
+[6:26] word.
+[6:28] Although researchers design the
+[6:30] framework for how each of these steps
+[6:31] work, it's important to understand that
+[6:33] the specific behavior is an emergent
+[6:36] phenomenon based on how those hundreds
+[6:38] of billions of parameters are tuned
+[6:40] during training.
+[6:42] This makes it incredibly challenging to
+[6:44] determine why the model makes the exact
+[6:46] predictions that it does. What you can
+[6:48] see is that when you use large language
+[6:50] model predictions to auto complete a
+[6:52] prompt, the words that it generates are
+[6:55] uncannily fluent, fascinating, and even
+[6:58] useful.
+[7:05] If you're a new viewer and you're
+[7:06] curious about more details on how
+[7:08] transformers and attention work, boy do
+[7:10] I have some material for you. One option
+[7:12] is to jump into a series I made about
+[7:15] deep learning where we visualize and
+[7:17] motivate the details of attention and
+[7:19] all the other steps in a transformer.
+[7:22] But also, on my second channel, I just
+[7:23] posted a talk that I gave a couple
+[7:25] months ago about this topic for the
+[7:26] company TNG in Munich. Sometimes I
+[7:29] actually prefer the content that I make
+[7:31] as a casual talk rather than a produced
+[7:33] video, but I leave it up to you which
+[7:35] one of these feels like the better
+[7:36] follow on.
+[7:57] Mhm.

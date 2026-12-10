@@ -1,0 +1,492 @@
+
+Looped mdlARC: 37% on ARC-AGI-2 Kaggle with a 100M transformer trained from scratch
+      About Me
+      Blog
+      Misc
+  Looped mdlARC
+  37% on ARC-AGI-2 Kaggle with a 100M transformer trained from scratch
+  Mithil Vakde · November 2026
+    Discussion X · Hacker News
+    Kaggle Notebook · Writeup
+    GitHub Code · Weights
+    ARC Data Squeeze
+    Update · Dec 2026
+    Won 2nd Place ($20K) in the ARC Prize 2026 Paper Awards (solo, out of 708 entries), and highlighted alongside GPT-6 Astra as an open example of looped latent reasoning.
+      Official recap →
+       · 
+      ARC Prize on X →
+       · 
+      My X thread →
+    Contents
+37% on ARC-AGI-2
+New records on Public Eval
+Novelty and significance
+New Benchmark: ARC Data Squeeze
+Future directions and beyond ARC
+Method and rationale
+Why does looping help?
+Prior work
+Code, data and weights
+Appendix
+    Contents
+37% on ARC-AGI-2
+New records on Public Eval
+Novelty and significance
+New Benchmark: ARC Data Squeeze
+Future directions and beyond ARC
+Method and rationale
+Why does looping help?
+Prior work
+Code, data and weights
+Appendix
+This is the third version of mdlARC, a series where I try to find out how far an autoregressive transformer can get on ARC when only trained on ARC puzzles -- no text, no LLMs (Vakde, 2025, Vakde, 2026).
+  Figure 1. ARC-AGI-2 scores. Mine, NVARC and the LLM-free entry are Kaggle public scores; the 37.08 run was scored after the deadline (Figure 2, on the right). Opus 4.5’s are from the ARC Prize leaderboard, at three thinking budgets.
+  Figure 2. My Kaggle Submissions tab. I submitted the 37.08 run on Nov 2 at 12:14 UTC, about 12 hours before the 23:59 UTC deadline. Its hidden-set run finished after the deadline, so Kaggle marks it “after deadline”, and the official leaderboard shows my previous looped model at 35.69.
+100M model trained from scratch matches Opus 4.5 Max
+Both score 37% on ARC-AGI-2 (leaderboard)
+New records on ARC-1 public eval: 70% with just a 19M model
+Trained from scratch on just 1,307 public tasks (81% if I add RE-ARC)
+Likely the highest score without an LLM.
+3x higher than next best among all 746 ARC Prize 2026 writeups37.08 is the Kaggle public score of my final submission (57908007); Kaggle’s public leaderboard is scored on ARC-AGI-2’s semi-private tasks. The submission was made before the deadline but scored after the leaderboard froze, so the official leaderboard shows my previous looped model at 35.69, rank 141 (screenshot). Across all 746 writeups, the next-best score from a system with no LLM is 12.08, also from a looped transformer trained from scratch.
+Likely the smallest high-scoring submission. Just 100M parameters.
+Top submissions all seem to be finetuned Qwen/Deepseek LLMs with 4B, 27B or more params
+Peaked at 6th place on this leaderboard, before the late surge of Qwen entries.
+It beats last year’s winning LLM. NVARC fine-tuned a 4B Qwen and scored 27.64%.
+Room for improvement. Final model is severely undertrained and unoptimised.
+Looping was added in the last 3 days of the competition. The score increased 33% → 35% → 37%
+Everything is open source. Code, model’s weights, training data: (release)
+Announcing a new benchmark, ARC Data Squeeze!
+The 37% model is a 100M looped autoregressive transformer. It was pretrained offline on ARC puzzles and then finetuned on the hidden tasks' demos inside Kaggle’s 12 hrs on 4xL4s.
+The pretraining dataset was 3,826 ARC puzzle families: the public ARC-AGI-2 tasks and combinations of them made by LLM-written generators. 42 variations of each puzzle with another LLM pipeline.
+New records on Public Eval: 70% on ARC-1 with a 19M model
+  Figure 3. ARC-AGI-1 public eval against parameters trained, log scale. Looped mdlARC (blue) scores higher than HRM, TRM, CompressARC and my earlier models with far fewer parameters. HRM and TRM are plotted at their full trained size: the small network they report plus their per-puzzle embeddings. CompressARC trains a 76K network on each puzzle alone. The 19M point adds ranking by the model’s own likelihood (68.38 without). The top point is the same model with RE-ARC, scale augmentation and answer filters added; RE-ARC accounts for 9.5 of its 11 extra points (appendix B.7). It is outside the 1,307-task setting. Hover a point for details.
+ARC-AGI Public Eval was used for quickly testing new ideas. These were trained only on 1307 puzzles (official public puzzles + ConceptARC dataset; this includes the evaluation tasks’ demos, never their answers).  Training was transductive like HRM/TRM.
+I got many surprising results:
+New records: 70.25% on ARC-1 and 15.14% on ARC-2, with a 19M model.
+Beats earlier results despite far fewer params
+(HRM/TRM top out at 44% with 565M/440M parameters)27M and 7M are the active parameters: the network plus one embedding row. But HRM and TRM also train a separate 512-number embedding for every augmented copy of every puzzle: ~1.05 million rows for HRM (issue #67) and ~876,000 for TRM (issue #18), so ~565M and ~440M parameters in total. Each row is trained only on its own augmented puzzle, so the table works like a lookup table.
+A 1.05M model scores 49.00%.
+Beats HRM/TRM with 400x fewer params
+Beats my old score with 72x fewer params.
+First truly sub-10M/sub-1M models that score high.
+(HRM/TRM hide the number of params -- they claim 27M/7M but train 440M–565M params)
+Extremely cheap to train.
+70% takes 3.7 H200 hours, about $13.
+TRM needed 3 days on 4 H100s, which is ~$250.
+This is great as a sample efficiency benchmark, so I'm launching it as ARC Data Squeeze:
+"How high can you score when trained on just these 1307 puzzles"
+Full results are in appendix B.
+Results vs other non-LLM approaches
+MethodParametersTest-time trainingARC-AGI-1ARC-AGI-2
+Looped mdlARC, 19M18.9M—70.25 / 79.8815.14 / 20.56
+TRM (Jolicoeur-Martineau, 2025)7M + ~430M per-puzzle embeddings—44.67.8
+HRM (Wang et al., 2025)27M + per-puzzle embeddings—40.35.0*
+CompressARC (Liao and Gu, 2025)76Keach task alone, from scratch20—
+* As reported by TRM; HRM’s paper gives only the ARC-AGI-1 score. ARC Prize re-ran HRM on its semi-private sets and measured 32 and 2 (ARC Prize, 2025). Looped mdlARC’s ARC-AGI-2 runs reuse the ARC-AGI-1 recipe unchanged. HRM and TRM also train with translation augmentation, placing each grid at a random position on a 30×30 canvas; my models don’t use it, and ARC Data Squeeze doesn’t allow it.
+Many other results add RE-ARC (Hodel, 2024), which generates 1000 new examples of the 400 ARC-AGI-1 training tasks. When I add RE-ARC, my model is still SOTA at an incredible 81% on ARC-1.The 70.25 / 79.88 record adds ranking by the model’s own likelihood. The Kaggle writeup quotes 71.88 / 81.50 for the same model with scale augmentation and rule-based answer filters borrowed from transductARC; ARC Data Squeeze’s rules don’t allow those, so they count only for its Open table. The RE-ARC runs use them too; against that run, RE-ARC itself adds 9.5 points (appendix B.7).
+MethodParametersExtra dataTest-time trainingARC-AGI-1ARC-AGI-2
+Looped mdlARC, 19M + RE-ARC18.9MRE-ARC—81.38 / 88.0020.14 / 32.08
+transductARC (Schweighofer, 2026)~75MRE-ARC—76~17
+Loop-OWM (Gao et al., 2026)10.6M + ~2M per-task tablesRE-ARC, ARC-GENyes68.522.5
+LoopViT (Shu et al., 2026)18MRE-ARCyes65.814.2
+VARC (Hu et al., 2025)18MRE-ARCyes54.58.3
+transductARC’s numbers are means over several seeds; its best of 8 seeds scores 77.5 and 19.4.
+Looping is the huge win
+For months, my 1B non-looped models plateaued at 30–32% on Kaggle (the best was 33.89). I added loops in the last 3 days of the competition. Both looped submissions (76M, 100M) beat every non-looped one on the first try.
+On ARC Data Squeeze, an 8.4M model went from 47.44 to 66.25 with looping. At the same logical depth, it beats non-looped ones with 4× more parameters, by 2.3 to 7.6 points. Full table and caveats: appendix B.3.
+  Figure 4. Looping against unique layers at the same depth, ARC-AGI-1. The looped model stays at 8.4M parameters at every depth (blue). The unlooped models add blocks and parameters (grey) and still score lower. The ×6 point uses deep supervision.
+Novelty and significance
+The most important contribution: an existence proof that LLMs aren’t needed {#main-contribution}No pretrained LLM is in the model or used at inference. LLMs did write the generators for its pretraining puzzles (appendix A.2). But the result still holds. On ARC Data Squeeze there is no LLM anywhere, not even to make data.
+This matters because the field converged on LLMs, concluded nothing else works, and stopped trying on Kaggle. Nearly every top ARC-AGI-2 entry fine-tunes an LLM. Apart from mine, the best non-LLM writeup scores a very low 12% (HRM/TRM stayed under 8%).
+Hence, more than any technique, I think my most important contribution is to show that this is possible so that the field doesn't stay stuck working on LLMs.
+Looped mdlARC is the existence proof and counterexample: it's trained on ARC puzzles alone with pure DL (no RL) yet it scores 37%, matching Opus 4.5 on Max reasoning. Today's frontier reasoning LLMs obv score far higher, but 37% is nowhere near this model’s ceiling. It had to fit Kaggle’s 4xL4s, it’s badly undertrained because looping went in during the competition’s last 3 days, and its score was still rising at the deadline.
+There’s a second reason this matters. François Chollet created ARC partly as an argument against pure deep learning: he bet that solving it would need program search (Chollet, 2019). He had written that reasoning and abstraction are “out of reach for deep learning models”, however much data you give them (Chollet, 2017).
+Before this result, reasoning LLMs were the only method to score this high on ARC-AGI-2. However, they don’t prove him wrong: Chollet reads their long chain of thought as a search, and called o3 “a form of deep learning-guided program search” (Chollet, 2024). Evidence: Without search, base LLMs scored 0% on ARC-AGI-2 during launch, and even now perform abysmally (ARC Prize, 2026).
+Looped mdlARC does no search at all, so it’s a far stronger result: no chain of thought and no program search, just the answer written one cell at a time. Even its test-time adaptation is plain gradient descent. It still matches Opus 4.5 on Max reasoning, the strongest evidence yet that pure deep learning may be enough. It’s astounding to see some of the puzzles it solves, especially ones where people need genuine multi-step reasoning. Take ARC-AGI-2 task 7b80bb43 (Figure 5). Almost no frontier model solves it (2 of the 66 model settings ARC Prize has published answers for, and Opus 4.5 at none of its thinking budgets), yet most people do (7 of the 9 who tried it). My 19M ARC Data Squeeze model, trained from scratch on public ARC tasks alone, gets it right.
+    ARC-AGI-2 public evaluationtask 7b80bb43
+    Demo pairs
+      Test input
+      →
+      The 19M model’s answer
+  Figure 5. A hard ARC-AGI-2 task the model solves. Some lines have a piece knocked loose into a short diagonal; the answer removes each diagonal piece and closes the gap it left, while gaps with no diagonal next to them stay open. Of the 66 AI model settings ARC Prize has published answers for, only 2 solve it (Claude Opus 4.6 at max thinking and Gemini 3.1 Pro), and Opus 4.5 fails at every thinking budget; 7 of the 9 people who tried it solved it. Shown is the top-voted answer of the 19M ARC Data Squeeze model, trained from scratch on public ARC tasks only.
+To be clear, I don’t think pure deep learning (compression) is the complete picture. My result points out that (1) the entire field drastically underestimates how powerful pure compression (just next token prediction, without search) is and (2) I think it will be enough to solve ARC-AGI-1 and 2. But the ceiling for intelligence is much higher, and we need new ideas for this.
+Lastly, I agree with Chollet's definition of intelligence: "skill-acquisition efficiency, given priors and experience" (Chollet, 2019). LLMs make that nearly impossible to measure, because pretraining on the internet gives them priors no one can account for. Measuring it means controlling both: training from scratch on ARC puzzles alone (no hidden priors) and on a fixed set of them (fixed experience). That’s what ARC Data Squeeze, the benchmark I’m launching, does.
+Technical ideas not tried on ARC before
+A loop inside an autoregressive decoder.
+Previous work on ARC, like HRM/TRM, uses loops differently: they keep a draft of the whole answer and rewrite it (diffusion-like; more). The aim is to correct mistakes in the answer with loops. Looped mdlARC is different. It is autoregressive -- it still writes the answer one cell at a time. The aim of the loop is just to improve autoregressive training and decode, not to reason (at least explicitly).
+Previous work's justification behind recursion doesn't hold up: on the same kind of data, even my unlooped 8.4M model scores 47.44, above both HRM & TRM, despite being 53x smaller! Their ~44% is what almost any autoregressive transformer reaches on this data: my 1.05M model gets 49% and transductARC 68% (Schweighofer, 2026). So the loop isn't adding anything. It is likely that their looping HURTS model performance instead of helping. In comparison, the loop in my model was a big part of the jump in performance on both ARC Data Squeeze and Kaggle.
+3D positions and hub-and-spoke attention.
+In mdlARC v1, I introduced using 3D RoPE for ARC by stacking the input and output grids in 3D (Vakde, 2025). It gave a clear improvement in the score. That was insufficient for V3 because I put multiple pairs in the sequence so I introduced hub-and-spoke attention, with a separate attention for demo token queries and test token queries. This solves three problems at once: pairs are told apart without inventing a harmful ordering or distance bias; allows fine-tuning to fit on Kaggle's 4xL4s because cost grows linearly with the number of demos instead of quadratically; and the demos can’t crowd out the test pair in the attention block, however many there are (positions, attention).
+Balanced augmentation order.
+Variations, demo subsets and augmentations are cycled in a shuffled, balanced order instead of sampled independently. Earlier ARC work already gives each puzzle all 8 rotations and reflections (Akyürek et al., 2024; Franzen et al., 2024). Here, colours follow a Latin square, and every puzzle and every run of 8 sequences sees all 8 rotations and reflections. It extends Keller Jordan’s alternating flip (Jordan, 2024) from one yes/no flip to augmentations with many values (A.3). In earlier mdlARC runs it clearly beat independent sampling.
+Borrowed, with credit. The rest mixes ideas others have used, on ARC or elsewhere: the whole puzzle in context (Franzen et al., 2024), voting over augmented views (Franzen et al., 2024), test-time training (Akyürek et al., 2024), multi-token prediction (Gloeckle et al., 2024; Schweighofer, 2026) and drafting tokens with it (Stern et al., 2018), deep supervision (Lee et al., 2014; Jolicoeur-Martineau, 2025) and input injection (Geiping et al., 2025). Everything else is a standard decoder-only transformer.
+New Benchmark: ARC Data Squeeze!
+ARC Data Squeeze is a sample efficiency benchmark. Train from scratch on the 1,307 public tasks (about 2M tokens) and score as high as you can on ARC-AGI-1 and ARC-AGI-2, with any architecture and any compute. No LLMs, no pretrained weights and no outside data. Like the NanoGPT slowrun (NanoGPT slowrun, 2026), it fixes the data and lets compute vary, but it scores what the model solves, not its loss. Hand-written rules, DSLs and program search are off limits too, so the gains have to come from learning (rules).
+I think sample efficiency is an important ML problem. LLMs are trained on so much data that it becomes difficult to discern how strong the learning algorithm is. Fixing the data also makes the score a measure of Chollet’s skill-acquisition efficiency.
+On ARC, it’s now obvious that with enough data both ARC-1 and ARC-2 would become trivial: RE-ARC’s generated examples alone add 9.5 points to my model (appendix B.7) and other top submissions are Qwen models post-trained on lots of synthetic data. On the other hand, it’s super interesting to know how far a model gets when data is severely restricted.
+The current SOTA is my looped mdlARC v3: 19M parameters, 70.25% on ARC-AGI-1 and 15.14% on ARC-AGI-2, for about $13 of compute per run (full results).
+Open challenges: Can a 1M model reach 70% (49% today)? What's the best looping implementation? How do newer research directions like FBTs, recirculation, H-nets perform? The grand one: can we beat GPT-6 Astra by discovering new sample-efficiency tricks?
+The repo has the full rules, a list of ideas to try and how to submit; full results are in appendix B.
+Future directions and beyond ARC
+I believe a model trained from scratch can pass 85% on ARC-AGI-2, the bar for ARC Prize’s bonus prize, and 95% on ARC-AGI-1, with enough sample-efficiency tricks.
+Nothing I’ve seen suggests a ceiling yet. The model is badly undertrained, its own candidates already contain the right answer 5–15 points more often than its top two picks, and none of the pieces is tuned. The open question is which sample-efficiency tricks will get us there (such as the best way to loop) and that’s what ARC Data Squeeze is for.
+Universality: How general is the recipe?
+I tried to keep the mdlARC recipe as general as possible. The obvious question is, where else could it work? Could a model trained from scratch beat LLMs on math? On parts of coding that don't need English? On ARC-3 or other interactive games? I haven't tested it outside ARC yet, but that's the plan next.
+It's general because it's a plain autoregressive looped transformer: no vision backbone, no program search, no DSL, and very little ARC-specific stuff inside the model (mostly things to make training faster, cheaper or fit on Kaggle). It’s the same recipe that runs LLMs, so whatever makes it more sample efficient here should carry over.
+The loop, for example, is just extra depth for every token, and other groups already see looping help language models reason (Geiping et al., 2025; Saunshi et al., 2025) and learn algorithms in context (Yang et al., 2023). Balanced augmentation order works for any training that uses augmentations. Hub-and-spoke attention is one of the Kaggle compromises: without the 4xL4 limit I’d use full bidirectional attention across the demos and the test input, and I expect it would score much higher.
+Method and rationale
+For the rest of the paper, I'll assume you know how ARC puzzles work. If not, click the drop down below.
+ARC puzzles explained
+The Abstraction and Reasoning Corpus (Chollet, 2019) is a test of abstract reasoning. Each task shows a few demonstration pairs: an input grid and the output grid it should become. All the pairs follow one hidden rule, and you must produce the exact output for a new test input in at most two attempts. Every task uses a different rule, so solving them means learning concepts like objects, counting and symmetry, and combining them into new ones. It’s fascinating to watch a transformer learn that from so little data. Try one:
+    Demo pairs: what is the rule?
+      Test input
+      →
+      Your answer?
+      Show the answer
+      Next puzzle →
+  Figure 6. Real ARC-AGI-1 evaluation tasks. Work out the rule from the demo pairs, guess the output for the test input, then reveal the answer. The 8.4M looped model, trained only on the 1,307 public tasks, solved every task shown here.
+ARC-AGI-1 has 400 public training and 400 public evaluation tasks. ARC-AGI-2 (Chollet et al., 2025) is harder: 1,000 training and 120 public evaluation tasks, and the competition is scored on hidden ones, with 12 hours on four L4 GPUs and no internet. Most entries start from a pretrained LLM (Akyürek et al., 2024; Franzen et al., 2024; Sorokin and Puget, 2025); mdlARC starts from random weights and learns only from ARC grids. Its name comes from the minimum description length principle (MDL; Rissanen, 1978; Grünwald, 2007): the model that explains the data in the fewest bits, counting its own size, should generalise best.
+Here are the main problems I had to solve, and what solved each one:
+ProblemWhat solved itEvidence
+An output cell has to find its input cell3D RoPE, with the grids stacked (positions)1D positions: 44% → ~25%
+Pairs have no order, and the test pair is specialSeparate test planes + hub-and-spoke mask (positions, attention)–
+Fine-tuning must fit in 12 hours on 4xL4sA small model; hub-and-spoke cost grows linearly with the demos (attention)–
+Depth without more parametersLoop the middle 4 layers six times (loop)8.4M model: 47.44 → 66.25
+The rule has to come from the demosDemos in context, no per-task embeddings (why)Embeddings halve the loop’s gain (+16.8 → +8.5)
+Little dataAugmentations, balanced order; LLM-made puzzles on Kaggle (details)–
+Slow decodingMulti-token prediction + speculative decodingSame answers, faster
+Picking two answersVoting over augmented views + likelihood re-ranking+1.9 (B.8)
+Training and inference overview
+Like LLMs, mdlARC is an autoregressive transformer. The demo pairs and the test input grid are fed in as context, and the model writes the answer (the test output grid) one cell at a time, choosing the grid’s size itself by deciding when to stop.
+Training uses teacher forcing, and the loss covers only the output grid being predicted. Any pair whose answer we know can play the test pair: in each epoch, every solved pair takes one turn as the target, with a random subset (at least half) of the task’s other solved pairs as its demos. At inference, each view leaves out a different demo.
+    Pause‹›
+  Figure 7. Training and inference on ARC-AGI-1 task d037b0a7 (every coloured cell drips to the bottom). It plays by itself; the tabs and arrows step through it. The votes in step 3 are made up for the example.
+Why demos in context, not per-task embeddings?
+My first two versions gave every task its own learned embedding, added to every token, and showed the model only the test input (Vakde, 2025, Vakde, 2026). That reached 44% in March, but the rule lived in a lookup table: without the embedding, the March model fell to 24.8%. This version puts the demos in the context and has no per-task parameters, for three reasons:
+A new task needs no new parameters. The model has to read the rule from the demos every time, which is what ARC asks for. A table grows with every training puzzle (TRM’s holds about 430M values), and it counts towards the model’s size.
+With the demos in context, the embeddings add nothing. At 8.4M without a loop: 48.13 with them, 47.44 without.
+They fight the loop. They halve its gain, from +16.8 to +8.5 points (evidence).
+Other details:
+Augmentations. We augment the puzzles with random dihedral and color permutations.
+Synthetic data (Kaggle only). For the Kaggle model, in addition to the 1,120 official public ARC-AGI-2 puzzles, we generate 2,706 synthetic ones using frontier LLMs (inspired by NVARC). To get more powerful augmentations, we run a second frontier LLM pipeline that creates 42 variations of each puzzle, keeping the same rule.
+Two stage training. For Kaggle, the 100M model was pretrained offline on the 3,826 puzzle families. Then all its weights are fine-tuned on the hidden tasks’ demos within the 12 hours (appendix A). This performs better than finetuning on each puzzle separately. It's easy to do because the model is relatively small.
+Multi-token prediction. We learn to predict tokens up to 4 places ahead using three extra output heads. This improves training (Gloeckle et al., 2024; Schweighofer, 2026) and makes inference much faster w/o any loss in accuracy (greedy speculative decoding; Stern et al., 2018; Leviathan et al., 2023).
+Voting. Each puzzle is solved 40 times, each under a different dihedral/colour augmentation, with one demo left out of the context. The answer grids undergo reverse augmentations, and the two most common answers become the two attempts. This is standard on ARC (Franzen et al., 2024).
+For ARC Data Squeeze and small scale tests, we use a single training stage: every model trains from scratch only on the 1,307 public tasks, including the evaluation tasks’ demos but never their answers. This is a transductive approach followed by HRM (Wang et al., 2025), TRM (Jolicoeur-Martineau, 2025) and my earlier versions (Vakde, 2025; Vakde, 2026). We use 80 inference augmentations. The record run also re-ranks the top 20 voted answers by the model’s own likelihood, which added 1.9 points (appendix B.8).
+It is much easier to have this single phase of training (lesser hparams, tuning, less brittle, etc). But we are forced to do 2 stage for Kaggle since we aim for highest score and need to train on much larger data as training from init on 4xL4s in 12hrs is impossible.
+Converting a puzzle into a sequence of tokens
+I create a separate sequence for each test pair in a puzzle. Each sequence ends with that test pair, and is prepended with the demo pairs, in any order (the model can’t tell which comes first).
+Each grid is flattened row by row. The grid cells become a color token (0-9), and we have 4 special tokens: <start>, <next_line>, <input_output_separator> and <end_pair>.
+  Figure 8. How a task becomes a sequence. Colours are tokens; four special tokens mark the structure.
+Positioning the tokens, grids and pairs
+Transformers are equivariant to permuting token positions. To differentiate tokens in a sequence, we usually break the symmetry using position encodings and attention masks. mdlARC uses both.
+To describe a token's position in a puzzle, we need at least 4 variables. Obviously you can decompose the dimensions differently (like different bases for the same vector space). Here's one example:
+Which row is the token in?
+Which column is the token in?
+Is the token part of an input grid or output grid?
+Which pair does the token belong to? (eg: demo a, demo b, ... test pair)
+V1/V2 put one pair in each sequence, so 3D RoPE (Su et al., 2021) was enough: the input and output grids sit on top of each other in 3D, which lines each output cell up with its input cell, so the model doesn’t have to count tokens to find it. (Switching to ordinary 1D positions in March dropped the model from 44% to about 25% (Vakde, 2026).) V3 puts several pairs in one sequence, so it needs the 4th variable too.
+Unfortunately 4D RoPE doesn't work because the last dimension is complicated:
+The pairs of an ARC puzzle are distinct, but they don't have any ordering. Hence position embeddings for this variable are a bad idea (since they are ordered, and add a non existent notion of distance).
+The test pair is different from the demo pairs, and the encoding needs to allow the model to learn to treat it like it's special.
+nD RoPE splits each attention head's channels between its axes. Adding a 4th axis means taking away channels from the first 3 axes -- lesser representation power. In all my tests, this made the performance worse because the first 3 axes need a lot of model width. We cannot make the model wider or bigger because of the competition's restricted compute.
+To solve these problems, I use 2 tricks: I split the 4th variable into 2, and use the attention mask to distinguish pairs without ordering.
+Test pair or demo? This is folded into 3D RoPE. The grid axis now takes 4 values instead of 2: demo input, demo output, test input and test output. The test pair gets planes of its own, so the test input is always in the same place.
+Which demo? This goes into the attention mask. All the demos share the two demo planes, so cell (1, 2) of every demo input has the same position, (1, 2, 1). With full attention, a demo output cell looking for the input cell below it would find one in every demo, and nothing in the positions says which one is its own. So the mask lets each demo see only its own pair, plus the test input.
+  Figure 9. Every token’s position is (row, column, grid), and rotary embeddings act on all three. A cell in an output grid lines up with the same cell in its input. The test input has a plane of its own, so it sits in the same place for every demo: the hub. All the demos share the two demo planes, the spokes, and the attention mask decides which demo a token can see (next figure).
+Put together, every demo sees the same picture: its own input and output on the two demo planes, as if it were the only demo, and the test input on its own plane, at the same relative position for every demo. The demos replace each other on the shared planes, while the test input never moves. That's the shape of hub-and-spoke attention: the test input is the hub, and the demos are the spokes.
+This is a cool (but anti bitter lesson) trick. It kills 2 birds with one stone, because the same mask also cuts the cost of quadratic attention dramatically
+Hub-and-spoke attention
+The mask has to solve two problems:
+Pairing: each demo output has to read its own input, even though all the demo inputs sit at the same positions.
+Length: with the demo pairs in context, sequences reach ~24K tokens, which is HUGE because attention costs grow quadratically. Kaggle has very small GPUs (4xL4s), so full attention makes fine-tuning impossible and inference v hard.
+A generic sparse pattern, like a sliding window, would cut through a task: a demo output could lose sight of its own input. Hub-and-spoke keeps every pair whole and linked to the test, and drops only the demo-to-demo links.
+  Figure 10. Who attends to whom, for three demo pairs. Left, full attention: each demo also sees the other demos, whose cells sit at the same positions as its own. Right, hub-and-spoke attention: each demo sees only its own pair and the test input (blue), so the mask tells it which cells are its own. The test pair reads all the demos through a second, separately normalised attention (orange), mixed in by a learned gate in each head.
+I use a custom sparse attention variant (Figure 10, right):
+Each pair is a separate bidirectional attention group. A demo token sees only its own pair, so a demo output finds exactly one input cell at (1, 2, 1): its own. The other demos’ cells at that position are invisible. This is the 4th dimension. The mask never gives a pair a number; it only decides which tokens can see each other, and that’s all the pairing needs.
+Hub-and-spoke: each demo group (a spoke) also sees the test input (the hub). The test input has its own grid value, so it is never mixed up with a demo input. The test pair attends to itself (the test output causally).
+Modification: I add a second bidirectional attention with its own softmax, where the test pair attends to all the demos. Here the demos are read as one unordered set, which is what they are. Each demo token has already mixed with the rest of its pair in the earlier layers, so it carries its pair with it.
+A learned gate in each head mixes the test pair’s two attentions. Demos never see each other, so they share information only through the hub, and the cost grows linearly with the number of demos.
+This custom attention variant provides a couple more advantages: Bidirectional attention is stronger than causal (the test output is causal though). And because the test tokens read the demos through their separate softmax, the demos can't crowd out the test pair, however many there are.
+The positioning and custom attention stay the same in all the blocks. The last major piece is how the layers are stacked
+Loop the layers
+Out of the 8 transformer layers, I loop only the middle 4 layers six times. That gives 28 logical layers of depth, from just 8 blocks of weights.
+  Figure 11. Looped mdlARC. Blocks 3–6 run six times, so 8 blocks of weights give 28 block passes. Dashed: during training only, passes 1–5 also exit early and are scored. Green: the input reaches every block directly.
+I experimented with multiple different looping strategies -- loop all 8 layers, early layers only, late layers only, middle + late, early + middle, multi loops, etc. Middle layer looping seemed to perform the best.
+I used 2 additional tricks in the loops:
+Deep supervision (Figure 12; Lee et al., 2014). During training, the first five passes also exit early through blocks 7–8 and are scored, so every pass has to produce a usable answer.
+Input injection (Figure 12; Geiping et al., 2025). The loop’s starting state (output of block 2) is added back at the start of each later pass. It is normalised and scaled by a learned param that starts at 0.
+In short training runs, deep supervision improved the performance of undertrained models, so I used it in the final Kaggle submission (which was severely undertrained). There's no clear evidence if it helps in the trained / overtrained regime (perf is within seed noise, but not many sweeps). Input injection was part of the loop design from the start. I didn't remove it because the models clearly utilise it -- in almost every run its scale grows from 0 to 0.2-2.6 (obv requires proper investigation, will continue in ARC Data Squeeze).
+Input injection is separate from the skip connection that brings the token embeddings into every block, which mdlARC already had before the loop. The skip connections were taken from the nanoGPT speedrun, and they always improved perf.
+  Figure 12. Deep supervision and input injection. During training, the states after loop passes 1–5 also go through blocks 7–8 and the head and are scored; their mean loss is added with weight 0.3, and only pass 6 is used at test time. Before each of passes 2–6, the output of blocks 1–2 (green) is normalised, scaled by a learned number that starts at 0, and added back. At full training length, neither changes the score beyond seed noise (appendix B.4).
+The full recipe behind the 37% submission (its data, pretraining, fine-tuning inside Kaggle’s 12 hours, and answering) is in appendix A.
+Why does looping help?
+What the evidence says
+Shared depth beats unique depth. At every depth from 12 to 32 block passes, the 8.4M looped model beats unlooped models with more unique blocks, and up to 4× its parameters, by 2.3 to 7.6 points (Figure 4). Each is a single run, so the smallest gaps may be noise.
+The loop learns one step it can repeat. Trained with 6 passes and run with 3 to 8, the model scores 57.6, 63.5, 66.0, 66.25, 66.0 and 65.25 (Figure 13). Past the trained depth the answer settles instead of falling apart. Giving each pass its own identity, with iteration embeddings, per-pass norms or gates, didn’t help (appendix C.6).
+More passes stop helping after six. ×8 matched ×6 at 8.4M and 19M, and ×11 matched it at 1M.
+Per-task embeddings halve the gain. HRM and TRM give each training puzzle its own learned vector. With the same kind of vector added, the loop’s gain fell from +16.8 to +8.5 points (one seed each). Teacher-forced accuracy barely moved (42.18% vs 43.25% of outputs exactly right), so the loss is most likely in voting: answers on rotated and recoloured copies of a task agree less often. A model with a per-task shortcut has less reason to learn one rule that holds in every view.
+A possible explanation: a bias toward step-by-step rules
+At equal depth, both models take the same number of steps, but the looped one must use the same step every time. Sharing weights across depth is like a convolution sharing weights across space: a constraint that pays off when it matches the data. Many ARC rules are step-by-step procedures, like extending a line until it hits something or filling a region, so a model that must repeat one step should find these rules from fewer examples, even with fewer parameters. Each looped weight is also trained by all six passes.
+How to test it: compression
+mdlARC is named after the minimum description length principle: the best model is the one that gives the shortest description of the data, counting the model itself (Rissanen, 1978; Grünwald, 2007). For a neural network, the useful version is the prequential code (Blier and Ollivier, 2018). You never send the trained weights. You send the architecture, the training recipe and a random seed, which cost a few bytes whatever the model’s size. Then you send the data one example at a time, each coded by the model trained on everything before it. The total length measures how fast the model learns.
+On this view, fewer parameters don’t help by themselves. Bigger models usually learn faster, which fits my bigger models, looped or not, scoring higher (appendix B.3 and B.5). What should help is the right bias: a looped model that finds each rule from fewer examples gives a shorter code.
+I haven’t measured this yet, and training loss can’t show it: at every depth the unlooped model fits its training data faster, yet scores lower on new tasks. The real test is a prequential code: train each model on a growing share of the tasks, and score each new share before training on it.
+It is NOT refining the answer
+HRM/TRM loop over the whole answer: they keep a draft of the full output grid and rewrite it again and again. ARC Prize’s analysis of HRM found that this outer refinement loop drove much of its gain (ARC Prize, 2025). My model never goes back to a cell it has written. Its loop is extra depth for each token: the same four blocks run six times before the next cell is written. It still adds 15–19 points, so on ARC a large gain from looping doesn’t need answer refinement.
+These explanations are hypotheses. Like most things in deep learning, the science isn’t really clear, so we can't be sure of anything other than "divine benevolence"
+Open questions
+Why six. Loop counts past six stopped helping at every size I tried, and I don’t know what sets that number.
+Prior work
+Looping builds on a long line of work. Weight sharing across depth goes back to Universal Transformers (Dehghani et al., 2018) and ALBERT (Lan et al., 2019). The closest design is the recurrent-depth model of Geiping et al., 2025: a prelude, a looped middle block and a coda, with the input fed back into every pass. Encode–Think–Decode (Koishekenov et al., 2025) and retrofitted recurrence (McLeish et al., 2025) loop the middle layers of pretrained LLMs, and looped models can match much deeper ones on reasoning tasks (Saunshi et al., 2025). On ARC, HRM (Wang et al., 2025) and TRM (Jolicoeur-Martineau, 2025) refine a draft of the whole answer, LoopViT (Shu et al., 2026) and Loop-OWM (Gao et al., 2026) loop vision models, and the next-best LLM-free Kaggle entry this year was also a looped transformer.
+Hub-and-spoke attention is built from known pieces. Fusion-in-Decoder (Izacard and Grave, 2021) encodes a question together with each retrieved passage, separately from the other passages, and its decoder reads them all: the same hub and spokes, with the question copied once per passage. Star Attention (Acharya et al., 2024) does something similar for long contexts, with the first block of the context as the hub. For in-context learning, Structured Prompting (Hao et al., 2022), Parallel Context Windows (Ratner et al., 2023) and FiD-ICL (Ye et al., 2023) encode the demos separately and let the query read all of them, but the demos never see the query. Mixing two separately normalised attentions with a learned gate goes back to Memorizing Transformers (Wu et al., 2022), whose gate is one learned number per head; here it depends on the token. What I haven’t seen elsewhere is the combination: one shared hub inside a single sequence, at the same position relative to every demo; a second, gated softmax that lets the test pair read the demos without them crowding out its own tokens; and training from scratch with this mask. ReHub (Borreda et al., 2025) uses the same hub-and-spoke picture in a graph transformer: a few virtual hub nodes relay information between the graph’s nodes. Here the hub is not an added node: it is the test input itself.
+Code, data and weights
+Discussion: on X, on Hacker News
+Code: github.com/mvakde/mdlARC (tag v3.1-nov2026, MIT-0)
+Data, generators and weights: the v3.1 release. It has the Kaggle model’s training data (161,798 puzzles in 3,826 families, 182 MB), the 4,013 generators that made it (41 MB) and the 37.08 model’s weights (911 MB).
+ARC Data Squeeze: github.com/mvakde/arc-data-squeeze
+Weights of the 37.08 model: kaggle.com/models/mithilavakde/mdlarc-loopv3-private
+Kaggle notebook: kaggle.com/code/mithilavakde/440e-1024d
+ARC Prize 2026 writeup (Kaggle): Looped mdlARC
+Earlier posts: New Pareto frontier on ARC-AGI (Dec 2025), 44% on ARC-AGI-1 in 67 cents (Mar 2026)
+Appendix
+Show the appendix: how the 37% model was built, full ARC Data Squeeze results and model details
+Scores are top-2 / oracle on the public evaluation sets; a single number means no oracle was logged. One seed per row unless stated.
+A. How the 37% submission was built
+A.1 Overview
+Data. The Kaggle model was pretrained on 161,798 puzzles in 3,826 families. They start from the 1,120 public ARC-AGI-2 tasks. Frontier LLMs, working in a coding agent, then wrote two kinds of generator programs, each checked automatically and none reviewed by a person:
+Variations. The LLM summarises a task's rule and writes a program that makes new puzzles with the same rule, about 42 per task. This is an upgraded version of RE-ARC (Hodel, 2024).
+Compositions. Following BARC (Li et al., 2024) and NVARC (Sorokin and Puget, 2025), the LLM combines the rules of two ARC-AGI-2 tasks into a new task and writes its generator.
+The model learns only from the grids these programs output. It never sees the programs or any text. I couldn't afford to test whether the variations helped.
+Pretraining. One run of 440 epochs, 14.1 hours on 8 B300 GPUs (about $600). Each epoch shows one puzzle from every family. Every solved pair becomes a target, with a random subset of the other pairs as context. Every sequence is randomly rotated or reflected, and its colours are permuted. Variations, demo subsets and augmentations are cycled in a shuffled, balanced order, which beat independent random sampling in earlier mdlARC runs. It extends Jordan’s alternating flip (Jordan, 2024), which balances a single yes-or-no flip, to augmentations with many values (A.3). The optimiser is NorMuon (Li et al., 2025) for the weight matrices and AdamW for the rest.
+Test-time fine-tuning. On Kaggle, the whole model is fine-tuned for 180 epochs on the demo pairs of the hidden tasks (Sun et al., 2020; Akyürek et al., 2024), split across the four L4s. A time guard shortens fine-tuning if it would run past hour 10.
+Answering. Each task is answered 40 times, under 40 different rotations, reflections and colour permutations, each time leaving one demo out of the context. The answers are mapped back to the original orientation, identical grids are counted, and the two most common become the two attempts. This voting scheme is standard on ARC (Franzen et al., 2024). Three extra output heads, trained to predict 2–4 tokens ahead (Gloeckle et al., 2024), draft tokens that the model then checks. This speculative decoding (Stern et al., 2018; Leviathan et al., 2023) only changes speed, never answers.
+Surviving the rerun. Kaggle reruns your notebook on hidden tasks and returns no logs. So the notebook first writes a valid placeholder answer file, every stage catches its own errors, and failures are encoded in the size of the output file. That is how I learned that one run got a 0.00 because fine-tuning hung on all GPUs.
+A.2 Pretraining data
+PartFamiliesInstances
+Public ARC-AGI-2 tasks (1,000 training + 120 evaluation, with answers), each with its LLM-written variations1,12048,160
+LLM-written compositions of two ARC-AGI-2 tasks (1,988 eval–eval, 300 train–train, 418 mixed parents)2,706113,638
+Total3,826161,798
+No ConceptARC, RE-ARC or NVARC data, and no text or code. Generators were written mainly by GPT Sol-class models in Codex CLI; each passed automated checks and reproduces its puzzles exactly when re-run. No puzzle was reviewed by a human. Whether the ~42 variations per task helped is untested.
+The generators, the seeds behind every puzzle, and the prompts and code of the pipeline that wrote them are public in the repo’s data_generation/ folder.
+A.3 Pretraining
+Data per epoch.
+An epoch shows one instance from every puzzle family. A family is an original task, or a composition, with about 42 generated variations.
+Every solved pair in that instance becomes a training target. Its context is a random subset of the other pairs: at least half, at most 4.
+Variations, demo subsets and augmentations are cycled in shuffled order rather than drawn independently, like random reshuffling of the training data (Mishchenko et al., 2020). Each puzzle gets each of the 8 rotations and reflections once every 8 visits, and every 8 consecutive sequences also use each of them once. Colour permutations follow a Latin square: within each block of visits, every colour is sent to every allowed colour once. Demo counts and demo subsets are also cycled, so each option comes up equally often. Jordan’s alternating flip (Jordan, 2024) does this for a single yes-or-no flip. Earlier ARC work already gives each puzzle all 8 rotations and reflections (Akyürek et al., 2024; Franzen et al., 2024); I haven’t found earlier work that also balances them across consecutive sequences, or balances colour permutations. In earlier mdlARC experiments this balanced order beat independent random sampling.
+Each family has about 43 versions, so 440 epochs is roughly 10 passes over the generated data.
+Each sequence is augmented with one of 80 transformations: one of 8 rotations or reflections, plus a permutation of the colours that appear in the context.
+Optimizer.
+NorMuon (Li et al., 2025)AdamW
+Applied toLinear weight matrices inside the blocksEmbeddings, output heads (including MTP), biases, norms, scalar gates
+Peak learning rate0.006930.00125
+OtherMomentum 0.95 (warmed up from 0.85), β2 0.95
+Weight decay 0.1 on the feed-forward weights and the other matrices, 0.01 on the attention weights and token embeddings; one-dimensional parameters get none.
+Gradient clipping 1.0. Seed 42.
+Schedule. Warmup–stable–decay: linear warmup over the first 0.5% of epochs, then a constant learning rate, then linear decay over the last 20% of epochs to 10⁻⁴ × peak.
+Two phases.
+PhaseEpochsStartPeak LR (NorMuon / AdamW)DecayTime
+10 → 270Random init0.00693 / 0.00125Epochs 216 → 2708.7 h
+2270 → 440Phase-1 weights, optimizer state kept0.005544 / 0.001 (0.8×), re-warmed over 2 epochsEpochs 352 → 4405.4 h
+Phase 1 decayed its learning rate to near zero before phase 2 resumed, so phase 2 re-warms an already-converged model rather than continuing a single schedule. It reused the data build from phase 1.
+Batch, hardware and cost.
+Batch 160 (8 GPUs × 20 sequences), no gradient accumulation.
+8×B300 with FlashAttention 4, about 1.9 minutes per epoch.
+14.1 hours in total, about 113 B300-hours (~$600).
+A checkpoint was kept every 50 epochs, plus epochs 352 and 440. The final checkpoint is 910 MB.
+Due to lack of time to test them for accuracy, I didn't optimise the GPU kernels before running. In hindsight, this was stupid. I could have saved about $300.
+A.4 Test-time fine-tuning
+Starts from the epoch-440 checkpoint. All weights are trained, with a fresh optimizer and the same schedule shape: decay starts at epoch 144 of 180.
+Every demo pair of every hidden task is a target, with up to 3 of the task's other demos as context. The cap is 3 because the worst-case sequence (7,444 tokens) needs 20.68 GiB per L4 under data-parallel training; after a CUDA out-of-memory error the cap drops to 2.
+180 epochs, 80 augmentations. NorMuon 0.0008 / AdamW 0.00014, with weight decay and dropout as in pretraining.
+One sequence per step, gradient accumulation 10 on each of the 4 GPUs: effective batch 40. One model is fine-tuned on all hidden tasks, with data-parallel training across the 4 GPUs.
+Time guard. Fine-tuning must finish by hour 10 of the notebook. If measured epoch times predict an overrun, the epoch count is cut to fit 90% of the remaining time. A run already under way may overrun by up to 0.3 h; decoding absorbs it. There are up to 4 attempts.
+How the recipe was chosen. It was tuned by pretraining on a custom data subset for clean evaluation -- trained without the val40 tasks, scoring on val40 and val120 (appendix A.7). The number of optimizer updates mattered more than the number of epochs, and repeats of the same setup varied by several points (14 fine-tunes of one checkpoint: mean 23.4, standard deviation 3.7 top-2). Full fine-tuning beat LoRA and freezing on val40: 32.50 vs 20.83–22.50 (LoRA) and 12.50 (frozen), top-2. 180 epochs was a judgement call: on heavy100 (the d768 e330 model), 90 epochs scored 72.67 / 78.67 and 180 scored 71.33 / 76.33, within that noise.
+A.5 Decoding
+Work split. The tasks are split into four groups balanced by estimated fine-tuning and decoding cost (largest task first, into the lightest group). Each GPU decodes its own group, with its own augmentation seed (42, 1, 2, 3).
+Two passes. A quick pass with 8 views, as one shard, so every task has an answer early. Then a full pass with 40 views, in 4 shards per GPU, if its estimate (quick-pass time × 40/8 × 1.3) fits before hour 11.3. The full pass's votes replace the quick pass's; a crashed shard loses only its own tasks.
+Each view uses one augmentation and a leave-one-out context: n − 1 of the task's n demos, up to 6. Decoding is greedy, with batch 16 and a prefill budget of 32,768 tokens; the multi-token heads draft tokens and the model verifies them.6 demo pairs was a mistake and likely reduced the score of my final submission. The final model was pretrained with a cap of 4 demo pairs, and fine-tuned with a cap of 3.
+Voting. Undo each view's augmentation, count identical grids, discard any that copy the test input, and submit the two most common as the two attempts.
+A.6 Fitting in 12 hours on 4×L4
+A valid placeholder submission.json (each test input copied back as its answer) is written first, and every stage catches its own errors, so a failure leaves a valid file instead of an error.
+FlashAttention is installed from an offline wheel.
+Reruns on the hidden set return no logs, so failures are encoded in the size of the output file.
+On the public file, the whole run was projected to take about 4.3 hours.
+One of the three submissions that fine-tuned with data-parallel training scored 0.00. The size code showed the fine-tune had failed on all GPUs, most likely a hang in GPU-to-GPU communication on the rerun machines. The other two scored, including the 37.08.
+A.7 Held-out sets for the Kaggle model
+val40: 40 ARC-AGI-2 evaluation tasks, held out to tune fine-tuning. A separate development model was pretrained without them: its data (2,546 families, 108,008 puzzles) leaves out these 40 tasks, every composition built from them and any exact copies, so its scores on them are clean.
+val120: val40 plus 80 held-out compositions.
+new80: 80 new compositions of ARC-AGI-2 evaluation tasks, made after the training package was frozen. Their parent tasks are in training, so new80 tests new combinations, not new tasks. The submitted checkpoint scores 22.50 / 30.00 (fine-tuning with up to 4 context demos instead of 3).
+B. ARC Data Squeeze: rules and full results
+B.1 Rules in brief
+ARC Data Squeeze follows the NanoGPT slowrun (NanoGPT slowrun, 2026), which fixes the data and lets compute vary, but it scores what the model can solve rather than its loss.
+Fixed data. Train only on what the benchmark's prepare_data.py builds: the 1,307 public tasks.
+Answers stay hidden. You may train on the evaluation tasks' demos and use their test inputs, but never their test outputs.
+From scratch. No LLMs or pretrained models anywhere in the pipeline. Using them as coding assistants is fine.
+Both benchmarks. Train one model on the ARC-AGI-1 data and one on the ARC-AGI-2 data, with the same method.
+Limited inductive biases. Allowed: the grid layout (positions, which grid is which, hub-and-spoke attention), whole-task rotations, reflections, colour swaps and demo order, and voting or ranking with the model's own likelihood. Not allowed: scaling, translation or cropping, hand-computed objects or counts, rule-based filters on candidate answers, DSLs and program search.
+Records need public code at a commit and weights for one seed. Each time an entry passes 90% top-2 on ARC-AGI-1, data is removed: first ConceptARC, then everything but each benchmark's official tasks.
+Full rules: github.com/mvakde/arc-data-squeeze.
+B.2 The data
+Human-made public tasks only, deduplicated by task ID (773 IDs are shared between ARC-AGI-1 and ARC-AGI-2; near-duplicates under different IDs were not checked). No generated data and no language models.
+ARC-AGI-1 runsARC-AGI-2 runs
+Training set of the evaluated benchmark400 ARC-AGI-1 training tasks (1,718 pairs)1,000 ARC-AGI-2 training tasks (4,308 pairs)
+Other ARC set, not already included347 ARC-AGI-2 tasks (1,457 pairs)27 ARC-AGI-1 tasks (123 pairs)
+ConceptARC (Moskvichev et al., 2023)160 tasks (907 pairs)160 tasks (907 pairs)
+Evaluated tasks, demos only400 tasks (1,363 pairs; 419 test outputs withheld)120 tasks (359 pairs; 167 withheld)
+Pairs per epoch5,4455,697
+The Data Squeeze models train from scratch on this set for 330 epochs, with no generated data and no test-time fine-tuning, and answer each task with 80 views. The record run also re-ranks the top 20 voted candidates by the model's own likelihood.
+Results are on ARC-AGI-1 public evaluation (400 tasks) unless noted. The demos of the evaluated tasks are in training, but their test outputs never are, as in mdlARC, HRM and TRM.This is transductive learning: the model may learn from the unlabelled parts of the test tasks. No run is ever tuned on the evaluation answers.
+B.3 Looping vs depth (8.4M looped models, d256)
+Depth (block passes)Looped, 8.4MUnlooped, same depthUnlooped size
+8(no loop)47.441×
+12×2: 55.8853.561.5×
+16×3: 60.1355.752×
+20 vs 24×4: 61.88 / 72.8856.253×
+28 vs 32×6 + deep supervision: 66.25 / 77.2558.634×
+The 8-, 12- and 16-block scores are means of two runs.
+At a fixed size, looping adds 15–19 points. At every depth it beats unique layers with up to 4× fewer parameters, and in the last two rows with fewer passes too (83% and 88% of the FLOPs per answer).
+The 32-block model is the fairest test: it is deeper, has 4× the parameters and uses more compute per answer, and the looped model still beats it by 7.6 points.
+A caveat: I ran out of time to tune the baselines. No model here, looped or unlooped, was tuned on its own, and a tuned unlooped model may close some of the gap. I’ll check this in ARC Data Squeeze, where tuned baselines are welcome entries.
+B.4 What the loop needs (d256 ×6)
+VariantTop-2 / oracle
+Full recipe: deep supervision 0.3 + input injection66.25 / 77.25
+No deep supervision61.75 / 75.13
+No prelude injection64.13 / 76.13
+Plain loop: no deep supervision, no prelude injection62.00 / 75.38
+No prelude injection and no token-embedding skip61.50 / 73.13
+Deep-supervision weight 1.064.62 / 75.88
+Dropout 0.268.50 / 76.13
+Each row is a single run, so gaps of a few points between rows may be noise. Looping itself is far outside that: the unlooped model scores 47.44.
+Deep supervision matters most in short training. At ×3, after 60 epochs (d512, 8 views), the loop scores 34.13 without it and 39.25 with it. After 330 epochs (d256), it scores 60.1 without it and 59.4 with it.
+Loop count saturates at ×6: ×8 scores 66.5 / 75.25 at d256; at d384, ×8 scores 67.88 / 78.50 vs 68.38 / 79.62 for ×6; at 1M, ×11 scores 48.88 / 60.75 vs 49.00 / 60.62.
+The loop learns a reusable step. Trained at 6 passes and run with 3–8 passes, d256 scores 57.6 / 63.5 / 66.0 / 66.25 / 66.0 / 65.25 (top-2).
+Per-task embeddings halve the loop gain: +16.8 top-2 without them (47.44 → 64.25 at ×4 + deep supervision), +8.5 with them (48.13 → 56.63). Teacher-forced exact accuracy barely changes (42.18 vs 43.25), so the loss is in the consistency of votes across views.
+B.5 Small models
+ModelParametersARC-AGI-1
+My March 2026 mdlARC, unlooped (Vakde, 2026)76.6M44
+Unlooped, today's recipe75.6M53.75
+TRM (reported; Jolicoeur-Martineau, 2025)7M network + ~430M per-puzzle embeddings44.6
+Looped ×6, d80, 4 heads, FFN 2560.71M33.38 / 48.12
+Looped ×6, d96, FFN 2560.90M41.25 / 55.50
+Looped ×6, d96, FFN 2960.99M41.50 / 55.88
+Looped ×6, d96, FFN 3201.05M49.00 / 60.62
+Looped ×6, d1442.0M55.63 / 68.00
+Looped ×6, d1282.1M51.25 / 65.25
+Looped ×6, d2568.4M66.25 / 77.25
+Looped ×6, d38418.9M68.38 / 79.62
+Looped ×6, d384, + likelihood ranking (ARC Data Squeeze record)18.9M70.25 / 79.88
+Looped ×6, d384, + scale augmentation, rule-based filters and likelihood ranking (B.8; Open table)18.9M71.88 / 81.50
+Below about 1M parameters the scores fall quickly.
+B.6 ARC-AGI-2 public evaluation (120 tasks, same protocol)
+ModelParametersARC-AGI-2
+Looped ×6, d384, + likelihood ranking (ARC Data Squeeze record)18.9M15.14 / 20.56
+Looped ×6, d38418.9M13.89 / 20.56
+Looped ×8, d2568.5M12.64 / 18.89
+TRM (reported; Jolicoeur-Martineau, 2025)7M + embeddings7.8
+HRM (as reported by TRM)27M + embeddings5.0
+B.7 Beyond the rules: adding RE-ARC
+With RE-ARC's generated examples of the ARC-AGI-1 training tasks (Hodel, 2024), the 18.9M model reaches 81.38 / 88.00 on ARC-AGI-1 (plain votes 78.75) and 20.14 / 32.08 on ARC-AGI-2. transductARC, the closest from-scratch work, reports 76 on ARC-AGI-1 with RE-ARC at about 75M parameters (68 without), and about 17 on ARC-AGI-2 (Schweighofer, 2026). The RE-ARC runs also use scale augmentation (on the original tasks only, never on RE-ARC’s examples), rule-based filters and likelihood ranking. The same model with those three and no RE-ARC scores 71.88 / 81.50 (B.8), so RE-ARC itself adds 9.5 points on ARC-AGI-1.
+B.8 Tricks used only in some runs
+Three tricks from transductARC that the Kaggle submission does not use:
+Scale augmentation: each sequence is upscaled by an integer block factor before the rotation or reflection; decoding mixes scaled views into its 80.
+Rule-based filters: checks that reject implausible candidate grids.
+Likelihood ranking: the top 20 candidates are re-scored by the model's likelihood.
+On the d384 ×6 model, likelihood ranking alone takes ARC-AGI-1 from 68.38 / 79.62 to 70.25 / 79.88 (the ARC Data Squeeze record). Scale views take it to 71.00 / 81.50, and all three to 71.88 / 81.50. ARC Data Squeeze allows only likelihood ranking, so the other two count for its Open table.
+B.9 Selection is the bottleneck
+Across runs the oracle is 5–15 points above top-2: the right answer is often generated but not chosen.
+B.10 Compute per run
+Training plus the full evaluation:
+ModelARC-AGI-1Compute per run
+mdlARC v1, Dec 2025 (Vakde, 2025)27.52.9 A100-hours, $1.80
+mdlARC v2, Mar 2026 (Vakde, 2026)442 hours on an RTX 5090, $0.67
+Looped mdlARC, 19M (the record)70.25 / 79.883.7 H200-hours, ~$13
+Looped mdlARC, 1.05M49.00 / 60.623.8 A100-hours, including a 57-minute evaluation
+TRM (Jolicoeur-Martineau, 2025)44.6 (reported)about 3 days on 4 H100s (reported)
+The 100M Kaggle model is the exception: its offline pretraining took 14.1 hours on 8 B300 GPUs (about $600).
+C. Model details
+C.1 Sizes
+ModelWidthHeadsFFNBlocks / passesParameters
+Kaggle submission10241626888 / 2899.8M
+Earlier looped Kaggle model7681230728 / 2875.6M
+Data Squeeze models80–3844–6256–15368 / 280.71M–18.9M
+Blocks 1–2 run once, blocks 3–6 run six times, blocks 7–8 run once: 28 block passes from 8 blocks of weights. Parameter counts are trainable parameters.
+C.2 Tokens and positions
+Grids are written row by row with 14 tokens: the 10 colours plus start, newline, separator and end.
+The sequence opens with one start token. Each pair then reads input rows, separator, output rows, end. The demo pairs come first, then the test input. The model writes the test output token by token and finishes with end, so the output size is never fixed in advance.
+Positions use 3D rotary embeddings (Su et al., 2021) over row, column and grid (demo input, demo output, test input, test output). No position records which demo comes first, so the demos form an unordered set.
+C.3 The transformer block
+Pre-norm blocks with RMSNorm, multi-head attention with 3D RoPE, and a SwiGLU feed-forward layer (Shazeer, 2020).
+Each block also gets a learned skip connection from the token embedding, scaled by a scalar that starts at 0. The prelude's normalised output is re-added at the start of loop passes 2–6, scaled by one learned scalar that starts at 0.
+Deep supervision (Lee et al., 2014): during training, the states after loop passes 1–5 also run through blocks 7–8 and the output head; the mean of their losses is added with weight 0.3. Only the final pass is used at test time.
+The output head is separate from the input embedding (untied). There are no task embeddings.
+Dropout 0.1 on the residual branches and the embeddings. Attention dropout is 0.1 in the Data Squeeze models and 0 in the Kaggle model, whose FlashAttention 4 kernel has no attention dropout.
+C.4 Hub-and-spoke attention
+Demo tokens attend only within their own pair and to the test input (the hub). No cross-demo attention matrix is ever built, so demos share information only through the hub.
+Test-pair tokens use two attentions with separate softmaxes: one over the test pair itself (the test input bidirectionally, the output causally) and one over all the demos. A per-head gate, a sigmoid of a linear map of the hidden state, mixes them. It is initialised to an even mix.
+Attention cost grows linearly with the number of demos instead of quadratically.
+There is no ablation against full attention.
+C.5 Multi-token prediction
+Three extra linear heads on the final hidden state predict the tokens 2, 3 and 4 positions ahead, with loss weight 0.3, on output tokens only (Gloeckle et al., 2024).
+During training they add a learning signal. During decoding they draft tokens for speculative decoding (Stern et al., 2018; Leviathan et al., 2023), which is exact: it changes speed, never answers.
+C.6 Loop variants that did not help
+Dense mixing across passes, iteration embeddings, gates, per-iteration norms and parallel streams were all neutral against the plain loop in controlled tests; pointer-style variants scored 63.0–65.6 vs 66.25; H-Net chunking with a ×6 loop scored 58.5 / 72.63 vs 66.25 / 77.25. A d768 model combining several variants scored higher than its plain counterpart, but that run changed other settings too, so their effect is not isolated.
+C.7 Changing the loop count after training
+The loop learns one step it can repeat. Take a trained model and change only how many times the loop runs:
+    Demo pairs
+      Test input
+      Correct answer
+      Pause
+  Figure 13. The same trained weights, run with the loop repeated 3 to 8 times (it was trained with 6). Each frame is a real, full answer to an ARC-AGI-1 evaluation task from the 8.4M model, showing its top-voted answer; wrong cells are outlined. More loops fix the first two tasks. The third gets worse past the trained depth. The small chart is the score on all 400 tasks.
+Nothing else changes between these frames: same weights, same input. With too few loops the model gets the task wrong. With the six it was trained on, it gets it right.
+References
+Acharya, S., Jia, F. and Ginsburg, B. (2024). Star Attention: Efficient LLM Inference over Long Sequences. arXiv:2411.17116.
+Akyürek, E., Damani, M., Zweiger, A., Qiu, L., Guo, H., Pari, J., Kim, Y. and Andreas, J. (2024). The Surprising Effectiveness of Test-Time Training for Abstract Reasoning. arXiv:2411.07279.
+ARC Prize team, analysis led by K. Schürholt (2025). The Hidden Drivers of HRM’s Performance on ARC-AGI. ARC Prize blog, Aug 15, 2025.
+ARC Prize (2026). ARC-AGI Leaderboard. Accessed Nov 19, 2026.
+Blier, L. and Ollivier, Y. (2018). The Description Length of Deep Learning Models. NeurIPS 2018. arXiv:1802.07044.
+Borreda, T., Freedman, D. and Litany, O. (2025). ReHub: Linear Complexity Graph Transformers with Adaptive Hub-Spoke Reassignment. TMLR 2025.
+Chollet, F., Knoop, M., Kamradt, G., Landers, B. and Pinkard, H. (2025). ARC-AGI-2: A New Challenge for Frontier AI Reasoning Systems. arXiv:2505.11831.
+Chollet, F. (2017). The limitations of deep learning. The Keras Blog, Jul 17, 2017.
+Chollet, F. (2019). On the Measure of Intelligence. arXiv:1911.01547.
+Chollet, F. (2024). OpenAI o3 Breakthrough High Score on ARC-AGI-Pub. ARC Prize blog, Dec 20, 2024.
+Dehghani, M., Gouws, S., Vinyals, O., Uszkoreit, J. and Kaiser, Ł. (2018). Universal Transformers. ICLR 2019.
+Franzen, D., Disselhoff, J. and Hartmann, D. (2024). The LLM ARChitect: Solving ARC-AGI Is A Matter of Perspective. ARC Prize 2024 technical report. See also Product of Experts with LLMs (2025), arXiv:2505.07859.
+Gao, G., Schölkopf, B. and Geiger, A. (2026). Slots, Transitions, Loops: Learning Composable World Models for ARC (Loop-OWM). arXiv:2606.12316.
+Geiping, J. et al. (2025). Scaling up Test-Time Compute with Latent Reasoning: A Recurrent Depth Approach. arXiv:2502.05171.
+Gloeckle, F. et al. (2024). Better & Faster Large Language Models via Multi-token Prediction. arXiv:2404.19737.
+Grünwald, P. (2007). The Minimum Description Length Principle. MIT Press.
+Hao, Y., Sun, Y., Dong, L., Han, Z., Gu, Y. and Wei, F. (2022). Structured Prompting: Scaling In-Context Learning to 1,000 Examples. arXiv:2212.06713.
+Hodel, M. (2024). Addressing the Abstraction and Reasoning Corpus via Procedural Example Generation (RE-ARC). arXiv:2404.07353.
+Hu, K. et al. (2025). ARC Is a Vision Problem! (VARC). arXiv:2511.14761.
+Izacard, G. and Grave, E. (2021). Leveraging Passage Retrieval with Generative Models for Open Domain Question Answering. EACL 2021.
+Jolicoeur-Martineau, A. (2025). Less is More: Recursive Reasoning with Tiny Networks (TRM). arXiv:2510.04871.
+Jordan, K. (2024). 94% on CIFAR-10 in 3.29 Seconds on a Single GPU. arXiv:2404.00498.
+Koishekenov, Y., Lipani, A. and Cancedda, N. (2025). Encode, Think, Decode: Scaling Test-Time Reasoning with Recursive Latent Thoughts. arXiv:2510.07358. ICLR 2026.
+Lan, Z. et al. (2019). ALBERT: A Lite BERT for Self-supervised Learning of Language Representations. arXiv:1909.11942.
+Lee, C.-Y., Xie, S., Gallagher, P., Zhang, Z. and Tu, Z. (2014). Deeply-Supervised Nets. arXiv:1409.5185.
+Leviathan, Y., Kalman, M. and Matias, Y. (2023). Fast Inference from Transformers via Speculative Decoding. ICML 2023.
+Li, W.-D. et al. (2024). Combining Induction and Transduction for Abstract Reasoning (BARC). arXiv:2411.02272.
+Li, Z. et al. (2025). NorMuon: Making Muon More Efficient and Scalable. arXiv:2510.05491. Builds on Muon: Jordan, K. (2024), Muon: An optimizer for hidden layers in neural networks.
+Liao, I. and Gu, A. (2025). ARC-AGI Without Pretraining (CompressARC). arXiv:2512.06104.
+McLeish, S. et al. (2025). Teaching Pretrained Language Models to Think Deeper with Retrofitted Recurrence. arXiv:2511.07384. NeurIPS 2025.
+Mishchenko, K., Khaled, A. and Richtárik, P. (2020). Random Reshuffling: Simple Analysis with Vast Improvements. NeurIPS 2020. arXiv:2006.05988.
+Moskvichev, A., Odouard, V. V. and Mitchell, M. (2023). The ConceptARC Benchmark: Evaluating Understanding and Generalization in the ARC Domain. arXiv:2305.07141.
+NanoGPT Slowrun (2026). Fixed 100M training tokens, any compute; lowest validation loss wins.
+Ratner, N. et al. (2023). Parallel Context Windows for Large Language Models. ACL 2023.
+Rissanen, J. (1978). Modeling by Shortest Data Description. Automatica 14(5).
+Saunshi, N. et al. (2025). Reasoning with Latent Thoughts: On the Power of Looped Transformers. ICLR 2025.
+Schweighofer, K. (2026). Transduction is Enough: 76% on ARC-AGI 1 from scratch in ~4h on a single H100 (transductARC). Built on mdlARC.
+Shazeer, N. (2020). GLU Variants Improve Transformer. arXiv:2002.05202.
+Shu, W.-J. et al. (2026). LoopViT: Scaling Visual ARC with Looped Transformers. arXiv:2602.02156. Code: github.com/WenjieShu/LoopViT.
+Sorokin, I. and Puget, J.-F. (2025). NVARC: ARC Prize 2025 first-place solution.
+Stern, M., Shazeer, N. and Uszkoreit, J. (2018). Blockwise Parallel Decoding for Deep Autoregressive Models. NeurIPS 2018.
+Su, J. et al. (2021). RoFormer: Enhanced Transformer with Rotary Position Embedding. arXiv:2104.09864.
+Sun, Y. et al. (2020). Test-Time Training with Self-Supervision for Generalization under Distribution Shifts. ICML 2020.
+Vakde, M. (2025). New Pareto Frontier on ARC-AGI. mdlARC v1, Dec 18, 2025.
+Vakde, M. (2026). 44% on ARC-AGI-1 in 67 cents. mdlARC v2, Mar 5, 2026.
+Wang, G. et al. (2025). Hierarchical Reasoning Model. arXiv:2506.21734.
+Wu, Y., Rabe, M. N., Hutchins, D. and Szegedy, C. (2022). Memorizing Transformers. ICLR 2022.
+Yang, L., Lee, K., Nowak, R. and Papailiopoulos, D. (2023). Looped Transformers are Better at Learning Learning Algorithms. ICLR 2024.
+Ye, Q., Beltagy, I., Peters, M. E., Ren, X. and Hajishirzi, H. (2023). FiD-ICL: A Fusion-in-Decoder Approach for Efficient In-Context Learning. ACL 2023.
+  © 2026 Mithil Vakde.

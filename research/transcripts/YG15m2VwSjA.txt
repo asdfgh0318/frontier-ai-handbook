@@ -1,0 +1,399 @@
+[0:15] In the last videos, I talked about the
+[0:16] derivatives of simple functions. And the
+[0:19] goal was to have a clear picture or
+[0:21] intuition to hold in your mind that
+[0:23] actually explains where these formulas
+[0:25] come from.
+[0:26] But of course, most of the functions you
+[0:28] deal with in modeling the world involve
+[0:30] in some other way. So, our natural next
+[0:33] step is to understand how you take
+[0:35] derivatives of
+[0:38] more complicated combinations. And
+[0:41] again, I don't want these to be
+[0:42] something to memorize. I want you to
+[0:44] have a clear picture in mind for where
+[0:46] each one comes from.
+[0:49] Now, this really boils down into three
+[0:51] basic ways to combine functions. You can
+[0:54] add them together, you can multiply
+[0:55] them, and you can throw one inside the
+[0:58] other, known as composing them.
+[1:00] Sure, you could say subtracting them,
+[1:02] but really that's just multiplying the
+[1:04] second by -1 and adding them together.
+[1:08] And likewise, dividing functions doesn't
+[1:10] really add anything cuz that's the same
+[1:11] as plugging one inside the function 1/x
+[1:15] and then multiplying the two together.
+[1:17] So really, most functions you come
+[1:18] across just involve layering together
+[1:21] these three different types of
+[1:22] combinations. Though, there's not really
+[1:24] a bound on how monstrous things can
+[1:25] become.
+[1:27] But as long as you know how derivatives
+[1:28] play with just those three combination
+[1:30] types, you'll always be able to just
+[1:32] take it step by step and peel through
+[1:34] the layers for any kind of monstrous
+[1:36] expression.
+[1:39] So, the question is, if you know the
+[1:41] derivative of two functions, what is the
+[1:43] derivative of their sum, of their
+[1:45] product, and of the function composition
+[1:47] between them?
+[1:50] The sum rule is easiest, if somewhat
+[1:52] tongue-twisting to say out loud. The
+[1:54] derivative of a sum of two functions is
+[1:57] the sum of their derivatives.
+[1:59] But it's worth warming up with this
+[2:01] example by really thinking through what
+[2:04] it means to take a derivative of a sum
+[2:06] of two functions, since the derivative
+[2:08] patterns for products and for function
+[2:10] composition won't be so straightforward,
+[2:13] and they're going to require this kind
+[2:14] of deeper thinking.
+[2:16] For example, let's think about this
+[2:17] function f of x equals sine of x plus x
+[2:20] squared.
+[2:22] It's a function where for every input,
+[2:23] you add together the values of sine of x
+[2:26] and x squared at that point.
+[2:30] For example, let's say at x equals 0.5,
+[2:33] the height of the sine graph is given by
+[2:35] this vertical bar.
+[2:38] And the height of the x squared parabola
+[2:40] is given by this slightly smaller
+[2:41] vertical bar.
+[2:44] And their sum is the length you get by
+[2:45] just stacking them together.
+[2:48] Now, for the derivative, you want to ask
+[2:50] what happens as you nudge that input
+[2:52] slightly, maybe increasing it up to 0.5
+[2:55] plus dx.
+[2:57] The difference in the value of f between
+[3:00] those two places is what we call df.
+[3:04] And when you picture it like this, I
+[3:05] think you'll agree that the total change
+[3:08] in the height is whatever the change to
+[3:10] the sine graph is, what we might call d
+[3:13] sine of x,
+[3:14] plus whatever the change to x squared
+[3:16] is, dx squared.
+[3:22] Now, we know that the derivative of sine
+[3:25] is cosine. And remember what that means.
+[3:27] It means that this little change d sine
+[3:29] of x is about cosine of x times dx.
+[3:34] It's proportional to the size of our
+[3:35] initial nudge dx, and the
+[3:38] proportionality constant equals cosine
+[3:40] of whatever input we happen to start at.
+[3:43] Likewise, because the derivative of x
+[3:45] squared is 2x, the change in the height
+[3:48] of the x squared graph is going to be
+[3:50] about 2 times X times whatever DX was.
+[3:55] So, rearranging DF / DX, the ratio of
+[4:00] the tiny change to the sum function to
+[4:02] the tiny change in X that caused it, is
+[4:05] indeed cosine of X + 2X, the sum of the
+[4:08] derivatives of its parts.
+[4:11] But, like I said, things are a bit
+[4:13] different for products. And let's think
+[4:15] through why. And let's think through why
+[4:17] in terms of tiny nudges again.
+[4:20] In this case, I don't think graphs are
+[4:21] our best bet for visualizing things.
+[4:23] Pretty commonly in math, at a lot of
+[4:25] levels of math, really, if you're
+[4:27] dealing with a product of two things, it
+[4:30] helps to understand it as some kind of
+[4:31] area.
+[4:32] In this case, maybe you try to configure
+[4:34] some mental setup of a box where the
+[4:36] side lengths are sine of X and X
+[4:38] squared.
+[4:39] But, what would that mean?
+[4:42] Well, since these are functions, you
+[4:44] might think of those sides as
+[4:45] adjustable, dependent on the value of X,
+[4:48] which maybe you think of as this number
+[4:50] that you can just freely adjust up and
+[4:52] down.
+[4:53] So, getting a feel for what this means,
+[4:55] focus on that top side there, who
+[4:57] changes as the function sine of X.
+[5:00] As you change this value of X up from
+[5:03] zero, it increases up to a length of one
+[5:06] as sine of X moves up towards its peak.
+[5:09] And after that, it starts to decrease as
+[5:12] sine of X comes down from one.
+[5:15] And in the same way, that height there
+[5:16] is always changing as X squared.
+[5:19] So, f of X, defined as the product of
+[5:22] these two functions, is going to be the
+[5:24] area of this box.
+[5:26] And for the derivative, let's think
+[5:28] about how a tiny change to X by DX
+[5:31] influences that area.
+[5:33] What is that resulting change in area,
+[5:36] DF?
+[5:39] Well, the nudge DX caused that width to
+[5:42] change by some small D sine of X, and it
+[5:45] caused that height to change by some dx
+[5:47] squared.
+[5:50] And this gives us three little snippets
+[5:52] of new area. A thin rectangle on the
+[5:54] bottom, whose area is its width sine of
+[5:57] x times its thin height dx squared.
+[6:01] And there's this thin rectangle on the
+[6:02] right, whose area is its height x
+[6:05] squared times its thin little width d
+[6:08] sine of x.
+[6:10] And there's also this little bit in the
+[6:11] corner, but we can ignore that. Its area
+[6:14] is ultimately going to be proportional
+[6:16] to dx squared, and as we've seen before,
+[6:19] that becomes negligible as dx goes to
+[6:22] zero.
+[6:23] I mean, this whole setup is very similar
+[6:25] to what I showed last video with the x
+[6:27] squared diagram. And just like then,
+[6:30] keep in mind that I'm using somewhat
+[6:32] beefy changes here to draw things, just
+[6:34] so that we can actually see them. But in
+[6:36] principle, dx is something very, very
+[6:38] small, and that means that dx squared
+[6:41] and d sine of x are also very, very
+[6:44] small.
+[6:46] So, applying what we know about the
+[6:47] derivative of sine and of x squared,
+[6:50] that tiny change dx squared is going to
+[6:53] be about 2x times dx.
+[6:56] And that tiny change d sine of x, well,
+[6:58] that's going to be about cosine of x
+[7:00] times dx.
+[7:02] As usual, we divide out by that dx to
+[7:05] see that the ratio we want, df divided
+[7:08] by dx, is sine of x times the derivative
+[7:11] of x squared plus x squared times the
+[7:14] derivative of sine.
+[7:17] And nothing we've done here is specific
+[7:19] to sine or to x squared. This same line
+[7:22] of reasoning would work for any two
+[7:23] functions, g and h.
+[7:26] And sometimes people like to remember
+[7:28] this pattern with a certain mnemonic
+[7:30] that you kind of sing in your head.
+[7:32] Left d right, right d left.
+[7:34] In this example, where we have sine of x
+[7:36] times x squared, left d right means you
+[7:39] take that left function, sine of x,
+[7:41] times the derivative of the right, in
+[7:43] this case 2x.
+[7:45] Then you add on right d left. That right
+[7:47] function, x squared, times the
+[7:50] derivative of the left one, cosine of x.
+[7:54] Now, out of context, presented as a rule
+[7:56] to remember,
+[7:57] I think this would feel pretty strange,
+[7:59] don't you?
+[8:00] But when you actually think of this
+[8:02] adjustable box, you can see what each of
+[8:04] those terms represents. Left d right is
+[8:07] the area of that little bottom
+[8:08] rectangle.
+[8:12] And right d left is the area of that
+[8:14] rectangle on the side.
+[8:20] By the way, I should mention that if you
+[8:21] multiply by a constant, say 2 * sin of
+[8:24] x,
+[8:25] things end up a lot simpler.
+[8:27] The derivative is just the same as the
+[8:28] constant multiplied by the derivative of
+[8:30] the function, in this case 2 * cosine of
+[8:34] x.
+[8:35] I'll leave it to you to pause and ponder
+[8:37] and just kind of verify that that makes
+[8:39] sense.
+[8:42] Aside from addition and multiplication,
+[8:44] the other common way to combine
+[8:45] functions, and believe me, this one
+[8:47] comes up all the time, is to shove one
+[8:50] inside the other, function composition.
+[8:53] For example, maybe we take the function
+[8:54] x squared and we just shove it on inside
+[8:57] sin of x to get this new function sin of
+[8:59] x squared.
+[9:01] What do you think the derivative of that
+[9:02] new function is?
+[9:05] To think this one through, I'm going to
+[9:06] choose yet another way to visualize
+[9:08] things, just to emphasize that in
+[9:10] creative math, we've got lots of
+[9:12] options.
+[9:13] I'll put up three different number
+[9:14] lines. The top one is going to hold the
+[9:17] value of x. The second one is going to
+[9:19] hold the value of x squared. And that
+[9:22] third line is going to hold the value of
+[9:24] sin of x squared.
+[9:26] That is, the function x squared gets you
+[9:28] from line one to line two.
+[9:30] And the function sin gets you from line
+[9:32] two to line three.
+[9:34] As I shift around this value of x, maybe
+[9:37] moving it up to the value three,
+[9:40] that second value stays pegged to
+[9:42] whatever X squared is, in this case
+[9:44] moving up to nine.
+[9:46] And that bottom value, being sine of X
+[9:48] squared, is going to go to whatever sine
+[9:51] of nine happens to be.
+[9:55] So, for the derivative, let's again
+[9:57] start by just nudging that X value by
+[9:59] some little DX.
+[10:01] And I always think that it's helpful to
+[10:02] think of X as starting at some actual
+[10:04] concrete number, maybe 1.5 in this case.
+[10:08] The resulting nudge to that second
+[10:10] value, the change in X squared caused by
+[10:13] such a DX, is DX squared.
+[10:16] And we could expand this like we have
+[10:18] before as 2X * DX, which for our
+[10:21] specific input would be 2 * 1.5 * DX,
+[10:26] but it actually helps to keep things
+[10:27] written as DX squared, at least for now.
+[10:30] And in fact, I'm going to go one step
+[10:32] further. I'm going to give a new name to
+[10:34] this X squared, maybe H, so that instead
+[10:38] of writing DX squared for this nudge, we
+[10:40] write DH.
+[10:42] And this makes it easier to think about
+[10:43] that third value, which is now pegged at
+[10:46] sine of H.
+[10:48] Its change is D sine of H, the tiny
+[10:51] change caused by the nudge DH.
+[10:54] And by the way, the fact that it's
+[10:56] moving to the left while the DH bump is
+[10:58] going to the right, that just means that
+[11:00] this change D sine of H is going to be
+[11:03] some kind of negative number.
+[11:06] And once again, we can use our knowledge
+[11:08] of the derivative of the sine.
+[11:10] This D sine of H is going to be about
+[11:12] cosine of H * DH. That's what it means
+[11:15] for the derivative of sine to be cosine.
+[11:19] And unfolding things, we can just
+[11:20] replace that H with X squared again, so
+[11:23] we know that that bottom nudge is going
+[11:24] to have a size of cosine of X squared *
+[11:28] DX squared.
+[11:30] And in fact, let's unfold things even
+[11:32] further. That intermediate nudge dx
+[11:34] squared is going to be about 2x * dx.
+[11:39] And it's always a good habit to remind
+[11:40] yourself of what an expression like this
+[11:42] actually means.
+[11:44] In this case, where we started at x =
+[11:46] 1.5 up top,
+[11:48] this whole expression is telling us that
+[11:50] the size of the nudge on that third line
+[11:53] is going to be about cosine of 1.5
+[11:56] squared * 2 * 1.5 * whatever the size of
+[12:01] dx was.
+[12:02] It's proportional to the size of dx, and
+[12:04] this derivative is giving us that
+[12:06] proportionality constant.
+[12:11] Notice what we came out with here. We
+[12:13] have the derivative of the outside
+[12:15] function, and it's still taking in the
+[12:17] unaltered inside function,
+[12:19] and then we're multiplying it by the
+[12:21] derivative of that inside function.
+[12:25] Again, there is nothing special about
+[12:27] sin of x or x squared. If you have any
+[12:30] two functions, g of x and h of x, the
+[12:33] derivative of their composition, g of h
+[12:36] of x, is going to be the derivative of g
+[12:39] evaluated on h multiplied by the
+[12:42] derivative of h.
+[12:47] This pattern right here is what we
+[12:49] usually call the chain rule.
+[12:51] Notice, for the derivative of g, I'm
+[12:53] writing it as dg dh instead of dg dx.
+[12:58] On the symbolic level, this is a
+[13:00] reminder that the thing you plug into
+[13:02] that derivative is still going to be
+[13:04] that intermediary function h.
+[13:06] But more than that, it's an important
+[13:08] reflection of what this derivative of
+[13:10] the outer function actually represents.
+[13:13] Remember, in our three-line setup, when
+[13:15] we took the derivative of the sign on
+[13:17] that bottom,
+[13:18] we expanded the size of that nudge d sin
+[13:21] as cosine of h * dh.
+[13:24] This This because we didn't immediately
+[13:26] know how the size of that bottom nudge
+[13:28] depended on X. That's kind of the whole
+[13:31] thing we were trying to figure out.
+[13:33] But we could take the derivative with
+[13:34] respect to that intermediate variable H.
+[13:38] That is figure out how to express the
+[13:39] size of that nudge on the third line as
+[13:42] some multiple of DH, the size of the
+[13:44] nudge on the second line.
+[13:46] And it was only after that that we
+[13:47] unfolded further by figuring out what DH
+[13:50] was.
+[13:53] So, in this chain rule expression, we're
+[13:55] saying, "Look at the ratio between a
+[13:57] tiny change in G, the final output, to a
+[14:00] tiny change in H that caused it." H
+[14:02] being the value that we plug into G.
+[14:05] Then multiply that by the tiny change in
+[14:07] H divided by the tiny change in X that
+[14:10] caused it.
+[14:12] So, notice those DHs cancel out and they
+[14:14] give us a ratio between the change in
+[14:16] that final output and the change to the
+[14:19] input that, through a certain chain of
+[14:20] events, brought it about.
+[14:23] And that cancellation of DH is not just
+[14:25] a notational trick. That is a genuine
+[14:28] reflection of what's going on with the
+[14:30] tiny nudges that underpin everything we
+[14:32] do with derivatives.
+[14:36] So, those are the three basic tools to
+[14:38] have in your belt to handle derivatives
+[14:40] of functions that combine a lot of
+[14:42] smaller things.
+[14:43] You've got the sum rule, the product
+[14:45] rule, and the chain rule.
+[14:48] And I'll be honest with you. There is a
+[14:50] big difference between knowing what the
+[14:51] chain rule is and what the product rule
+[14:53] is and actually being fluent with
+[14:55] applying them in even the most hairy of
+[14:57] situations.
+[14:59] Watching videos, any videos, about the
+[15:02] mechanics of calculus is never going to
+[15:04] substitute for practicing those
+[15:06] mechanics yourself and building up the
+[15:08] muscles to do these computations
+[15:09] yourself.
+[15:11] I really wish that I could offer to do
+[15:12] that for you, but I'm afraid the ball is
+[15:14] in your court, my friend, to seek out
+[15:16] the practice.
+[15:18] What I can offer, and what I hope I have
+[15:20] offered, is to show you where these
+[15:22] rules actually come from. To show that
+[15:24] they're not just something to be
+[15:25] memorized and hammered away, but they're
+[15:27] natural patterns. Things that you too
+[15:30] could have discovered just by patiently
+[15:32] thinking through what a derivative
+[15:34] actually means.

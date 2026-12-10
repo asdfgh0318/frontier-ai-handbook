@@ -1,0 +1,768 @@
+[0:00] the initials GPT stand for generative
+[0:03] pre-trained Transformer so that first
+[0:05] word is straightforward enough these are
+[0:07] Bots that generate new text pre-trained
+[0:10] refers to how the model went through a
+[0:12] process of learning from a massive
+[0:13] amount of data and the prefix insinuates
+[0:16] that there's more room to fine-tune it
+[0:17] on specific tasks with additional
+[0:19] training but the last word that's the
+[0:22] real key piece a Transformer is a
+[0:24] specific kind of neural network a
+[0:26] machine learning model and it's the core
+[0:28] invention underlying the current boom in
+[0:30] AI what I want to do with this video and
+[0:33] the following chapters is go through a
+[0:35] visually driven explanation for what
+[0:37] actually happens inside a Transformer
+[0:39] we're going to follow the data that
+[0:40] flows through it and go step by step
+[0:43] there are many different kinds of models
+[0:45] that you can build using Transformers
+[0:47] some models take in audio and produce a
+[0:50] transcript this sentence comes from a
+[0:52] model going the other way around
+[0:53] producing synthetic speech just from
+[0:55] text all those tools that took the World
+[0:57] by storm in 2022 like doll in
+[1:00] mid-journey that take in a text
+[1:02] description and produce an image are
+[1:04] based on Transformers and even if I
+[1:06] can't quite get it to understand what a
+[1:08] pie creature is supposed to be I'm still
+[1:10] blown away that this kind of thing is
+[1:11] even remotely possible and the original
+[1:14] Transformer introduced in 2017 by Google
+[1:17] was invented for the specific use case
+[1:19] of translating text from one language
+[1:21] into another but the variant that you
+[1:23] and I will focus on which is the type
+[1:25] that underlies tools like chat GPT will
+[1:28] be a model that's trained to take in in
+[1:30] a piece of text maybe even with some
+[1:32] surrounding images or sound accompanying
+[1:34] it and produce a prediction for what
+[1:36] comes next in the passage that
+[1:38] prediction takes the form of a
+[1:40] probability distribution over many
+[1:41] different chunks of text that might
+[1:43] follow at first glance you might think
+[1:46] that predicting the next word feels like
+[1:47] a very different goal from generating
+[1:49] new text but once you have a prediction
+[1:51] model like this a simple thing you could
+[1:53] try to make it generate a longer piece
+[1:55] of text is to give it an initial snippet
+[1:57] to work with have it take a random samp
+[2:00] Le from the distribution it just
+[2:01] generated append that sample to the text
+[2:04] and then run the whole process again to
+[2:05] make a new prediction based on all the
+[2:07] new text including what it just added I
+[2:10] don't know about you but it really
+[2:11] doesn't feel like this should actually
+[2:12] work in this animation for example I'm
+[2:14] running gpt2 on my laptop and having it
+[2:17] repeatedly predict and Sample the next
+[2:19] chunk of text to generate a story based
+[2:21] on the seed text and the story just
+[2:24] doesn't actually really make that much
+[2:25] sense but if I swap it out for API calls
+[2:28] to gpt3 in instead which is the same
+[2:31] basic model just much bigger suddenly
+[2:34] almost magically we do get a sensible
+[2:36] Story one that even seems to infer that
+[2:38] a pie creature would live in a Land of
+[2:39] math and computation this process here
+[2:42] of repeated prediction and sampling is
+[2:44] essentially what's happening when you
+[2:45] interact with chat GPT or any of these
+[2:48] other large language models and you see
+[2:50] them producing one word at a time in
+[2:52] fact one feature that I would very much
+[2:54] enjoy is the ability to see the
+[2:56] underlying distribution for each new
+[2:58] word that it chooses
+[3:04] let's kick things off with a very high
+[3:05] level preview of how data flows through
+[3:07] a Transformer we will spend much more
+[3:09] time motivating and interpreting and
+[3:11] expanding on the details of each step
+[3:13] but in Broad Strokes when one of these
+[3:15] chat Bots generates a given word here's
+[3:17] what's going on under the hood first the
+[3:19] input is broken up into a bunch of
+[3:21] little pieces these pieces are called
+[3:23] tokens and in the case of text these
+[3:25] tend to be words or little pieces of
+[3:27] words or other common character
+[3:29] combination
+[3:30] if images or sound are involved then
+[3:33] tokens could be little patches of that
+[3:35] image or little chunks of that sound
+[3:37] each one of these tokens is then
+[3:39] associated with a vector meaning some
+[3:41] list of numbers which is meant to
+[3:43] somehow encode the meaning of that piece
+[3:45] if you think of these vectors as giving
+[3:47] coordinates in some very high
+[3:48] dimensional space words with similar
+[3:50] meanings tend to land on vectors that
+[3:52] are close to each other in that space
+[3:55] this sequence of vectors then passes
+[3:57] through an operation that's known as an
+[3:58] attention block and this allows the
+[4:00] vectors to talk to each other and pass
+[4:02] information back and forth to update
+[4:03] their values for example the meaning of
+[4:05] the word model in the phrase a machine
+[4:08] learning model is different from its
+[4:10] meaning in the phrase a fashion model
+[4:12] the attention block is what's
+[4:13] responsible for figuring out which words
+[4:15] in the context are relevant to updating
+[4:17] the meanings of which other words and
+[4:19] how exactly those meanings should be
+[4:21] updated and again whenever I use the
+[4:23] word meaning this is somehow entirely
+[4:25] encoded in the entries of those
+[4:28] vectors after that the these vectors
+[4:30] pass through a different kind of
+[4:31] operation and depending on the source
+[4:33] that you're reading this will be
+[4:34] referred to as a multi-layer perceptron
+[4:36] or maybe a feed forward layer and here
+[4:38] the vectors don't talk to each other
+[4:40] they all go through the same operation
+[4:41] in parallel and while this block is a
+[4:44] little bit harder to interpret later on
+[4:46] we'll talk about how the step is a
+[4:47] little bit like asking a long list of
+[4:49] questions about each vector and then
+[4:51] updating them based on the answers to
+[4:53] those questions all of the operations in
+[4:56] both of these blocks look like a giant
+[4:58] pile of Matrix multiplic ations and our
+[5:01] primary job is going to be to understand
+[5:03] how to read the underlying
+[5:05] matrices I'm glossing over some details
+[5:08] about some normalization steps that
+[5:09] happen in between but this is after all
+[5:12] a high level preview after that the
+[5:14] process essentially repeats you go back
+[5:16] and forth between attention blocks and
+[5:18] multi-layer perceptron blocks until at
+[5:20] the very end the hope is that all of the
+[5:23] essential meaning of the passage has
+[5:25] somehow been baked into the very last
+[5:27] Vector in the sequence we then perform a
+[5:29] certain operation on that last Vector
+[5:31] that produces a probability distribution
+[5:33] over all possible tokens all possible
+[5:36] little chunks of text that might come
+[5:38] next and like I said once you have a
+[5:40] tool that predicts what comes next given
+[5:42] a snippet of text you can feed it a
+[5:44] little bit of seed text and have it
+[5:46] repeatedly play this game of predicting
+[5:48] what comes next sampling from the
+[5:49] distribution appending it and then
+[5:51] repeating over and over some of you in
+[5:54] the no may remember how long before chat
+[5:56] GPT came into the scene this is what
+[5:58] early demos of GPT 3 looked like you
+[6:01] would have it autocomplete stories and
+[6:02] essays based on an initial snippet to
+[6:05] make a tool like this into a chatbot the
+[6:08] easiest starting point is to have a
+[6:09] little bit of text that establishes the
+[6:11] setting of a user interacting with a
+[6:13] helpful AI assistant what you would call
+[6:15] the system prompt and then you would use
+[6:18] the user's initial question or prompt as
+[6:20] the first bit of dialogue and then you
+[6:22] have it start predicting what such a
+[6:23] helpful AI assistant would say in
+[6:26] response there is more to say about an
+[6:28] added step of training that's required
+[6:30] to make this work well but at a high
+[6:32] level this is the general
+[6:34] idea in this chapter you and I are going
+[6:37] to expand on the details of what happens
+[6:39] at the very beginning of the network at
+[6:41] the very end of the network and I also
+[6:43] want to spend a lot of time reviewing
+[6:44] some important bits of background
+[6:46] knowledge things that would have been
+[6:47] second nature to any machine learning
+[6:49] engineer by the time Transformers came
+[6:52] around if you're comfortable with that
+[6:54] background knowledge and a little
+[6:55] impatient you could probably feel free
+[6:56] to skip to the next chapter which is
+[6:58] going to focus on the atten blocks
+[7:00] generally considered the heart of the
+[7:02] Transformer after that I want to talk
+[7:04] more about these multi-layer perceptron
+[7:06] blocks how training works and a number
+[7:08] of other details that will have been
+[7:10] skipped up to that point for broader
+[7:12] context these videos are additions to a
+[7:14] minseries about deep learning and it's
+[7:17] okay if you haven't watched the previous
+[7:18] ones I think you can do it out of order
+[7:20] but before diving into Transformers
+[7:22] specifically I do think it's worth
+[7:24] making sure that we're on the same page
+[7:25] about the basic premise and structure of
+[7:27] deep learning at the risk of stating the
+[7:30] obvious this is one approach to machine
+[7:32] learning which describes any model where
+[7:34] you're using data to somehow determine
+[7:37] how a model behaves what I mean by that
+[7:39] is let's say you want a function that
+[7:41] takes in an image and it produces a
+[7:43] label describing it or our example of
+[7:45] predicting the next word given a passage
+[7:47] of text or any other task that seems to
+[7:49] require some element of intuition and
+[7:51] pattern recognition we almost take this
+[7:53] for granted these days but the idea with
+[7:55] machine learning is that rather than
+[7:57] trying to explicitly Define a procedure
+[7:59] for how to do that task in code which is
+[8:01] what people would have done in the
+[8:02] earliest days of AI instead you set up a
+[8:05] very flexible structure with tunable
+[8:07] parameters like a bunch of knobs and
+[8:09] dials and then somehow you use many
+[8:12] examples of what the output should look
+[8:14] like for a given input to tweak and tune
+[8:17] the values of those parameters to mimic
+[8:19] this behavior for example maybe the
+[8:21] simplest form of machine learning is
+[8:23] linear regression where your inputs and
+[8:25] your outputs are each single numbers
+[8:27] something like the square footage of a
+[8:29] house and its price and what you want is
+[8:32] to find a line of best fit through this
+[8:34] data you know to predict future house
+[8:36] prices that line is described by two
+[8:39] continuous parameters say the slope and
+[8:41] the Y intercept and the goal of linear
+[8:43] regression is to determine those
+[8:45] parameters to closely match the data
+[8:48] needless to say deep learning models get
+[8:51] much more complicated gpt3 for example
+[8:54] has not two but 175 billion parameters
+[8:58] but here's the thing it's it's not a
+[8:59] given that you can create some giant
+[9:01] model with a huge number of parameters
+[9:03] without it either grossly overfitting
+[9:05] the training data or being completely
+[9:08] intractable to train deep learning
+[9:11] describes a class of models that in the
+[9:13] last couple decades have proven to scale
+[9:15] remarkably well what unifies them is
+[9:17] that they all use the same training
+[9:18] algorithm it's called back propagation
+[9:20] we talked about it in previous chapters
+[9:23] and the context that I want you to have
+[9:24] as we go in is that in order for this
+[9:26] training algorithm to work well at scale
+[9:28] these models have to follow a certain
+[9:30] specific format and if you know this
+[9:32] format going in it helps to explain many
+[9:34] of the choices for how a Transformer
+[9:36] processes language which otherwise run
+[9:38] the risk of feeling kind of
+[9:40] arbitrary first whatever kind of model
+[9:42] you're making the input has to be
+[9:44] formatted as an array of real numbers
+[9:47] this could simply mean a list of numbers
+[9:49] it could be a two-dimensional array or
+[9:51] very often you deal with higher
+[9:52] dimensional arrays where the general
+[9:54] term used is tensor you often think of
+[9:57] that input data as being progressively
+[9:59] TR transformed into many distinct layers
+[10:02] where again each layer is always
+[10:03] structured as some kind of array of real
+[10:05] numbers until you get to a final layer
+[10:07] which you consider the output for
+[10:09] example the final layer in our text
+[10:11] processing model is a list of numbers
+[10:13] representing the probability
+[10:14] distribution for all possible next
+[10:16] tokens in deep learning these model
+[10:19] parameters are almost always referred to
+[10:21] as weights and this is because a key
+[10:23] feature of these models is that the only
+[10:25] way these parameters interact with the
+[10:26] data being processed is through weighted
+[10:29] sums you also sprinkle some nonlinear
+[10:31] functions throughout but they won't
+[10:33] depend on parameters typically though
+[10:36] instead of seeing the weighted sums all
+[10:38] naked and written out explicitly like
+[10:39] this you'll instead find them packaged
+[10:42] together as various components in a
+[10:44] matrix Vector
+[10:45] product it amounts to saying the same
+[10:47] thing if you think back to how Matrix
+[10:49] Vector multiplication Works each
+[10:51] component in the output it looks like a
+[10:53] weighted sum it's just often
+[10:55] conceptually cleaner for you and me to
+[10:57] think about matrices that are filled
+[10:59] with tunable parameters that transform
+[11:02] vectors that are drawn from the data
+[11:04] being
+[11:05] processed for example those 175 billion
+[11:08] weights in gpt3 are organized into just
+[11:11] under 28,000 distinct matrices those
+[11:14] matrices in turn fall into eight
+[11:16] different categories and what you and I
+[11:18] are going to do is Step through each one
+[11:19] of those categories to understand what
+[11:21] that type does as we go through I think
+[11:24] it's kind of fun to reference the
+[11:25] specific numbers from gpt3 to count up
+[11:28] exactly where those 75 billion come from
+[11:31] even if nowadays there are bigger and
+[11:33] better models this one has a certain
+[11:35] charm as the first large language model
+[11:37] to really capture the world's attention
+[11:39] outside of ml communities also
+[11:41] practically speaking companies tend to
+[11:43] keep much tighter lips around the
+[11:44] specific numbers for more modern
+[11:46] networks I just want to set the scene
+[11:48] going in that as you peek under the hood
+[11:50] to see what happens inside a tool like
+[11:52] chat GPT almost all of the actual
+[11:54] computation looks like Matrix Vector
+[11:56] multiplication there's a little bit of a
+[11:58] risk getting lost in the sea of billions
+[12:00] of numbers but you should draw a very
+[12:02] sharp distinction in your mind between
+[12:04] the weights of the model which I'll
+[12:06] always color in blue or red and the data
+[12:09] being processed which I'll always color
+[12:11] in Gray the weights are the actual
+[12:13] brains they are the things learned
+[12:15] during training and they determine how
+[12:17] it behaves the data being processed
+[12:19] simply encodes whatever specific input
+[12:22] is fed into the model for a given run
+[12:24] like an example snippet of
+[12:26] text with all of that as Foundation
+[12:29] let's dig into the first step of this
+[12:31] text processing example which is to
+[12:32] break up the input into little chunks
+[12:34] and turn those chunks into vectors I
+[12:36] mentioned how those chunks are called
+[12:38] tokens which might be pieces of words or
+[12:40] punctuation but every now and then in
+[12:42] this chapter and especially in the next
+[12:44] one I'd like to just pretend that it's
+[12:46] broken more cleanly into words because
+[12:48] we humans think in words this will just
+[12:50] make it much easier to reference little
+[12:52] examples and clarify each step the model
+[12:55] has a predefined vocabulary some list of
+[12:58] all possible words say 50,000 of them
+[13:01] and the first Matrix that we'll
+[13:02] encounter known as the embedding Matrix
+[13:05] has a single column for each one of
+[13:07] these
+[13:07] words these columns are what determines
+[13:10] what Vector each word turns into in that
+[13:13] first
+[13:13] step we label it we and like all the
+[13:17] matrices we see its values begin random
+[13:20] but they're going to be learned Based on
+[13:22] data turning words into vectors was
+[13:25] common practice in machine learning long
+[13:27] before Transformers but it's a little
+[13:29] little weird if you've never seen it
+[13:30] before and it sets the foundation for
+[13:32] everything that follows so let's take a
+[13:34] moment to get familiar with it we often
+[13:36] call this embedding a word which invites
+[13:38] you to think of these vectors very
+[13:40] geometrically as points in some
+[13:42] high-dimensional space visualizing a
+[13:44] list of three numbers as coordinates for
+[13:46] points in 3D space would be no problem
+[13:49] but word embeddings tend to be much much
+[13:51] higher dimensional in gpt3 they have
+[13:54] 12,288 dimensions and as you'll see it
+[13:57] matters to work in a space that has a
+[13:58] lot of distinct directions in the same
+[14:01] way that you could take a
+[14:02] two-dimensional slice through a 3D space
+[14:05] and project all the points onto that
+[14:06] slice for the sake of animating word
+[14:09] embeddings that a simple model is giving
+[14:10] me I'm going to do an analogous Thing by
+[14:13] choosing a three-dimensional slice
+[14:15] through this very high dimensional space
+[14:16] and projecting the word vectors down
+[14:18] onto that and displaying the results the
+[14:21] big idea here is that as a model tweaks
+[14:23] and tunes its weights to determine how
+[14:26] exactly words get embedded as vectors
+[14:27] during training it tends to settle on a
+[14:30] set of embeddings where directions in
+[14:32] the space have a kind of semantic
+[14:34] meaning for the simple word to Vector
+[14:36] model I'm running here if I run a search
+[14:38] for all the words whose embeddings are
+[14:40] closest to that of tower you'll notice
+[14:42] how they all seem to give very similar
+[14:44] Tower is Vibes and if you want to pull
+[14:46] up some Python and play along at home
+[14:48] this is the specific model that I'm
+[14:50] using to make the animations it's not a
+[14:52] Transformer but it's enough to
+[14:53] illustrate the idea that directions in
+[14:55] the space can carry semantic meaning a
+[14:58] very classic classic example of this is
+[15:00] how if you take the difference between
+[15:02] the vectors for woman and man something
+[15:04] you would visualize as a little Vector
+[15:06] in the space connecting the tip of one
+[15:08] to the tip of the other it's very
+[15:10] similar to the difference between king
+[15:12] and
+[15:14] queen so let's say you didn't know the
+[15:16] word for a female Monarch you could find
+[15:18] it by taking King adding this woman
+[15:21] minus man Direction and searching for
+[15:23] the embeddings closest to that
+[15:25] point at least kind of despite this
+[15:28] being being a classic example for the
+[15:30] model I'm playing with the true
+[15:31] embedding of Queen is actually a little
+[15:33] farther off than this would suggest
+[15:35] presumably because the way that Queen is
+[15:37] used in training data is not merely a
+[15:39] feminine version of King when I played
+[15:41] around family relations seemed to
+[15:43] illustrate the idea much better the
+[15:46] point is it looks like during training
+[15:48] the model found it advantageous to
+[15:49] choose embeddings such that One
+[15:51] Direction in this space encodes gender
+[15:55] information another example is that if
+[15:57] you take the embedding of Italy and you
+[15:59] subtract the embedding of Germany and
+[16:02] then you add that to the embedding of
+[16:04] Hitler you get something very close to
+[16:06] the embedding of musolini it's as if the
+[16:09] model learned to associate some
+[16:10] directions with italianness and others
+[16:13] with World War II AIS leaders maybe my
+[16:16] favorite example in this vein is how in
+[16:19] some models if you take the difference
+[16:20] between Germany and Japan and you add it
+[16:23] to Sushi you end up very close to broadw
+[16:26] worst also in playing this game of
+[16:28] finding nearest neighbors I was very
+[16:30] pleased to see how close cat was to both
+[16:32] beast and monster one bit of
+[16:35] mathematical intuition that's helpful to
+[16:36] have in mind especially for the next
+[16:38] chapter is how the dot product of two
+[16:40] vectors can be thought of as a way to
+[16:42] measure how well they align
+[16:44] computationally dot products involve
+[16:46] multiplying all the corresponding
+[16:48] components and then adding the results
+[16:50] which is good since so much of our
+[16:52] computation has to look like weighted
+[16:53] sums geometrically the dot product is
+[16:57] positive when vectors point in similar
+[16:59] directions it's zero if they're
+[17:01] perpendicular and it's negative whenever
+[17:03] they point in opposite directions for
+[17:06] example let's say you were playing with
+[17:08] this model and you hypothesize that the
+[17:10] embedding of cats minus cat might
+[17:14] represent a sort of plurality Direction
+[17:16] in the space to test this I'm going to
+[17:18] take this vector and compute its dot
+[17:20] product against the embeddings of
+[17:21] certain singular nouns and compare it to
+[17:24] the dot products with the corresponding
+[17:25] plural nouns if you play around with
+[17:28] this you'll notice that the plural ones
+[17:29] do indeed seem to consistently give
+[17:31] higher values than the singular ones
+[17:33] indicating that they align more with
+[17:35] this direction it's also fun how if you
+[17:38] take this do product with the embeddings
+[17:39] of the words 1 2 3 and so on they give
+[17:43] increasing values so it's as if we can
+[17:45] quantitatively measure how plural the
+[17:47] model finds a given
+[17:49] word again the specifics for how words
+[17:51] get embedded is learned using data this
+[17:54] embedding Matrix whose columns tell us
+[17:56] what happens to each word is the first
+[17:58] pile of weights in our model and using
+[18:00] the gpt3 numbers the vocabulary size
+[18:02] specifically is
+[18:04] 50257 and again technically this
+[18:06] consists not of words per se but of
+[18:09] tokens and the embedding Dimension is
+[18:12] 12,288 multiplying those tells us this
+[18:15] consists of about 617 million weights
+[18:18] let's go ahead and add this to a running
+[18:19] tally remembering that by the end we
+[18:21] should count up to 175
+[18:24] billion in the case of Transformers you
+[18:26] really want to think of the vectors in
+[18:28] this embedding space as not merely
+[18:30] representing individual words for one
+[18:32] thing they also encode information about
+[18:34] the position of that word which we'll
+[18:36] talk about later but more importantly
+[18:39] you should think of them as having the
+[18:40] capacity to soak in context a vector
+[18:43] that started its life as the embedding
+[18:45] of the word King for example might
+[18:47] progressively get tugged and pulled by
+[18:49] various blocks in this network so that
+[18:51] by the end it points in a much more
+[18:53] specific and nuanced direction that
+[18:55] somehow encodes that it was a king who
+[18:57] lived in Scotland
+[18:59] and who had achieved his post after
+[19:00] murdering the previous King and who's
+[19:02] being described in Shakespearean
+[19:04] language think about your own
+[19:06] understanding of a given word the
+[19:08] meaning of that word is clearly informed
+[19:10] by the surroundings and sometimes this
+[19:12] includes context from a long distance
+[19:14] away so in putting together a model that
+[19:17] has the ability to predict what word
+[19:18] comes next the goal is to somehow
+[19:20] Empower it to incorporate context
+[19:22] efficiently to be clear in that very
+[19:25] first step when you create the array of
+[19:26] vectors based on the input text each
+[19:28] each one of those is simply plucked out
+[19:30] of the embedding Matrix so initially
+[19:32] each one can only encode the meaning of
+[19:34] a single word without any input from its
+[19:36] surroundings but you should think of the
+[19:38] primary goal of this network that it
+[19:40] flows through as being to enable each
+[19:42] one of those vectors to soak up a
+[19:44] meaning that's much more rich and
+[19:45] specific than what mere individual words
+[19:48] could represent the network can only
+[19:50] process a fixed number of vectors at a
+[19:52] time known as its context size for gpt3
+[19:55] it was trained with a context size of
+[19:57] 248 so the data flowing through the
+[19:59] network always looks like this array of
+[20:01] 20 48 columns Each of which has 12,000
+[20:04] Dimensions this context size limits how
+[20:07] much text the Transformer can
+[20:08] incorporate when it's making a
+[20:10] prediction of the next word this is why
+[20:12] long conversations with certain chat
+[20:14] Bots like the early versions of chat GPT
+[20:17] often gave the feeling of the bot kind
+[20:18] of losing the threat of conversation as
+[20:20] you continued too long we'll go into the
+[20:23] details of attention in due time but
+[20:25] skipping ahead I want to talk for a
+[20:26] minute about what happens at the very
+[20:28] end
+[20:29] remember the desired output is a
+[20:31] probability distribution over all tokens
+[20:33] that might come next for example if the
+[20:36] very last word is professor and the
+[20:38] context includes words like Harry Potter
+[20:41] and immediately proceeding we see least
+[20:43] favorite teacher and also if you give me
+[20:45] some leeway by letting me pretend that
+[20:47] tokens simply look like full words then
+[20:49] a well-trained network that had built up
+[20:51] knowledge of Harry Potter would
+[20:52] presumably assign a high number to the
+[20:55] word Snape this involves two different
+[20:57] steps the first one is to use another
+[20:59] Matrix that Maps the very last Vector in
+[21:02] that context to a list of 50,000 values
+[21:05] one for each token in the vocabulary
+[21:08] then there's a function that normalizes
+[21:10] this into a probability distribution
+[21:12] it's called softmax and we'll talk more
+[21:14] about it in just a second but before
+[21:16] that it might seem a little bit weird to
+[21:17] only use this last embedding to make a
+[21:20] prediction when after all in that last
+[21:22] step there are thousands of other
+[21:24] vectors in the layer just sitting there
+[21:26] with their own context-rich meanings
+[21:28] this has to do with the fact that in the
+[21:30] training process it turns out to be much
+[21:32] more efficient if you use each one of
+[21:34] those vectors in the final layer to
+[21:36] simultaneously make a prediction for
+[21:38] what would come immediately after it
+[21:40] there's a lot more to be said about
+[21:41] training later on but I just want to
+[21:43] call that out right now this Matrix is
+[21:46] called The unembedded Matrix and we give
+[21:48] it the label W again like all the weight
+[21:51] matrices we see it's entries begin at
+[21:53] random but they are learned during the
+[21:54] training process keeping score on our
+[21:57] total parameter count this unembedded
+[21:58] Matrix has one row for each word in the
+[22:01] vocabulary and each row has the same
+[22:03] number of elements as the embedding
+[22:05] Dimension it's very similar to the
+[22:07] embedding Matrix just with the order
+[22:08] swapped so it adds another 617 million
+[22:11] parameters to the network meaning our
+[22:13] count so far is a little over a billion
+[22:16] a small but not wholly insignificant
+[22:18] fraction of the 175 billion that we'll
+[22:20] end up with in total as the very last
+[22:23] mini lesson for this chapter I want to
+[22:25] talk more about the softmax function
+[22:27] since it makes another appearance for us
+[22:28] once we dive into the atttention
+[22:30] blocks the idea is that if you want a
+[22:33] sequence of numbers to act as a
+[22:34] probability distribution say a
+[22:36] distribution over all possible next
+[22:38] words then each value has to be between
+[22:40] 0o and one and you also need all of them
+[22:43] to add up to one however if you're
+[22:46] playing the Deep learning game where
+[22:48] everything you do looks like Matrix
+[22:49] Vector multiplication the outputs that
+[22:52] you get by default don't abide by this
+[22:54] at all the values are often negative or
+[22:56] much bigger than one and they almost
+[22:58] certainly don't add up to one softmax is
+[23:01] the standard way to turn an arbitrary
+[23:02] list of numbers into a valid
+[23:04] distribution in such a way that the
+[23:06] largest values end up closest to one and
+[23:09] the smaller values end up very close to
+[23:11] zero that's all you really need to know
+[23:13] but if you're curious the way that it
+[23:14] works is to First raise e to the power
+[23:17] of each of the numbers which means you
+[23:19] now have a list of positive values and
+[23:21] then you can take the sum of all those
+[23:23] positive values and divide each term by
+[23:25] that sum which normalizes it into a list
+[23:28] that adds up to one you'll notice that
+[23:30] if one of the numbers in the input is
+[23:32] meaningfully bigger than the rest then
+[23:34] in the output the corresponding term
+[23:36] dominates the distribution so if you
+[23:38] were sampling from it you'd almost
+[23:40] certainly just be picking the maximizing
+[23:42] input but it's softer than just picking
+[23:44] the max in the sense that when other
+[23:46] values are similarly large they also get
+[23:49] meaningful weight in the distribution
+[23:51] and everything changes continuously as
+[23:52] you continuously vary the inputs in some
+[23:55] situations like when chat GPT is using
+[23:57] this distribution to create a next word
+[24:00] there's room for a little bit of extra
+[24:01] fun by adding a little extra spice into
+[24:04] this function with a constant T thrown
+[24:06] into the denominator of those exponents
+[24:09] we call it the temperature since it
+[24:11] vaguely resembles the role of
+[24:12] temperature in certain thermodynamics
+[24:14] equations and the effect is that when T
+[24:16] is larger you give more weight to the
+[24:19] lower values meaning the distribution is
+[24:21] a little bit more uniform and if T is
+[24:24] smaller then the bigger values will
+[24:25] dominate more aggressively we in the
+[24:28] extreme setting t equal to Zer means all
+[24:30] of the weight goes to that maximum value
+[24:33] for example I'll have gpt3 generate a
+[24:36] story with the seed text once upon a
+[24:38] time there was a but I'm going to use
+[24:41] different temperatures in each case
+[24:43] temperature zero means that it always
+[24:45] goes with the most predictable word and
+[24:48] what you get ends up being kind of a
+[24:50] trit derivative of Goldilocks a higher
+[24:53] temperature gives it a chance to choose
+[24:55] less likely words but it comes with a
+[24:57] risk in case the story starts out a bit
+[24:59] more originally about a young web artist
+[25:02] from South Korea but it quickly
+[25:04] degenerates into nonsense technically
+[25:07] speaking the API doesn't actually let
+[25:09] you pick a temperature bigger than two
+[25:11] there is no mathematical reason for this
+[25:12] it's just an arbitrary constraint
+[25:14] imposed I suppose to keep their tool
+[25:16] from being seen generating things that
+[25:18] are too nonsensical so if you're curious
+[25:20] the way this animation is actually
+[25:21] working is I'm taking the 20 most
+[25:24] probable next tokens that gpt3 generates
+[25:27] which seems to be the maximum they'll
+[25:28] give me and then I tweak the
+[25:30] probabilities based on an exponent of
+[25:32] 1/5 as another bit of jargon in the same
+[25:34] way that you might call the components
+[25:36] of the output of this function
+[25:38] probabilities people often refer to the
+[25:40] inputs as logits or some people say
+[25:43] logits some people say logits I'm going
+[25:45] to say logits so for instance when you
+[25:47] feed in some text you have all these
+[25:48] word embeddings flow through the network
+[25:50] and you do this final multiplication
+[25:52] with the unembedded Matrix machine
+[25:54] learning people would refer to the
+[25:56] components in that Raw unnormalized
+[25:58] output as the logits for the next word
+[26:02] prediction a lot of the goal with this
+[26:04] chapter was to lay the foundations for
+[26:06] understanding the attention mechanism
+[26:08] Karate Kid wax on wax off style you see
+[26:11] if you have a strong intuition for word
+[26:13] embeddings for soft Max for how dot
+[26:15] products measure similarity and also the
+[26:18] underlying premise that most of the
+[26:19] calculations have to look like matrix
+[26:21] multiplication with matrices full of
+[26:23] tunable parameters then understanding
+[26:26] the attention mechanism this Cornerstone
+[26:28] piece in the whole modern boom in AI
+[26:31] should be relatively smooth for that
+[26:33] come join me in the next
+[26:35] chapter as I'm publishing this a draft
+[26:38] of that next chapter is available for
+[26:39] review by patreon supporters a final
+[26:42] version should be up in public in a week
+[26:43] or two it usually depends on how much I
+[26:45] end up changing based on that review in
+[26:47] the meantime if you want to dive into
+[26:49] attention and if you want to help the
+[26:50] channel out a little bit it's there
+[26:52] waiting
+[27:02] [Music]

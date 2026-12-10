@@ -1,0 +1,2495 @@
+                                        Preprint
+
+
+
+
+                                        OPINE-W ORLD : P ROGRAMMATIC W ORLD M ODELING
+                                        WITH O NTOLOGY- ERROR -P RIORITIZED I NTERACTIVE
+                                        E XPLORATION FOR ARC-AGI-3
+                                         David Courtis Wenhao Li Scott Sanner
+                                         University of Toronto
+                                         Vector Institute for Artificial Intelligence
+                                         Toronto, Ontario, Canada
+                                         {david.courtis,chriswenhao.li}@mail.utoronto.ca
+                                         ssanner@mie.utoronto.ca
+arXiv:2607.01531v4 [cs.AI] 2 Dec 2026
+
+
+
+
+                                                                                    A BSTRACT
+
+                                                   Learning a useful world model from minimal interaction is central to building
+                                                   agents that adapt to unfamiliar tasks. Programmatic world modeling approaches
+                                                   such as WorldCoder quickly learn transition models when given pre-supplied
+                                                   symbolic representations; however, such approaches are insufficient when the
+                                                   symbolic representation and goal are unknown and continually changing, and are
+                                                   intractable under large action spaces due to rigid planning heuristics. Extending
+                                                   the programmatic world modeling approach, OPINE-World additionally main-
+                                                   tains an abstracted representation in which provisional objects, incomplete causal
+                                                   explanations, and unresolved interactions can exist in a Bayesian, exploration-
+                                                   centric hypothesis space. This enables learning an unknown, dynamically evolving
+                                                   state, transition, and goal. Exploration and program revision share this evolving
+                                                   abstraction, allowing new evidence to revise both the hypothesized mechanics
+                                                   (transition and reward behaviors) and their implementation. ARC-AGI-3 presents
+                                                   this open-world problem as a general-intelligence learning benchmark. Through
+                                                   our OPINE-World model learning paradigm, we improve the Relative Human
+                                                   Action Efficiency score of Claude Opus 4.8 high from 1.5% to 78.4% and GPT-5.5
+                                                   high from 0.5% to 84.3% on the ARC-AGI-3 benchmark.
+
+
+                                        1   I NTRODUCTION
+
+                                        World model learning is essential for active reasoning and decision-making, but latent approaches rely
+                                        on more training data than is feasible online (Sutton, 1991; Ha & Schmidhuber, 2018; Hafner et al.,
+                                        2025). Programmatic models such as WorldCoder learn executable transition and reward models
+                                        over a pre-supplied symbolic representation (Tang et al., 2024; Piriyakulkij et al., 2025) and reuse
+                                        dynamics efficiently (Diuk et al., 2008; Battaglia et al., 2018; Kipf et al., 2020), but rely on a rare
+                                        assumption of accurate scene decomposition. Such approaches fail when the symbolic state and goal
+                                        are simultaneously unknown and continually changing. Extending the world modeling approach
+                                        of WorldCoder, our idea is to maintain two levels of representation: a qualitative, object-oriented
+                                        natural language (NL) proto-representation of the world, and an executable world model in Python. In
+                                        programmatic form, internal simulation and reward-directed planning to goal search become possible,
+                                        whereas the NL proto-representation allows qualitative abstractions, enabling the management of
+                                        hypothesis spaces and heuristics that require further exploration before conversion to programmatic
+                                        form. Exploration and program revision share this evolving abstraction, allowing new evidence
+                                        to revise both the hypothesized mechanics and their implementation in tandem at test time. The
+                                        shared object abstraction additionally supports lifted Bayesian tracking of epistemic uncertainty
+                                        over object–action effects. These beliefs identify sparsely tested or correlative effects, allowing for
+                                        targeted exploration to learn causal relationships.
+                                        Using Claude Opus 4.8 high, OPINE-World clears 20 of 25 ARC-AGI-3 games, improving the
+                                        Relative Human Action Efficiency (RHAE) score of the base model from 1.5% to 78.40%; using
+
+
+                                                                                           1
+Preprint
+
+
+
+
+Figure 1: OPINE-World. The world produces an observation ω, stored in replay buffer D and
+checked against the programmatic model. Model inconsistency repairs (TbP , R   bP , Pb, fb−1 ). A consis-
+tent model routes a trajectory to the action agent, which uses the planner Pb(S; TbP , R
+                                                                                       bP ) to exploit, or
+the explorer P (S; TP ) to resolve uncertainty with the NL and Bayesian belief state SbB .
+             b     b
+
+
+GPT-5.5 high, it clears 21 of 25 games, improving RHAE from 0.5% to 84.27%. Removal of the
+Bayesian epistemic layer SbB for exploration reduces RHAE by 20.24 points. We show that retaining
+our object-oriented proto-representation significantly reduces actions, synthesis rounds, and tokens
+during early online learning compared to a purely programmatic approach (Section 5.4), and enforces
+program structure that increases generalization and robustness (Section 5.3). In a direct comparison
+on WorldCoder compatible domains, OPINE-World produces action sequences closer to the optimal
+solution and solves more environments despite both systems having access to a planner (Section 5.1).
+
+Contributions.
+
+       • To avoid inefficient, low-diversity exploration patterns, we introduce an object-oriented
+         Bayesian belief state SbB that converts uncertainty over type–action effects into targeted
+         exploration priorities and proposes missing state distinctions.
+       • To prevent early programmatic commitment and costly world model repairs, we show under
+         ablations that SbB ’s type-centric abstraction encourages more generalizable, maintainable,
+         and repairable program patterns than monolithic, object-oriented, and naive methods.
+       • To preserve non-executable hypotheses, we introduce a hybrid NL, Bayesian, and program-
+         matic model state and show that the NL proto-representation improves initial online learning
+         over a purely programmatic model.
+
+By extending WorldCoder with qualitative and executable world models that improve through
+uncertainty-aware exploration, the OPINE-World learning loop increases world modeling capability
+far beyond the base model’s standalone performance and solves 80% of public ARC-AGI-3 domains.
+
+2    P ROBLEM S ETTING : O PEN - WORLD INTERACTION
+Consider an agent placed inside an unfamiliar environment. At step t, the environment has a structured
+state st ∈ S, but only exposes a rendered abstraction ωt . The agent selects an action at from a finite
+interface A, then receives a reward and the next observation ωt+1 :
+                    ωt = f (st ),     st+1 = T (st , at ),     rt = R(st , at , st+1 ).               (1)
+
+The structured state S, action semantics, transition function T , reward function R, and goal
+are all withheld. In ARC-AGI-3, the agent can learn only from pixels, returned rewards, and its
+
+
+                                                    2
+Preprint
+
+
+
+
+own interactions. Its evidence after t interactions is Dt = {(ωℓ , aℓ , rℓ , ωℓ+1 )}ℓ<t . A later level
+may introduce a new object, relation, action, or reward condition; thereby, the objective is not
+to merely fit Dt , but to efficiently acquire a model that continuously predicts and explores well
+enough to reach an unknown goal. This setting is open world from the learner’s perspective. This
+framing tells us two sources of useful interaction. First, a reward-directed plan under optimism drives
+the agent to a state where its current model claims a useful consequence will occur. If the plan
+succeeds, the agent solves the task; if it fails, reality provides a goal-relevant counterexample. We
+call this goal-directed falsification. Second, a information aware epistemic mechanism can explore
+an unresolved mechanic independent of reward paths. This is important for mechanics that can’t
+appear in a reward-directed plan because the current model lacks the ontology needed to represent
+them. We call this ontology-error-prioritized interactive exploration.
+
+3     M ETHODOLOGY
+
+3.1    M ODEL REPRESENTATION
+                                                                                                       bP , Pb, fb−1 ) .
+                                                                                                                      
+                          W
+                          c = (SbNL , TbNL , R
+                                             bNL ),                        SbB                , (TbP , R                               (2)
+                              |         {z      }                         |{z}                  |        {z         }
+                                             NL model              Bayesian belief state         programmatic model
+
+
+OPINE-World represents the unknown state, transition, and reward through a unified NL, Bayesian,
+and executable Python system. At a high level, the representation has three parts:
+
+                                  bNL ). SbNL describes the ontology of object instances, inferred types,
+       1. NL model (SbNL , TbNL , R
+          properties, and relations, TbNL encodes qualitative and partially specified mechanics, and
+          R
+          bNL encodes candidate goals and unresolved hypotheses (Section 3.2.2).
+
+       2. Bayesian belief state SbB . SbB quantifies object uncertainty from the observed effects of
+          each object type, action, and context (Section 3.2.2).
+       3. Programmatic model (TbP , R     bP , Pb, fb−1 ). fb−1 extracts object instances, inferred types,
+          properties, and relations from ω (Section 3.2.1). TbP encodes a programmatic transition
+          model and R   bP implements a programmatic reward model (Section 3.2.3). The planner
+                          bP ) forward to pursue reward, or uses TbP with SbB and the NL model for
+          Pb rolls (TbP , R
+          exploration (Section 3.2.4).
+
+3.2    M ODEL LEARNING LOOP
+
+           1 Observe and abstract                                        2 Hypothesize
+                                                                               ̂
+                                                                              TNL
+                                                                    ̂        − EDIT CLICK CONFIRMED = single-tile …
+                                   at                              f−1
+                                                                             + CLICK COUPLING = flips self + tile ABOVE
+
+                               ACTION6                                        B̂
+                                (6,16)                                       j = (τ, a, c):     (color_14, ACTION6, –)     ηj = 0.43
+                                                                                      no_change 99               gone 60     other 3
+                 ωt: 1 click                ωt + 1: 2 tiles flip
+
+                                                                                                             ̂
+                                        at + 1                                                              TNL, B̂
+
+           4 Act                                                         3 Synthesize and verify
+            Φ2 ✓ exploit                                                 Φ1 ✗ step 168: predicted frame mismatch
+                                                                     ̂
+            ̂
+           P(S; TP̂ , RP̂ )                                        TP         TP̂
+
+                                                                   RP̂
+                                                                             _l6_toggle_tile(out, ri, ci)
+            Φ2 ✗ explore                                                     if _l6_plain_base(frame, ri - 1, ci) is not None:
+             ̂
+           P(S; TP̂ )
+                                                                                 _l6_toggle_tile(out, ri - 1, ci)
+
+                  ACTION6(54,40)            7 clicks → r = 1             Φ1 ✓ TRANSITION: 180/180 passed
+
+
+
+      Figure 2: Example pass of the OPINE learning loop on ft09, described in Appendix A.
+
+
+The world learning loop performs the steps shown in Figure 2:
+
+
+                                                                         3
+Preprint
+
+
+
+
+        1. Observe and abstract. Receive (ωt+1 , rt ) after executing at , append the transition to replay
+           buffer D, apply fb−1 , and associate objects across ωt and ωt+1 (Section 3.2.1).
+
+        2. Hypothesize. Update SbB and revise the NL model (Section 3.2.2).
+        3. Synthesize and verify. Compare the prediction with the observed truth. Treat disagreements
+           as counterexamples and synthesize a revised (TbP , RbP , Pb, fb−1 ) under new observations
+           (Section 3.2.3).
+
+        4. Act. For a consistent model, use Pb(S; TbP , R
+                                                        bP ) to pursue a goal or Pb(S; TbP ), informed by
+           the NL model and SB , to explore, and execute the next actions, producing a new observation
+                              b
+           ω (Section 3.2.4).
+
+3.2.1      S TEP 1: O BSERVE AND ABSTRACT
+
+At each step, fb−1 turns the rendered observation ωt into the object-oriented state:
+
+                                            sbt = fb−1 (b
+                                                        st−1 , ωt ).                                               (3)
+
+The resulting object records are the common observable state read by TbP , R         bP , the planner, the
+verifier, and the Bayesian belief state SbB . This state reconstructs the objects, their inferred types and
+properties, and relations from the current observation and history. (Appendix B.1).
+
+3.2.2      S TEP 2: H YPOTHESIZE
+
+The NL model (SbNL , TbNL , RbNL ) acts as a proto-representation of our MDP. It can represent partial
+claims such as “colour x may be an important confounding variable for object y”. These uncertainties
+are quantitatively expressed in a Bayesian belief state SbB , which records empirical effect distributions
+for object type, action, and observable context from a deterministic, replay-based extractor. A mixed
+distribution of such observations in a deterministic environment indicates that the current model fails
+to distinguish a confounding variable. D and SbB update on every interaction. The action agent revises
+(SbNL , TbNL , R
+               bNL ) when ω provides useful or surprising information. Appendix A explains the ft09
+game used in the examples.
+
+  Running example: State in SbNL and SbB form
+
+                    SbNL : qualitative                                          SbB : quantitative
+  TYPE                                                       {
+  c1 is an answer_cell.                                          "object": {"id": "c1", "type": {"answer_cell": 1}},
+  PROPERTY                                                       "property": {"color(c1)": {"y": 0.98, "b": 0.02}},
+  color(c1) is usually yellow, but may be blue rarely?           "relation": { "brush_neighbor(c1,c2)": 0.82,
+  RELATION                                                          "no_neighbour": 0.18 },
+  c2 is a pictured, occupied neighbor of c1.                     "derived": {
+  DERIVED STATE                                                    "cell_brush_arity(c1)": 0.75}
+  clicking c1 usually changes one other answer cell.         }
+
+  The probabilities schematically illustrate the current belief given D. Appendix B.4 explains the lifted
+  attribution to effects and contexts.
+
+
+
+Bayesian effect uncertainty and state refinement. SbB groups object transitions into their observed
+effect under unique value combinations of j = (τ, a, c), where τ is an inferred object type, a is
+the action, and c summarizes relevant context. Each group keeps a Laplace-smoothed distribution
+over its observed effects, scored by its normalized entropy ηj (Appendix B.4). We use the posterior
+predictive entropy ηj as a diagnostic of sparse evidence or confounds under the deterministic modeling
+assumption. To target confounds, the groups with the largest total unexplained entropy (ηj weighted
+by the group’s observation count) are passed to synthesis where a ηj minimizing split is kept if
+discovered. Each mixed group is then divided by the values of its resulting contexts, and each
+subgroup is scored as 1 − count1+number
+                                  of its most common outcome
+                                            of observations  and provided as an actor-facing exploration
+priority (Appendix B.4).
+
+
+                                                         4
+Preprint
+
+
+
+
+3.2.3      S TEP 3: S YNTHESIZE AND VERIFY
+Programmatic transition model.            The transition program translates the qualitative mechanics TbNL
+into an executable successor:
+                                  TbP : Sb × A → S,
+                                                 b           sb′ = TbP (b
+                                                                        s, a).                              (4)
+The learned update for each fluent mutable state may read object types, current attributes, grounded
+action arguments, and derived @fluent relations – these fluents are synthesized and mechanically
+attached to objects to determine the relevant context for Bayesian epistemic uncertainty tracking.
+This interface therefore contains action grounding, the conditions under which an effect applies, and
+the resulting changes. For our factored-dynamics interpretation refer to Appendix B.2.
+TbNL may retain several plausible or partially specified mechanics while TbP is deterministic and
+executable. Repeated application of TbP supports planning.
+  Running example: Transitions
+
+                     TbNL : qualitative                                      TbP : quantitative
+  ACTION6(x,y) is a click.                                   @fluent
+                                                             def cell_brush_arity(c, state):
+  Acts only when (x,y) hits an answer cell c.                    return len(affected_neighbors(c, state))
+                                                             def apply_click(state, action):
+  The marks on c denote neighboring answer cells.                nxt = deepcopy(state)
+                                                                 if action["action_id"] != 6: return nxt
+  An object’s arity is the number of affected neighbors.         hit = hit_answer_cell(nxt, action)
+                                                                 if hit is None: return nxt
+  Advance c and those neighbors one palette step. Keep           nbrs = affected_neighbors(hit, nxt)
+  the rest.                                                      for c in [hit, *nbrs]:
+                                                                     advance_palette(c, nxt)
+  Hypothesis: The palette wraps around when exhausted.           return nxt
+
+
+
+
+Programmatic reward model. For sparse completion rewards, the program grounds the current
+goal hypothesis as a boolean predicate G   b and uses:
+
+                         s, a, sb′ ) = r0 + r+ − r0 G(bb s, a, sb′ ),
+                                                     
+                    RbP (b                                            b ∈ {0, 1}.
+                                                                      G               (5)
+
+The reward program R   bP : Sb × A × Sb → R assigns a prediction to an transition dependent on
+a precondition sb, an action a and the resulting state sb′ . After a reward observation or a revised
+qualitative goal, a goal-grounding agent converts R bNL into a bounded set of Boolean requirements
+over extracted objects given a new level into RP . Appendix A.1 illustrates the corresponding NL and
+                                              b
+Python representations for ft09.
+
+Predictive verification Φ1 . Let sbℓ be the extracted state at step ℓ. The current executable hypothesis
+is replay-consistent when
+                                         ^h                                                     i
+           Φ1 (fb−1 , TbP , R
+                            bP ; Dt ) ⇐⇒         sℓ , aℓ ) = sbℓ+1 ∧ R
+                                            TbP (b                    bP (b
+                                                                          sℓ , aℓ , sbℓ+1 ) = rℓ .   (6)
+                                           ℓ<t
+
+Passing Φ1 means that the selected fields and rewards are consistent with observed transitions
+(Appendix B.6). Each disagreement is treated as a counterexample for the next candidate program,
+and counterexample-guided inductive synthesis (CEGIS) synthesizes a revised programmatic model
+under sufficient batches (Solar-Lezama et al., 2006; Jha et al., 2010; Alur et al., 2013) and reconciles
+the NL model.
+
+3.2.4      S TEP 4: ACT
+The planner Pb searches the programmatic model for a sequence π = (a0 , . . . , aL−1 ). Starting from
+s0 = sbt , it rolls candidate actions through TbP as sk+1 = TbP (sk , ak ). Define
+                                            
+                          Φ2 π; s0 , TbP , R
+                                           bP ⇐⇒ max R    bP (sk , ak , sk+1 ) > 0.                (7)
+                                                     0≤k<L
+
+Satisfying Φ2 gives a reward-directed plan. There are two informative outcomes. 1) The predictions
+hold and the plan reaches reward. 2) A prediction fails and Φ1 returns a task-relevant counterexample
+
+
+                                                         5
+Preprint
+
+
+
+
+for model repair. Thus, this is an active model-testing mechanism. Before and during use, predicted
+successors are checked by Φ1 and subjected to CEGIS. A prediction mismatch stops the current plan
+and opens a short collection window for related counterexamples (Appendix C).
+An epistemic experiment is an additional source of experience. Posterior uncertainty in SbB
+identifies under-sampled or conflicting object–action effects, and the semantic world agent uses
+(SbNL , TbNL , R
+               bNL ) to propose actions that aim to find the confounder. This experiment is useful when
+no Φ2 -satisfying plan exists.
+
+
+4    E XPERIMENTAL S ETUP
+
+RQ1: Does our Bayesian epistemic guidance SbB improve exploration? Alongside a comparison
+against other systems, we compare the full system against an SbB ablation, and an ϵ-greedy baseline
+(Appendix F.2) on the 25 public ARC-AGI-3 games with a 2000-action budget per game, or on a stall
+of more than 500 actions per level. We measure the per-game difference in RHAE (Appendix G) and
+inspect the action reasoning traces to identify the failure sources (Appendix F.4).
+
+RQ2: How does the program structure used to encode transition semantics affect generaliz-
+ability, adaptability, and maintainability (code metrics) of the programmatic world model?
+Under a fixed action trajectory for all runs, we both prompt-restrict and code-structure-restrict the
+programmatic world model outputted by the synthesizer agent in various ways:
+
+      1. Monolithic Code Structure. Classic MDP framing, where the whole world’s transitions
+         are described in a single monolithic transition function.
+      2. Type-Oriented Code Structure. An object-oriented framing where transition functions for
+         an object type are defined within each object class, or a type-relational class.
+
+      3. SbB Code Structure (Unablated). A hybrid framing encouraged naturally by the Bayesian
+         Belief State where transition functions for an object type are encouraged to be defined within
+         each object type’s class only where easily definable through the Bayesian Belief State.
+
+      4. Unrestricted (No SbB ). A completely unconstrained code synthesis for control purposes.
+
+After confirming that the interventions produce different program structures (Appendix C.3), we
+measure generalizability, adaptability, and maintainability. Adaptability is assessed through locality
+and synthesis cost of code revisions from a modified environment, measured by changed source lines,
+engine rewrite percentage, functions changed, synthesis rounds, and output tokens. Generalizability
+is measured as the prediction accuracy on unseen state transitions across these modified environments.
+To facilitate these measurements, we change an existing object mechanic (M1), introduce new objects
+and relations (M2), and change a global rule (M3) (Appendix F.7).
+
+RQ3: Will ablating the NL world model (SbNL , TbNL , R     bNL ) and using a pure code representation
+perform as well as our hybrid NL and programmatic world model approach? We compare
+against an NL ablation that prevents the generation of an explicit NL world model as files. Because
+the synthesis agent’s context is reset at each stage, we can consider this as removing the persistent NL
+representation of the world. We hypothesize that NL can better represent hypotheses and unresolved
+correlative observations, which should increase the RHAE and decrease the model-revision cost. We
+run on (cd82, cn04, ft09, g50t, tn36) with a 2,000-action budget, and an early stopping at 5%
+RHAE.
+We use Claude Opus 4.8 high 1m and GPT-5.5 high under Docker isolation from game source and
+network access. RQ2 and RQ3 studies use Claude Opus 4.8 low; RQ2 uses g50t as a demanding case
+study combining history-dependent dynamics, interacting object types, and progressively introduced
+mechanics (Appendix C.1). Both systems in the WorldCoder comparison use a weaker GPT-6 Luna
+so the domains don’t saturate. The supplementary material contains the full implementation of
+OPINE-World (Appendix C), and ablation details (Appendix C.1).
+
+
+                                                   6
+Preprint
+
+
+
+
+5      R ESULTS
+5.1     OVERALL BENCHMARK PERFORMANCE
+
+
+    Table 1: RHAE of OPINE-World, and other systems. Per-game results are in Appendix F.1.
+                                  OPINE-World (effort high)                              Other systems (GPT-5.5 high)
+
+      Metric               GPT-5.5       Opus 4.8     No SbB (Opus 4.8)      baseline1      DreamTeam       NOOA         Continual
+      Mean ± SE          84.3 ± 3.5    78.4 ± 6.3           58.2 ± 8.3     63.7 ± 7.4        38.1 ± 7.6      50.2†      22.2 ± 5.9
+      Levels completed     176/183       160/183              126/183        146/183             98/183    118/183          86/183
+      Games completed         21/25         20/25                12/25          14/25              6/25          –            5/25
+
+
+
+OPINE-World achieves the highest RHAE among comparators and completes the most games
+(Table 1, per-game results in Appendix F.1). On GPT-5.5 high, OPINE-World also costs less than
+baseline1 and scores higher at every wall-clock budget (Appendix F.9). On games completed by
+both OPINE-World and the strongest comparator, the main advantage is level completion rather than
+efficiency, suggesting that broader discovery of mechanics contributes more to the aggregate gain
+than shorter solutions to familiar tasks (RQ1).
+We additionally run OPINE-World and WorldCoder (Tang et al., 2024) on WorldCoder’s MiniGrid and
+Sokoban domains, and give each agent information exposed in the original WorldCoder benchmark,
+with each run capped at 24 hours of planner CPU compute time on a Ryzen 7600X. We measure
+actions relative to the optimal plan and episodes to mastery.
+We compare against non-ensemble, structured approaches to reasoning that allow a scientific compar-
+ison, analysis of design choices, and their contribution to LLM performance. Therefore, we omit
+the comparison of methods that were built on the structure of the OPINE-World, pure black-box ap-
+proaches, and methods that require a foundation model with a significant difference in base capability,
+as these contributions are beyond our ability to explain.
+
+
+Table 2: WorldCoder Comparisons (GPT-6 Luna low). Actions are relative to the optimal plan. –
+indicates failure due to planner timeout on a 24h search budget.
+                                First episode (× optimal)       Solved episodes (× optimal)            Episodes to mastery
+        Environment           WorldCoder    OPINE-World        WorldCoder     OPINE-World          WorldCoder     OPINE-World
+        MiniGrid
+        Empty-5x5             3.33 ± 0.27     1.67 ± 0.29      1.45 ± 0.02      1.52 ± 0.35                11.0            11.0
+        DoorKey-5x5           2.45 ± 0.28     1.06 ± 0.06      1.27 ± 0.12      1.08 ± 0.04                11.0      13.3 ± 2.3
+        Unlock                2.13 ± 0.15     1.04 ± 0.04      1.32 ± 0.05      1.10 ± 0.04                11.0            11.0
+        Fetch-6x6-N2          3.93 ± 0.77     1.07 ± 0.07      1.59 ± 0.04      1.21 ± 0.14                11.0            11.0
+        UnlockPickup                    –            1.25                –      1.31 ± 0.10                   –            11.0
+        BlockedUnlockPickup             –     1.53 ± 0.12                –      1.60 ± 0.19                   –      15.0 ± 4.0
+        Sokoban
+        Small, 2 boxes        7.83 ± 0.83     3.11 ± 0.44      1.41 ± 0.20      1.23 ± 0.01         12.0 ± 1.0       16.7 ± 3.0
+        Small, 3 boxes        1.05 ± 0.05     1.00 ± 0.00      1.04 ± 0.04      1.04 ± 0.02                  –       15.7 ± 4.2
+
+
+In a direct comparison on WorldCoder-compatible domains, OPINE-World produces action sequences
+closer to the optimal solution despite both systems having access to a planner (Table 2). WorldCoder’s
+planner fails to find a reward-reaching plan in UnlockPickup due to the absence of synthesized
+heuristics and cannot progress to BlockedUnlockPickup, while OPINE-World eventually masters
+all six environments. On Sokoban, WorldCoder masters the 2-box environment in fewer episodes;
+however, even with a gridsearch across a 1000–12000 node depth limit for its MCTS planner, its most
+successful configuration exhausts its generous 24h search budget on the 3-box layouts and is unable
+to progress. This suggests that OPINE-World provides more efficient and computable solutions to
+simpler domains (Appendix E).
+
+5.2     RQ1: E FFECT OF BAYESIAN GUIDANCE ON ONLINE DISCOVERY
+
+Removal of SbB reduces RHAE from 78.4 ± 6.3 to 58.2 ± 8.3, and games completed from 20 to
+12 (Claude Opus 4.8 high). The largest gains over the SbB ablation occur when the agent fails to
+
+
+                                                                7
+Preprint
+
+
+
+
+                                                       Levels cleared as actions accumulate: full system vs B ablation
+                                                                                                  160/183 vs 126/183 levels
+                                                                            Full system          No B           Full system ahead       Ablation ahead
+                                    g50t: 7/0 levels                tn36: 7/1 levels                dc22: 6/2 levels              wa30: 9/3 levels                    sc25: 6/3 levels
+
+
+
+                                                         757 act                           417 act                         1,484 act                      1,465 act                       500 act
+                                    cn04: 6/4 levels                sp80: 6/5 levels                  s5i5: 4/2 levels                 su15: 9/7 levels               ls20: 7/7 levels
+        Sequential levels cleared
+
+                                                        1,000 act                         1,000 act                         638 act                        672 act                       1,138 act
+                                    r11l: 6/6 levels                sk48: 4/3 levels                  m0r0: 6/6 levels                 ar25: 8/8 levels               ft09: 6/6 levels
+
+
+
+                                                         143 act                          1,000 act                         311 act                        401 act                        113 act
+                                    vc33: 7/7 levels                cd82: 6/6 levels                  tr87: 6/6 levels                 lp85: 8/8 levels               re86: 8/8 levels
+
+
+
+                                                         475 act                           160 act                          211 act                        109 act                        870 act
+                                    lf52: 3/3 levels                bp35: 2/2 levels                  ka59: 6/6 levels                 sb26: 8/8 levels               tu93: 9/9 levels
+
+
+
+                                                         637 act                          1,000 act                        1,076 act                       214 act                        271 act
+                                                                                       Cumulative actions within each game
+
+Figure 3: Online progression with and without Bayesian guidance. Each step marks a completed
+level. Blue or red shading marks intervals where the denoted system leads. Ordered by blue area.
+
+
+
+discover a mechanic needed for progress (Figure 3). In g50t and dc22, the ablated agent repeats
+similar sequences or configurations while unresolved interactions remain untested. In cn04, it
+fails to understand confounds around button mechanics, and in sc25, it misses an earlier projectile
+mechanic. Missing an interaction required by the solution prevents level completion, even if the
+agent has learned the other mechanics correctly, indicating that such exploratory oversights can be
+catastrophic. These failures suggest that Bayesian guidance helps the agent move beyond familiar
+actions when its current model fails to explain how to make progress.
+The effect can extend beyond the level in which a mechanic is first encountered. In ls20, the ablated
+agent fails to transfer a tested object-class property; in sp80, insufficient early probing leaves an
+incorrect mechanic in the model used for later planning. In some games, additional exploration is
+not useful, especially when exploration targets uncertainties that are entirely irrelevant to the goal;
+however, this often cannot be known in advance.
+We additionally measure against a naive exploration method: an ϵ-greedy exploration baseline
+(Figure 7). We see that random object exploration is insufficient to provide valuable evidence, and
+often is detrimental to goal planning if sufficient knowledge has been accrued. This motivates the
+case for a more principled exploration method such as SbB . Detailed case-by-case review and trace
+excerpts are provided in Appendices F.4 and F.5.
+
+
+
+                                                              Table 3: SbB encourages stronger exploration.
+                                                              Levels                      Unique effects                 Discovered effects               Repeated action
+                                                            completed                      discovered                      modeled (%)                    sequences (%)
+
+                                               Game     Full        SbB Abl.              Full        SbB Abl.            Full          SbB Abl.          Full        SbB Abl.
+                                               cn04          6                 4          101               60             100                100          1.1               6.1
+                                               dc22          6                 2          203               50             100                100          9.4              10.3
+                                               g50t          7                 0           44               28           100.0               75.0         15.2              32.8
+                                               s5i5          4                 2           80               47             100                100          6.0              21.5
+                                               sc25          6                 3           70               22             100                100          5.9               7.9
+                                               sp80          6                 5           58               49           100.0              100.0          2.2               4.6
+                                               su15          9                 7           93               62             100                100          3.3              17.9
+                                               tn36          7                 1           36               11           100.0              100.0          7.7              17.0
+                                               wa30          9                 3          235              120            98.7               92.4          3.3              11.5
+                                               Total       60                27           920              449            99.9                96.4         6.0              14.4
+
+
+
+                                                                                                                 8
+Preprint
+
+
+
+
+                                                                    Prediction accuracy and synthesis cost
+                                                       Unablated     Monolithic Abl.             Type-Restricted Abl.    Epistemic Abl.                    NL World Model Abl.
+                                       (a) Test Accuracy                                       (b) Total synthesis tokens                                        (c) Output per level transition
+                                 100
+                                                                                         100                                                               250
+
+
+
+
+                                                                                                                                     Output tokens (103)
+                                  80
+                                                                                          80                                                               200
+
+
+
+
+                                                                          Tokens (106)
+        Accuracy %
+                                  60                                                      60                                                               150
+                                  40                                                      40                                                               100
+                                  20                                                      20                                                                50
+                                   0                                                       0                                                                 0
+                                       Unabl. Mono. Type Epist. NL                             Unabl. Mono. Type Epist. NL                                       Unabl. Mono. Type Epist. NL
+
+
+ Figure 4: Prediction and synthesis cost under same evidence. Error bars show standard errors.
+
+
+While RHAE measures task success under a fixed action budget, making it a suitable measure of
+action efficiency, to look at exploration more directly, we also report the share of repeated action
+sequences in the nine games where the systems differ in level performance (Table 3). A high share
+indicates a lack of progress or a narrow trajectory. While both systems model nearly all effects they
+observe (99.9% and 96.4%), the ablation observes fewer effects (449 vs. 920) and repeats more
+action sequences (14.4% vs. 6.0%). The ablation’s losses therefore come from weaker acquisition of
+evidence rather than modeling failure.
+
+5.3   RQ2: E FFECT OF PROGRAM STRUCTURE ON PREDICTION AND REVISION
+
+With the same evidence supplied to synthesis, SbB Code Structure (Unablated) has the highest accuracy
+on unseen transitions across the RQ2 conditions (Figure 4). The Type-Oriented variant performs worst
+despite using more tokens on average. Upon inspection, we found that successful models encoded
+object transitions in a shared monolithic structure because heavily coupled effects are difficult to
+assign to individual objects. As a result, programs that were learned with SbB Code Structure retained
+object-indexed state while allowing interactions to be resolved jointly, suggesting that the organization
+of transition rules should remain flexible even when the state is best represented as object-centric.
+                                              Revision cost across local, developmental, and global model changes
+                                                                   Unablated                     Monolithic Abl.            Type-Restricted Abl.
+                                       (a) M1 local mechanic                                   (b) M2 level adaptation                        (c) M3 global mechanic
+            Code lines changed
+
+
+
+
+                                 600                                                     400
+                                                                                         300                                                               200
+                                 400
+                                                                                         200
+                                 200                                                                                                                       100
+                                                                                         100
+                                   0                                                       0                                                                 0
+                                       (d)                                                     (e)                                                               (f)
+                                                                                                                                                           100
+           Output tokens (103)
+
+
+
+
+                                 100                                                     400
+                                  75                                                     300                                                                75
+                                  50                                                     200                                                                50
+                                  25                                                     100                                                                25
+                                   0                                                       0                                                                 0
+                                         Unabl.      Mono.         Type                          Unabl.         Mono.        Type                                  Unabl.        Mono.   Type
+
+
+      Figure 5: Revision costs for local changes, new level mechanics, and global changes.
+
+The clearest revision advantage for SbB Code Structure occurs when a local mechanic changes (M1):
+it edits fewer definitions and requires less rewriting, fewer synthesis rounds, and fewer output tokens
+than Monolithic Code Structure and Type-Oriented Code Structure (Figure 5). Interestingly we see
+that the type-oriented structure has a large variance. Upon inspection, these costly outliers were due
+to overcommitment to structure, resulting in wrongly abstracted typings during periods of uncertainty.
+These are very expensive to repair and were avoided with the type-uncertainty information from SbB .
+However, when later levels introduce new mechanics (M2), we see that a new level usually requires
+significant changes even across multiple types, reducing the advantage of type abstraction. Inter-
+estingly, we found that the monolithic system has less structure, giving it an innate advantage for
+organizational cost that was counteracted by the code’s difficulty to maintain. Although costs are
+
+
+                                                                                                            9
+Preprint
+
+
+
+
+similar across methods, the superior generalization of the unablated system shows that such adaptation
+is more robustly incorporated. Additionally, we see in M3 that although SbB Code Structure uses fewer
+output tokens, synthesis round count is comparatively close. Program organization can therefore
+reduce the tokens required to repair the model each synthesis round. See Appendix F.7 for details.
+
+5.4   RQ3: E FFECT OF PERSISTENT NL ON MODEL LEARNING
+
+                                                  Natural Language World Model improves online relearning
+                                                  Unablated          NL Ablated Keeping Comments                       NL Ablated                      Mean
+                                    (a) RHAE                                            (b) Levels completed                                      (c) Synthesis rounds per level
+                               80                                                   6                                                       7.5
+                               60          55.8                                             4.4
+                                                                                    4
+           RHAE %
+
+
+
+
+                                                                                                                             Rounds
+                                                                                                         3.4                                5.0
+
+
+
+
+                                                                           Levels
+                               40                     37.7                                                                                                          4.3        4.5
+                                                                                                                       2.4                               3.5
+                               20                                 17.2              2                                                       2.5
+                                0                                                   0                                                       0.0
+                                        Unabl. NL Abl. +C NL Abl.                        Unabl. NL Abl. +C NL Abl.                                 Unabl. NL Abl. +C NL Abl.
+                                    (d) RHAE vs actions                                                                                           (e) Synthesis tokens per level
+                               80
+           RHAE % ( x scale)
+
+
+
+
+                                                                                                                             Tokens (106)
+                               40                                                                                                           20
+                               20                                                                                                                                              12.3
+                                                                                                                                            10                      9.2
+                                5                                                                                                                        5.7
+                                0                                                                                                            0
+                                    0         25        100              250             500       750         1,000                               Unabl. NL Abl. +C NL Abl.
+                                                             Cumulative actions ( x scale)
+
+Figure 6: Model learning with and without persistent NL. For graphs c and e, lower is better. For
+graphs a, b and d, higher is better. Detailed run values are provided in Appendix F.8.
+
+Compared to NL ablations, the complete system requires fewer actions, synthesis rounds, and tokens
+per level cleared on average during learning when object behaviors are poorly understood and reaches
+a higher RHAE (Figure 6). Keeping code comments recovers part of this gap, but still requires more
+tokens and synthesis rounds per level than the complete system, most clearly in synthesis on the
+levels that all three conditions cleared. In the fixed-evidence RQ2 comparison, SbB Code Structure
+also has higher mean held-out accuracy than No NL. This suggests that persistent language helps
+synthesis interpret observations in addition to any improvement in action selection.
+Both conditions encode histories and executable mechanics in Python. The full system’s artifacts
+additionally retain the observations supporting a hypothesis, superseded explanations, and unresolved
+questions. These records preserve hypotheses when the evidence is insufficient. In the NL ablation
+traces, failures often concern sparsely tested behaviors with several plausible explanations. Retaining
+these qualitative explanations helps later synthesis revise an uncertain model without needing to
+reconstruct why its rules were introduced.
+
+6     R ELATED W ORK
+There is a vast amount of work on world models. We defer a broad summary of related areas to
+Appendix D. Successful recent systems on ARC-AGI-3 combine frontier models with graph-based
+exploration, executable world models, multi-agent workspaces, and continual agent programmatic
+harnesses (Rudakov et al., 2025; Rodionov, 2026; Sarafian et al., 2026; Lehmann et al., 2026;
+Skoutnev et al., 2026; Karten et al., 2026; Furgale et al., 2026), but lack formal approaches to efficient,
+information-informed exploration. OPINE-World uses a hybrid NL, Bayesian, and programmatic
+world model to guide exploration and revision, allowing a comparatively weak base model to greatly
+improve its capability in causal reasoning and world model building.
+
+7     L IMITATIONS
+We limit our evaluation to deterministic discrete ARC-AGI-3 environments, extension to stochastic
+or continuous domains would require significant extensions. Replay consistency also provides no
+guarantees for entirely unvisited objects. Appendix E discusses these limitations in detail.
+
+
+                                                                                                  10
+Preprint
+
+
+
+
+8    C ONCLUSION
+
+We introduced OPINE-World, which combines Bayesian epistemic guidance, NL world models,
+and programmatic world models for online world-model learning. On ARC-AGI-3, we show that
+Bayesian guidance reduces catastrophic discovery failures, SbB Code Structure supports efficient
+repair, and an NL proto-representation reduces learning costs. On easier domains MiniGrid and
+Sokoban, OPINE-World also improves action efficiency over WorldCoder. These results support
+preserving a hybrid NL-Programmatic world model and using SbB for open-world problem solving.
+
+R EPRODUCIBILITY S TATEMENT
+
+We provide source code for OPINE-World as supplementary material. Its README documents
+installation, how to fetch the public ARC-AGI-3 games, the Docker sandbox, and a launch script
+that runs games with the configuration used for our main results and ablations in RQ1 to RQ3. The
+models, reasoning effort, action budgets, and the constants of the learning loop and of SbB are listed in
+Appendix C, the verifier and the admission checks are specified in Appendix B, and scoring follows
+Appendix G. Because the agents are language models acting in a live environment, repeated runs
+vary in their action counts; the statistical tests in Appendix C account for this variation.
+
+R EFERENCES
+Zergham Ahmed, Joshua B. Tenenbaum, Christopher J. Bates, and Samuel J. Gershman. Synthesizing
+  world models for bilevel planning. Transactions on Machine Learning Research, 2025. URL
+  https://openreview.net/forum?id=m9V4JHLJrD.
+
+Rajeev Alur, Rastislav Bodı́k, Garvit Juniwal, Milo M. K. Martin, Mukund Raghothaman, Sanjit A.
+  Seshia, Rishabh Singh, Armando Solar-Lezama, Emina Torlak, and Abhishek Udupa. Syntax-
+  guided synthesis. In FMCAD, pp. 1–8, 2013.
+
+ARC Prize Foundation. ARC-AGI-3: A new challenge for frontier agentic intelligence. arXiv
+ preprint arXiv:2603.24621, 2026a. URL https://arxiv.org/abs/2603.24621.
+
+ARC Prize Foundation. ARC-AGI-3 scorecards. Documentation, 2026b. URL https://docs.a
+ rcprize.org/scorecards. Accessed 21 September 2026.
+
+Peter W. Battaglia, Jessica B. Hamrick, Victor Bapst, Alvaro Sanchez-Gonzalez, Vinicius Zambaldi,
+  Mateusz Malinowski, Andrea Tacchetti, David Raposo, Adam Santoro, et al. Relational inductive
+  biases, deep learning, and graph networks. arXiv preprint arXiv:1806.01261, 2018.
+
+G. Ann Campbell. Cognitive complexity: An overview and evaluation. In TechDebt, pp. 57–58, 2018.
+  doi: 10.1145/3194164.3194186.
+
+Carlos Diuk, Andre Cohen, and Michael L. Littman. An object-oriented representation for efficient
+  reinforcement learning. In ICML, pp. 240–247, 2008.
+
+Paul Furgale, Severin Klingler, James Nolan, Matt Staats, Gaia Di Lorenzo, Elisa Martinez Abad,
+  Christian Schüller, Razvan Dinu, Alessio Devoto, Pascal Berard, Gal Kaplun, Elad Sarafian,
+  Riccardo Roveri, Leon Derczynski, and Ricardo Silveira Cabral. NVIDIA-labs OO Agents:
+  Native Python object-oriented agents. arXiv preprint arXiv:2607.20709, 2026. URL https:
+  //arxiv.org/abs/2607.20709.
+
+Andrew Gelman, John B. Carlin, Hal S. Stern, David B. Dunson, Aki Vehtari, and Donald B. Rubin.
+  Bayesian Data Analysis. Chapman and Hall/CRC, third edition, 2013.
+
+Carlos Guestrin, Daphne Koller, Ronald Parr, and Shobha Venkataraman. Efficient solution algorithms
+  for factored MDPs. Journal of Artificial Intelligence Research, 19:399–468, 2003.
+
+David Ha and Jürgen Schmidhuber. Recurrent world models facilitate policy evolution. In NeurIPS,
+  pp. 2455–2467, 2018.
+
+
+                                                   11
+Preprint
+
+
+
+
+Danijar Hafner, Jurgis Pasukonis, Jimmy Ba, and Timothy Lillicrap. Mastering diverse control tasks
+  through world models. Nature, 640(8059):647–653, 2025. doi: 10.1038/s41586-025-08744-2.
+
+Albert O. Hirschman. The paternity of an index. American Economic Review, 54(5):761, 1964.
+
+Rein Houthooft, Xi Chen, Yan Duan, John Schulman, Filip De Turck, and Pieter Abbeel. VIME:
+  Variational information maximizing exploration. In NeurIPS, 2016.
+
+Susmit Jha, Sumit Gulwani, Sanjit A. Seshia, and Ashish Tiwari. Oracle-guided component-based
+  program synthesis. In ICSE, pp. 215–224, 2010.
+
+Seth Karten, Joel Zhang, Tersoo Upaa, Jr., Ruirong Feng, Wenzhe Li, Chengshuai Shi, Chi Jin, and
+  Kiran Vodrahalli. Continual harness: Online adaptation for self-improving foundation agents.
+  arXiv preprint arXiv:2605.09998, 2026. URL https://arxiv.org/abs/2605.09998.
+
+Thomas Kipf, Elise van der Pol, and Max Welling. Contrastive learning of structured world models.
+  In ICLR, 2020. URL https://openreview.net/forum?id=H1gax6VtDB.
+
+Michele Lacchia. Radon 6.0.1 documentation. Software documentation, 2023. URL https:
+ //radon.readthedocs.io/en/stable/. Accessed 21 September 2026.
+
+Jens Lehmann, Andrei Aioanei, and Sahar Vahdati. Tycho: Active abstraction with programmatic
+  world models for ARC-AGI-3. arXiv preprint arXiv:2607.28287, 2026. URL https://arxiv.
+  org/abs/2607.28287.
+
+Guillaume Levy, Cédric Colas, Pierre-Yves Oudeyer, Thomas Carta, and Clément Romac. WorldLLM:
+  Improving LLMs’ world modeling using curiosity-driven theory-making. arXiv preprint
+  arXiv:2506.06725, 2025. URL https://arxiv.org/abs/2506.06725.
+
+Dennis V. Lindley. On a measure of the information provided by an experiment. Annals of Mathe-
+  matical Statistics, 27(4):986–1005, 1956.
+
+Xiaotian Liu, Armin Toroghi, Jiazhou Liang, David Courtis, Ruiwen Li, Ali Pesaranghader, Jaehong
+  Kim, Tanmana Sadhu, Hyejeong Jeon, and Scott Sanner. Natural language PDDL (NL-PDDL) for
+  open-world goal-oriented commonsense regression planning in embodied AI. In The Fourteenth
+  International Conference on Learning Representations, 2026. URL https://openreview.n
+  et/forum?id=kWCNhRdcDI.
+
+Thomas J. McCabe. A complexity measure. IEEE Transactions on Software Engineering, SE-2(4):
+  308–320, 1976. doi: 10.1109/TSE.1976.233837.
+
+Andrew K. McCallum. Reinforcement learning with selective perception and hidden state. PhD
+  thesis, University of Rochester, 1996.
+
+Deepak Pathak, Pulkit Agrawal, Alexei A. Efros, and Trevor Darrell. Curiosity-driven exploration by
+  self-supervised prediction. In ICML, pp. 2778–2787, 2017.
+
+Wasu Top Piriyakulkij, Yichao Liang, Hao Tang, Adrian Weller, Marta Kryven, and Kevin Ellis.
+ PoE-World: Compositional world modeling with products of programmatic experts. In NeurIPS,
+ 2025. URL https://arxiv.org/abs/2505.10819.
+
+Sergey Rodionov. Executable world models for ARC-AGI-3 in the era of coding agents. In
+  AGI, volume 16855 of Lecture Notes in Computer Science, pp. 198–210. Springer, 2026. doi:
+  10.1007/978-3-032-33195-3 15. URL https://arxiv.org/abs/2605.05138.
+
+Evgenii Rudakov, Jonathan Shock, and Benjamin Ultan Cowley. Graph-based exploration for
+  ARC-AGI-3 interactive reasoning tasks. arXiv preprint arXiv:2512.24156, 2025. URL https:
+  //arxiv.org/abs/2512.24156. AAAI 2026 Workshop on AI for Scientific Research.
+
+Scott Sanner. Relational dynamic influence diagram language (RDDL): Language description.
+  Unpublished manuscript, Australian National University, 2010. URL http://users.cecs.a
+  nu.edu.au/˜ssanner/IPPC_2011/RDDL.pdf.
+
+
+                                                12
+Preprint
+
+
+
+
+Elad Sarafian, Gal Kaplun, Ron Banner, Daniel Soudry, and Boris Ginsburg. Workspace optimization:
+  How to train your agent. arXiv preprint arXiv:2605.09650, 2026. URL https://arxiv.or
+  g/abs/2605.09650.
+Ramanan Sekar, Oleh Rybkin, Kostas Daniilidis, Pieter Abbeel, Danijar Hafner, and Deepak Pathak.
+  Planning to explore via self-supervised world models. In ICML, pp. 8583–8592, 2020.
+Claude E. Shannon. A mathematical theory of communication. Bell System Technical Journal, 27:
+  379–423, 623–656, 1948.
+Alexy Skoutnev, Kirill Acharya, Gaston Longhitano, Madeleine Udell, Kevin Ellis, and Iddo Drori.
+  Twin: Playing an unknown game with a test-time digital twin. arXiv preprint arXiv:2608.14490,
+  2026. URL https://arxiv.org/abs/2608.14490.
+Armando Solar-Lezama, Liviu Tancau, Rastislav Bodı́k, Sanjit A. Seshia, and Vijay A. Saraswat.
+  Combinatorial sketching for finite programs. In ASPLOS, pp. 404–415, 2006.
+Alexander L. Strehl, Carlos Diuk, and Michael L. Littman. Efficient structure learning in factored-
+  state MDPs. In AAAI, pp. 645–650, 2007.
+Richard S. Sutton. Dyna, an integrated architecture for learning, planning, and reacting. ACM
+  SIGART Bulletin, 2(4):160–163, 1991.
+Hao Tang, Darren Key, and Kevin Ellis. WorldCoder, a model-based LLM agent: Building world
+  models by writing code and interacting with the environment. In NeurIPS, 2024.
+
+
+A      W ORKED E XAMPLE : ft09
+    Running example: ft09 Example Domain
+
+    Consider this elementary ARC-AGI-3 problem. A set of answer cells neighbors goal squares. Clicking an
+    answer cell advances its color through the ordered palette; in later levels, the click may also change nearby
+    cells. Each directional position on a neighboring goal square specifies the target color of the answer cell in
+    that relative position. The goal is to make every answer cell match its directional goal square colour.
+    Let C be the answer cells, G the goal squares, P the ordered palette, γ(c) the target decoded from G, and
+    B(c, d) indicate that clicking c also changes d. Writing CLICK(c) for a coordinate click that hits c:
+                     State:   S = {s : C → P},         s(c) = color(c),
+                  Action: A = {CLICK(x, y) : x, y ∈ {0, . . . , 63}},    |A| = 642 = 4096,
+                                                (
+                                                  nextP (s(d)), d = c ∨ B(c, d),
+               Transition: T (s, CLICK(c))(d) =
+                                                  s(d),             otherwise,
+                                    ′             ′             
+                 Reward: R(s, a, s ) = 1 ∀c ∈ C, s (c) = γ(c) .
+
+Figure 2 in Section 3.2 follows one pass of the learning loop on Level 6 of this game, where a click
+also flips the tile above.
+
+Factored dynamics. In this example, color is a state fluent, the grounded click is an action fluent,
+and the palette, key pixels, and cell geometry are fixed within a level. The transition can be written as
+a deterministic CPF (Appendix B.2):
+               advance(c; s, a) ≡ click(c) ∨ ∃d [click(d) ∧ brushes(d, c; s)],                                   (8)
+                                  (
+                           ′        nextpalette (color(c)), advance(c; s, a),
+                    color (c) =                                                                                  (9)
+                                    color(c),                 otherwise.
+Its parents include the current color, ordered palette, click target, and brush relation. The derived
+fluent cell_brush_arity(d) = |{c : brushes(d, c; s)}| counts how many other cells change;
+the binary relation identifies which cells change. The same neighborhood geometry determines
+required_color(c), used by the reward model. These dependencies localize prediction errors
+while allowing Python to compute coupled effects jointly.
+
+
+                                                         13
+Preprint
+
+
+
+
+A.1     Q UALITATIVE AND PROGRAMMATIC REWARD REPRESENTATIONS
+
+
+    Running example: Reward
+
+                 R
+                 bNL : qualitative                                       R
+                                                                         bP : quantitative
+    Each key assigns a required color to an answer   @fluent
+    cell.                                            def required_color(c, state):
+                                                         return unique_value(key_demands(c, state))
+    A cell is satisfied when its color equals its
+    required color and there is no submit action.    @fluent
+                                                     def satisfied(c, state):
+    Reward is 1 exactly when every answer cell           return color(c, state) == required_color(c, state)
+    is satisfied at once.
+                                                     def reward_function(state, action, _):
+    Hypothesis: On three-color levels, gray may          after_click = apply_click(state, action)
+    be a neutral target.                                 solved = all(satisfied(c, after_click)
+                                                                      for c in answer_cells(after_click))
+    Heuristic: Try high arity keys first.                return float(solved)
+
+
+    In ft09, r0 = 0, r+ = 1, and the inferred completion predicate is
+                             h                                                       i
+                   b s′ ) = 1 ∀c ∈ C(b
+                   G(b               b s′ ), color(c; sb′ ) = required_color(c; sb′ ) .                       (10)
+
+    Notice that NL and Python contain different abstraction levels. Keeping both preserves compact, nuance-
+    rich explanations without weakening executability.
+
+
+
+
+B      RDDL F ORMALIZATION AND D IAGNOSTIC D ETAILS
+
+
+For compactness, this appendix writes Tb, R, b and Pb for the programmatic components TbP , R
+                                                                                            bP , and
+P introduced in the main text. We use the vocabulary of RDDL and factored MDPs to describe their
+b
+object-based state and transition structure (Sanner, 2010; Guestrin et al., 2003).
+
+
+
+B.1     O BSERVATION ABSTRACTION AND GROUNDED FLUENT STATES
+
+The environment emits an observation ωt . Let f be the rendering map and let f −1 denote the learned
+or supplied abstraction:
+
+
+
+                                     ωt = f (st ),      sbt = f −1 (b
+                                                                    st−1 , ωt ).                                (11)
+
+
+
+Equation 11 uses f −1 to denote a parser. The extracted state is amodal, subject to the LLM priors,
+and can infer occluded objects. That is, a generated engine may maintain history sbt−1 which includes
+the extracted record and the retained history. Replay requires the current values of sbt to contain
+the information needed to predict the successor. This construction covers hidden state that can be
+recovered deterministically from the observed trajectory. A model of irreducible ambiguity, such as
+random effects, would require a distribution over possible states, which is out of the scope of this
+system.
+Throughout, sbt includes any relevant history reconstructed from replay, so the Markov transition
+Tb(b
+   st , at ) conditions on this augmented state.
+Each extracted object record contains an identity, inferred type, and fields such as position, pixels,
+color, rotation, and visibility. Matching records across observations distinguishes changes to an
+existing object from appearances and disappearances.
+
+
+                                                        14
+Preprint
+
+
+
+
+                        Table 4: RDDL notation. Symbols used in the method.
+   Symbol                  Meaning
+   T ,O                    object types and their concrete instances
+   X                       state properties written with object variables
+   A                       action indicators and the action at executed at step t
+   N                       level information that actions don’t alter, such as walls
+   It                      values produced at step t by derived functions of the current state and action
+   X(ō)                   schema X(z̄) grounded with a legal object tuple ō
+   ValX                    allowed values of state property X
+   PaX                     selects the inputs used by the update rule for X
+   uXt (ō)                values of those selected inputs for objects ō at step t
+   τ (o)                   assigns object o to a type whose members share an update-rule template
+   Dt                      observed transition and reward history
+
+
+A lifted schema X(z̄) has k typed object arguments z̄ = (z1 , . . . , zk ). Grounding it with compatible
+objects ō = (o1 , . . . , ok ) produces X(ō). The state assigns one value to each legal grounding:
+
+                  st = {Xt (ō) = vtX,ō | X ∈ X , ō ∈ Ground(X), vtX,ō ∈ ValX }.                              (12)
+In Equation 12, Ground(X) is the set of legal object tuples for schema X, ValX is its value domain,
+and vtX,ō is the value assigned to grounding X(ō) at step t. For example, x(p1 ), shape(k1 ), and
+locked(d1 ) are grounded fluents. The implementation stores fluents with a shared object argument
+in the same object record. This record is a storage representation of the grounded assignment.
+  Running example: Grounded states
+
+  Suppose the player is at cell (2, 3) and action 4 means move right. An open destination gives
+                      xt (p1 ) = 2, yt (p1 ) = 3   −→       xt+1 (p1 ) = 3, yt+1 (p1 ) = 3.
+  If a wall occupies the destination, the same action leaves xt+1 (p1 ) = 2. Both transitions assign values to
+  the schemas x(p) and y(p).
+
+
+
+Table 5: Fluent vocabulary for the appendix micro-example. The examples give simple names to
+roles inferred in an ARC-AGI-3 game environment named ls20.
+   Category                Meaning in the world-model setting
+   T                       object types or shared templates, such as player, key, rotator, door, and wall
+   O                       objects in the current level, such as player p1 , key k1 , rotator r1 , and door d1
+   N                       level information that actions do not alter, such as wall cells, fixed object
+                           locations, and a door’s target key shape
+   X                       state properties written with object variables, such as x(p), y(p), shape(k),
+                           and locked(d)
+   A                       action indicators such as move_right(p)
+   I                       derived functions such as blocked_right(p) and at_rotator(p, r)
+   CPF                     update rule for one next-state fluent, such as the rule for x′ (p)
+
+
+B.2    FACTORED DYNAMICS AND CONDITIONAL PROBABILITY FUNCTIONS
+
+A conditional probability function (CPF) specifies each next-state fluent from a parent set. Non-fluents
+describe level information that an action does not alter. In the running example, this includes the wall
+map and the locations of the fixed rotator and door. A CPF can read this information when predicting
+what changes.
+RDDL intermediate fluents are implemented here as derived functions of the current state and action.
+Their values are recalculated before the model predicts the next state rather than stored across steps.
+For example, blocked_rightt (p) returns whether a wall occupies the cell to the player’s right.
+The position rule uses this result to decide whether movement succeeds. Model-declared @fluent
+
+
+                                                       15
+Preprint
+
+
+
+
+functions expose derived object properties and relations to the Bayesian diagnostics, subject to the
+admission checks in Appendix B.5.
+For a next-state fluent X ′ (z̄) and a grounding ō, the CPF has the form
+                                P (Xt+1 (ō) | PaX (ō; st , at , N , It )) .                      (13)
+                                                                ′
+Equation 13 uses PaX for the parent or context set of X (ō). It selects the subset of current state
+fluents, action fluents, non-fluents, and intermediate fluents relevant to predicting this next fluent.
+The experiments are deterministic, which reduces this conditional distribution to a point mass:
+                         P (Xt+1 (ō) = v | st , at ) = 1 v = fX ō; uX
+                                                                            
+                                                                      t (ō)   .                  (14)
+In Equation 14, v is a candidate next value and 1{·} equals one when its condition is true and zero
+otherwise. The equation assigns all probability to the value returned by fX .
+
+B.2.1      A TINY LIFTED MODEL
+The following lifted CPFs serve as an example domain.
+blocked_right(p) :=
+  wall_at(x(p)+1, y(p))
+
+x’(p) =
+  if move_right(p) and not blocked_right(p)
+  then x(p)+1
+  else x(p)
+
+y’(p) =
+  y(p)
+
+at_rotator(p,r) :=
+  x(p)=rotator_x(r) and y(p)=rotator_y(r)
+
+shape’(k) =
+  if exists p,r: at_rotator(p,r)
+  then rotate(shape(k))
+  else shape(k)
+
+key_fits(k,d) :=
+  shape(k)=target_shape(d)
+
+at_door(p,d) :=
+  x(p)=door_x(d) and y(p)=door_y(d)
+
+locked’(d) =
+  if exists k: key_fits(k,d)
+  then false
+  else locked(d)
+
+
+First, the CPFs are local. The update for x′ (p) does not need the complete frame. It needs the current
+position, the relevant action, and a local obstacle condition summarized by blocked_right(p).
+Second, the CPFs have semantic bodies: the learner must infer which fluent an input changes, by how
+much, and under which conditions. Third, the CPFs are lifted: the rule for x′ (p) is written once over
+a player variable p, then grounded for p1 . The rules for shape′ (k) and locked′ (d) are likewise
+written over key and door variables. A learned template can therefore be reused for compatible
+objects in later levels.
+
+B.2.2      L OCALITY AND CPF PARENT ERROR
+Technically, a CPF may condition on the complete state:
+                                       Xt+1 (ō) = fX (ō; st , at ).                              (15)
+Equation 15 is formally valid, but it does not identify which parts of the state support reuse or
+diagnosis. A useful model identifies a compact parent assignment for each next fluent:
+                                     uX
+                                      t (ō) ⊆ st ∪ at ∪ N ∪ It .                                  (16)
+Equation 16 restricts this assignment to values available from the current state, action, non-fluents,
+and derived functions. For the player’s horizontal coordinate, a sufficient context contains the current
+
+
+                                                    16
+Preprint
+
+
+
+
+position, the action, and the binary wall test in the grounded transition example. A mixed empirical
+group can therefore indicate that the proposed context is too coarse. If this test is omitted, players
+governed by the same lifted template can show both movement and no-change effects. Adding the
+test splits those effects into predictable contexts.
+This is the RDDL interpretation of a missing-parent error. The type and action may be correct, while
+the context supplied to the CPF omits a fluent or derived relation that changes the outcome. The
+observable ledger and declared-fluent registry test this explanation by measuring whether a candidate
+parent makes the resulting groups more predictable.
+  Running example: Mixed groups mean missing CPF parents
+
+  Suppose the group only indexes
+                                         j = (player, right, u0 )
+  and records
+                            C(j, x_change) = 6,            C(j, no_change) = 4.
+  This need not mean that movement is stochastic (and we assume no stochasticity). The context u0 may be
+  missing blocked_right(p). Adding that parent gives
+                     u = open_right :            C(x_change) = 6,        move succeeds,
+                     u = wall_right :            C(no_change) = 4,       move is blocked.
+  The two contexts now predict separate outcomes, as expected from a deterministic movement CPF.
+
+
+B.2.3      CPF BODY AND ACTION - SEMANTIC ERROR
+Even with the correct local parents, the CPF body may still be wrong. This part of world-model
+learning identifies the action semantics and the update equation. For the simplified ls20 example, a
+learner may correctly identify position, action 4, and the wall test as parents, but it must still infer
+that an open destination adds one to x and a blocked destination leaves x unchanged.
+The executed input at is observed, but its effect is not known in advance. In RDDL terms, the learner
+knows which action assignment occurred, but it must infer which next fluents depend on that action
+and how. If the parent set is adequate but an exact next value is wrong, the error lies in the CPF body
+rather than the parent selection. CEGIS tests this distinction because it compares the values predicted
+by the executable body, while the effect diagnostic records a coarser summary.
+  Running example: Learning the CPF body
+
+  Suppose the learner has correctly identified
+                   Pax (p) = {xt (p), yt (p), move_rightt (p), blocked_rightt (p)}.
+  It must still learn whether action 4 changes x by +1, by −1, or not at all. The correct deterministic body is
+                                 (
+                                   xt (p) + 1, move_rightt (p) ∧ ¬blocked_rightt (p),
+                  fx (p; Pax ) =
+                                   xt (p),     otherwise.
+
+
+B.2.4      L IFTEDNESS AND TYPING ERROR
+A CPF is written with variables and then grounded to objects. The lifted template
+                                             x′ (p) = fx (p; s, a)                                           (17)
+applies to each compatible player p. More generally, a property update may be shared by a type or
+concept τ :
+                                 b′ (o) = fτ,b (o; s, a), τ (o) = τ.                             (18)
+Typing defines which objects share a lifted CPF template. If types are known, they are declared
+RDDL object categories, called sorts. If types are uncertain, τ (o) may be treated as an attribute or
+learned concept that selects the update rule.
+Liftedness creates a separate error mode. If a template is shared across objects that should have
+different dynamics, one empirical group can mix incompatible effects even when the local context is
+
+
+                                                      17
+Preprint
+
+
+
+
+adequate. For example, a moving block and a static wall should not share a position-update template.
+The repair is to split or revise the type used to select the CPF template. Parent error and typing
+error can initially produce the same mixed group. The system therefore tests candidate contexts and
+verifies the resulting program by replay before accepting a structural revision.
+  Running example: Lifted reuse
+
+  If the agent learns that a player moves right when the destination is open, it is represented as a lifted rule:
+                    x′ (p) = x(p) + 1    if    move_right(p) ∧ ¬blocked_right(p).
+  The same rule can be grounded on each later object assigned the player type.
+
+
+B.2.5      G ROUNDING GIVES A FACTORED DYNAMIC MODEL
+Once a lifted RDDL model is grounded over a finite object set, each grounded fluent becomes a node
+in a two-slice dynamic Bayesian network, a graph connecting current-state variables to next-state
+variables. Grounding the CPFs gives the factored transition
+                                      Y     Y
+                P (st+1 | st , at ) =                P (Xt+1 (ō) | PaX (ō; st , at )) .      (19)
+                                        X∈X ō∈Ground(X)
+
+Each factor is a point mass in the deterministic experiments.
+Current fluents, the action, and fixed instance facts determine intermediate fluents and a local parent
+assignment. The type selects a shared CPF template, which produces one next-state fluent. Grounding
+this pattern for each legal object and fluent yields Equation 19. The synthesized Python evaluates
+these factors together inside transition_function.
+
+B.3     E FFECT SIGNATURES
+
+The exact CPF context depends on a fluent family b. A detailed diagnostic could therefore use
+                                              jti,b = (τti , b, at , ci,b
+                                                                      t ).                                     (20)
+Equation 20 gives the fluent-specific group suggested by the CPF formalism. A group in this case
+is simply a unique permutation of its contents. The implementation uses the coarser object group
+jti = (τti , at , cit ) of Section 3.2.2 and collects changed fluent families into one effect signature. This
+approximation reduces the number of groups and applies the same diagnostic to births, disappearances,
+movement, visibility, rotation, and pixel changes. The baseline cit is the sorted list of visible-neighbor
+types within Chebyshev radius rc . Values from committed ξ features are appended to this list. Python
+synthesis receives the complete recorded states and may introduce dependencies that are absent from
+jti . The verifier then evaluates their full predicted values.
+For a paired object i, define
+                          ∆it = {b : bt (oi ) ̸= bt+1 (oi )},           eit = ρ(∆it ) ∈ E.                     (21)
+Equation 21 maps the set of changed fields ∆it to the categorical effect eit . The implementation
+excludes size, display-coordinate, name, and tag metadata before constructing ∆it . It sorts the
+remaining field names and adds no_change, born, and gone categories. Object matching first
+uses name and position and then pairs remaining records with the same name.
+
+B.4     BAYESIAN UNCERTAINTY AND EXPLORATION
+
+The belief-state example in Section 3.2.2 is a schematic abstraction. Its displayed property and
+relation probabilities summarize uncertainty whose underlying attribution is lifted over objects,
+actions, contexts, and observed effects. The implementation records evidence for these effect classes
+and grounds model-declared fluents on applicable objects; the illustration omits this indexing and
+uses illustrative values rather than literal estimator outputs.
+                                                         P
+Let Ct (j, e) count signatures in group j and let nj = e Ct (j, e). A repeated (j, e) pair contributes
+at most once per transition, which limits multiplicity from repeated instances. The global alphabet
+
+
+                                                          18
+Preprint
+
+
+
+
+size is                                                         
+                                            [
+                            m = max mmin ,  {e : Ct (j, e) > 0}  .                               (22)
+                                                     j
+
+Equation 22 counts effect labels observed in any group and applies the lower bound mmin , which
+keeps the normalized entropy defined before the ledger has observed multiple labels. For qj (e) =
+P (eit = e | j), we place a symmetric Dirichlet prior on the categorical effect probabilities and update
+it with the recorded counts (Gelman et al., 2013):
+                                            qj ∼ Dir(α0 1m ),
+                                     qj | Dt ∼ Dir(α0 1m + cj ),
+                                                                                                   (23)
+                                                 α0 + Ct (j, e)
+                                       qbj (e) =                .
+                                                  mα0 + nj
+In Equation 23, qj is the group’s vector of effect probabilities, cj is its count vector, 1m is a vector
+of m ones, and Dir denotes the Dirichlet distribution. The first line states the symmetric prior, the
+second updates it with recorded counts, and the third gives the probability used by the diagnostic.
+Unobserved effect categories in a group retain predictive mass α0 /(mα0 + nj ). The normalized
+group and aggregate uncertainties use Shannon entropy (Shannon, 1948):
+                                                          P
+                                       H(bqj )               j nj ηj
+                                 ηj =          ,     ηt = P          .                              (24)
+                                       log m                   j nj
+
+Equation 24 defines uncertainty for a group and its count-weighted aggregate over the ledger. Archived
+diagnostics label ηt as ontology error. We use aggregate uncertainty because the statistic also responds
+to missing parents, extraction errors, and hidden state. The diagnostic report orders groups by nj ηj .
+A group can have high entropy because its evidence is sparse or because its recorded outcomes remain
+mixed. Multiplication by nj reduces the priority of small groups and retains well-supported mixed
+groups. Neither entropy nor this ordering determines the cause. A proposed refinement is required
+to test a missing parent or an object type that combines distinct dynamics. Object-pairing error and
+hidden state can produce the same observations without being resolved by such a refinement.
+The implementation also evaluates a finite set Ct of type merges and composite-object candidates. If
+R denotes the current type assignment, it reports
+                         ηt⋆ =      min       ηt (R′ ),    ∆ηt⋆ = ηt (R) − ηt⋆ .                   (25)
+                                 R′ ∈{R}∪Ct
+
+Equation 25 selects the lowest aggregate uncertainty among the current representation and the enumer-
+ated candidates. The reduction ∆ηt⋆ can underestimate the reduction available from a representation
+that the candidate generator did not enumerate.
+Actor-facing guidance has two parts. The first we consider an “exploration matrix”, which has one
+entry for each object type and action (τ, a). For an entry with nτ,a observations, of which sτ,a show
+the most common effect, we place a uniform prior on the probability of the most common effect
+and update it with these counts. This gives a Beta(1 + sτ,a , 1 + nτ,a − sτ,a ) posterior. Entries are
+ordered by one minus a sample from this posterior. The matrix shows the actor which object–action
+effects are under-sampled or still mixed, including those whose confounder is unknown. This points
+towards objects of high complexity.
+The second part tells the actor which mixed effects the model accounts for. An admitted model-
+declared fluent ζ(o, s) refines a mixed action–context class into bins indexed by its value v, with
+evidence shared across objects of the same type within each action–context–value bin. For a refined
+bin with nj,v observations and modal-outcome count sj,v , its uncertainty is
+                                                               sj,v
+                              Refined-bin uncertainty = 1 −           .                        (26)
+                                                             nj,v + 1
+This value approaches zero after a few consistent observations, as expected in a deterministic
+environment. When the bins of a mixed entry have low uncertainty, the actor can treat that entry as
+understood and spend its actions elsewhere. Fluent values observed without interaction evidence
+are listed as untested, which gives the actor unknown states to probe. Together, the two parts direct
+exploration toward effects that are complex or poorly understood.
+
+
+                                                      19
+Preprint
+
+
+
+
+  Running example: From effects to exploration priority
+
+  The open and blocked transitions produce
+                           jopen = (player, 4, copen ),      eopen = x_change,
+                           jwall = (player, 4, cwall ),      ewall = no_change.
+  Once the fluent blocked_right is admitted, open and blocked contexts form separate bins. With n
+  observations of the same effect in either bin, Equation 26 gives uncertainty 1/(n + 1) → 0. Once both bins
+  have low uncertainty, the actor treats the mixed (player, 4) entry as understood and explores elsewhere.
+
+
+B.5   C ONTEXT REFINEMENTS AND DECLARED FLUENTS
+
+The ξ ledger scores the Kξ groups with largest nj ηj . Candidate features include varying target fields,
+a bounded target-pixel hash, neighbor types at observed offsets, neighbor multisets at radii in Rξ ,
+and within-object click offsets for the pointer action. Generic target-field candidates exclude position,
+raw pixels, collision flags, and display metadata because those values can create instance-specific
+partitions.
+For candidate ξ, write jv for the subgroup with ξ = v. The gate is
+                                   X nj
+                                         v
+                           ηj|ξ =          ηjv ,   ∆η(j, ξ) = ηj − ηj|ξ ,
+                                       n j
+                                    v                                                                       (27)
+                   ∆η(j, ξ) ≥ δξ ,        ∃v : njv ≥ nξ ∧ max Ct (jv , e)/njv ≥ pξ .
+                                                                  e
+
+The threshold δξ requires a minimum uncertainty reduction. The support threshold nξ requires enough
+samples in at least one subgroup, and pξ requires that subgroup to have a sufficiently common effect.
+The ledger supplies the candidate features and their statistics to the synthesizer. If the synthesizer
+proposes a feature, the engine re-evaluates Equation 27 on Dt before appending the feature value to
+later contexts.
+  Running example: Testing the missing parent
+
+  The candidate ξ(p) = blocked_right(p) divides the mixed group into
+                                ξ(p) = false :    xt (p) = 2 → xt+1 (p) = 3,
+                                ξ(p) = true :     xt (p) = 2 → xt+1 (p) = 2.
+  The gate in Equation 27 tests whether this split lowers effect uncertainty and has sufficient support. CEGIS
+  still checks the predicted coordinates.
+
+A model-declared fluent ζ(o, s) is an additional state property proposed by the synthesized model
+as a Python function of object o and state s. It may use one or both arguments and must return a
+value that can be used as a table key. Returning None or raising for an object marks the property as
+inapplicable. The registry accepts at most Nζ functions with at most Vζ observed values each. For
+this audit, the outcome signature augments e with horizontal and vertical displacement, rotation and
+visibility changes, and the pixel-hash transition. An object is engaged when it changes, receives a
+click, or lies within Chebyshev radius re of a changed object. A source action-context cell is mixed
+when it has at least nmix samples, at least Bmix outcome signatures, and its most common signature
+occupies less than fraction pmix .
+The engine admits a fluent for a type and cell when it produces at least Bζ value bins and each
+supported bin has at least nζ samples with modal fraction at least pζ . Values observed outside engaged
+samples are reported as requiring further interaction evidence. The registry supplies admitted fluents
+to the synthesizer as empirically supported state distinctions and refines the actor-facing classes as
+described in Appendix B.4.
+
+B.6   V ERIFIER COMPARATOR
+
+State equality in Equation 6 is taken through a comparator V that selects which predicted and recorded
+state fields replay compares. In runs that learn from rendered observations, V compares the predicted
+
+
+                                                      20
+Preprint
+
+
+
+
+and observed palette value at each retained cell. In runs supplied with object records, V compares
+dynamic objects by identity, position, visibility, rotation, and internal pixels.
+Some games display a timer whose rendering changes after each action but whose quantization does
+not expose a usable state variable. A synthesized model may propose a mask for this display. The
+verifier accepts the mask only when it is a continuous horizontal or vertical strip with width at most
+two cells and area at most twice its length. In rendered-observation runs, masked cells are excluded.
+In object-record runs, an object is excluded only when its display rectangle lies inside the accepted
+strip. An invalid mask is ignored. This is the qualification on CEGIS in Equation 6.
+The loader statically rejects references to the file containing D. It permits level-entry caches for reset
+and level-advance transitions, because those entry states are selected by the environment. The reward
+function may not read these caches. Transition and reward outputs must also match the recorded
+successor, reward, and termination flag in D.
+
+
+B.7   S YNTHESIS , REPLAY, AND CRITICISM
+
+The CEGIS procedure (Solar-Lezama et al., 2006; Jha et al., 2010; Alur et al., 2013) receives the
+replay buffer Dt , preceding Python model, qualitative hypotheses (SbNL , TbNL , R bNL ), and available
+critic findings. It may revise the extractor, transition and reward functions, planner, and qualitative
+hypotheses. Candidate programs are evaluated on the accumulated replay buffer; failures provide
+counterexamples for the next revision. Equation 6 defines acceptance on observed transitions.
+On scheduled synthesis rounds, an independent critic reviews replay-consistent code for layout-
+specific constants, omitted interactions, and unsupported generalization. Valid findings prompt
+repairs followed by another replay check; findings that require new observations are retained as
+unresolved hypotheses and proposed probes. Replay establishes consistency with the observed
+transitions, while predictions for unvisited states remain hypotheses.
+The synthesis interface specifies object records and declared fluents while leaving code organization
+flexible. Coupled effects may be implemented jointly across objects; a mechanic need not belong to a
+single object’s method.
+For sbℓ+1 = Tb(sℓ , aℓ ), the replay mismatch set is
+
+                                Mℓ = {X(ō) : sbℓ+1 [X(ō)] ̸= sℓ+1 [X(ō)]}.                                  (28)
+
+Equation 28 identifies the CPF families involved in a replay failure. The static checks described in
+Section B.6 reject replay lookup and reward functions that use cached future states.
+
+  Running example: Counterexample localization
+
+  If the only mismatch is
+                                             bt+1 (p1 ) ̸= xt+1 (p1 ),
+                                             x
+  then the first repair target is the CPF for x′ (p) rather than the complete transition function. The synthesizer
+  can test whether a parent such as blocked_right(p) is missing or whether the update body is wrong.
+
+
+
+Checked planning. Once D contains reward evidence, the planner searches for a sequence that
+satisfies
+
+                            sbk+1 = Tb(b
+                                       sk , ak ),       max R(b
+                                                            b sk , ak , sbk+1 ) > 0.                           (29)
+                                                       0≤k<L
+
+
+Equation 29 requires the model rollout to contain positive predicted reward. Before live use, the
+harness verifies plans from stored initial states of completed levels. During live execution, it compares
+each observed successor with the model prediction. A disagreement adds a counterexample to D
+and terminates the remaining plan. This checked execution is the operational basis of goal-directed
+falsification: a plan reaches reward or returns evidence against the model that proposed it.
+
+
+                                                        21
+Preprint
+
+
+
+
+    Running example: Goal hypothesis
+
+    In the simplified ls20 example, a candidate goal requires an unlocked door and a player at that door:
+                              G(s) = 1{∃p, d : ¬locked(d) ∧ at_door(p, d)} .
+    The predicate is retained only when it agrees with the recorded reward transitions, just as a transition CPF
+    must agree with replay.
+
+
+B.8     O NLINE LEARNING ALGORITHM
+
+Algorithm 1 summarizes the interaction loop. Here NL = (SbNL , TbNL , R       bNL ), and S YNTHESIZE
+includes the replay and scheduled critic procedure in Appendix B.7. R EPAIR G ATE uses the batching
+limits in Appendix C. While repair is deferred, the actor collects additional evidence; reward-directed
+programmatic planning requires replay consistency and planner eligibility. Observation abstraction
+reconstructs any required history from the recorded trajectory, and E XPLOIT G OAL ? includes the
+planner eligibility checks.
+
+Algorithm 1 OPINE-World online learning loop (schematic)
+ 1: Input: known action interface A, action budget B
+ 2: ω ← E NV.R ESET(); D ← ∅
+                    bP , Pb, fb−1 ← I NITIALIZE(ω, A)
+ 3: NL, SbB , TbP , R
+ 4: while budget remains and the game is unfinished do
+ 5:    if R EPAIR G ATE(D) and ¬Φ1 (fb−1 , TbP , R      bP ; D) then
+ 6:        repeat
+ 7:              NL, TbP , R bP , Pb, fb−1 ← S YNTHESIZE(D, NL, SbB )
+                          −1 b       bP ; D)
+ 8:        until Φ1 (f , TP , R
+                         b
+ 9:    end if
+10:    Reconstruct sb from ω and recorded history using fb−1 .
+11:    c ← Φ1 (fb−1 , TbP , R  bP ; D)
+12:    if c and E XPLOIT G OAL ?(b       s, NL, SbB ) then
+13:         π ← P (bb s; TP , RP )
+                           b    b
+14:    else
+15:         π ← E PISTEMIC E XPERIMENT(b            s, NL, SbB )
+16:    end if
+17:    for a ∈ S HORT P REFIX(π), within the remaining action budget do
+18:         (ω ′ , r) ← E NV.S TEP(a)
+19:         D ← D ∪ {(ω, a, r, ω ′ )}
+20:         NL, SbB ← U PDATE(D, NL, SbB )
+21:         m ← ¬L IVE C HECKΦ1 (ω, a, r, ω ′ )
+22:         ω ← ω′
+23:         if m then
+24:              discard the unexecuted suffix of π; break
+25:         end if
+26:    end for
+27: end while
+
+
+
+C      E XPERIMENTAL D ETAILS
+
+The studies use different sources of replication, which makes the experimental unit important for
+interpreting their uncertainty estimates. Table 6 summarizes the unit, evidence, and intervention for
+each study. All language-model roles use Claude Opus 4.8 with a one-million-token context window,
+except the GPT-5.5 high benchmark run and the MiniGrid comparison, which uses GPT-6 Luna low
+for both OPINE-World and WorldCoder. The main ablations in RQ1 use high effort, while RQ2, RQ3
+ablations use low effort. Runs use Docker filesystem and network isolation to prevent cheating.
+The online loop uses Kcritic = 3. After the first prediction failure, model review may be deferred for
+at most Dmove = 5 executed moves, Derror = 3 accumulated errors, or Dplan = 3 completed action
+
+
+                                                        22
+Preprint
+
+
+
+
+plans. These constants are fixed across online conditions. The planner becomes eligible after the first
+completed level.
+
+
+Table 6: Experimental configurations. The unit column gives the independent or paired unit used in
+summaries and tests. Learned extraction infers object records from rendered frames.
+           Study              Unit                       Evidence and conditions
+
+           RQ1:               25 paired games            The ablation removes SbB .
+           exploration
+           ϵ-greedy           25 shared games            Descriptive comparison at a 400-action cutoff. The baseline
+                                                         removes SbB and explores random objects with probability
+                                                         ϵ = 0.1.
+           RQ2: fixed         5 runs per condition       The conditions receive the same 757-action g50t trajectory in
+           evidence                                      batches of six. The actor and planner are disabled. Conditions are
+                                                         the full system, monolithic and type-restricted programs, no SbB ,
+                                                         and no persistent NL.
+           RQ2: revision      10 repairs per condition   M1 and M3 start from independently synthesized source programs;
+                              for M1 and M3              within each comparison, the 250-action repair trajectory is matched
+                                                         across conditions. M2 measures six level transitions within each of
+                                                         the five fixed-evidence runs.
+           RQ3: online        5 runs per condition       The full system and the no-persistent-language condition learn the
+                                                         first three g50t levels with a 1,000-action cap. The ablation rejects
+                                                         prose, comments, and docstrings from the persisted world model.
+           RQ3: five games    1 run per game and         Full system, no persistent NL, and no persistent NL with code
+                              condition                  comments and docstrings kept, on cd82, cn04, ft09, g50t, and
+                                                         tn36. Runs stop at 2,000 actions or once the current level can no
+                                                         longer reach 5% RHAE.
+           MiniGrid/Sokoban   6 runs per system          WorldCoder’s curriculum and episode protocol, with WorldCoder’s
+                                                         text state, change descriptions, action names, and mission given to
+                                                         both systems.
+
+
+
+
+C.1   S COPE AND INTERPRETATION OF THE ABLATIONS
+
+Exploration as a capability of the whole system. In an exploration task, a working planner
+enables the agent to plan efficient routes to informative states, programmatic replay verifies that
+its understanding of the world is consistent with the observed history, object extraction allows
+principled tracking of the world state, plan soundness determines exploitation or exploration priorities.
+The capability of the learned engine therefore can be classified as an exploration capability. This
+is why RQ1 evaluates the contribution of SbB through this synthesis, verification, planning, and
+action-selection loop in tandem.
+
+
+Limiting Controls. For any experiment, it is possible to generate an almost unlimited list of
+potential confounders. When designing these experiments, the issue we faced is not whether a
+variable exists, but whether it is sufficiently important and plausible to threaten a conclusion. In RQ1,
+improvements to the learned engine and the resulting plans are mechanisms through which Bayesian
+guidance can improve exploration. In RQ2, different interaction evidence could itself explain a
+difference in model quality, so the trajectory is held fixed across conditions.
+To assess the world-modeling capabilities targeted by RQ2 and RQ3, we evaluate seven recurring
+challenges: (1) partial observability, (2) history-conditioned state and dynamics, (3) autonomously
+moving agents, (4) coupled interactions among multiple objects, (5) context-dependent behavior, (6)
+intermediate states between actions, and (7) the introduction of new objects and mechanics as tasks
+progress.
+RQ2 and RQ3 use g50t as a complete case study of these world-modeling challenges. These proper-
+ties make g50t a demanding environment for testing both executable model structure and persistent
+qualitative hypotheses. These modeling requirements generalize beyond this single domain’s isolated
+visual layout. In addition, the large discovery failure under the Bayesian ablation is informative for
+examining mechanisms behind the benchmark gains. Each of these runs is prohibitively expensive,
+and the traces we analyzed under this general case resulted in convincing enough behaviors to
+motivate this approach. For diversity in our RQ3 comparison, we additionally pick 4 random games,
+of which contain games where the SbB ablations perform comparably.
+
+
+                                                               23
+Preprint
+
+
+
+
+C.2   S TATISTICAL ANALYSIS
+
+The tests follow the unit that generated the variation. Actions, levels, and synthesis rounds within a
+run are not treated as independent observations. All reported tests are two-sided, and the reported
+p-values are unadjusted.
+RQ1 pairs conditions within each game. Per-game RHAE uses the Wilcoxon signed-rank test. Level
+completion first reduces each game to its paired difference in completed levels and then applies a
+sign-flip randomization test. The paired cluster bootstrap resamples 25 games with replacement
+100,000 times. These tests compare the high-effort full and ablated conditions.
+The fixed-evidence and M1 analyses match conditions by run index. Their exact sign-flip tests
+enumerate the 2n signs of the paired differences and count assignments whose absolute mean
+is at least the observed value. M3 and the online RQ3 study use exact two-sample permutation
+tests over the independent synthesis replications. These tests enumerate assignments of the pooled
+observations to conditions while preserving the number of runs per condition. M2 is summarized at
+the level-transition unit, with transitions grouped within their evolving run.
+
+C.3   H ELD - OUT PREDICTION AND PROGRAM CLASSIFICATION
+
+Replay accuracy on synthesis evidence cannot measure generalization. The structure study therefore
+uses a second buffer that is unavailable during synthesis. A seeded random policy generates randomly
+seeded 100,000 trajectories. This trajectory set is shared by all conditions. The evaluator replays
+each trajectory, and supplies the learned engine with the ground-truth before-state at each step. Exact
+match requires its predicted successor to match all object records in the ground-truth successor. This
+can be called a test set.
+A prompt restriction also does not guarantee that synthesis produces the intended source organization.
+For function k, let ck be cyclomatic complexity, ℓk be source lines, dk be decision sites, and hk be
+maximum nesting depth. Let c(k) denote complexities sorted from largest to smallest. We classify a
+program P with
+                      Cmax (P ) = max ck ,               C95 (P ) = P95ℓk (ck ),
+                                     k
+                                                 !2
+                                           d
+                                         Pk
+                                   X
+                        Hd (P ) =                   , Dmax (P ) = max hk ,
+                                    k       j dj                       k                         (30)
+                                    5
+                                    X
+                        C5 (P ) =         c(k) .
+                                    k=1
+
+Radon 6.0.1 computes per-function source lines and McCabe cyclomatic complexity, which counts
+independent control-flow paths (McCabe, 1976; Lacchia, 2023). Cmax identifies the largest func-
+tion, while C95 is the source-line-weighted 95th percentile and C5 sums the five largest function
+complexities. Hd applies the Herfindahl–Hirschman index to each function’s share of decision sites
+(Hirschman, 1964). It approaches one when the same function contains most decisions. Dmax is
+the largest Python block-nesting depth computed from the abstract syntax tree. Together, these
+measurements classify monolithicity. Held-out exact match and revision cost assess model outcomes.
+We also archive maximum cognitive complexity as an auxiliary source-complexity metric (Campbell,
+2018).
+Holding the trajectory fixed and disabling the actor and planner in RQ2 isolates the influence of
+SbB through synthesis, including the induced program structure and learned transition rules. Online,
+the synthesized engine also supports action selection, so exploration outcomes reflect the coupled
+synthesis and exploration loop. RQ2 evaluates synthesis separately under controlled evidence.
+The reported diagnostic uses α0 = 1, which gives each effect one symmetric pseudocount. We
+set mmin = 2 so that normalized entropy is defined before two effects have been observed. The
+base and engagement neighborhoods use rc = re = 1 because immediate contact captures the local
+interactions used by the actor while limiting group fragmentation.
+The prompt budget admits Kξ = 3 high-weight groups, and Rξ = {2, 3} tests nearby relational
+context beyond the base neighborhood. The observable-refinement gate uses δξ = 0.05, nξ = 3, and
+
+
+                                                   24
+Preprint
+
+
+
+
+pξ = 0.95. The declared-fluent registry uses Nζ = 16, Vζ = 12, nmix = 3, Bmix = 2, pmix = 0.9,
+Bζ = 2, nζ = 2, and pζ = 0.9. The capacity limits bound prompt growth. The support and
+concentration thresholds require repeated evidence before a state distinction is admitted. Equation 27
+and Section B.5 define how these constants are used.
+
+D    E XTENDED R ELATED W ORK
+Learning World Models for Planning. Planning in unfamiliar environments requires learning
+action consequences from limited interaction, while the relevant state variables and goals may also be
+unknown. Latent methods learn compressed dynamics for rollouts and control (Ha & Schmidhuber,
+2018; Hafner et al., 2025). Programmatic methods synthesize executable dynamics for prediction
+and search (Tang et al., 2024; Ahmed et al., 2025; Piriyakulkij et al., 2025). Language-augmented
+methods retain NL theories that evolve with observed transitions (Levy et al., 2025), and NL-PDDL
+plans over a supplied NL action model via lifted regression with LLM entailment (Liu et al., 2026),
+but does not learn that model from interaction. Yet fitting observed transitions does not establish
+whether the representation captures distinctions needed for untried actions. Existing approaches
+also do not unify NL and programmatic models in a way that provides an actionable measure of
+uncertainty of the learned representation. Additionally, planning over high branching factors becomes
+computationally prohibitive at long horizons with a general planner, motivating task-specific planners
+and heuristics.
+
+Exploration and State Discovery. Discovering these omissions requires interactions that distin-
+guish competing explanations of action effects. Information-based methods target uncertainty about
+model parameters (Lindley, 1956; Houthooft et al., 2016). Surprise-based methods use prediction
+error or disagreement among transition models (Pathak et al., 2017; Sekar et al., 2020). State-
+discovery methods add history features to resolve perceptual aliasing (McCallum, 1996) or learn
+dependencies among supplied variables (Strehl et al., 2007). Yet uncertainty measured within a fixed
+representation does not by itself identify which missing object property or relation would explain
+conflicting outcomes. Open-world exploration must therefore also generate and test hypotheses about
+the representation itself.
+
+ARC-AGI-3 Systems. Recent ARC-AGI-3 systems demonstrate the value of persistent test-time
+artifacts and structured interaction. Rudakov et al. (2025) heuristically prioritize and enumerate
+untested frame–action pairs, navigating through recorded transitions to previously observed frontier
+states. This improves coverage over random exploration but does not abstract equivalent states or
+prioritize experiments according to their expected information about the underlying mechanics. Its
+exploration cost consequently scales with the reachable visual state space and depends on frontier
+states remaining recoverable. Other systems use replay-tested executable models (Rodionov, 2026),
+multi-agent workspaces (Sarafian et al., 2026), and continual programmatic harnesses (Karten et al.,
+2026; Furgale et al., 2026). These approaches provide increasingly capable mechanisms for retaining
+experience, constructing models, and coordinating test-time reasoning, but lack formal approaches to
+efficient, information-informed exploration.
+
+Our Point of Departure. We introduce a hybrid NL, Bayesian, and programmatic world model that
+unifies representation revision with targeted exploration. An object-oriented NL proto-representation
+preserves partial hypotheses, while a Bayesian belief state prioritizes sparsely tested or conflicting
+object–action effects. The resulting observations support revision of both the proto-representation
+and executable model, which supplies predictions and reward-directed planning.
+
+E    L IMITATIONS
+Domain assumptions. ARC-AGI-3 environments are deterministic and use discrete state and action
+spaces. Accordingly, our Bayesian diagnostic interprets mixed effects as evidence that the learned
+ontology omits a relevant property, relation, or historical variable. In stochastic environments, mixed
+effects may instead reflect irreducible transition uncertainty. Extending OPINE-World to stochastic or
+continuous-time, state, or action spaces would therefore require distributional transition predictions,
+probabilistic replay consistency, and uncertainty estimates. This is beyond the scope of our system.
+
+
+                                                  25
+Preprint
+
+
+
+
+Unvisited states. OPINE-World relies on replay consistency and observed effects; therefore, Φ1
+gives no guarantee for unvisited states. While our systematic hypothesis generation and goal-
+conditioned experiment design could prioritize untested objects that may be necessary for reward,
+a well-principled system for this failure mode based on goal-conditioned relevance, coverage, and
+structured hypothesis generation would allow better insights into unexplored states.
+
+
+
+
+Supplied symbolic domains. OPINE-World does not improve on domain specific approaches,
+such as WorldCoder, in every case (Table 2). In these domains, the symbolic state, action names,
+and mission may be supplied, which removes the uncertainty that OPINE-World’s object abstraction,
+goal inference, and exploration are designed for. Outside of these domains, WorldCoder is unable
+to progress as it lacks the systems to acquire this information. Within these domains, due to the
+rigid heuristic and sub-optimality of its MCTS planner, WorldCoder is unable to progress in certain
+levels due to intractability (Table 2. These are the cases where OPINE-World demonstrate a higher
+capability.
+
+
+
+
+Computational cost and evaluation coverage. A complete 25-game evaluation uses Claude
+Opus 4.8 at high reasoning effort for acting and program synthesis. Including replay and planning,
+individual environments can consume up to 2 billion cumulative tokens. Due to this cost, we allocated
+the available compute to maximize benchmark coverage in areas that are pivotal for our claims. Due
+to the heavy compute requirements across our ablations, we limited our ablations to Opus 4.8 low,
+but do not see a barrier to generalization across families.
+
+
+
+
+F     A DDITIONAL R ESULTS AND A RTIFACT AUDITS
+
+
+
+The paired game audit links exploration failures to the mechanics left unresolved. The fixed-evidence
+and revision studies compare how the resulting programs predict and change, while the NL ablation
+tests the value of retaining explanations between synthesis sessions. Examples are grouped by the
+finding they support, with the measurements and source excerpts reported together.
+
+
+
+
+F.1   C OMPLETE - SYSTEM BENCHMARK COMPARISON
+
+
+OPINE-World’s aggregate advantage includes completing games where the strongest comparator
+entirely fails (Table 7). The comparison uses matching game builds and scoring rules, including the
+baseline1 scorecard rather than the earlier run reported in its paper (Rodionov, 2026; Sarafian et al.,
+2026; Karten et al., 2026; ARC Prize Foundation, 2026b). The per-game results and coverage counts
+show why both completion and action efficiency matter when interpreting the aggregate score.
+
+
+                                                  26
+Preprint
+
+
+
+
+Table 7: Per-game RHAE and aggregate coverage. OPINE-World, the SbB ablation, and other
+systems. All games run on high, showing standard errors. NOOA reports only aggregate scores.
+                                       OPINE-World                                   Other systems (GPT-5.5)
+
+      Game                 GPT-5.5     Opus 4.8    No SbB (Opus 4.8)     baseline1    DreamTeam       NOOA      Continual
+      ar25                   100.0        100.0               100.0         100.0           100.0          –         86.5
+      bp35                    37.2          2.6                 2.0          17.3             0.8          –          0.4
+      cd82                   100.0        100.0               100.0         100.0            79.0          –          6.3
+      cn04                   100.0        100.0                47.6         100.0             0.0          –          0.3
+      dc22                   100.0         82.4                14.3          36.4             0.0          –         33.7
+      ft09                   100.0        100.0               100.0          95.1           100.0          –         88.8
+      g50t                    70.8         61.7                 0.0         100.0             2.9          –         13.4
+      ka59                   100.0         62.5                60.6          63.0            59.7          –          2.3
+      lf52                    61.1          4.2                 3.5          34.9            10.9          –          2.1
+      lp85                   100.0        100.0               100.0         100.0           100.0          –         43.4
+      ls20                    86.0         71.2                59.1          98.3            14.7          –          0.0
+      m0r0                   100.0        100.0               100.0          71.6            47.6          –         76.7
+      r11l                   100.0        100.0               100.0          74.3            47.6          –          5.5
+      re86                    81.4        100.0               100.0          26.4            58.3          –         30.3
+      s5i5                    83.1         27.3                 7.5           0.7            38.2          –          4.8
+      sb26                   100.0         89.8               100.0         100.0            94.0          –          0.1
+      sc25                    85.0         84.0                28.6          20.1            36.1          –         12.8
+      sk48                    56.5         21.3                16.7          30.2             6.9          –          6.2
+      sp80                    99.3        100.0                66.0           5.5             0.1          –         22.9
+      su15                    92.5         92.1                50.6          88.7             2.2          –          3.5
+      tn36                   100.0         68.4                 3.6          26.2             5.0          –          2.2
+      tr87                   100.0        100.0               100.0          86.3            12.6          –         81.3
+      tu93                    87.9        100.0               100.0         100.0           100.0          –         20.2
+      vc33                   100.0         92.4                88.9          19.4            21.4          –          5.4
+      wa30                    66.0        100.0                 5.0         100.0            13.3          –          6.2
+      Mean ± SE          84.3 ± 3.5   78.4 ± 6.3         58.2 ± 8.3     63.7 ± 7.4     38.1 ± 7.6      50.2†   22.2 ± 5.9
+      Levels completed     176/183      160/183            126/183        146/183          98/183    118/183       86/183
+      Games completed         21/25        20/25              12/25          14/25           6/25          –         5/25
+
+
+
+
+F.2     ϵ- GREEDY BASELINE TEST
+
+
+
+The ϵ-greedy baseline ablates the SbB exploration layer and replaces each newly proposed action
+sequence with probability ϵ = 0.1 of blind exploration towards a random object. We pick a 400-action
+budget cutoff for all comparisons due to budget constraints. The results show a clear conclusion even
+at this limit (Table 8 and Figure 7). Random exploration is insufficient to match the full system or
+even the SbB ablation.
+
+
+
+
+               Table 8: Exploration at 400 actions per game. RHAE follows Appendix G.
+                          Condition                RHAE       Levels cleared         Games solved
+                          Full system                65.97             141/183               13/25
+                          SbB ablated                52.96             115/183                8/25
+                          ϵ-greedy (ϵ = 0.1)         39.49             106/183                7/25
+
+
+
+
+                                                             27
+Preprint
+
+
+
+
+F.3   PAIRED LEVEL PROGRESSION
+
+
+Table 9: Paired online comparison for RQ1. Conditions are paired within each of the 25 games.
+                 Measurement                                                        Value
+                 Full-system mean RHAE                                             78.40
+                 Ablated mean RHAE                                                 58.16
+                 Mean paired RHAE difference                                       20.24
+                 Standard deviation of paired differences                          29.45
+                 Paired standardized effect (dz )                                    0.69
+                 RHAE: exact p                                               4.27 × 10−4
+                 Full-system levels completed                                    160/183
+                 Ablated levels completed                                        126/183
+                 Additional levels completed                                            34
+                 Completion-rate difference (percentage points)                       18.6
+                 Paired game-cluster bootstrap 95% CI (percentage points)      [8.0, 31.0]
+                 Level completion: exact p                                   1.95 × 10−3
+
+
+A higher score can reflect either shorter solutions or access to later levels. The full system completes
+more levels than the SbB epistemic ablation, with the difference extending beyond the early levels
+(Table 10). Bayesian guidance therefore improves coverage as well as the aggregate score. Its benefit
+cannot be explained solely by taking fewer actions on levels that both conditions solve.
+
+
+Table 10: Paired progression by level index. RQ1 completion counts for all 25 games. Eligible
+gives the number of games containing that level. The final columns count discordant condition pairs.
+Level positions are sequentially dependent within a game and are not treated as independent samples.
+                        Level   Eligible    Full   No SbB     Full only   Ablation only
+                            1         25     25          24          1               0
+                            2         25     25          23          2               0
+                            3         25     24          20          4               0
+                            4         25     23          16          7               0
+                            5         25     21          15          6               0
+                            6         25     21          14          7               0
+                            7         16     11           8          3               0
+                            8         11      7           5          2               0
+                            9          5      3           1          2               0
+                           10          1      0           0          0               0
+                    Positions        183    160       126           34               0
+
+
+The progression analysis compares completed-level counts within games because later levels depend
+on earlier completion. The significance test uses these paired game differences, and the confidence
+interval resamples games while preserving their level sequences (Table 9).
+
+F.4   H OW ONLINE EXPLORATION FAILURES AROSE
+
+The largest losses under the epistemic ablation occur when the agent fails to discover a required me-
+chanic. It may continue rearranging familiar objects or repeating similar actions without discovering
+what prevents completion. This low-diversity exploration can be catastrophic because additional
+combinations of known actions do not reveal the missing interaction. The paired audit identifies
+where Bayesian guidance changes this behavior by directing attention toward sparsely modeled
+interactions (Table 11).
+The audit examines action traces, hypotheses, synthesis handoffs, and observed frame changes
+across the paired runs. The failure categories distinguish repeated search over familiar mechanics,
+overlooked interactions, and failures to transfer previously learned behavior.
+
+
+                                                    28
+Preprint
+
+
+
+
+Table 11: Hand-checked exploration behavior. Patterns found in the online ablation artifacts. The
+final column summarizes the evidence recorded in the corresponding interaction traces.
+ Pattern               Games             Archived observation
+ Repeated or narrow    su15, g50t,       The actor repeats similar action sequences or block
+ search                dc22, sk48        configurations while unresolved objects and interactions remain
+                                         untested.
+ Attention remains     wa30, ar25,       The actor continues to probe a small set of known objects or
+ on familiar objects   m0r0              mechanics after they stop producing progress.
+ Untested or misread   cn04, sc25,       The actor overlooks essential blatantly presented frame
+ mechanic              tn36              information unimpeded.
+ Missing class-level   s5i5, ls20        The actor does not use previous tests of the same object class to
+ record                                  select a different interaction or transfer a behavioral property.
+ Incorrect             sp80              Limited probing in earlier levels leaves the transition program
+ carry-forward                           and planner with an incorrect mechanic in a later level.
+ model
+
+
+      Listing 1: Example 1. Failed docking arrangements in the epistemic ablation of cn04.
+CONFIGS TRIED, ALL reward=0/done=False:
+2. foot-on-body assembly w/ body-overlap: placed (messy pile), NO reward.
+3. 7==7 GROW overlay: grew YELLOW to 7 feet, moved G1/G2/G3 so all 7 target feet coincide
+     EXACTLY with YELLOW 7 feet (verified pixel-exact) -> gray3 all, NO reward.
+
+
+            Listing 2: Example 2. Further docking hypotheses in the same world model.
+CALL66: 7==7 overlay WITH YELLOW ACTIVE at end -> val3=63 (all 7 YELLOW feet gray3 docked), NO
+      REWARD.
+Only untried class: CLEAN rotation-only NON-OVERLAPPING interlock (like L4 spirals).
+
+
+           Listing 3: Example 3. Later actor notes returning to the docking construction.
+Step 928
+Yellow-docker approach FALSIFIED: reached feet==all-7-comb-tips exactly (via click and via
+     translate) with reward=0.
+Step 929
+Fresh board, yellow active grow0(3 feet).
+Step 972
+All 3 combs docked onto yellow 7 feet.
+
+
+These traces show combinatorial exploration of familiar docking arrangements while the interaction
+required for reward remains unresolved. The agent varies the construction without finding a new
+mechanic, which can be catastrophic for completion when the existing hypothesis is wrong. This is
+the low-diversity behavior identified in the paired exploration audit. Bayesian guidance addresses it
+by directing attention toward sparsely modeled interactions instead of relying on further combinations
+of familiar actions.
+The audit also includes cases where Bayesian guidance provides no clear benefit or introduces a cost.
+Seven pairs show no meaningful difference in the mechanics tested. In tr87, the agent investigates
+uncertainty unrelated to the goal, while the sb26 review attributes the ablation’s advantage to a
+planner error following a context reset in the full run. Three pairs remain unclassified because
+their review notes do not give a reason. These cases distinguish useful discovery from additional
+exploration that consumes budget without resolving a requirement for progress.
+A decrease in ontology error does not necessarily mean that the agent is closer to solving the level.
+Revised extraction or type assignments can regroup earlier observations and raise η, while a new level
+can introduce poorly sampled interactions. The uncertainty traces describe the model’s unresolved
+effects. Progress depends on whether those effects matter for the goal. Traces for ar25, tr87, and
+vc33 begin after extraction stabilizes and describe that later part of learning.
+
+F.5   H YPOTHESIS - AND - TEST EPISODES
+
+The full-system traces show how unresolved mechanics manifest as experiments. The agent spends a
+sequence of actions exploring a hypothesized solution requirement that is unmodeled by the current
+
+
+                                                 29
+Preprint
+
+
+
+
+programmatic model, incorporates the resulting observation, and uses the revised mechanic in a
+subsequent plan.
+                         Listing 4: Example 1. sp80 full-system reasoning log.
+PLAN from step72 [barX inactive@32-51, paddle active@40-63]: [click(40,29) activate barX, 1 (
+     up ->r24-27), 5 fire]. Predict all 3 cups fill.
+## CALL23 (step74 fire, PNG-decoded by subagent): ALL 3 CUPS FILLED SIMULTANEOUSLY (color13,
+     ticks18-24) yet REWARD 0.
+=> ’all cups filled’ is NOT the win condition. HUD row63 = 56 cells left (˜84 moves) => budget
+      NOT the issue.
+
+
+
+                         Listing 5: Example 2. vc33 full-system reasoning log.
+- ROOT CAUSE: ‘_l7_band_cross‘ only ferried ONE marker (left-side preferred),
+  clearing it and IGNORING the far-side marker. When BOTH flanking reservoirs
+  hold a marker the env SWAPS them: each glyph crosses to the OTHER reservoir,
+  re-centred horizontally at its own rows. Because the two glyphs are congruent
+  and at the same rows here, the swap reduces to a bar-COLOUR exchange in place
+
+
+
+                         Listing 6: Example 3. dc22 full-system reasoning log.
+- CONVEYOR CLICK LOCK (steps 681,690 are NET NO-OPS, before==after): when GREEN
+  is riding a navy/teal bar and advancing that bar +2px (or wrapping it from the
+  dock) would leave green OFF the bar’s new span, the env REFUSES THE WHOLE click
+  (every lane frozen) -- the same toggle-locked-under-player rule the L4/L5 navy
+  cycles obey. Discrimination vs the FIRING clicks (e.g. step 680: green at c18-19
+  on a leftmost-14 bar -> bar slides to span c16-21, green STILL on it -> fires).
+
+
+
+                          Listing 7: Example 4. sc25 full-system world model.
+- TWO legends: DIAMOND/15 and MIDDLE-COL/6. RESOLVED -- BOTH are active, each
+  with its own reaction: solving diamond/15 SHRINKS the handle (step 83); solving
+  middle-col/6 fires a PROJECTILE (step 79 missed because the 4x4 straddled the
+  arm). So the player must FIRST shrink (diamond) to fit the rows29-30 arm, THEN
+  align + fire (middle-col) down the arm to clear the box+gate, THEN drive RIGHT
+  into the dock. The CHECK reaction is keyed by legend color, NOT level.
+
+
+These examples show discovery of new behavior rather than repeated combinations of familiar actions.
+A failed prediction or unsuccessful search leads to a test of the missing mechanic. Bayesian guidance
+supports this change in attention, while the persistent world model retains the discovered relationship
+for synthesis and planning. Together, these behaviors explain how exploration can recover progress
+after the current model stops providing a route to completion.
+
+F.6   P ROGRAM ORGANIZATION UNDER FIXED EVIDENCE
+
+A survey over our synthesized world models find that most programs combine centralized transition
+logic with object-related helpers. Their updates are commonly organized around a mechanic or level
+while their state remains object-indexed. This agrees with the RQ2 finding that coupled effects are
+difficult to assign to independent object rules. SbB Code Structure allows synthesis to couple objects
+families in code according to the relationships defined in SbB .
+We find that with the same exploration trajectory supplied to synthesis, SbB Code Structure has the
+highest mean held-out prediction accuracy. Type-Oriented Code Structure uses more output tokens
+without recovering that accuracy (Tables 13 and 14). A more prescribed organization therefore does
+not necessarily produce a better predictive model.
+
+
+Table 12: Program-structure classification. Means and standard deviations over runs measuring
+code metrics. These verify that the separate arms produce distinct program structures.
+            Condition                Cmax             C95           Hd        Dmax              C5
+            Full system         38.2 ± 10.2    37.8 ± 10.8   .048 ± .009   5.0 ± 1.2   117.2 ± 16.3
+            Monolithic         257.0 ± 82.5   257.0 ± 82.5   .476 ± .127   6.6 ± 0.9   337.6 ± 88.9
+            Type-restricted     49.2 ± 35.5    48.9 ± 35.6   .056 ± .039   4.4 ± 0.5   126.0 ± 39.5
+            No SbB              51.8 ± 31.3    51.8 ± 31.3   .070 ± .039   5.0 ± 0.7   134.0 ± 31.1
+            No persistent NL    40.6 ± 15.8    40.6 ± 15.8   .045 ± .018   4.6 ± 0.9   110.0 ± 24.7
+
+
+
+                                                       30
+Preprint
+
+
+
+
+ Table 13: Program performance and structure over 100,000 randomly sampled trajectories.
+                     Condition             Exact match (%)              SLOC        Functions
+                     Full system                 83.9 ± 9.3         1004 ± 84      61.0 ± 7.2
+                     Monolithic                 73.2 ± 16.5         915 ± 146      18.2 ± 4.3
+                     Type-restricted            64.4 ± 23.6        1107 ± 227      71.4 ± 7.7
+                     No SbB                     71.6 ± 11.9         949 ± 124      48.4 ± 4.9
+                     No persistent NL           66.9 ± 18.5          709 ± 61      70.6 ± 7.6
+
+
+
+                     Table 14: Synthesis metrics in RQ2 fixed-trajectory runs.
+                     Condition             Rounds     Output (k)       Input (M)      Total (M)
+                     Full system        33.6 ± 5.7   741 ± 184      66.8 ± 16.6    67.5 ± 16.8
+                     Monolithic         29.0 ± 3.9   631 ± 161      53.2 ± 15.3    53.9 ± 15.4
+                     Type-restricted    34.8 ± 9.9   814 ± 272      70.7 ± 22.7    71.5 ± 22.9
+                     No SbB             33.8 ± 5.0   789 ± 144      65.5 ± 10.6    66.3 ± 10.7
+                     No persistent NL   32.0 ± 4.2   722 ± 193      64.4 ± 15.2    65.2 ± 15.3
+
+
+
+F.6.1      Q UALITATIVE I NSIGHTS
+
+                    Listing 8: Example 1. History retained by SbB Code Structure.
+if _sig(state) != _ACC["last_sig"]:
+        # State does not continue our last output (fresh level / planner branch
+        # / reset). Drop stale history; freeze any ghosts present (unknown tapes).
+        _ACC["tape"] = []
+        _ACC["ghosts"] = [
+            {"tape": [], "idx": 0, "x": g["x"], "y": g["y"]}
+            for g in state if g.get("name") == PLAYER and not _has9(g)
+        ]
+
+
+                   Listing 9: Example 2. History retained by No Natural Language.
+sig_in = _sig(state)
+    if _RUNTIME["sig"] is not None and sig_in == _RUNTIME["sig"]:
+        rt = {"n": _RUNTIME["n"], "hist": list(_RUNTIME["hist"]),
+              "deposits": [dict(d) for d in _RUNTIME["deposits"]],
+              "gidx": _RUNTIME["gidx"], "v": _RUNTIME.get("v", (STEP, STEP)),
+              "maxis": _RUNTIME.get("maxis")}
+    else:
+        rt = {"n": 0, "hist": [], "deposits": [], "gidx": 0, "v": (STEP, STEP), "maxis": None}
+
+
+  Listing 10: Example 3. The unablated world model records why the gate explanation changed.
+## RUN-24: latching (co-planar) gate is a TOGGLE
+Co-planar gate ‘qinemeqqdw‘ oscillates between home and home+slide on each plate
+RISING edge (any actor). Falling edge = no move (latched). RECORD/RESET restore
+home. Supersedes the "latch-forever" reading (L2/L3 never double-pressed without
+a record, so they were consistent with either; L5 s572+s578 double-press forces
+the toggle). Momentary above-player gates unchanged. See ‘gate_ext‘ accumulator.
+
+
+Both the unablated and No NL engines represent movement history in Python. The difference
+concerns the record of why a rule was adopted and what remains uncertain. The unablated artifacts
+retain rejected explanations and the observations that replaced them, giving later synthesis access to
+reasoning that No NL removes.
+           Listing 11: Shared context before type dispatch in Type-Oriented Code Structure.
+ctx = _make_ctx(state, action_id)
+    new_state = [TYPE_RULES.get(object_type(o), _static_rule)(o, state, action_id, ctx)
+                 for o in state]
+
+
+Type-Oriented Code Structure still computes shared context before dispatching its object rules. The
+handlers depend on information about other objects despite their separate organization. This supports
+the RQ2 argument that object-indexed state can coexist with shared transition logic, which the
+unablated condition allows synthesis to organize around the interaction.
+
+
+                                                       31
+Preprint
+
+
+
+
+F.7                R EVISION PROTOCOL AND RESULTS
+
+
+
+The advantage of SbB Code Structure is clearest when an existing mechanic changes locally. M1 and
+M3 compare repair metrics under evidence matched across conditions. M2 measures revisions as
+later levels introduce mechanics. This separates a local correction from additions that require broader
+changes to the model (Figure 8).
+
+
+
+
+Interventions and scope of replication. M1 rotates the sliding doors’ orientation-to-displacement
+mapping by 90◦ , changing one existing object mechanic. M3 changes the global timer to decrement
+every third move instead of every second, increasing the available action allowance. Both interventions
+preserve the level layouts and goal conditions. Repetition across evidence trajectories tests sensitivity
+to which transitions reveal that modification, while repetition across independently synthesized
+starting programs tests sensitivity to the model being repaired. These repetitions support conclusions
+about repair under the tested interventions, including evidence for localized repair in M1. Each
+of these runs is prohibitively expensive, and the observed benefits under this general case were
+convincing enough to motivate this approach.
+
+
+
+
+                                               Revision cost across local, developmental, and global model changes
+                                                                 Unablated           Monolithic Abl.         Type-Restricted Abl.
+                                         (a) M1 local mechanic                     (b) M2 level adaptation                     (c) M3 global mechanic
+                                         Code lines changed                        Code lines changed                          Code lines changed
+       Code lines changed
+
+
+
+
+                              600                                            400
+                                                                             300                                         200
+                              400
+                                                                             200
+                              200                                                                                        100
+                                                                             100
+                                     0                                         0                                           0
+
+                                         (d) M1 local mechanic                     (e) M2 level adaptation                     (f) M3 global mechanic
+                                         Engine rewritten (%)                      Engine rewritten (%)                        Engine rewritten (%)
+                                                                             150
+             Engine rewritten (%)
+
+
+
+
+                                    80                                                                                    40
+                                    60                                       100                                          30
+                                    40                                                                                    20
+                                                                              50
+                                    20                                                                                    10
+                                     0                                         0                                           0
+                                         (g) M1 local mechanic                     (h) M2 level adaptation                     (i) M3 global mechanic
+                                         Output tokens (103)                       Output tokens (103)                         Output tokens (103)
+                                                                                                                         100
+      Output tokens (103)
+
+
+
+
+                              100                                            400
+                               80                                            300                                          80
+                               60                                            200                                          60
+                               40                                            100                                          40
+                               20                                              0
+                                          Unabl.       Mono.     Type               Unabl.        Mono.      Type               Unabl.       Mono.      Type
+
+Figure 8: Full distributions of code and synthesis required by three model revisions. M1 and M3
+show ten repair runs per condition. M2 attributes changes to objects and relations introduced at each
+level transition in the fixed-trajectory runs. Code lines exclude comments and blank lines. Engine
+rewrite divides changed code by entering engine size.
+
+
+                                                                                             32
+Preprint
+
+
+
+
+Table 15: Detailed revision measurements. M1 and M3 are means over ten repairs per condition.
+Code lines exclude comments and blank lines.
+             Change        Condition         Code lines   Rewrite (%)     Definitions   Rounds   Output (k)
+             M1: local     Full system             4.8          0.75             1.1      2.00        25.6
+                           Monolithic            314.4         45.83             9.4      5.00        76.9
+                           Type-restricted       229.6         27.50            18.2      5.00        71.7
+             M2: level     Full system           107.5         25.92            11.8      4.70       101.5
+                           Monolithic            115.7         30.57             4.1      3.93        84.5
+                           Type-restricted       146.3         34.01            13.4      5.05       117.8
+             M3: global    Full system           100.3         15.75            10.8      4.00        39.8
+                           Monolithic            163.7         23.86             7.5      4.00        56.8
+                           Type-restricted       145.1         17.38            12.1      4.00        56.4
+
+
+
+
+For M1, SbB Code Structure requires less rewriting, fewer synthesis rounds, and fewer output tokens
+than the restricted structures (Tables 15 and 16). The source examples below show how the same
+local intervention can lead to either a small correction or a broad revision.
+
+
+
+Table 16: Tests of revision cost against the full system. M1 uses exact two-sided sign-flip tests. M3
+uses exact two-sample permutation tests. All p-values are unadjusted.
+                      Change      Outcome                   Monolithic p         Type-restricted p
+                      M1          Changed lines                    .00195                  .00195
+                                  Engine churn                     .00195                  .00195
+                                  Synthesis rounds                 .00195                  .00195
+                                  Output tokens                    .00195                  .00195
+                                  Changed definitions              .00586                  .00195
+                      M3          Output tokens                         .0117                .0356
+                                  Changed lines                         .0700                .2448
+
+
+
+
+When later levels introduce new mechanics, the revision costs are closer across conditions. The
+added behavior can require changes across interacting objects even when existing rules have separate
+helpers. M2 compares the entering engine with the first replay-consistent engine after the new level’s
+evidence, retaining earlier transitions in replay. Its observations are grouped within the evolving
+programs, and some Type-Oriented Code Structure snapshots are unavailable.
+For the global rule change, the conditions take the same number of synthesis rounds, while SbB Code
+Structure uses fewer output tokens. The reduction comes from generating less material during repair
+rather than completing fewer attempts (Table 16).
+A small repair is useful when it also incorporates the changed behavior. The M1 prediction check
+evaluates unseen transitions from the modified world alongside edit size. The unablated model
+improves after repair, supporting the finding that a local code correction can update the mechanic
+without a broad rewrite.
+
+
+F.8   NL INTERVENTION AND ONLINE RESULTS
+
+RQ3 removes persistent NL model content while retaining the actor and synthesis roles. Comments
+and docstrings are removed from the persisted program, while observations, verifier feedback, and
+communication artifacts remain available. This tests whether retaining hypotheses and explanations
+helps later synthesis beyond the executable state and evidence available to both conditions. Table 17
+gives the per-game values behind Figure 6. Its token counts are run totals over all agents and all
+levels reached, while panels c and e of the figure count synthesis only, on the levels that all three
+conditions cleared.
+
+
+                                                          33
+Preprint
+
+
+
+
+Table 17: NL ablation across games (Claude Opus 4.8 low). NLC retains code comments and
+docstrings. Actions, rounds, and tokens are per level over the first k levels, which every condition
+cleared.
+                                                                  Levels                              Actions                       Synthesis rounds                  Synthesis tokens
+                              RHAE                              completed                             per level                        per level                       per level (M)
+Game        k          Full       NL         NLC         Full        NL      NLC              Full           NL      NLC         Full        NL        NLC         Full         NL       NLC
+cd82        2         91.1        7.9          7.4          6          2           2           28            27        34         5.0        4.0        6.0         7.1        11.1       9.8
+cn04        1         54.8        3.1         48.0          4          1           4           14            36        38         1.0        6.0        4.0         3.6        14.3       6.1
+ft09        4         90.1       45.8        100.0          6          4           6           21            16        16         2.2        1.2        1.8         2.8         2.7       3.6
+g50t        3         24.6       24.6         20.8          3          3           3           88           117       145         5.3        7.7        8.0        11.9        28.3      22.1
+tn36        2         18.2        4.7         12.3          3          2           2           78            82        36         4.0        3.5        2.0         3.3         5.0       4.1
+Mean ± SE       55.8 ± 15.5 17.2 ± 8.1 37.7 ± 17.1   4.4 ± 0.7 2.4 ± 0.5 3.4 ± 0.7     46.0 ± 15.4 55.4 ± 19.0 53.7 ± 23.1   3.5 ± 0.8 4.5 ± 1.1 4.3 ± 1.2     5.7 ± 1.7 12.3 ± 4.5 9.2 ± 3.4
+
+
+
+
+The same pattern extends to prediction when interaction is held fixed. The unablated models have
+higher mean accuracy than No NL on unseen trajectories (Table 13). Persistent NL can therefore help
+synthesis construct stronger world models, in addition to helping the actor choose useful actions.
+
+F.9         C OMPUTATION AND CHECKED PLANNING
+
+Repeated synthesis is a major source of computational cost because successive sessions revisit
+accumulated evidence. The recorded synthesis work totals 174 hours across the full-system benchmark
+runs. Separate actor and synthesis contexts limit what must be carried into action selection because
+the actor receives selected model artifacts and evidence summaries rather than the full synthesis
+transcripts.
+Table 18 compares score under wall-clock budgets and inference cost. On GPT-5.5 high, OPINE-
+World costs less than baseline1 on the same model and scores higher at all wall-clock budgets. NOOA,
+whose authors designed around a two-hour limit, scores higher at that budget (50.2 vs. 38.9) and at a
+far lower cost ($446 vs. $17,334). We do not claim that OPINE-World is superior under highly limited
+compute and time constraints. This is not the setting we optimize for; our aim is to demonstrate the
+value of our exploration mechanism.
+
+
+Table 18: Score under wall-clock budgets and inference cost. Tokens are input (B) / output (M).
+                                                                  RHAE within wall-clock budget                                                    Cost (USD)
+                   Method                 Model                     2h       3h         4h           8h     Final   Tokens (B/M)          25 games            Per game
+                   OPINE-World            GPT-5.5 high           38.9       50.0       58.7    82.9         84.3        17.6 / 19.9         $17,334           $693.36
+                   baseline1              GPT-5.5 high           28.2       36.8       47.2    54.4         63.7        28.6 / 49.3         $18,600           $744.00
+                   NOOA                   GPT-5.5 high          50.2†          –          –       –        50.2†                  –          $446†            $17.85†
+                   DreamTeam              GPT-5.5 high              –          –          –       –         38.1                  –         $18,000           $720.00
+                   Continual              GPT-5.5 high           14.5       15.5       15.5    15.5         22.2         0.46 / 4.3            $977            $39.06
+†
+  NOOA’s paper reports a single cost figure without token or call counts and doesn’t expose any artifacts, and as
+such we couldn’t verify whether this cost was measuring pure visible output, or with hidden reasoning included.
+If only measuring visible output, the true cost of this run may be higher than reported here.
+
+
+
+                    Listing 12: Example 1. Token-position mappings used by the lp85 planner.
+for op in ops:
+        mp = {}
+        for keys in op["cycles"]:
+            ids = [idx[k] for k in keys]
+            n = len(ids)
+            for k in range(n):
+                src = ids[(k + 1) % n] if op["ccw"] else ids[(k - 1) % n]
+                mp[src] = ids[k]
+        perms.append((mp, op["click"]))
+
+
+
+                      Listing 13: Example 2. Transition and reward checks in the ar25 planner.
+nxt = transition_function(cur, a)
+            r, done = reward_function(cur, a, nxt)
+            new_path = path + [a]
+            if r and r > 0 and done:
+                return new_path
+
+
+
+                                                                                           34
+Preprint
+
+
+
+
+The learned program also gives the planner a smaller representation of the task. In lp85, button
+presses become permutations of token positions. The planner can search over these positions instead
+of rendered frames. Candidate solutions remain dependent on the learned transition and reward rules,
+which are checked during execution. This combination makes the program useful for finding actions
+as well as predicting them.
+
+G    S CORING AND P ROTOCOL C HECKS
+For game g, let Lg be its number of levels, let cg be the number completed in order, and let bgℓ and
+agℓ be the human and agent action counts for completed level ℓ. The level contribution and total level
+weight are
+                                                                           Lg
+                            min (bgℓ /agℓ )2 , 1.15 , ℓ ≤ cg ,
+                                                                          X
+                   zgℓ =                                            Wg =        ℓ.                (31)
+                            0,                          ℓ > cg ,
+                                                                              ℓ=1
+Equation 31 assigns zero to incomplete levels while retaining their weight in Wg . The completed-
+weight cap prevents an early bonus from raising a game above the fraction of level weight completed.
+For a set of G games,                         ( PL
+                                                    g
+                                                             Pcg )
+                                                   ℓ=1 ℓzgℓ        ℓ
+                                Sg = 100 min                , ℓ=1       ,
+                                                    Wg        Wg
+                                          G
+                                                                                               (32)
+                                      1 X
+                           RHAE =            Sg .
+                                      G g=1
+Equation 32 averages the capped game scores to obtain RHAE. This is the scoring implementation
+used by the official scorecards (ARC Prize Foundation, 2026a;b).
+
+H    AI U SE S TATEMENT
+We used generative AI tools to assist with creating and modifying scientific figures, writing and editing
+software code, drafting, polishing and proofreading the manuscript, and retrieving and identifying
+potentially relevant literature. We have not used generative AI tools to generate synthetic datasets,
+develop the theoretical or conceptual framework, formulate mathematical claims, contribute to or
+write proofs, propose or refine hypotheses, design the research methodology or experiments, perform
+translation, clean or reformat datasets, conduct qualitative or thematic analysis, or interpret the
+experimental results. LLM-generated code was verified and tested for correctness by the authors,
+all figures were checked against the underlying data, drafted text was edited and fact-checked by
+the authors, and LLM-identified literature was read and confirmed relevant before citation. We take
+responsibility for the final content of this work, including text, claims or artifacts produced with the
+aid of generative AI.
+
+
+
+
+                                                   35
+         Preprint
+
+
+
+
+                                         Levels cleared within141/183
+                                                               400 actions:      full system, B ablation, and -greedy
+                                                                      vs 115/183 vs 106/183 levels; = 0.1
+                                                           Full system         No B              -greedy           Full system ahead          Ablation ahead
+                            g50t: 4/0/1 levels              tn36: 6/1/4 levels                dc22: 4/2/2 levels              wa30: 4/1/3 levels             sc25: 6/3/3 levels
+
+
+
+                                                 400 act                            400 act                           400 act                        400 act                        400 act
+                            cn04: 6/4/2 levels              sp80: 6/5/3 levels                s5i5: 4/2/2 levels                su15: 9/7/3 levels             ls20: 4/3/4 levels
+Sequential levels cleared
+
+
+
+
+                                                 400 act                            400 act                           400 act                        400 act                        400 act
+                            r11l: 6/6/4 levels              sk48: 3/3/3 levels                m0r0: 6/6/5 levels                ar25: 8/7/8 levels             ft09: 6/6/6 levels
+
+
+
+                                                 400 act                            400 act                           400 act                        400 act                        400 act
+                            vc33: 6/6/4 levels              cd82: 6/6/6 levels                tr87: 6/6/6 levels                lp85: 8/8/8 levels             re86: 6/6/5 levels
+
+
+
+                                                 400 act                            400 act                           400 act                        400 act                        400 act
+                            lf52: 3/2/1 levels              bp35: 2/2/1 levels                ka59: 5/6/5 levels                sb26: 8/8/8 levels             tu93: 9/9/9 levels
+
+
+
+                                                 400 act                            400 act                           400 act                        400 act                        400 act
+                                                                                 Cumulative actions within each game
+
+         Figure 7: Levels completed within 400 actions for the full system, the SbB ablation, and ϵ-greedy
+         ablation.
+
+
+
+
+                                                                                                        36
+

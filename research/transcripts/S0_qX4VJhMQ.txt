@@ -1,0 +1,471 @@
+[0:12] Now that we've seen what a derivative
+[0:14] means and what it has to do with rates
+[0:15] of change, our next step is to learn how
+[0:17] to actually compute these guys. As in,
+[0:20] if I give you some kind of function with
+[0:21] an explicit formula, you'd want to be
+[0:23] able to find what the formula for its
+[0:25] derivative is.
+[0:26] Maybe it's obvious, but I think it's
+[0:28] worth stating explicitly why this is an
+[0:30] important thing to be able to do. Why
+[0:32] much of a calculus student's time ends
+[0:34] up going towards grappling with
+[0:36] derivatives of abstract functions rather
+[0:38] than thinking about concrete rate of
+[0:40] change problems.
+[0:42] It's because a lot of real-world
+[0:43] phenomena, the sort of things that we
+[0:45] want to use calculus to analyze, are
+[0:47] modeled using polynomials, trigonometric
+[0:50] functions, exponentials, and other pure
+[0:52] functions like that.
+[0:54] So, if you build up some fluency with
+[0:55] the ideas of rates of change for those
+[0:57] kinds of pure abstract functions, it
+[1:00] gives you a language to more readily
+[1:01] talk about the rates at which things
+[1:03] change in concrete situations that you
+[1:05] might be using calculus to model.
+[1:07] But, it is way too easy for this process
+[1:10] to feel like just memorizing a list of
+[1:12] rules. And if that happens, if you get
+[1:14] that feeling, it's also easy to lose
+[1:16] sight of the fact that derivatives are
+[1:17] fundamentally about just looking at tiny
+[1:19] changes to some quantity and how that
+[1:21] relates to a resulting tiny change in
+[1:23] another quantity.
+[1:24] So, in this video and in the next one,
+[1:26] my aim is to show you how you can think
+[1:28] about a few of these rules intuitively
+[1:30] and geometrically. And I really want to
+[1:32] encourage you to never forget that tiny
+[1:34] nudges are at the heart of derivatives.
+[1:37] Let's start with a simple function like
+[1:39] f of x equals x squared. What if I asked
+[1:42] you its derivative?
+[1:43] That is, if you were to look at some
+[1:44] value x, like x equals 2, and compare it
+[1:47] to a value slightly bigger, just dx
+[1:50] bigger, what's the corresponding change
+[1:52] in the value of the function, df?
+[1:55] And in particular, what's df divided by
+[1:57] dx? The rate at which this function is
+[1:59] changing per unit change in x.
+[2:03] As a first step for intuition, we know
+[2:05] that you can think of this ratio df dx
+[2:07] as the slope of a tangent line to the
+[2:09] graph of x squared.
+[2:11] And from that, you can see that the
+[2:12] slope generally increases as x
+[2:14] increases. At zero, the tangent line is
+[2:17] flat and the slope is zero.
+[2:19] At x equals one, it's something a bit
+[2:20] steeper.
+[2:22] At x equals two, it's steeper still.
+[2:25] But looking at graphs isn't generally
+[2:26] the best way to understand the precise
+[2:28] formula for a derivative.
+[2:30] For that, it's best to take a more
+[2:32] literal look at what x squared actually
+[2:34] means. And in this case, let's go ahead
+[2:36] and picture a square whose side length
+[2:38] is x.
+[2:40] If you increase x by some tiny nudge,
+[2:42] some little dx, what's the resulting
+[2:44] change in the area of that square?
+[2:47] That slight change in area is what df
+[2:49] means in this context. It's the tiny
+[2:52] increase to the value of f of x equals x
+[2:54] squared caused by increasing x by that
+[2:57] tiny nudge dx.
+[2:59] Now, you can see that there's three new
+[3:00] bits of area in this diagram. Two thin
+[3:03] rectangles and a minuscule square.
+[3:06] The two thin rectangles each have side
+[3:07] lengths of x and dx. So, they account
+[3:10] for two times x times dx units of new
+[3:13] area.
+[3:14] For example, let's say x was three and
+[3:16] dx was 0.01.
+[3:18] Then that new area from these two thin
+[3:20] rectangles would be two times three
+[3:22] times 0.01, which is 0.06. About six
+[3:26] times the size of dx.
+[3:29] That little square there has an area of
+[3:31] dx squared. But you should think of that
+[3:33] as being really tiny, negligibly tiny.
+[3:37] For example, if dx was 0.01, that would
+[3:40] be only 0.0001.
+[3:43] And keep in mind, I'm drawing dx with a
+[3:45] fair bit of width here just so we can
+[3:47] actually see it. But always remember, in
+[3:49] principle, dx should be thought of as a
+[3:51] truly tiny amount.
+[3:54] And for those truly tiny amounts, a good
+[3:56] rule of thumb is that you can ignore
+[3:58] anything that includes a DX raised to a
+[4:00] power greater than one.
+[4:02] That is a tiny change squared is a
+[4:04] negligible change.
+[4:07] What this leaves us with is that DF is
+[4:09] just some multiple of DX.
+[4:11] And that multiple, 2X, which you could
+[4:13] also write as DF divided by DX, is the
+[4:16] derivative of X squared.
+[4:19] For example, if you were starting at X
+[4:20] equals 3, then as you slightly increase
+[4:23] X, the rate of change in the area per
+[4:25] unit change in length added, DX squared
+[4:28] over DX, would be 2 * 3, or 6.
+[4:32] And if instead you were starting at X
+[4:34] equals 5, then the rate of change would
+[4:36] be 10 units of area per unit change in
+[4:38] X.
+[4:41] Let's go ahead and try a different
+[4:42] simple function, f of x equals x cubed.
+[4:45] This is going to be the geometric view
+[4:47] of the stuff that I went through
+[4:48] algebraically in the last video.
+[4:50] What's nice here is that we can think of
+[4:52] x cubed as the volume of an actual cube
+[4:55] whose side lengths are x.
+[4:57] And when you increase x by a tiny nudge,
+[4:59] a tiny DX, the resulting increase in
+[5:02] volume is what I have here in yellow.
+[5:04] That represents all the volume in a cube
+[5:07] with side lengths x plus DX that's not
+[5:09] already in the original cube, the one
+[5:11] with side length x.
+[5:13] It's nice to think of this new volume as
+[5:15] broken up into multiple components, but
+[5:17] almost all of it comes from these three
+[5:20] square faces.
+[5:21] Or said a little more precisely, as DX
+[5:24] approaches zero, those three squares
+[5:26] comprise a portion closer and closer to
+[5:28] 100% of that new yellow volume.
+[5:34] Each of those thin squares has a volume
+[5:35] of x squared times DX, the area of the
+[5:39] face times that little thickness DX. So
+[5:42] in total, this gives us 3 x squared DX
+[5:45] of volume change.
+[5:47] And to be sure, there are other slivers
+[5:49] of volume here along the edges and that
+[5:51] tiny one in the corner, but all of that
+[5:53] volume is going to be proportional to dx
+[5:55] squared or dx cubed, so we can safely
+[5:57] ignore them.
+[5:59] Again, this is ultimately because
+[6:01] they're going to be divided by dx.
+[6:04] And if there's still any dx remaining,
+[6:06] then those terms aren't going to survive
+[6:07] the process of letting dx approach zero.
+[6:11] What this means is that the derivative
+[6:13] of x cubed, the rate at which x cubed
+[6:15] changes per unit change of x, is 3 * x
+[6:18] squared.
+[6:21] What that means in terms of graphical
+[6:22] intuition is that the slope of the graph
+[6:24] of x cubed at every single point x is
+[6:27] exactly 3x squared.
+[6:33] And reasoning about that slope, it
+[6:35] should make sense that this derivative
+[6:37] is high on the left and then zero at the
+[6:39] origin and then high again as you move
+[6:41] to the right, but just thinking in terms
+[6:44] of the graph would never have landed us
+[6:45] on the precise quantity 3x squared.
+[6:48] For that, we had to take a much more
+[6:50] direct look at what x cubed actually
+[6:52] means.
+[6:54] Now, in practice, you wouldn't
+[6:56] necessarily think of the square every
+[6:57] time you're taking the derivative of x
+[6:59] squared, nor would you necessarily think
+[7:01] of this cube whenever you're taking the
+[7:02] derivative of x cubed. Both of them fall
+[7:05] under a pretty recognizable pattern for
+[7:07] polynomial terms.
+[7:09] The derivative of x to the fourth turns
+[7:11] out to be 4x cubed, the derivative of x
+[7:13] to the fifth is 5x to the fourth and so
+[7:16] on.
+[7:18] Abstractly, you'd write this as the
+[7:20] derivative of x to the n for any power n
+[7:23] is n * x to the n - 1.
+[7:27] This right here is what's known in the
+[7:29] business as the power rule.
+[7:31] In practice, we all quickly just get
+[7:33] jaded and think about this symbolically
+[7:35] as the exponent hopping down in front,
+[7:38] leaving behind one less than itself,
+[7:40] rarely pausing to think about the
+[7:41] geometric delights that underlie these
+[7:43] derivatives.
+[7:45] That's the kind of thing that happens
+[7:46] when these tend to fall in the middle of
+[7:47] much longer computations.
+[7:50] But rather than chalking it all off to
+[7:51] symbolic patterns, let's just take a
+[7:53] moment and think about why this works
+[7:55] for powers beyond just two and three.
+[7:58] When you nudge that input X, increasing
+[8:00] it slightly to X + DX, working out the
+[8:03] exact value of that nudged output would
+[8:06] involve multiplying together these n
+[8:08] separate X + DX terms. The full
+[8:11] expansion would be really complicated,
+[8:14] but part of the point of derivatives is
+[8:16] that most of that complication can be
+[8:17] ignored.
+[8:19] The first term in your expansion is X to
+[8:21] the n. This is analogous to the area of
+[8:24] the original square
+[8:25] or the volume of the original cube from
+[8:27] our previous examples.
+[8:30] For the next terms in the expansion, you
+[8:32] can choose mostly X's with a single DX.
+[8:41] Since there are n different
+[8:43] parentheticals from which you could have
+[8:44] chosen that single DX, this gives us n
+[8:47] separate terms, all of which include n
+[8:50] minus one X's times a DX, giving a value
+[8:53] of X to the power n minus one times DX.
+[8:57] This is analogous to how the majority of
+[8:59] the new area in the square came from
+[9:01] those two bars, each with area X times
+[9:04] DX, or how the bulk of the new volume in
+[9:07] the cube came from those three thin
+[9:09] squares, each of which had a volume of X
+[9:11] squared times DX.
+[9:14] There will be many other terms in this
+[9:16] expansion, but all of them are just
+[9:18] going to be some multiple of DX squared,
+[9:20] so we can safely ignore them. And what
+[9:22] that means is that all but a negligible
+[9:25] portion of the increase in the output
+[9:27] comes from n copies of this X to the n
+[9:29] minus one times DX. That's what it means
+[9:32] for the derivative of X to the n to be n
+[9:35] times X to the n - 1.
+[9:38] And even though, like I said, in
+[9:40] practice, you'll find yourself
+[9:41] performing this derivative quickly and
+[9:43] symbolically, imagining the exponent
+[9:45] hopping down to the front,
+[9:47] every now and then, it's nice to just
+[9:49] step back and remember why these rules
+[9:51] work.
+[9:52] Not just because it's pretty, and not
+[9:54] just because it helps remind us that
+[9:56] math actually makes sense and isn't just
+[9:58] a pile of formulas to memorize,
+[10:00] but because it flexes that very
+[10:01] important muscle of thinking about
+[10:03] derivatives in terms of tiny nudges.
+[10:07] As another example, think of the
+[10:08] function f of x = 1 / x.
+[10:12] Now, on the one hand, you could just
+[10:14] blindly try applying the power rule,
+[10:16] since 1 / x is the same as writing x ^
+[10:20] -1.
+[10:21] That would involve letting the -1 hop
+[10:23] down in front, leaving behind one less
+[10:25] than itself, which is -2.
+[10:28] But let's have some fun and see if we
+[10:29] can reason about this geometrically,
+[10:31] rather than just plugging it through
+[10:32] some formula.
+[10:34] The value 1 / x is asking, "What number
+[10:38] multiplied by x = 1?"
+[10:40] So, here's how I'd like to visualize it.
+[10:43] Imagine a little rectangular puddle of
+[10:45] water sitting in two dimensions, whose
+[10:47] area is one.
+[10:48] And let's say that its width is x, which
+[10:51] means that the height has to be 1 / x,
+[10:53] since the total area of it is one.
+[10:56] So, if x was stretched out to two, then
+[10:58] that height is forced down to 1/2.
+[11:01] And if you increased x up to three, then
+[11:03] the other side has to be squished down
+[11:05] to 1/3.
+[11:07] This is a nice way to think about the
+[11:08] graph of 1 / x, by the way.
+[11:11] If you think of this width x of the
+[11:12] puddle as being in the xy-plane, then
+[11:15] that corresponding output 1 / x, the
+[11:18] height of the graph above that point, is
+[11:21] whatever the height of your puddle has
+[11:22] to be to maintain an area of one.
+[11:26] So, with this visual in mind, for the
+[11:28] derivative, imagine nudging up that
+[11:30] value of x by some tiny amount, some
+[11:32] tiny dx.
+[11:34] How must the height of this rectangle
+[11:36] change so that the area of the puddle
+[11:38] remains constant at one?
+[11:41] That is, increasing the width by dx adds
+[11:44] some new area to the right here. So, the
+[11:46] puddle has to decrease in height by some
+[11:48] d 1/x so that the area lost off of that
+[11:52] top cancels out the area gained.
+[11:56] You should think of that d 1/x as being
+[11:58] a negative amount, by the way, since
+[12:00] it's decreasing the height of the
+[12:01] rectangle.
+[12:03] And you know what? I'm going to leave
+[12:05] the last few steps here for you, for you
+[12:07] to pause and ponder and work out an
+[12:08] ultimate expression.
+[12:10] And once you reason out what d of 1/x
+[12:12] divided by dx should be, I want you to
+[12:15] compare it to what you would have gotten
+[12:16] if you had just blindly applied the
+[12:18] power rule purely symbolically to x to
+[12:21] the negative one.
+[12:24] And while I'm encouraging you to pause
+[12:25] and ponder, here's another fun challenge
+[12:27] if you're feeling up to it.
+[12:29] See if you can reason through what the
+[12:30] derivative of the square root of x
+[12:32] should be.
+[12:36] To finish things off, I want to tackle
+[12:38] one more type of function, trigonometric
+[12:40] functions. And in particular, let's
+[12:42] focus on the sine function.
+[12:45] So, for this section, I'm going to
+[12:46] assume that you're already familiar with
+[12:48] how to think about trig functions using
+[12:50] the unit circle, the circle with the
+[12:52] radius one centered at the origin.
+[12:55] For a given value of theta, like say
+[12:57] 0.8, you imagine yourself walking around
+[13:00] the circle starting from the rightmost
+[13:01] point until you've traversed that
+[13:03] distance of 0.8 in arc length.
+[13:07] This is the same thing as saying that
+[13:08] the angle right here is exactly theta
+[13:11] radians since the circle has a radius of
+[13:13] one.
+[13:14] Then, what sine of theta means is the
+[13:17] height of that point above the x-axis.
+[13:20] And as your theta value increases and
+[13:23] you walk around the circle, your height
+[13:25] bobs up and down between -1 and 1.
+[13:29] So, when you graph sin of theta versus
+[13:31] theta, you get this wave pattern, the
+[13:34] quintessential wave pattern.
+[13:37] And just from looking at this graph, we
+[13:39] can start to get a feel for the shape of
+[13:41] the derivative of the sine.
+[13:43] The slope at zero is something positive,
+[13:46] since sin of theta is increasing there.
+[13:49] And as we move to the right and sin of
+[13:51] theta approaches its peak, that slope
+[13:53] goes down to zero.
+[13:55] Then the slope is negative for a little
+[13:57] while, while the sine is decreasing,
+[13:59] before coming back up to zero as the
+[14:01] sine graph levels out.
+[14:04] And as you continue thinking this
+[14:05] through and drawing it out, if you're
+[14:07] familiar with the graph of trig
+[14:08] functions, you might guess that this
+[14:10] derivative graph should be exactly
+[14:12] cosine of theta, since all the peaks and
+[14:15] valleys line up perfectly with where the
+[14:16] peaks and valleys for the cosine
+[14:18] function should be.
+[14:20] And spoiler alert, the derivative is in
+[14:22] fact the cosine of theta.
+[14:24] But aren't you a little curious about
+[14:25] why it's precisely cosine of theta? I
+[14:28] mean, you could have all sorts of
+[14:29] functions with peaks and valleys at the
+[14:31] same points that have roughly the same
+[14:32] shape, but who knows? Maybe the
+[14:34] derivative of sine could have turned out
+[14:36] to be some entirely new type of function
+[14:38] that just happens to have a similar
+[14:39] shape.
+[14:41] Well, just like the previous examples, a
+[14:43] more exact understanding of the
+[14:45] derivative requires looking at what the
+[14:47] function actually represents, rather
+[14:49] than looking at the graph of the
+[14:50] function.
+[14:52] So, think back to that walk around the
+[14:53] unit circle.
+[14:55] Having traversed an arc with length
+[14:56] theta, and thinking about sin of theta
+[14:58] as the height of that point.
+[15:01] Now, zoom in to that point on the
+[15:03] circle, and consider a slight nudge of d
+[15:06] theta along their circumference, a tiny
+[15:08] step in your walk around the unit
+[15:10] circle.
+[15:11] How much does that tiny step change the
+[15:13] sin of theta?
+[15:15] How much does this increase d theta of
+[15:17] arc length increase the height above the
+[15:19] x-axis?
+[15:21] Well, zoomed in close enough, the circle
+[15:23] basically looks like a straight line in
+[15:25] this neighborhood. So, let's go ahead
+[15:26] and think of this right triangle, where
+[15:28] the hypotenuse of that right triangle
+[15:31] represents the nudge d theta along the
+[15:33] circumference. And that left side here
+[15:35] represents the change in height, the
+[15:37] resulting d sine of theta.
+[15:40] Now, this tiny triangle is actually
+[15:41] similar to this larger triangle here
+[15:44] with the defining angle theta and whose
+[15:46] hypotenuse is the radius of the circle
+[15:48] with length one.
+[15:50] Specifically, this little angle right
+[15:52] here is precisely equal to theta
+[15:55] radians.
+[15:57] Now, think about what the derivative of
+[15:59] sine is supposed to mean.
+[16:01] It's the ratio between that d sine of
+[16:03] theta, the tiny change to the height,
+[16:05] divided by d theta, the tiny change to
+[16:08] the input of the function.
+[16:10] And from the picture, we can see that
+[16:12] that's the ratio between the length of
+[16:13] the side adjacent to the angle theta
+[16:16] divided by the hypotenuse.
+[16:18] Well, let's see. Adjacent divided by
+[16:20] hypotenuse? That's exactly what the
+[16:22] cosine of theta means. That's the
+[16:24] definition of the cosine.
+[16:27] So, this gives us two different really
+[16:29] nice ways of thinking about how the
+[16:30] derivative of sine is cosine.
+[16:33] One of them is looking at the graph and
+[16:34] getting a loose feel for the shape of
+[16:36] things based on thinking about the slope
+[16:38] of the sine graph at every single point.
+[16:41] And the other is a more precise line of
+[16:42] reasoning, looking at the unit circle
+[16:44] itself.
+[16:47] For those of you that like to pause and
+[16:48] ponder, see if you can try a similar
+[16:50] line of reasoning to find what the
+[16:51] derivative of the cosine of theta should
+[16:53] be.
+[16:56] In the next video, I'll talk about how
+[16:58] you can take derivatives of functions
+[16:59] who combine simple functions like these
+[17:01] ones, either as sums or products or
+[17:03] function compositions, things like that.
+[17:06] And similar to this video, the goal is
+[17:08] going to be to understand each one
+[17:09] geometrically in a way that makes it
+[17:11] intuitively reasonable and somewhat more
+[17:13] memorable.
+[17:33] Mhm.

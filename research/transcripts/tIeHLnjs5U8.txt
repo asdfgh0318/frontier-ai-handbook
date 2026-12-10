@@ -1,0 +1,264 @@
+[0:04] The hard assumption here is that you've
+[0:06] watched part three, giving an intuitive
+[0:08] walkthrough of the back propagation
+[0:09] algorithm.
+[0:11] Here, we get a little bit more formal
+[0:12] and dive into the relevant calculus.
+[0:14] It's normal for this to be at least a
+[0:16] little confusing, so the mantra to
+[0:17] regularly pause and ponder certainly
+[0:19] applies as much here as anywhere else.
+[0:21] Our main goal is to show how people in
+[0:24] machine learning commonly think about
+[0:26] the chain rule from calculus in the
+[0:27] context of networks, which has kind of a
+[0:30] different feel from how most
+[0:31] introductory calculus courses approach
+[0:33] the subject.
+[0:34] For those of you uncomfortable with the
+[0:35] relevant calculus, I do have a whole
+[0:37] series on the topic.
+[0:40] Let's just start off with an extremely
+[0:42] simple network, one where each layer has
+[0:44] a single neuron in it.
+[0:46] So this particular network is determined
+[0:48] by three weights and three biases, and
+[0:50] our goal is to understand how sensitive
+[0:52] the cost function is to these variables.
+[0:55] That way we know which adjustments to
+[0:57] those terms is going to cause the most
+[0:58] efficient decrease to the cost function.
+[1:01] And we're just going to focus on the
+[1:03] connection between the last two neurons.
+[1:05] Let's label the activation of that last
+[1:07] neuron with a superscript L, indicating
+[1:10] which layer it's in. So the activation
+[1:12] of the previous neuron is a L - 1.
+[1:16] These are not exponents, they're just a
+[1:18] way of indexing what we're talking about
+[1:20] since I want to save subscripts for
+[1:21] different indices later on.
+[1:23] Now let's say that the value we want
+[1:25] this last activation to be for a given
+[1:27] training example is Y.
+[1:30] For example, Y might be 0 or 1.
+[1:32] So the cost of this simple network for a
+[1:34] single training example is a L - Y
+[1:38] squared.
+[1:40] We'll denote the cost of that one
+[1:42] training example as C 0.
+[1:46] As a reminder, this last activation is
+[1:48] determined by a weight, which I'm going
+[1:50] to call W L times the previous neuron's
+[1:53] activation plus some bias, which I'll
+[1:55] call B L.
+[1:57] And then you pump that through some
+[1:58] special non-linear function like the
+[2:00] sigmoid or a ReLU. It's actually going
+[2:02] to make things easier for us if we give
+[2:03] a special name to this weighted sum,
+[2:05] like Z, with the same superscript as the
+[2:08] relevant activations.
+[2:10] So this is a lot of terms, and a way
+[2:11] that you might conceptualize it is that
+[2:14] the weight, the previous action, and the
+[2:15] bias all together are used to compute Z,
+[2:19] which in turn lets us compute A, which
+[2:21] finally, along with a constant Y, lets
+[2:24] us compute the cost.
+[2:27] And of course, A L - 1 is influenced by
+[2:29] its own weight and bias and such.
+[2:32] But we're not going to focus on that
+[2:34] right now.
+[2:35] Now all of these are just numbers,
+[2:37] right? And it can be nice to think of
+[2:38] each one as having its own little number
+[2:40] line.
+[2:41] Our first goal is to understand how
+[2:44] sensitive the cost function is to small
+[2:46] changes in our weight, W L.
+[2:49] Or phrased differently, what is the
+[2:51] derivative of C with respect to W L?
+[2:55] When you see this del W term, think of
+[2:58] it as meaning some tiny nudge to W, like
+[3:00] a change by 0.01.
+[3:03] And think of this del C term as meaning
+[3:05] whatever the resulting nudge to the cost
+[3:07] is.
+[3:08] What we want is their ratio.
+[3:11] Conceptually, this tiny nudge to W L
+[3:14] causes some nudge to Z L, which in turn
+[3:17] causes some nudge to A L, which directly
+[3:19] influences the cost.
+[3:23] So we break things up by first looking
+[3:24] at the ratio of a tiny change to Z L to
+[3:27] this tiny change W. That is the
+[3:29] derivative of Z L with respect to W L.
+[3:33] Likewise, you then consider the ratio of
+[3:35] the change to A L to the tiny change in
+[3:38] Z L that caused it, as well as the ratio
+[3:40] between the final nudge to C and this
+[3:42] intermediate nudge to A L.
+[3:45] This right here is the chain rule, where
+[3:47] multiplying together these three ratios
+[3:50] gives us the sensitivity of C to small
+[3:53] changes in W L.
+[3:57] So on screen right now, there's kind of
+[3:59] a lot of symbols, and take a moment to
+[4:00] just make sure it's clear what they all
+[4:02] are.
+[4:03] Because now we're going to compute the
+[4:05] relevant derivatives.
+[4:07] The derivative of C with respect to AL
+[4:10] works out to be two times AL minus Y.
+[4:13] Notice this means that its size is
+[4:15] proportional to the difference between
+[4:17] the network's output and the thing that
+[4:19] we want it to be.
+[4:21] So if that output was very different,
+[4:23] even slight changes stand to have a big
+[4:25] impact on the final cost function.
+[4:28] The derivative of AL with respect to ZL
+[4:31] is just the derivative of our sigmoid
+[4:33] function or whatever nonlinearity you
+[4:35] choose to use.
+[4:37] And the derivative of ZL with respect to
+[4:39] WL
+[4:41] in this case comes out just to be AL
+[4:43] minus one.
+[4:46] Now I don't know about you, but I think
+[4:47] it's easy to get stuck head down in the
+[4:48] formulas without taking a moment to sit
+[4:50] back and remind yourself of what they
+[4:52] all actually mean.
+[4:54] In the case of this last derivative, the
+[4:56] amount that that small nudge to the
+[4:57] weight influenced the last layer depends
+[5:00] on how strong the previous neuron is.
+[5:03] Remember, this is where that neurons
+[5:04] that fire together wire together idea
+[5:06] comes in.
+[5:09] And all of this is the derivative with
+[5:11] respect to WL only of the cost for a
+[5:13] specific single training example.
+[5:16] Since the full cost function involves
+[5:18] averaging together all those costs
+[5:20] across many different training examples,
+[5:22] its derivative requires averaging this
+[5:24] expression that we found over all
+[5:26] training examples.
+[5:28] And of course that is just one component
+[5:30] of the gradient vector, which itself is
+[5:32] built up from the partial derivatives of
+[5:35] the cost function with respect to all
+[5:37] those weights and biases.
+[5:40] But even though that's just one of the
+[5:41] many partial derivatives we need, it's
+[5:43] more than 50% of the work.
+[5:46] The sensitivity to the bias, for
+[5:48] example, is almost identical. We just
+[5:50] need to change out this del Z del W term
+[5:53] for a del Z del B.
+[5:58] And if you look at the relevant formula,
+[6:00] that derivative comes out to be one.
+[6:06] Also, and this is where the idea of
+[6:07] propagating backwards comes in, you can
+[6:10] see how sensitive this cost function is
+[6:12] to the activation of the previous layer.
+[6:16] Namely, this initial derivative in the
+[6:18] chain rule expression, the sensitivity
+[6:20] of Z to the previous activation
+[6:23] comes out to be the weight WL.
+[6:26] And again, even though we're not going
+[6:27] to be able to directly influence that
+[6:29] previous layer activation, it's helpful
+[6:31] to keep track of because now we can just
+[6:34] keep iterating the same chain rule idea
+[6:37] backwards to see how sensitive the cost
+[6:39] function is to previous weights and
+[6:41] previous biases.
+[6:43] And you might think that this is an
+[6:44] overly simple example since all layers
+[6:46] just have one neuron and that things are
+[6:48] going to get exponentially more
+[6:49] complicated for a real network.
+[6:51] But honestly, not that much changes when
+[6:54] we give the layers multiple neurons.
+[6:56] Really, it's just a few more indices to
+[6:57] keep track of.
+[6:59] Rather than the activation of a given
+[7:00] layer simply being AL, it's also going
+[7:03] to have a subscript indicating which
+[7:05] neuron of that layer it is.
+[7:07] Let's go ahead and use the letter K to
+[7:09] index the layer L - 1 and J to index the
+[7:13] layer L.
+[7:15] For the cost, again, we look at what the
+[7:17] desired output is, but this time we add
+[7:19] up the squares of the differences
+[7:21] between these last layer activations and
+[7:24] the desired output.
+[7:26] That is you take a sum over AL J - YJ
+[7:30] squared.
+[7:33] Since there's a lot more weights, each
+[7:34] one has to have a couple more indices to
+[7:36] keep track of where it is. So let's call
+[7:38] the weight of the edge connecting this
+[7:40] Kth neuron to the Jth neuron WL JK.
+[7:45] Those indices might feel a little
+[7:46] backwards at first, but it aligns up
+[7:49] with how you'd index the weight matrix
+[7:50] that I talked about in the part one
+[7:52] video.
+[7:53] Just as before, it's still nice to give
+[7:55] a name to the relevant weighted sum like
+[7:57] Z so that the activation of the last
+[8:00] layer is just your special function like
+[8:02] the sigmoid applied to Z.
+[8:05] You can kind of see what I mean, right?
+[8:06] Where all of these are essentially the
+[8:07] same equations that we had before in the
+[8:09] one neuron per layer case. It's just
+[8:11] that it looks a little more complicated.
+[8:15] And indeed, the chain rule derivative
+[8:17] expression describing how sensitive the
+[8:19] cost is to a specific weight looks
+[8:22] essentially the same. I'll leave it to
+[8:24] you to pause and think about each of
+[8:25] those terms if you want.
+[8:29] What does change here, though, is the
+[8:31] derivative of the cost with respect to
+[8:33] one of the activations in the layer L -
+[8:36] 1.
+[8:37] In this case, the difference is that the
+[8:39] neuron influences the cost function
+[8:41] through multiple different paths.
+[8:44] That is, on the one hand, it influences
+[8:47] AL0, which plays a role in the cost
+[8:49] function,
+[8:50] but it also has an influence on AL1,
+[8:53] which also plays a role in the cost
+[8:55] function. And you have to add those up.
+[9:00] And that
+[9:01] well, that's pretty much it.
+[9:03] Once you know how sensitive the cost
+[9:05] function is to the activations in the
+[9:07] second to last layer, you can just
+[9:09] repeat the process for all the weights
+[9:10] and biases feeding into that layer.
+[9:13] So pat yourself on the back. If all of
+[9:15] this makes sense, you have now looked
+[9:17] deep into the heart of back propagation,
+[9:20] the workhorse behind how neural networks
+[9:22] learn.
+[9:23] These chain rule expressions give you
+[9:25] the derivatives that determine each
+[9:27] component in the gradient that helps
+[9:29] minimize the cost of the network by
+[9:31] repeatedly stepping downhill.
+[9:34] If you sit back and think about all
+[9:36] that, this is a lot of layers of
+[9:38] complexity to wrap your mind around. So
+[9:40] don't worry if it takes time for your
+[9:41] mind to digest it all.
+[10:07] 👂

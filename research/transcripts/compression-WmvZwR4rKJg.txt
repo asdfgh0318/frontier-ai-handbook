@@ -1,0 +1,798 @@
+[0:00] GPT3.
+[0:01] 700 GB just to load the weights into
+[0:04] memory. That's a 44 times gap between
+[0:07] what you have and what the model needs.
+[0:09] To run this model, you need nine A100
+[0:11] GPUs, each with 80 gigs of memory,
+[0:14] racked up in a data center.
+[0:16] This is just one model for one
+[0:17] inference. The memory footprint of a
+[0:19] large language model is governed by one
+[0:21] brutally simple equation.
+[0:24] Memory equals parameters times bytes per
+[0:26] value.
+[0:27] A single FP32 parameter costs four
+[0:29] bytes.
+[0:31] Multiply that by 70 billion parameters
+[0:33] and you're looking at 280 GB just to
+[0:36] hold the weights.
+[0:37] That's more than three A100 GPUs worth
+[0:40] of memory, and we haven't even loaded
+[0:42] the KV cache or activations yet.
+[0:45] Let's put that in perspective. Here are
+[0:47] five models from Mistral 7B all the way
+[0:49] up to Llama 3.1 405B shown at their FP32
+[0:53] sizes.
+[0:55] Now look at where real GPUs sit.
+[0:57] The RTX 4060 has 8 gigs. The 4090 has
+[1:01] 24. Even an A100 tops out at 80.
+[1:04] Most of these models don't fit on any
+[1:06] single GPU. But what if we used fewer
+[1:09] bytes per value? FP16 cuts everything in
+[1:12] half. INT8 cuts it to a quarter. And
+[1:14] INT4 just half a byte per parameter
+[1:16] shrinks things down to an eighth. Watch
+[1:18] what happens. Llama 370B at INT4 is 35
+[1:21] GB. That fits comfortably on a single
+[1:24] A100.
+[1:25] The 8B model at INT4 is just 4 gigs. It
+[1:29] fits on a $300 gaming GPU.
+[1:31] The bytes we use per number are a
+[1:33] choice. That choice is what quantization
+[1:35] is about.
+[1:37] Here's the counterintuitive part. Most
+[1:39] people think AI inference is
+[1:41] bottlenecked by compute, all those
+[1:43] billions of multiplications. But for
+[1:45] LLMs generating one token at a time, the
+[1:47] bottleneck is almost entirely about
+[1:49] memory bandwidth.
+[1:51] An H100 has 989 teraflops of compute
+[1:54] power.
+[1:55] But its memory pipe can only push 3.35
+[1:58] terabytes per second.
+[2:00] At batch size one, generating a single
+[2:02] token requires reading all model weights
+[2:04] from memory once. That's roughly one
+[2:06] multiply add per weight, arithmetic
+[2:08] intensity of about one flop per byte.
+[2:11] The result is compute utilization of
+[2:13] 0.3%.
+[2:14] The GPU's massive compute engines sit
+[2:17] idle, starved for data.
+[2:19] This is a roofline model. The diagonal
+[2:21] slope is the memory bound regime, the
+[2:23] flat ceiling is peak compute. And that
+[2:25] dot way out on the left is where batch
+[2:27] one FP16 inference lives, deep in memory
+[2:30] bound territory.
+[2:32] Now, watch. INT8 means half the bytes
+[2:34] per weight, so you effectively double
+[2:36] your bandwidth. The dot shifts right,
+[2:38] INT4 quadruples it. Each step translates
+[2:41] almost linearly to faster token
+[2:43] generation. Concretely, Llama 3 8B on an
+[2:46] H100 generates 136 tokens per second at
+[2:49] FP16. At INT4, that rises to 212 tokens
+[2:53] per second.
+[2:54] Now, from better chips, from using
+[2:56] bandwidth more efficiently.
+[2:58] Quantization doesn't just shrink files,
+[3:00] it makes memory bandwidth go further.
+[3:05] Every quantization method navigates the
+[3:07] same fundamental tension. On one side,
+[3:10] memory efficiency, making the model
+[3:12] smaller, faster, and cheaper to run. On
+[3:15] the other, model accuracy, preserving
+[3:17] what the model actually learned.
+[3:19] Push down on efficiency, fewer bits in a
+[3:21] smaller model, and accuracy starts to
+[3:24] suffer. Small errors accumulate,
+[3:26] information is lost, error starts
+[3:28] falling out of the accuracy side. The
+[3:30] question that drives this entire field
+[3:32] is how do we use fewer bits without
+[3:34] losing what the model learned?
+[3:36] The answer comes in three flavors.
+[3:38] First, better math, smarter quantization
+[3:41] formulas that extract more from fewer
+[3:42] bits.
+[3:44] Second, smarter selection, figuring out
+[3:46] which weights actually matter.
+[3:49] Third, informed compensation, adjusting
+[3:51] the remaining weights to undo the damage
+[3:53] caused by quantization.
+[3:55] These three strategies underpin every
+[3:57] major method we'll explore.
+[4:00] Before we dive into equations, let's
+[4:02] anchor quantization in something
+[4:03] familiar.
+[4:05] Here's a smooth sine wave, the kind of
+[4:07] signal you'd see in a 16-bit audio
+[4:08] recording. Millions of amplitude levels.
+[4:11] Perfectly smooth.
+[4:13] Drop to 8-bit, 256 levels. You can
+[4:16] barely see the difference. Slight
+[4:18] staircase steps, but the shape is
+[4:19] preserved. Now 4-bit, only 16 levels.
+[4:23] The distortion is obvious.
+[4:25] The smooth curve has become a crude
+[4:27] staircase approximation.
+[4:29] The same thing happens with images. At
+[4:31] 24-bit color depth, you see a smooth
+[4:33] gradient. At 8-bit, subtle banding.
+[4:36] At 4-bit, obvious posterization. Just
+[4:38] four distinct color blocks.
+[4:40] In every case, you're doing the same
+[4:42] math, mapping continuous values to a
+[4:45] discrete grid of levels.
+[4:47] The fewer bits you use, the coarser the
+[4:48] grid, the larger the errors.
+[4:51] A continuous number line on top, a
+[4:53] discrete 4-bit grid below. Values snap
+[4:56] to the nearest grid point. The arrows
+[4:57] between them are the quantization error.
+[5:00] Fewer bits means a coarser grid, means
+[5:02] larger errors.
+[5:04] That's the universal principle.
+[5:07] Let's walk through exactly how
+[5:08] quantization works, step by step.
+[5:12] Suppose our weight tensor has values
+[5:13] ranging from -0.59 to +10.8.
+[5:17] First, we clip. Anything outside this
+[5:19] range gets clamped. These are our
+[5:21] boundaries. We want to map this range
+[5:23] onto 256 int8 values, from -128 to +127.
+[5:29] The scale factor S is just the range
+[5:31] divided by 255, about 0.0721.
+[5:34] Each int8 step represents this much
+[5:37] real-valued distance.
+[5:39] Now 256 evenly spaced grid points
+[5:42] materialize on the number line.
+[5:44] These are the only values int8 can
+[5:46] represent. The zero point Z tells us
+[5:49] which eight value corresponds to real
+[5:51] zero.
+[5:52] Here it's -23, meaning int 8 value -23
+[5:55] maps to exactly zero.
+[5:57] This ensures zero is always
+[5:58] representable, which matters for neural
+[6:00] networks.
+[6:01] Let's quantize a specific weight. Take W
+[6:04] = 3.5. We compute round of 3.5 / S + Z =
+[6:09] 26. So, our int 8 representation is 26.
+[6:12] To get the value back, we dequantize. S
+[6:15] * 26 - Z gives us 3.533.
+[6:18] The error is -0.033.
+[6:21] That's the price we pay, a tiny rounding
+[6:23] artifact. For int 8 with 256 levels,
+[6:26] most errors are tiny. The grid is fine
+[6:28] enough that values rarely land far from
+[6:30] a grid point. But now shrink to int 4,
+[6:32] only 16 levels on the same range.
+[6:35] The errors become dramatically larger.
+[6:38] Several weights land far from their true
+[6:39] values. This is why int 4 requires
+[6:42] smarter methods than simple rounding.
+[6:44] One last distinction.
+[6:46] Asymmetric quantization, what we just
+[6:48] showed, covers the actual data range
+[6:50] efficiently.
+[6:51] Symmetric quantization forces Z to zero,
+[6:54] centering the grid.
+[6:55] This wastes range if the data isn't
+[6:57] symmetric.
+[6:58] The practical rule is that weights are
+[7:00] roughly symmetric, so use symmetric
+[7:02] quantization. Activations are often
+[7:04] one-sided, so use asymmetric.
+[7:08] Here's a weight matrix.
+[7:10] Most values are well-behaved between -3
+[7:12] and +3.
+[7:14] But two cells are extreme outliers, 50
+[7:16] and 48.
+[7:18] With per tensor quantization, we use one
+[7:20] scale factor for the entire matrix. That
+[7:22] scale is dominated by the outliers. The
+[7:25] result is that all the normal values in
+[7:27] -3 to +3 map to roughly 12 of the 256
+[7:31] available int 8 levels.
+[7:34] Most of our precision is wasted. Per
+[7:36] channel quantization gives each row its
+[7:38] own scale.
+[7:39] The row with the outlier uses a wide
+[7:41] range. Rows without outliers use the
+[7:43] full int8 range for their much smaller
+[7:45] values. Much better.
+[7:47] Per group quantization subdivides
+[7:49] further.
+[7:50] Each group of four weights gets its own
+[7:52] scale factor.
+[7:54] Now, even within a row, different
+[7:55] regions are handled independently.
+[7:58] The trade-off is clear.
+[7:59] Per tensor has the lowest overhead, but
+[8:01] lowest accuracy.
+[8:03] Per group has the highest overhead, but
+[8:05] the best accuracy.
+[8:07] For a 4096 by 4096 matrix at group size
+[8:10] 128, the scale overhead is only about
+[8:13] 3%. A tiny price for dramatically better
+[8:16] accuracy at 4-bit. This is why per group
+[8:18] quantization is the standard for LLM
+[8:20] int4. For int8 with 256 levels, most
+[8:24] errors are tiny.
+[8:26] The grid is fine enough that values
+[8:27] rarely land far from a grid point.
+[8:31] Let's survey every numeric format in the
+[8:32] quantization landscape.
+[8:35] Each format allocates its bits
+[8:36] differently among sign, exponent, and
+[8:38] mantissa.
+[8:40] FP32 is the gold standard. 32 bits total
+[8:42] with eight exponent and 23 mantissa
+[8:44] bits.
+[8:45] Full range, full precision. BF16 keeps
+[8:48] that same 8-bit exponent, so the same
+[8:50] astronomical dynamic range as FP32, but
+[8:53] chops the mantissa down to seven bits.
+[8:56] FP16 goes the other way. Five exponent
+[8:59] bits, but 10 mantissa bits.
+[9:01] More precision per value, but much
+[9:02] narrower range. Maximum representable
+[9:05] value is just 65,504.
+[9:08] This matters enormously. Pass the value
+[9:10] 100,000 through FP16 and you get
+[9:12] infinity, overflow. Through BF16, you
+[9:15] get approximately 99,840.
+[9:19] Safe. This is why BF16 is preferred for
+[9:21] training. Gradients can spike, and you
+[9:23] need range more than precision. Now, the
+[9:26] unusual one, NF4, or normal float 4.
+[9:29] It's not a floating-point format at all.
+[9:31] It's a 4-bit lookup table.
+[9:34] Its 16 values are placed at the
+[9:35] quantiles of a standard normal
+[9:37] distribution.
+[9:38] Compare this to int4, which spaces its
+[9:41] 16 levels uniformly. Wastes equal grid
+[9:43] spacing at the tails where almost no
+[9:45] weights live.
+[9:47] NF4 clusters more levels near zero,
+[9:49] exactly where the Gaussian peak is.
+[9:52] NF4 is information theoretically optimal
+[9:54] for normally distributed data.
+[9:57] And neural network weights are
+[9:58] approximately Gaussian.
+[10:00] This is the backbone of QLoRA.
+[10:04] Here's the life cycle of a large
+[10:06] language model: training, fine-tuning,
+[10:08] deployment. The question is, where
+[10:11] quantization fits in.
+[10:13] Quantization-aware training, or QAT,
+[10:15] inserts fake quantization nodes directly
+[10:18] into the training loop.
+[10:19] The model learns to be robust to
+[10:21] quantization from the start.
+[10:23] It uses the straight-through estimator
+[10:25] to approximate gradients through the
+[10:26] non-differentiable rounding operation.
+[10:29] The upside is the best possible
+[10:31] accuracy.
+[10:32] The downside is that you need to retrain
+[10:34] the model.
+[10:35] For a hours of GPU
+[10:39] time.
+[10:40] Post-training quantization, or PTQ,
+[10:42] works on an already trained model.
+[10:44] You take a small calibration data set,
+[10:46] typically 128 to 512 samples, and use it
+[10:50] to determine quantization parameters. No
+[10:52] gradient updates, no retraining.
+[10:55] The upside is minutes to hours, not
+[10:57] days. The downside is less accurate
+[10:59] behavior at very low bit widths. In
+[11:01] practice, almost everything deployed
+[11:03] today uses PTQ.
+[11:05] The speed and simplicity advantage is
+[11:07] overwhelming.
+[11:08] Within PTQ, two configurations dominate.
+[11:11] W4A16 means 4-bit weights with 16-bit
+[11:14] activations used by GPTQ, ABQ, and GGML.
+[11:18] This is best for single-user inference
+[11:19] where memory is the bottleneck. W8A8
+[11:22] means 8-bit weights and 8-bit
+[11:24] activations used by SmoothQuant and
+[11:26] TensorRT-LLM. This is best for
+[11:28] high-throughput serving, where you want
+[11:30] to maximize tokens per second.
+[11:34] Let's look at why we can't just round
+[11:36] every weight to the nearest grid point
+[11:38] and call it a day. Here's a typical
+[11:40] weight distribution, Gaussian, centered
+[11:42] at zero with most values clustered near
+[11:44] the middle.
+[11:45] At INT8, we have 256 grid lines spread
+[11:49] across this range. The coverage is
+[11:51] dense. Every weight finds a grid point
+[11:54] nearby. Errors are tiny. Now INT4, only
+[11:57] 16 grid lines across the same range.
+[12:00] Look at the gaps, especially at the
+[12:01] tails. Weights that used to land right
+[12:03] on a grid point now have to travel much
+[12:06] further to their nearest representative.
+[12:08] The numbers tell the story. OPT 1.3B at
+[12:11] FP16 has a perplexity of 14.63,
+[12:15] our baseline. Naive rounding at 4-bit
+[12:17] gives 48.24, a 230% increase. At 3-bit,
+[12:22] it jumps to over 13,000, catastrophic.
+[12:25] The model is essentially producing
+[12:27] random text, but look at GPTQ at 4-bit.
+[12:30] 15.47, just a 5.7% increase from FP16.
+[12:35] Same compression ratio as naive
+[12:36] rounding, dramatically better accuracy.
+[12:39] Smart methods recover almost all the
+[12:41] quality. RTN treats every weight
+[12:43] equally, but not all weights are equal.
+[12:46] That insight drives everything that
+[12:47] follows.
+[12:52] GPTQ descends from a lineage of brain
+[12:54] surgery techniques. The objective is
+[12:56] elegant. Find a quantized weight matrix
+[12:59] W at that produces the same layer
+[13:01] outputs as the original W, measured
+[13:02] across calibration inputs X. The
+[13:05] Hessian, H = 2XX transpose, captures how
+[13:08] sensitive the output is to each weight.
+[13:11] Watch how GPTQ processes a weight
+[13:13] matrix. It quantizes column by column,
+[13:16] left to right. Column one quantizes.
+[13:18] Each weight snaps to its nearest INT4
+[13:20] value. This introduces error.
+[13:23] But instead of accepting that error,
+[13:25] GPTQ uses the inverse Hessian to compute
+[13:27] exactly how to adjust all remaining
+[13:29] weights to compensate. That's error
+[13:31] compensation flowing rightward. The
+[13:34] remaining columns shift slightly, pulled
+[13:36] toward positions that minimize the total
+[13:38] output error. Column two quantizes.
+[13:41] Compensation flows to columns three
+[13:42] through six. The Hessian shrinks. This
+[13:45] repeats until the entire matrix is
+[13:47] quantized.
+[13:48] GPTQ's three key innovations made this
+[13:50] practical at scale. First, fixed column
+[13:53] order instead of greedy selection, which
+[13:55] lets the Hessian update be shared across
+[13:57] all rows.
+[13:59] Second, lazy batch updates, accumulating
+[14:01] 128 columns of changes before one big
+[14:04] matrix update, and exploiting GPU
+[14:06] parallelism.
+[14:08] Third, Cholesky reformulation for
+[14:09] numerical stability when processing
+[14:11] models above a billion parameters. The
+[14:13] results speak for themselves. OPT 1.3B
+[14:16] at FP16 has perplexity 14.63.
+[14:20] Naive rounding at 4-bit gives 48.24, a
+[14:22] 230% increase.
+[14:25] GPTQ at 4-bit gives 15.47,
+[14:28] just a 5.7% increase at four times the
+[14:31] compression. GPTQ quantized 0175B in
+[14:34] approximately 4 hours on a single A100.
+[14:37] AWQ won best paper at MLSys 2024.
+[14:41] And its insight is beautifully simple.
+[14:43] Look at the activation channels feeding
+[14:45] into a weight matrix. Most are modest,
+[14:48] but about 1% have magnitudes 10 to 50
+[14:51] times larger than the rest. These are
+[14:53] the salient channels.
+[14:55] Here's the key experiment.
+[14:57] Keep the top 1% of weights in FP16 and
+[15:00] quantize the rest to INT3.
+[15:03] If you select by weight magnitude, you
+[15:04] get modest improvement. If you select by
+[15:07] activation magnitude, you get dramatic
+[15:09] accuracy recovery.
+[15:11] Saliency is determined by how much a
+[15:12] weight channel is used, not how large
+[15:14] the weight itself is.
+[15:16] The problem is that mixing FP16 and INT3
+[15:19] in one matrix multiply is hardware
+[15:21] unfriendly. AWQ's trick is that instead
+[15:23] of mixed precision, it scales the
+[15:25] salient weight channels before
+[15:27] quantization.
+[15:29] The math is simple. Y = W * X. You can
+[15:32] equivalently write this as W * S * S
+[15:35] inverse * X. The outputs are identical,
+[15:38] but the quantization properties of W
+[15:40] tilde are different.
+[15:42] For a salient channel with scale factor
+[15:44] two, the weights are doubled before
+[15:46] quantization, halving the relative
+[15:48] error.
+[15:49] The activations are divided by two and
+[15:51] fused into the preceding layer at zero
+[15:53] cost.
+[15:54] But there's a trade-off. Scale too much
+[15:56] and you increase the group maximum,
+[15:58] hurting non-salient channels. The
+[16:00] optimal scale factor is found by a quick
+[16:02] grid search, typically landing around S
+[16:05] = 2.
+[16:06] AWQ achieves accuracy comparable to GPQ
+[16:09] in 10 to 30 minutes instead of hours,
+[16:11] with better generalization to
+[16:13] instruction-tuned and multimodal models.
+[16:15] No backpropagation, no reconstruction,
+[16:18] just smart scaling.
+[16:20] In 2022, Tim Dettmers made a surprising
+[16:23] discovery. In large transformer models,
+[16:25] about 0.1% of weight channels have
+[16:27] magnitudes 10 to 100 times larger than
+[16:30] the rest.
+[16:31] These outlier columns dominate the
+[16:33] quantization scale.
+[16:35] LLM.int8 solves this with a simple
+[16:37] split.
+[16:38] Outlier columns stay in FP16 for full
+[16:40] precision. Everything else quantizes to
+[16:43] int8.
+[16:44] The two results merge at the output.
+[16:46] Problem solved. NF4, normal float four,
+[16:50] takes a different approach.
+[16:52] Instead of uniform four-bit spacing, it
+[16:54] places its 16 values at the quantiles of
+[16:56] a standard normal distribution.
+[16:59] More levels cluster near zero, where the
+[17:01] Gaussian peak lives.
+[17:03] Fewer levels are wasted at the tails.
+[17:05] Compare that to int4's uniform spacing,
+[17:08] equal gaps everywhere, regardless of
+[17:10] where the data actually lives. NF4 is
+[17:13] information-theoretically optimal for
+[17:15] normally distributed data, and neural
+[17:17] network weights are approximately
+[17:18] Gaussian.
+[17:20] Every block of 64 weights needs an FP32
+[17:23] scale factor. That's 32 bits of overhead
+[17:26] for 64 weights, half a bit per weight.
+[17:29] At 4-bit quantization, that's a 12%
+[17:31] overhead.
+[17:32] Double quantization groups 256 of these
+[17:34] scale factors together and quantizes
+[17:36] them to FP8 with one FP32 meta scale per
+[17:40] group.
+[17:41] The overhead drops from 0.5 bits per
+[17:43] weight to 0.127.
+[17:46] A savings of 0.373 bits per weight,
+[17:49] significant when you're counting every
+[17:50] fraction of a bit.
+[17:52] QLoRA puts it all together. The base
+[17:54] model is frozen in NF4, no gradients
+[17:57] flow through it.
+[17:58] Small LoRA adapter matrices A and B,
+[18:01] stored in BF16, are the only trainable
+[18:03] parameters.
+[18:05] Gradients flow exclusively through these
+[18:07] adapters. The result is that you can
+[18:09] fine-tune a 65 billion parameter model
+[18:11] on a single 48 GB GPU. QLoRA made
+[18:15] large-scale fine-tuning accessible to
+[18:17] researchers who do not have data center
+[18:19] budgets. AWQ achieves accuracy
+[18:21] comparable to GPTQ in 10 to 30 minutes
+[18:24] instead of hours with better
+[18:26] generalization to instruction-tuned and
+[18:28] multimodal models.
+[18:30] No backpropagation, no reconstruction,
+[18:32] just smart scaling. GGUF is the file
+[18:35] format behind llama.cpp, the most
+[18:38] popular framework for running LLMs on
+[18:40] consumer hardware. It's designed for CPU
+[18:43] inference with optional GPU offloading.
+[18:46] A GGUF file contains three sections:
+[18:48] metadata describing the model
+[18:50] architecture, the quantized tensor data
+[18:52] itself, and quantization metadata, the
+[18:54] scales and offsets needed to dequantize
+[18:56] during inference.
+[18:58] The K-quant system in GGUF uses a
+[19:00] two-level hierarchy. A super block
+[19:02] contains 256 weights divided into eight
+[19:05] sub-blocks of 32 weights each.
+[19:08] Each sub-block has its own quantized
+[19:10] scale factor. The super block has an
+[19:12] FP16 meta scale that governs all eight
+[19:14] sub blocks.
+[19:15] This hierarchical approach gives
+[19:17] fine-grained quantization without
+[19:18] excessive metadata overhead.
+[19:21] GGUF quantization types follow a naming
+[19:23] convention. Take Q4KM. Q4 means 4-bit
+[19:27] quantization.
+[19:29] K means K-quant, the sub block scale
+[19:31] system. M means medium mixed precision.
+[19:34] Mixed precision means different layers
+[19:36] get different bit widths. Sensitive
+[19:38] layers like attention V projections and
+[19:40] FN down projections get Q6K for higher
+[19:43] accuracy. Everything else gets Q4K. For
+[19:47] Llama 2 7B, the FP16 baseline is 13.5
+[19:50] GB. Q80 brings that to 7.16 GB. Q5KM
+[19:55] brings it to 4.78. Q4KM brings it to
+[19:58] 4.08, widely considered the sweet spot,
+[20:01] offering 3.3 times compression with
+[20:03] minimal quality loss.
+[20:05] Q3KM squeezes it to 3.30 GB and Q2K to
+[20:09] 2.83, though at noticeable quality
+[20:11] degradation. Here's a problem we haven't
+[20:14] discussed yet.
+[20:16] Weights are generally well-behaved. They
+[20:18] follow a nice compact Gaussian
+[20:19] distribution that's easy to quantize.
+[20:22] But activations can have extreme
+[20:24] outliers, channels where values spike to
+[20:26] 10 or even 100 times the typical
+[20:28] magnitude.
+[20:30] These outliers are rare, maybe 0.1% of
+[20:32] channels, but they force the
+[20:34] quantization range to expand enormously,
+[20:37] wasting precision on the vast majority
+[20:39] of normal magnitude values.
+[20:41] SmoothQuant's insight is elegant.
+[20:43] Mathematically migrate the quantization
+[20:45] difficulty from activations to weights.
+[20:48] The equation is Y = X / S * S * W.
+[20:53] The smoothing factor S shrinks
+[20:55] activation outliers while proportionally
+[20:57] expanding the corresponding weight
+[20:58] channels.
+[21:00] After smoothing, both weights and
+[21:01] activations have comparable ranges. Now
+[21:04] both can can quantized to int8 without
+[21:06] any quality loss. The result is W8A8
+[21:09] inference on int 8 tensor cores,
+[21:12] delivering a 1.56 times speed up with no
+[21:14] accuracy degradation.
+[21:19] We focused on compressing model weights,
+[21:21] but there's another memory hog hiding in
+[21:23] every transformer, the KV cache.
+[21:26] Every token you've generated needs its
+[21:27] key and value vectors stored for all
+[21:29] future attention computations.
+[21:32] For Llama 2 70B, that's 320 kilobytes
+[21:35] per token in FP16.
+[21:38] At 4,000 tokens, that's 1.28 gigabytes.
+[21:41] At 32,000 tokens, 10 gigabytes.
+[21:44] At 128,000 tokens, the long context
+[21:47] regime, it balloons to 40 gigabytes.
+[21:50] The KV cache alone can exceed the model
+[21:52] weights.
+[21:53] Look at this stacked bar chart. The blue
+[21:55] portion, model weights, stays fixed, but
+[21:58] the orange KV cache grows linearly with
+[22:01] sequence length until it dominates total
+[22:03] memory.
+[22:04] Quantizing the KV cache requires
+[22:06] different strategies for keys and
+[22:07] values.
+[22:09] Keys exhibit consistent per channel
+[22:10] distributions, so per channel
+[22:12] quantization works well. Values vary
+[22:15] more across tokens, favoring per token
+[22:17] quantization.
+[22:19] Int 8 KV cache adds just 0.01
+[22:21] perplexity, even in four adds only 0.08.
+[22:24] That's a four times memory reduction at
+[22:26] minimal quality cost.
+[22:28] Quantization methods are only useful if
+[22:30] hardware can accelerate them. Let's look
+[22:32] at what's actually supported.
+[22:35] Nvidia's tensor cores have steadily
+[22:37] expanded precision support. Turing
+[22:39] introduced FP16 and int 8.
+[22:42] Ampere added BF16. Hopper brought FP8,
+[22:45] the new training standard. Blackwell
+[22:47] continues the trend with even wider
+[22:49] format support.
+[22:50] But Nvidia isn't the whole story.
+[22:52] Apple silicon runs quantized models
+[22:54] through MLX with unified memory, no CPU
+[22:57] to GPU copy needed. Qualcomm's Hexagon
+[23:00] MPU runs 7B models on a phone and x86
+[23:03] CPUs use llama.cpp with GGUE files
+[23:06] running Q4KM models on any machine with
+[23:08] AVX-512 or Neon instructions.
+[23:11] Quantization support is now truly
+[23:13] universal across hardware platforms. FP8
+[23:15] isn't just for inference. It's becoming
+[23:17] the standard for training, too.
+[23:20] But training uses two different FP8
+[23:22] formats for two different jobs.
+[23:24] E4M3 has four exponent bits and three
+[23:27] mantissa bits, giving better precision
+[23:29] for the forward pass, weights and
+[23:31] activations.
+[23:32] E5M2 has five exponent bits and two
+[23:35] mantissa bits, providing wider dynamic
+[23:37] range for the backward pass, where
+[23:39] gradients can span many orders of
+[23:41] magnitude.
+[23:42] The practical challenge is scale
+[23:44] selection.
+[23:45] You need to know the right scale factor
+[23:47] before quantizing, but the optimal scale
+[23:49] depends on the data.
+[23:52] Delayed scaling solves this by
+[23:53] maintaining a rolling window of maximum
+[23:56] absolute values from recent iterations.
+[23:59] The scale for the current step uses the
+[24:01] maximum from the previous window, one
+[24:03] iteration of staleness that's negligible
+[24:05] in practice.
+[24:07] The result is loss curves nearly
+[24:09] identical to BF16 training with 1.5 to
+[24:12] two times speedup on H100 GPUs. To
+[24:14] compare quantization methods rigorously,
+[24:17] we need a quality metric.
+[24:19] Perplexity measures how surprised the
+[24:20] model is by the next token.
+[24:22] Lower perplexity means better
+[24:24] predictions. A strong FP16 baseline
+[24:26] might score five to seven. Noticeable
+[24:29] degradation starts around eight to 10.
+[24:31] Anything above 15 means severe quality
+[24:34] loss.
+[24:36] Now let's see how perplexity changes
+[24:37] with bit width across different model
+[24:39] sizes.
+[24:40] Each curve represents a model from 7B to
+[24:43] 70B. At eight bits, all models are
+[24:45] essentially at baseline. At four bits,
+[24:48] the larger models barely notice the
+[24:49] compression, while 7B shows modest
+[24:52] degradation. But below three bits,
+[24:54] smaller models hit a cliff. Perplexity
+[24:56] explodes. Why do larger models compress
+[24:59] better? More parameters means more
+[25:01] redundancy in the weight space.
+[25:03] That redundancy absorbs quantization
+[25:05] noise like a sponge. A 70B model at INT4
+[25:08] often outperforms a 7B model at FP16.
+[25:12] The sheer parameter count more than
+[25:14] compensates for the reduced precision.
+[25:16] Every method we've seen so far uses
+[25:18] scalar quantization, each weight
+[25:21] independently mapped to a grid.
+[25:23] But what if we quantized groups of
+[25:25] weights together?
+[25:26] Vector quantization treats pairs or
+[25:28] small groups of weights as points in a
+[25:30] multi-dimensional space, then maps each
+[25:33] group to the nearest codebook entry.
+[25:36] With 256 codebook entries, you get eight
+[25:38] bits shared across a group, effectively
+[25:41] two to four bits per weight with much
+[25:43] richer representation. Quip Sharp adds a
+[25:46] crucial preprocessing step, rotating the
+[25:48] weight matrix with a Hadamard transform.
+[25:51] Before rotation, weights cluster along
+[25:53] certain axes. After rotation, they
+[25:55] spread isotropically, and isotropic
+[25:57] distributions quantize uniformly better.
+[26:00] The results speak for themselves.
+[26:02] At two bits per weight, scalar GPT-2
+[26:04] produces not a number, complete failure.
+[26:07] But Quip Sharp scores 5.9 perplexity,
+[26:09] AQLM 5.82, and QTiP 5.68, all usable.
+[26:13] Vector quantization makes two-bit viable
+[26:16] where scalar methods completely
+[26:18] collapse. What if we combined two
+[26:20] compression techniques?
+[26:22] Start with a dense FP16 model. First,
+[26:24] prune 50% of weights, set the smallest
+[26:27] ones to zero.
+[26:29] Then quantize the remaining weights to
+[26:30] INT4. The result is 16 times total
+[26:33] compression.
+[26:34] Nvidia's Ampere and later GPUs support
+[26:36] two out of four structured sparsity in
+[26:38] hardware. In every group of four
+[26:40] elements, exactly two must be zero.
+[26:43] This constraint gives a guaranteed two
+[26:45] times throughput boost from the sparse
+[26:46] tensor cores.
+[26:48] Counterintuitively, combining sparsity
+[26:50] with quantization can actually improve
+[26:52] quality compared to quantization alone.
+[26:55] On OPT 175 GPTQ N4 alone scores 10.113
+[26:59] perplexity. 50% sparse plus N4 scores
+[27:02] 9.58. Better quality at higher
+[27:05] compression.
+[27:06] BitNet B1.58 is not a post-training
+[27:09] compression technique.
+[27:11] It's a fundamentally different way of
+[27:12] training a transformer.
+[27:14] Watch this weight matrix. Every
+[27:16] floating-point value collapses to one of
+[27:18] three values: +1, -1, or 0. That's it.
+[27:22] Three symbols.
+[27:24] Log base 2 of 3 = 1.58 bits per weight.
+[27:27] That's where the name comes from.
+[27:29] Now, look at what this does to matrix
+[27:31] multiplication.
+[27:33] When a weight is +1, you just pass the
+[27:35] activation through.
+[27:37] When it's -1, you negate. When it's
+[27:39] zero, you skip entirely.
+[27:41] No floating-point multiplications
+[27:43] needed, only additions and subtractions.
+[27:46] This is profound.
+[27:47] Floating-point multipliers are the most
+[27:49] power-hungry components on a chip.
+[27:51] A custom BitNet ASIC could eliminate
+[27:53] them entirely. Dramatically simpler,
+[27:55] cheaper, and more energy-efficient than
+[27:57] today's GPU tensor cores.
+[28:00] The numbers are remarkable. At 3 billion
+[28:02] parameters, BitNet B 1.58 matches FP16
+[28:06] Llama on both perplexity and downstream
+[28:09] tasks. The 2B4T model, 2 billion
+[28:12] parameters trained on 4 trillion tokens,
+[28:15] uses just 0.4 GB of non-embedding
+[28:17] memory, runs CPU inference at 29 ms per
+[28:21] token, and consumes 0.028 J per
+[28:24] inference, six times more efficient than
+[28:26] comparable models. The headline figure
+[28:28] is that a 100 billion-parameter model
+[28:30] can run on a single CPU at human reading
+[28:33] speed.
+[28:34] The limitation is clear.
+[28:36] BitNet must be trained from scratch. It
+[28:38] cannot be applied to existing models.
+[28:41] The question is whether the efficiency
+[28:43] gains justify the training investment at
+[28:45] scale.
+[28:46] If custom hardware materializes, the
+[28:48] implications for inference cost, energy
+[28:51] consumption, and on-device deployment
+[28:53] are extraordinary.
+[28:55] Let's place every method we've discussed
+[28:57] on a single decision map.
+[28:59] The x-axis is compression
+[29:00] aggressiveness, from light int 8 on the
+[29:03] left to extreme 1-bit on the right.
+[29:05] The y-axis is engineering complexity,
+[29:08] from simple round to nearest at the
+[29:09] bottom to research-grade vector
+[29:11] quantization at the top.
+[29:13] RTN int 8 sits in the easy conservative
+[29:15] corner. SmoothQuant adds some complexity
+[29:18] for better int 8 quality. GPTQ and AQLM
+[29:20] occupy the int 4 sweet spot.
+[29:23] Moderate complexity, excellent results.
+[29:26] GUFQ 4-bit KM is the practical
+[29:28] deployment choice.
+[29:30] QuIP, Sharp, and AQLM push into the
+[29:32] 2-bit frontier at high complexity, and
+[29:35] BitNet sits at the extreme, maximum
+[29:37] compression, but requiring training from
+[29:39] scratch. Choose your method based on
+[29:41] your compression target and your
+[29:43] engineering budget. Let's come full
+[29:45] circle. Remember this bar chart from the
+[29:47] beginning?
+[29:48] A 7B model at FP32 is 28 GB. At FP16,
+[29:53] 14.
+[29:54] At int 8, 7. At int 4, just 3.5 GB.
+[29:58] That fits on a $300 gaming GPU.
+[30:01] Quantization is not an approximation
+[30:03] hack. It is precision engineering for
+[30:04] neural networks, and it is making AI
+[30:06] accessible to everyone.
+[30:08] Thanks for watching. If this helped you
+[30:10] understand quantization, please
+[30:12] subscribe.

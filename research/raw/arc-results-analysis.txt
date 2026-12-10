@@ -1,0 +1,125 @@
+ARC Prize 2026 Results and Analysis | ARC Prize
+ARC Prize 2026 has finished. Thank you to everybody who participated. View our recap and results.
+By Mike Knoop
+Published 04 Dec 2026
+ARC Prize 2026 Results & Analysis
+Year of Symbolic Modeling
+The world has changed dramatically since we launched ARC Prize with ARC-AGI-1 in 2024. At the time:
+Frontier AI models had near-zero fluid intelligence
+GPT-4o scored 5% on ARC-AGI-1
+Models struggled with simple math
+Models struggled to adapt at inference time
+Now, at the end of 2026:
+Three frontier models have near-perfect scores on ARC-AGI-1, 2, and 3
+Four teams crossed 85% on the private ARC-AGI-2 evaluation under Kaggle’s compute limits, with no internet access (winners below!)
+OpenAI reported a proof for forced Navier–Stokes; Levent Alpöge, utilizing Claude, reported one for the Riemann hypothesis
+Models now adapt at test-time and leverage symbolic reasoning and tools
+This year ARC-AGI crossed a cumulative 100 million views on X (Twitter), ranking first among popular AI benchmarks we’ve been tracking since ARC Prize’s inception.
+We're inspired by everyone with new ideas in AI and we'll continue to steward this attention. We have two goals as a Foundation. First, give everyone a way to measure AGI progress. Second, inspire open, reproducible research towards AGI capable of invention and discovery.
+What strikes me is how quickly each version of ARC-AGI saturates once models acquire the capability it was designed to test. ARC results have highlighted three major phase transitions.
+How quickly did each version of ARC-AGI saturate?
+ARC-AGI-1 took off when models learned to reason at test time. On ARC-AGI-2, reinforcement learning with verifiable rewards made models much better at writing and checking code. On ARC-AGI-3, models began building symbolic models of unfamiliar environments to solve them.
+No single version of ARC is a definitive test of AGI. In practice, ARC-AGI has been a useful canary. Each version exposed a missing capability that turned out to matter well beyond ARC.
+I updated my expectations this year to assume AGI progress will continue. AI systems will eventually do everything humans can, at human level. That belief comes from the three phase transitions we’ve seen on ARC-AGI. Three makes the pattern. To challenge that belief, we'd need to see new negative evidence to update back in the other direction.
+Symbolic Modeling
+We introduced ARC-AGI-3 this year to test agentic reasoning. In versions 1 and 2, you see examples of a puzzle and predict the missing grid. In version 3, nobody tells you the rules, or even the goal. You have to try a move, remember what changed, and figure out what to try next. It challenges AI to adapt on the fly and demonstrate things like goal acquisition, planning, memory, and exploration. When we launched in March, frontier AI scored near zero.
+It turns out this capability toolkit is also a prerequisite for solving open math problems. You have to work out which intermediate goal is worth pursuing, remember which ideas failed, create exploration strategies, and revise your plan. ARC-AGI-3 is a good deal easier than Navier–Stokes! But I see the same toolkit at work in both.
+This new toolkit leverages symbolic modeling. More and more, AI learning activity is happening outside of the weights of the neural network. And in the case of both open math problems and ARC-AGI-3, we see models creating compact domain-specific languages they use to compress and carry forward learning in discrete context.
+We’ve seen evidence for this in our frontier model tests and in this year’s winning papers and Kaggle entries. Take GPT-6.2 Astra. The base model scored 56% on ARC-AGI-3, but, with a provider adapter that let it carry reasoning state between moves, it scored 100%.
+In March, Alexis Fox showed an early working approach to ARC-AGI-3. Give the model a record of what it saw and did, then let it search that history with code. This is a form of symbolic modeling where learning activity happens outside the weights and symbolic tools are used for retrieval. Fox and co-authors went on to win first place in our paper track. Of the 25 public games, their approach added 18 percentage points on average.
+In July, Opus 5 scored 30% on ARC-AGI-3. We saw what I called a “format unlock”. In its chain of thought, the model invented a little language for describing the game state and planning its next move. In our own tests, earlier versions of Opus could already make progress with the Claude Code harness. I suspect some of what the harness did was making its way into the model. OpenAI saw something similar when two settings tripled GPT-5.6 Sol’s score.
+Our third-place paper winner, OPINE-World, built a Python model of each game. When the next move broke a prediction, the agent revised its rules. Tufa Labs won the ARC-AGI-3 top score prize with an agent that could write its own emulator and try out a plan before spending a move in the game.
+I think it’s cool and important how many different ways teams got symbolic modeling to work on ARC-AGI-3. Towards ARC’s open science mission, all the ARC Prize 2026 winners and papers are open source.
+Looped transformers are worth watching, too. During GPT-6 testing, we noticed Astra on low beat GPT-5.6 Sol on max. Astra used reasoning tokens on only 27% of its actions at that setting. One likely possibility (corroborated by public reports) is that Astra does more of its reasoning in latent space, before it produces a token.
+How often did Astra and Sol use reasoning tokens on ARC-AGI-3 public games?
+Our second-place paper winner, Mithil Vakde, gives us an open example. Looped mdlARC reuses the same transformer layers before predicting the next cell. Vakde's 76M-parameter model, trained from scratch, scored 35.69% on the ARC-AGI-2 public leaderboard. You can run the code yourself.
+ARC-AGI-4
+All this exciting progress doesn’t mean we’re done with ARC! We’ve been hard at work on ARC-AGI-4 this year and have found two interesting, related areas that demonstrate a clear gap between humans and AI.
+Open-ended invention
+Human + AI > AI
+Our personal experience, and the experience of everyone we talk to using frontier coding models, is that we are still adding something on top of the models. And that something seems to be ideas around creation, curation, and invention.
+Levent Alpöge gives a nice example of these in his account of working with Claude. He saw how two ideas fit together in a toy setting, and AI found a way to make the argument work in the general case.
+We are working to formalize this into a benchmark. While there is some prior art, open-endedness is itself an open problem, and we invited Kenneth Stanley and Stephen Wolfram to our ARC Prize Research Summit 2026 in Boston to share their experience. You can watch their full talks to learn more.
+We’ll have more to share about ARC-AGI-4 in coming months and our aim is to launch it in Q1 2027.
+The Future of Science and AGI
+The best characterization of AI models today is that they are strong automators. This isn’t a slight. It turns out that idea automation is incredibly important for science.
+I believe 2026 represents the beginning of a new paradigm for science – the biggest we’ve seen since the invention of writing. Frontier AI can be used to exhaustively answer:
+Is existing knowledge sufficient to solve an open problem?
+The results on Navier–Stokes and the Riemann hypothesis along with hundreds of others open math problems getting solved this year are clear evidence.
+Of course, the problem must be formalized in a way the system can check, and the ideas must be available through training or retrieval. Last December I wrote: “Current AI reasoning performance is tied to model knowledge.”
+I still think this is true. It explains why an entire industry sprang up this year to build RL environments. Giving models the knowledge and feedback they need is expensive, but the approach to idea automation is general.
+To push the boundary of human understanding, scientists need two things:
+They must have the right prerequisite ideas
+They must recombine the right prerequisite ideas in the right way
+The trouble is you don’t know which one is your bottleneck. Do you need to go create better new ideas? Or find and mutate what is already known (if only I read one more paper…)? AI can now help answer (2), and if the answer is negative it means we should focus all effort on creating new ideas.
+Every scientist (starting with mathematicians, it seems) will have their “AGI moment” and eventually come to accept AI as an amazing tool that does away with low-value, monotonous idea labor.
+But ultimately we do want AI capable of open-ended invention. Humanity did not ascend to our place through evolution or automation, but through invention.
+I think most of the value ahead of us is in the “unknown unknowns” we have yet to discover or invent. AGI offers the hope of compressing decades of invention into months. In a sense, AGI will be a time travel device into the future.
+Of course we can and will use AI to solve all sorts of known problems, including ones that have plagued humanity forever. But to me, AGI represents an exciting adventure into the future where we get to discover and learn more about ourselves and the universe.
+ARC Prize 2026 Winners
+This was our last year running the ARC-AGI-1 and -2 format on Kaggle! When we launched ARC Prize in 2024, we committed to keeping the Grand Prize going until someone crossed 85% and released a solution anyone could run.
+I’m excited to share: that day is today! Four teams crossed 85% and everyone open-sourced their solutions. Yi-Chia Chen @ Fields Model reached 91% on ARC-AGI-2, up from last year’s winning private score of 24.03%. On ARC-AGI-3, Tufa Labs took first with 72.56%. Notably, the same two teams took the top two spots on both competitions, in reverse order.
+All the winning solutions are open and you can even run them offline.
+In all, 3,543 teams entered the ARC-AGI-2 competition and 4,923 entered the ARC-AGI-3 competition. Between them, they submitted 98,208 entries. Our paper track received 708 submissions, up from 90 last year.
+We’ll award nearly $1M across the competitions this year, including roughly $450,000 to Yi-Chia Chen @ Fields Model across the top score and paper tracks.
+ARC-AGI-2 High Scores
+PlaceScore prizeTeamPrivate scoreSources
+1st$75kYi-Chia Chen @ Fields Model91.25%Code·Writeup·Interview
+2nd$50kTufa Labs90.00%Code·Writeup·Interview
+3rd$40kI have an overfitting problem87.22%Code·Writeup
+4th$35kokiek85.56%Code·Writeup
+5th$25kMajkel133783.61%Code·Writeup
+6th$20k_hans83.47%Code·Writeup
+7th$15knvbanana83.47%Code·Writeup
+8th$15kRavi Teja Chilakala83.19%Code·Writeup
+View on Kaggle
+Yi-Chia Chen @ Fields Model also won the $275k Grand Prize. The four teams that cleared 85% shared the $150k bonus pool.
+ARC-AGI-3 High Scores
+PlaceScore prizeTeamPrivate scoreSources
+1st$40kTufa Labs72.56%Code·Writeup·Interview
+2nd$15kYi-Chia Chen @ Fields Model71.16%Code·Writeup·Interview
+3rd$10kNVARC359.30%Code·Writeup
+4th$5kxz56.68%Code·Writeup
+5th$5kGrigoriy Zatravkin & co55.67%Code·Writeup
+View on Kaggle
+ARC-AGI-3 scores measure how efficiently agents complete levels relative to human players. The $700k ARC-AGI-3 Grand Prize remains unclaimed. We also awarded $75k across the two open-source milestones.
+Paper Awards
+PlacePrizeAuthorsTitle
+1$50kAlexis Fox, Junlin Wang, Paul Rosu & Bhuwan DhingraPRO-LONG: Programmatic Memory Enables Long-Horizon Reasoning (Summit talk)
+2$20kMithil VakdeLooped mdlARC
+3$5kDavid Courtis, Wenhao Li & Scott SannerOPINE-World: Programmatic World Modeling with Ontology-error-Prioritized Interactive Exploration for ARC-AGI-3
+Honorable Mentions
+$2.5k eachDaniel FranzenEfficient Long Context for ARC-AGI-3
+Hazem LashenARC-AGI Is an Experience Problem: Where Do You Get the Experience From?
+Jack ColePrograms, Explicit and Implicit: A Pruned Flash-Next for ARC-AGI-2
+Ku Onoda, Haruto Kawano, Shota Takashiro & Kohei HayashiHow Many Exposures Does a World Model Need?
+Nicky Case & Nora DangerAlexNot: a pure-symbolic ARC-AGI-2 program inductor, at 30 CPU-seconds per task
+Satyam Dwivedi, Nishi Kumari, Diwakar Mishra, Avinash Pandey, Anurag Purushottam, Pawan Rajput, Piyush Tripathi & Rakhi Verma (Null Hypothesis Enthusiasts)The Idea Gap: Why Open LLM Agents Fail New Environments
+Tufa LabsGeneral approaches now beat domain-specific tricks
+Yi-Chia Chen & Simon FriederEngineering Reasoning Agents for ARC-AGI-2 and ARC-AGI-3
+View the paper track on Kaggle
+2026 Winner Interviews
+Top Scores
+Yi-Chia Chen @ Fields Model — 1st on ARC-AGI-2, 2nd on ARC-AGI-3
+Yi-Chia used the same model on both tracks. On ARC-AGI-2, two agents wrote and tested solutions independently, then a third compared their answers.
+Tufa Labs — 1st on ARC-AGI-3, 2nd on ARC-AGI-2
+Tufa kept almost the same Python harness for static puzzles and interactive games. In a game, the agent could use it to test a move before playing it.
+Paper Awards
+1st Place — Alexis Fox and coauthors
+At our Research Summit, Alexis showed how an agent can keep a complete record of a game and write code to find the turn it needs.
+Wrapping Up 2026
+Running ARC Prize and building ARC-AGI is no small effort. It would not be possible without the support of the ARC Prize team including Greg Kamradt, Bryan Landers, Matt Mazur, Hunter Henry, Ethan Bond, Derek Smith, Benjamin Morgan, Kevin Johnson, and all our ARC-AGI environment developers. Thank you also to our competition partners at Kaggle and to our sponsors.
+We’ve also got some great folks in the community who deserve recognition. In particular, we thank Emirhan Erkan and Mark Barney for their ongoing efforts to build tools, answer questions, and be a resource to the community.
+Thank you to everyone across all the frontier AI labs who worked with us in 2026 to verify their new AI systems on ARC-AGI. We’re excited to see even more progress in 2027.
+We’ll be hosting our annual ARC Prize party at NeurIPS in Atlanta on Dec 12. Register to join.
+We’ll be back in 2027. Follow @arcprize or join our email list for more ARC-AGI-4 news coming early next year!
+If you’d like to work on ARC-AGI with us, see our open roles or reach out to team@arcprize.org.
+If you or someone you know is inspired to work on symbolic modeling and symbolic learning, we’re hiring researchers and engineers at Ndea. Check out our open roles. We offer a referral bonus.
+Future ARC Prize Competitions
+Sign up to hear about future ARC Prize competitions, including launch announcements and participation details.
+Get Updates
+No spam. You can unsubscribe at any time.
+ARC Prize: Newsletter
+Subscribe to get started and receive official contest updates and news.
+Subscribe
+No spam. You can unsubscribe at any time.

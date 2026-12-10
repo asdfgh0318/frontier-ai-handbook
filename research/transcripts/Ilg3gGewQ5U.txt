@@ -1,0 +1,346 @@
+[0:00] [Music]
+[0:04] here we tackle back propagation the core
+[0:06] algorithm behind how nural networks
+[0:08] learn after a quick recap for where we
+[0:10] are the first thing I'll do is an
+[0:12] intuitive walkthrough for what the
+[0:13] algorithm is actually doing without any
+[0:16] reference to the formulas then for those
+[0:18] of you who do want to dive into the math
+[0:20] the next video goes into the calculus
+[0:21] underlying all this if you watch the
+[0:24] last two videos or if you're just
+[0:26] jumping in with the appropriate
+[0:27] background you know what a neural
+[0:28] network is and how it feeds forward
+[0:30] information here we're doing the classic
+[0:32] example of recognizing handwritten
+[0:34] digits whose pixel values get fed into
+[0:36] the first layer of the network with 784
+[0:38] neurons and I've been showing a network
+[0:40] with two hidden layers having just 16
+[0:42] neurons each and an output layer of 10
+[0:45] neurons indicating which digit the
+[0:47] network is choosing as its answer I'm
+[0:50] also expecting you to understand
+[0:51] gradient descent as described in the
+[0:53] last video and how what we mean by
+[0:55] learning is that we want to find which
+[0:57] weights and biases minimize a certain
+[1:00] cost function as a quick reminder for
+[1:02] the cost of a single training example
+[1:05] what you do is take the output that the
+[1:07] network gives along with the output that
+[1:09] you wanted it to give and you just add
+[1:11] up the squares of the differences
+[1:13] between each component doing this for
+[1:16] all of your tens of thousands of
+[1:17] training examples and averaging the
+[1:19] results this gives you the total cost of
+[1:21] the network and as if that's not enough
+[1:23] to think about as described in the last
+[1:25] video the thing that we're looking for
+[1:27] is the negative gradient of this cost
+[1:30] function which tells you how you need to
+[1:32] change all of the weights and biases all
+[1:34] of these connections so as to most
+[1:36] efficiently decrease the
+[1:41] cost back propagation the topic of this
+[1:44] video is an algorithm for computing that
+[1:47] crazy complicated gradient and the one
+[1:49] idea from the last video that I really
+[1:51] want you to hold firmly in your mind
+[1:53] right now is that because thinking of
+[1:54] the gradient Vector as a direction in
+[1:56] 13,000 Dimensions is to put it lightly
+[1:59] beyond the scope of our imaginations
+[2:01] there's another way you can think about
+[2:03] it the magnitude of each component here
+[2:06] is telling you how sensitive the cost
+[2:08] function is to each weight and bias for
+[2:11] example let's say you go through the
+[2:13] process I'm about to describe and you
+[2:14] compute the negative gradient and the
+[2:16] component associated with the weight on
+[2:18] this edge here comes out to be 3.2 while
+[2:22] the component associated with this edge
+[2:24] here comes out as
+[2:25] 0.1 the way you would interpret that is
+[2:28] that the cost of the function is 32
+[2:30] times more sensitive to changes in that
+[2:32] first weight so if you were to wiggle
+[2:34] that value just a little bit it's going
+[2:36] to cause some change to the cost and
+[2:38] that change is 32 times greater than
+[2:40] what the same wiggle to that second
+[2:42] weight would
+[2:47] give personally when I was first
+[2:49] learning about back propagation I think
+[2:51] the most confusing aspect was just the
+[2:53] notation and the index chasing of it all
+[2:56] but once you unwrap what each part of
+[2:57] this algorithm is really doing each
+[2:59] individual effect that it's having is
+[3:01] actually pretty intuitive it's just that
+[3:03] there's a lot of little adjustments
+[3:05] getting layered on top of each other so
+[3:07] I'm going to start things off here with
+[3:09] a complete disregard for the notation
+[3:11] and just step through those effects that
+[3:13] each training example is having on the
+[3:15] weights and
+[3:16] biases because the cost function
+[3:18] involves averaging a certain cost per
+[3:20] example over all the tens of thousands
+[3:22] of training examples the way that we
+[3:24] adjust the weights and biases for a
+[3:26] single gradient descent step also
+[3:29] depends on every single example or
+[3:31] rather in principle it should but for
+[3:33] computational efficiency we're going to
+[3:34] do a little trick later to keep you from
+[3:36] needing to hit every single example for
+[3:38] every single step in either case right
+[3:40] now all we're going to do is focus our
+[3:42] attention on one single example this
+[3:45] image of a two what effect should this
+[3:47] one training example have on how the
+[3:49] weights and biases get
+[3:51] adjusted let's say we're at a point
+[3:53] where the network is not well trained
+[3:54] yet so the activations in the output are
+[3:56] going to look pretty random maybe
+[3:58] something like 0.5 0 .8 0.2 on and on
+[4:02] now we can't directly change those
+[4:04] activations we only have influence on
+[4:06] the weights and biases but it is helpful
+[4:08] to keep track of which adjustments we
+[4:10] wish should take place to that output
+[4:12] layer and since we want it to classify
+[4:14] the image as a two we want that third
+[4:17] value to get nudged up while all of the
+[4:19] others get nudged down moreover the
+[4:23] sizes of these nudges should be
+[4:25] proportional to how far away each
+[4:27] current value is from its Target value
+[4:30] for example the increase to that number
+[4:32] two neuron's activation is in a sense
+[4:35] more important than the decrease to the
+[4:37] number eight neuron which is already
+[4:38] pretty close to where it should
+[4:40] be so zooming in further let's focus
+[4:43] just on this one neuron the one whose
+[4:45] activation we wish to increase remember
+[4:48] that activation is defined as a certain
+[4:51] weighted sum of all of the activations
+[4:53] in the previous layer plus a bias which
+[4:56] is all then plugged into something like
+[4:58] the sigmoid squish function or a railu
+[5:01] so there are three different avenues
+[5:04] that can team up together to help
+[5:05] increase that activation you can
+[5:07] increase the bias you can increase the
+[5:10] weights and you can change the
+[5:12] activations from the previous layer
+[5:14] focusing just on how the weights should
+[5:16] be adjusted notice how the weights
+[5:18] actually have differing levels of
+[5:20] influence the connections with the
+[5:22] brightest neurons from the preceding
+[5:23] layer have the biggest effect since
+[5:25] those weights are multiplied by larger
+[5:27] activation values
+[5:31] so if you were to increase one of those
+[5:32] weights it actually has a stronger
+[5:34] influence on the ultimate cost function
+[5:37] than increasing the weights of
+[5:38] connections with dimmer neurons at least
+[5:41] as far as this one training example is
+[5:43] concerned remember when we talk about
+[5:45] gradient descent we don't just care
+[5:47] about whether each component should get
+[5:48] nudged up or down we care about which
+[5:51] ones give you the most bang for your
+[5:54] butt this by the way is at least
+[5:56] somewhat reminiscent of a theory in
+[5:58] Neuroscience for how biological networks
+[6:00] of neurons learn heian theory often
+[6:03] summed up in the phrase neurons that
+[6:04] fire together wire together here the
+[6:07] biggest increases to weights the biggest
+[6:10] strengthening of connections happens
+[6:12] between neurons which are the most
+[6:14] active and the ones which we wish to
+[6:16] become more active in a sense the
+[6:18] neurons that are firing while seeing a
+[6:20] two get more strongly linked to those
+[6:22] firing when thinking about a to to be
+[6:25] clear I really am not in a position to
+[6:27] make statements one way or another about
+[6:29] whether artif IAL networks of neurons
+[6:30] behave anything like biological brains
+[6:33] and this fires together wire together
+[6:34] idea comes with a couple meaningful
+[6:36] asterisks but taken as a very loose
+[6:38] analogy I do find it interesting to note
+[6:41] anyway the third way that we can help
+[6:43] increase this neuron's activation is by
+[6:46] changing all the activations in the
+[6:48] previous layer namely if everything
+[6:50] connected to that digit 2 neuron with a
+[6:52] positive weight got brighter and if
+[6:55] everything connected with a negative
+[6:56] weight got dimmer then that digit 2
+[6:59] neuron would become more
+[7:01] active and similar to the weight changes
+[7:04] you're going to get the most bang for
+[7:05] your buck by seeking changes that are
+[7:07] proportional to the size of the
+[7:09] corresponding
+[7:11] weights now of course we cannot directly
+[7:13] influence those activations we only have
+[7:15] control over the weights and biases but
+[7:18] just as with the last layer it's helpful
+[7:20] to just keep a note of what those desire
+[7:22] changes are but keep in mind zooming out
+[7:25] one step here this is only what that
+[7:27] digit 2 output neuron wants remember we
+[7:30] also want all of the other neurons in
+[7:32] the last layer to become less active and
+[7:34] each of those other output neurons has
+[7:36] its own thoughts about what should
+[7:37] happen to that second to last
+[7:42] layer so the desire of this digit 2
+[7:45] neuron is added together with the
+[7:47] desires of all the other output neurons
+[7:50] for what should happen to this second to
+[7:52] last layer again in proportion to the
+[7:55] corresponding weights and in proportion
+[7:57] to how much each of those neur needs to
+[8:00] change this right here is where the idea
+[8:03] of propagating backwards comes in by
+[8:06] adding together all these desired
+[8:07] effects you basically get a list of
+[8:10] nudges that you want to happen to the
+[8:12] second to last layer and once you have
+[8:14] those you can recursively apply the same
+[8:17] process to the relevant weights and
+[8:18] biases that determine those values
+[8:21] repeating the same process I just walked
+[8:22] through and moving backwards through the
+[8:27] network and zooming out a bit further
+[8:30] remember that this is all just how a
+[8:32] single training example wishes to nudge
+[8:35] each one of those weights and biases if
+[8:37] we only listen to what that two wanted
+[8:39] the network would ultimately be
+[8:40] incentivized just to classify all images
+[8:42] as a two so what you do is you go
+[8:45] through this same back propop routine
+[8:47] for every other training example
+[8:49] recording how each of them would like to
+[8:51] change the weights and the biases and
+[8:53] you average together those desired
+[8:55] changes
+[8:57] [Music]
+[9:02] this collection here of the averaged
+[9:04] nudges to each weight and bias is
+[9:06] Loosely speaking the negative gradient
+[9:09] of the cost function referenced in the
+[9:10] last video or at least something
+[9:12] proportional to it I say Loosely
+[9:15] speaking only because I have yet to get
+[9:17] quantitatively precise about those
+[9:18] nudges but if you understood every
+[9:20] change that I just referenced why some
+[9:22] are proportionally bigger than others
+[9:24] and how they all need to be added
+[9:26] together you understand the Mechanics
+[9:28] for what back propagation is actually
+[9:32] doing by the way in practice it takes
+[9:35] computers an extremely long time to add
+[9:37] up the influence of every single
+[9:39] training example every single gradient
+[9:41] descent step so here's what's commonly
+[9:44] done instead you randomly shuffle your
+[9:46] training data and then divide it into a
+[9:48] whole bunch of mini batches let's say
+[9:50] each one having 100 training examples
+[9:53] then you compute a step according to the
+[9:55] mini batch it's not going to be the
+[9:57] actual gradient of the cost function
+[9:59] which depends on all of the training
+[10:00] data not this tiny subset so it's not
+[10:03] the most efficient step downhill but
+[10:06] each mini batch does give you a pretty
+[10:07] good approximation and more importantly
+[10:09] it gives you a significant computational
+[10:11] speed up if you were to plot the
+[10:13] trajectory of your network under the
+[10:15] relevant cost surface it would be a
+[10:17] little more like a drunk man stumbling
+[10:19] aimlessly down a hill but taking quick
+[10:21] steps rather than a carefully
+[10:23] calculating man determining the exact
+[10:25] downhill direction of each step before
+[10:27] taking a very slow and careful step in
+[10:29] that
+[10:30] direction this technique is referred to
+[10:32] as stochastic gradient
+[10:34] descent there's kind of a lot going on
+[10:37] here so let's just sum it up for
+[10:38] ourselves shall we back propagation is
+[10:41] the algorithm for determining how a
+[10:43] single training example would like to
+[10:45] nudge the weights and biases not just in
+[10:47] terms of whether they should go up or
+[10:49] down but in terms of what relative
+[10:51] proportions to those changes caus the
+[10:53] most rapid decrease to the cost a true
+[10:56] gradient descent step would involve
+[10:58] doing this for all your tens and
+[11:00] thousands of training examples and
+[11:02] averaging the desired changes that you
+[11:03] get but that's computationally slow so
+[11:06] instead you randomly subdivide the data
+[11:08] into these mini batches and compute each
+[11:11] step with respect to a mini batch
+[11:13] repeatedly going through all of the mini
+[11:15] batches and making these adjustments you
+[11:17] will converge towards a local minimum of
+[11:20] the cost function which is to say your
+[11:22] network is going to end up doing a
+[11:23] really good job on the training
+[11:26] examples so with all of that said every
+[11:29] line of code that would go into
+[11:30] implementing backprop actually
+[11:32] corresponds with something that you have
+[11:34] now seen at least in informal terms but
+[11:37] sometimes knowing what the math does is
+[11:39] only half the battle and just
+[11:41] representing the damn thing is where it
+[11:42] gets all muddled and confusing so for
+[11:45] those of you who do want to go deeper
+[11:47] the next video goes through the same
+[11:49] ideas that were just presented here but
+[11:50] in terms of the underlying calculus
+[11:52] which should hopefully make it a little
+[11:53] more familiar as you see the topic in
+[11:55] other resources before that one thing
+[11:58] worth emphasizing is is that for this
+[11:59] algorithm to work and this goes for all
+[12:01] sorts of machine learning Beyond just
+[12:03] neural networks you need a lot of
+[12:05] training data in our case one thing that
+[12:07] makes handwritten digits such a nice
+[12:09] example is that there exists the mnist
+[12:11] database with so many examples that have
+[12:13] been labeled by humans so a common
+[12:15] challenge that those of you working in
+[12:17] machine learning will be familiar with
+[12:18] is just getting the labeled training
+[12:20] data that you actually need whether
+[12:22] that's having people label tens of
+[12:24] thousands of images or whatever other
+[12:25] data type you might be dealing with
+[12:28] [Music]

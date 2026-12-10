@@ -1,0 +1,1092 @@
+                                         S ARATHI: Efficient LLM Inference by Piggybacking Decodes with Chunked Prefills
+
+                                             Amey Agrawal* 2 , Ashish Panwar1 , Jayashree Mohan1 , Nipun Kwatra1 , Bhargav S. Gulavani1 , and
+                                                                                 Ramachandran Ramjee1
+                                                                                                    1 Microsoft Research India
+                                                                                                 2 Georgia Institute of Technology
+arXiv:2308.16369v1 [cs.LG] 31 Aug 2023
+
+
+
+
+                                                                      Abstract
+                                            Large Language Model (LLM) inference consists of two
+                                         distinct phases – prefill phase which processes the input
+                                         prompt and decode phase which generates output tokens au-
+                                         toregressively. While the prefill phase effectively saturates
+                                         GPU compute at small batch sizes, the decode phase results
+                                         in low compute utilization as it generates one token at a
+                                         time per request. The varying prefill and decode times also
+                                         lead to imbalance across micro-batches when using pipeline-
+                                         parallelism, resulting in further inefficiency due to bubbles.
+                                            We present S ARATHI to address these challenges. S ARATHI
+                                         employs chunked-prefills, which splits a prefill request into
+                                         equal sized chunks, and decode-maximal batching, which con-
+                                         structs a batch using a single prefill chunk and populates the
+                                         remaining slots with decodes. During inference, the prefill
+                                         chunk saturates GPU compute, while the decode requests ‘pig-
+                                         gyback’ and cost up to an order of magnitude less compared                 Figure 1: Example two-stage pipeline parallel schedule. (a)
+                                         to a decode-only batch. Chunked-prefills allows construct-                 In prior solutions like Orca [48], pipeline bubbles are common
+                                         ing multiple decode-maximal batches from a single prefill                  due to varying prompt and decode compute times. Further,
+                                         request, maximizing coverage of decodes that can piggyback.                decodes are highly inefficient (decode cost-per-token is order-
+                                         Furthermore, the uniform compute design of these batches                   of-magnitude higher than Prefill). (b) S ARATHI significantly
+                                         ameliorates the imbalance between micro-batches, signifi-                  reduces pipeline bubbles and enables more efficient piggy-
+                                         cantly reducing pipeline bubbles.                                          backed decodes.
+                                            Our techniques yield significant improvements in infer-
+                                         ence performance across models and hardware. For the
+                                         LLaMA-13B model on A6000 GPU, S ARATHI improves de-                        usage across applications spanning conversational engines [2,
+                                         code throughput by up to 10×, and accelerates end-to-end                   4, 5, 38], search [3, 8, 9, 15, 22], code assistants [1, 7, 16], etc.
+                                         throughput by up to 1.33×. For LLaMa-33B on A100 GPU,                      The significant GPU compute required for inference on these
+                                         we achieve 1.25× higher end-to-end-throughput and up to                    large models, coupled with their widespread usage, has made
+                                         4.25× higher decode throughput. When used with pipeline                    LLM inference the dominant GPU workload. Optimizing
+                                         parallelism on GPT-3, S ARATHI reduces bubbles by 6.29×,                   LLM inference has thus become very important and has seen
+                                         resulting in an end-to-end throughput improvement of 1.91×.                significant interest recently [39, 42, 48].
+                                                                                                                       In this paper, we first analyze a fundamental reason behind
+                                                                                                                    the low efficiency of LLM inference. Each LLM inference
+                                         1    Introduction                                                          request goes through two phases – a prefill phase correspond-
+                                                                                                                    ing to the processing of the input prompt and a decode phase
+                                         The scaling up of language models [25, 26, 35, 38] has led to
+                                                                                                                    which corresponds to the autoregressive token generation.
+                                         an emergence in their abilities [45] in a variety of complex
+                                                                                                                    The prefill phase processes all tokens in the input sequence
+                                         tasks — natural language processing, question answering,
+                                                                                                                    in parallel, leading to high GPU utilization even with a small
+                                         code generation, etc. This has led to an explosion in their
+                                                                                                                    batch size. For example, on an A6000 GPU, for the LLaMA-
+                                             * Work done as intern at Microsoft Research India                      13B model, a prefill with a sequence length of 512 tokens
+
+
+                                                                                                                1
+saturates GPU compute even at a batch size of just one. The             high GPU utilization, while the decode phase requests ‘pig-
+decode phase, on the other hand, processes only a single to-            gyback’ along. Given an average prefill-to-decode token ratio
+ken in each autoregressive pass, resulting in very low GPU              for an LLM application, we select a prefill chunk size that
+utilization at low batch sizes. For example, our experiments            maximizes the overall performance.
+reveal that, at small batch sizes, the decode cost per token can           The hybrid batches constructed in S ARATHI have a uni-
+be as high as ∼ 200 times the prefill cost per token. Moreover,         form compute requirement. Thus, when used with pipeline
+since a request goes through only a single prefill pass, but            parallelism, S ARATHI ensures that the micro-batches are well
+multiple decode passes (one for each generated token), the              balanced, which results in a significant reduction in pipeline
+overall inference efficiency is significantly impacted.                 bubbles as shown in Figure 1(b).
+    One strategy to improve LLM decode efficiency is to in-                We evaluate S ARATHI across different models and hard-
+crease batch size using model parallelism. In servers with              ware — LLaMA-13B on A6000 GPU, LLaMA-33B on A100
+high bandwidth connectivity such as NVIDIA DGX A100,                    GPU, and GPT-3 with 8-way pipeline and 8-way tensor
+tensor-parallelism [43] can enable deployment of an LLM                 parallelism across a simulated cluster of 64 A100 GPUs.
+on up to 8 GPUs, thereby supporting large batch sizes and               For LLaMA-13B on A6000, S ARATHI improves decode
+efficient decode. Pope et al. [39] show that tensor parallelism         throughput by up to 10× and results in up to 1.33× end-
+can be scaled up to 256 devices on specialized TPUv4 pods.              to-end throughput improvement. Similarly, for LLaMA-33B
+However, tensor-parallelism at such a large scale can result            on A100, our decode throughput improves by 4.25×, and re-
+in poor performance when hyper-clusters are unavailable. In             sults in a 1.25× end-to-end throughput improvement. When
+such cases, pipeline parallelism [24, 37] can help increase             used with pipeline parallelism, S ARATHI reduces bubbles by
+batch size. Thus, systems like Orca [48] rely on pipeline par-          6.29×, resulting in end-to-end speedup of 1.91×.
+allelism to scale LLM inference and adopt the well-known                   The main contributions of our paper include:
+solution of using micro-batches to mitigate pipeline stalls or            1. Chunked-prefills which allows the construction of work
+bubbles [34]. However, as we show in this paper, the stan-                    units that are compute saturating and uniform.
+dard micro-batch-based scheduling can still lead to pipeline              2. Decode-maximal batching which allows inefficient de-
+bubbles due to the unique characteristics of LLM inference.                   codes to ‘piggyback’ with efficient prefills.
+Specifically, LLM inference consists of a mixture of varying              3. Application of chunked-prefills and decode-maximal
+length prefills and decodes. This creates varying processing                  batching to pipeline parallelism to significantly reduce
+times for the different micro-batches, resulting in significant               pipeline bubbles.
+bubbles and wasted GPU-cycles as illustrated in Figure 1(a).              4. Extensive evaluation over multiple models, hardware,
+Note that the first bubble in the figure is due to varying prompt             and parallelism strategies demonstrating up to 1.91×
+sizes while the second bubble is due to mismatch between                      improvement in throughput.
+prompt and decode compute times.
+    In this paper, we present the design and implementation of          2     Background
+S ARATHI, an efficient LLM inference technique. S ARATHI
+uses chunked-prefills and decode-maximal batching to address            We first give an overview of the transformer architecture,
+the problems of 1) inefficient decodes and 2) pipeline bubbles.         followed by a brief discussion of the two phases of LLM
+Chunked-prefills splits a prefill request into equal compute-           inference, and pipeline parallelism.
+sized chunks. Further, S ARATHI uses decode-maximal batch-
+ing to construct a batch by using a single prefill chunk and
+filling the remaining batch with decodes. This hybrid batch
+                                                                        2.1    The Transformer architecture
+provides units of work that are both compute saturating and             Figure 2 shows the architecture of a transformer decoder
+uniform, thereby addressing the problems of inefficient de-             block. Each decoder block consists of two primary modules:
+codes and pipeline bubbles.                                             self-attention and feed-forward network (FFN). These mod-
+    Since prefill and decode phases have different compute              ules can be divided into the following six operations: pre-
+requirements, the key insight of our method is that mixing              proj, attn, postproj (within the attention module), and ffn_ln1,
+prefill and decode requests in a single batch can enable uni-           ffn_ln2 (within FFN) and others (e.g., layer normalization,
+formly high compute utilization. However, since each request            activation functions, residual connections etc.).
+has only a single prefill phase, followed by multiple decode
+phases (for each generated token), we will not have enough
+                                                                        2.2    The prefill and decode phases
+prefill requests to be able to always create a hybrid batch of
+prefills and decodes. Chunked-prefills allows us to construct           Transformer inference begins with the prefill phase that pro-
+multiple hybrid batches from a single prefill request, thereby          cesses all the input tokens of a given batch in parallel. In
+increasing the coverage of decodes that can piggyback with a            this phase, the input to a transformer block is a tensor X of
+prefill. In our hybrid batch, the single prefill chunk ensures          shape [B, L, H] where B denotes the batch size, L denotes the
+
+
+                                                                    2
+                                                                                                                Shapes of tensors
+                      Decoder                   Attention              FFN                Operation
+                                                                                                       Input(s) Weight(s) Output(s)
+                        Block         Dropout
+            Add                                                                           preproj      [B, L, H]      [H, H]      [B, L, H]
+                                                             Dropout
+            FFN                      WO[H->H]                                             attn         [B, L, H]            -     [B, L, H]
+
+         Layer Norm                     Concat              W [H2->H]                     postproj
+                                                                                          ffn_ln1
+                                                                                                       [B, L, H]
+                                                                                                       [B, L, H]
+                                                                                                                      [H, H]      [B, L, H]
+                                                                                                                     [H, H2 ] [B, L, H2 ]
+            Add                     Self Attention            GeLU                        ffn_ln2     [B, L, H2 ]    [H2 , H]     [B, L, H]
+                                K          Q           V
+          Attention
+                                                            W [H->H2]            Table 1: Shapes of the input, weight, and output tensors in
+         Layer Norm                 WQ,K,V [H->3H]                               a transformer decoder block. B, L and H denote batch size,
+                                                                                 embedding (aka hidden) size and sequence length (L=1 during
+             (a)                         (b)                   (c)               decode, except for attention).
+
+      Figure 2: High-level architecture of a decoder block.
+                                                                                 specifically that of the decode phase is limited by the max-
+                                                                                 imum batch size we can fit on a GPU. Inference efficiency
+sequence length of each request (i.e., the number of input                       can therefore benefit from model-parallelism which shards
+tokens in the given query), and H is the model’s embedding                       the model weights across multiple GPUs freeing up mem-
+size (e.g., 5120 for LLaMA-13B).                                                 ory to support larger batch sizes. Prior work has employed
+   Table 1 shows the shapes of input, output, and weight ten-                    both tensor-parallelism (TP) [43] (within node) and pipeline-
+sors of the various operations. Each transformer block first                     parallelism (PP) [6, 46, 48] (across nodes) for this purpose.
+computes self-attention on a given input X. Typically, multi-                       TP shards each layer across the participating GPUs. This
+head attention is used, but we consider only one head for                        splits both the model weights and KV cache equally across
+simplicity of exposition. A linear transformation preproj over                   GPU workers, leading to linear scaling of per-GPU batch size.
+X (using the weight tensors W Q , W K and W V of shape [H, H])                   However, it comes at a high communication cost due to two
+produces the Q, K and V that are commonly known as queries,                      all-reduce operations per layer – one in attention computation
+keys, and values, each of shape [B, L, H]. Internally, preproj                   and the other in FFN [43]. Moreover, since these commu-
+is a single matrix-matrix multiplication of X with a combined                    nication operations are in the critical path, TP is preferred
+weight tensor of shape [H, 3H].                                                  only within a single node connected by high bandwidth in-
+   Next, the attn computation over Q, K and V produces a                         terconnects like NVLink. PP is primarily used to facilitate
+tensor Y of shape [B, L, H]. Finally, postproj applies a lin-                    cross-node deployments for very large models, where the
+ear transformation over Y (using weight matrix Wo of shape                       model cannot fit within a single node.
+[H, H]), returning a tensor Z of shape [B, L, H].                                   Compared to TP, PP splits a model layer-wise, where each
+   Next, the FFN module performs two batched matrix-matrix                       GPU is responsible for a subset of layers. To keep all GPUs in
+multiplications. In ffn_ln1, Z is multiplied with a weight ten-                  the ‘pipeline’ busy, micro-batching is employed. These micro-
+sor of shape [H, H2 ] producing an output tensor of shape                        batches move along the pipeline from one stage to the next at
+[B, L, H2 ], which is then multiplied by a weight tensor of shape                each iteration. PP has the advantage of a much better compute-
+[H2 , H] in ffn_ln2 to output a tensor of shape [B, L, H]. Here,                 communication ratio compared to TP, as we only need to send
+H2 refers to the second hidden dimension of the model.                           activations once for multiple layers of compute. Furthermore,
+   The decode phase performs the same operations as prefill,                     PP requires communication only via point-to-point communi-
+but only for the single token which was generated in the                         cation operation, compared to the more expensive allreduces
+last autoregressive iteration. Thus, the input tensor in decode                  required in TP. Thus, PP is the only viable model-parallelism
+phase is of shape [B, 1, H] (as opposed to [B, L, H] of prefill).                approach when high-bandwidth connectivity like NVlink is
+Further, the attention computation for each new token depends                    unavailable at cluster-scale. In such settings, the use of PP
+on the key (K), and value (V ) tensors of all prior tokens in the                can help increase the maximum batch size supported in each
+same request. To avoid recomputing K and V of all tokens in                      node by 2-3×, thereby improving LLM inference efficiency.
+every iteration, most implementations cache these values in
+GPU memory - which is referred to as the KV cache. Note
+that each token’s K and V tensors are of shape [1, H].                           3   Motivation
+
+2.3     Multi-GPU LLM Inference                                                  In this section, we show that LLM inference is inefficient for
+                                                                                 two main reasons: (1) the decoding phase is memory-bound,
+As the model sizes of LLMs increase, it becomes neces-                           and (2) the use of pipeline parallelism leads to significant
+sary to scale them to multi-GPU as well as multi-node de-                        pipeline bubbles for LLMs. Together, these factors lead to
+ployments [19, 39]. Furthermore, LLM inference throughput,                       poor GPU utilization for LLM inference.
+
+
+                                                                             3
+                          Prefill                                 Decode                                              200                  Prefill                                         200                  Decode
+                                                                              preproj                                                                                                              Sequence length: 64
+          0.25                                                                                                        180                                                                  180     Sequence length: 128
+
+
+
+
+                                                                                             Throughput (tokens/ms)
+
+
+
+
+                                                                                                                                                                  Throughput (tokens/ms)
+                                                 40                           attn                                    160                                                                  160     Sequence length: 256
+          0.20                                                                postproj                                140                                                                  140     Sequence length: 512
+                                                                              ffn_ln1                                 120                                                                  120     Sequence length: 1024
+  Time (ms)
+
+
+
+
+                                         Time (ms)
+                                                 30                           ffn_ln2                                 100                                                                  100
+          0.15                                                                                                         80                                                                   80
+                                                                              others
+                                                 20                                                                    60                                                                   60
+          0.10                                                                                                         40                                                                   40
+                                                                                                                       20                                                                   20
+          0.05                                   10                                                                     0 1                                                                  0 1
+                                                                                                                              2       4   8 16 32 64 128 256 512                                   2    4    8 16 32 64 128 256 512
+                                                                                                                                          Batch Size                                                            Batch Size
+          0.00                                       0
+                 1   2     4   8 12 18                   1   2     4   8 12 18
+                         Batch size                              Batch size                               (a) Throughput of a single layer of LLaMA-13B on A6000 GPU.
+                                                                                                                      3000                      Prefill                                    250
+                                                                                                                                                                                                                  Decode
+Figure 3: Per-token prefill and decode time with different                                                                                                                                             preproj
+                                                                                                                      2500                                                                             attn
+
+
+
+
+                                                                                             Arithmetic intensity
+
+
+
+
+                                                                                                                                                                    Arithmetic intensity
+                                                                                                                                                                                           200
+batch sizes (sequence length = 1024) for LLaMa-13B on                                                                                                                                                  postproj
+                                                                                                                      2000                                                                             ffn
+A6000 GPU. Prefill saturates GPU compute even at batch                                                                                                                                     150
+                                                                                                                      1500
+size of 1 and results in almost constant per-token time across                                                                                                                             100
+                                                                                                                      1000
+batch sizes. Decode under-utilizes GPU compute and costs                                                                                                                                    50
+                                                                                                                       500
+as much as 200× prefill for batch size 1. The incremental
+                                                                                                                         0                                                                   0
+cost of linear operators for decode is almost zero as batch size                                                                  1         2             4   8                                    1        2         4        8   256
+                                                                                                                                           Batch size                                                             Batch size
+increases. The attention cost does not benefit from batch size
+as it is memory-bound.                                                                                                (b) Arithmetic intensity with 1K sequence length (per-request).
+
+                                                                                               Figure 4: Impact of the arithmetic intensity (bottom) on the
+3.1 Analyzing Prefill and Decode Throughput                                                    throughput (top) of prefills and decodes for LLaMA-13B on
+                                                                                               A6000 GPU.
+Figure 3 shows the per-token cost of each of the six trans-
+former operations (§2.1) for prefill and decode at various
+batch sizes for a fixed sequence length (prefill+decode) of                                    operations. Figure 4b shows the arithmetic intensity of each
+1024. First, we observe that prefill has almost constant per-                                  operation separately for prefill (left) and decode phases (right).
+token cost across various batch sizes, indicating that prefill                                 As shown, in prefill phase, all operations have high arithmetic
+saturates the GPU even at batch size of 1. Second, we see                                      intensity, even at a batch size of one. On the other hand, the
+that decode behaves very differently from prefill as the per-                                  arithmetic intensity of these operations drop by more than
+token cost reduces significantly when the batch size increases.                                two orders of magnitude in the decode phase. Only at a very
+Third, we see that the decode cost per-token is 200×, 100×,                                    large batch size of 256, the decode phase starts becoming
+and 16.7× that of prefill at batch size of 1, 2 and 18, respec-                                compute-intensive. However, scaling up the batch size to such
+tively. Thus, it is clear that optimizing decodes is critical for                              high values is infeasible due to the KV-cache footprint of
+efficient LLM inference. Finally, we see that the operations                                   each request. For instance, we can fit a maximum batch size
+under others contribute less than 5% of the overall runtime of                                 of 18 requests at a sequence length of 1K for the LLaMA-
+the transformer block. Hence, we focus on only optimizing                                      13B model on an A6000 GPU. Therefore, in the range of
+the five major operations and ignore others.                                                   batch sizes that are practical today, the decode phase remains
+   Figure 4a shows the throughput of the prefill and decode                                    memory-bound.
+stages for different batch sizes (B) and sequence lengths (L).                                    The difference between the throughput scaling of these two
+We observe that the throughput of the prefill phase saturates                                  phases stems from the fact that the prefill phase computes
+at about 180 tokens/millisecond when B × L ≥ 512: e.g., a                                      (batched) matrix-matrix multiplications as opposed to the
+single prefill request can achieve peak throughput at L ≥ 512.                                 vector-matrix multiplications of the decode phase. It is well-
+In contrast, the decode throughput increases linearly with                                     known that kernels with arithmetic intensity above a GPU’s
+small batch sizes. To further understand the saturation point                                  FLOPS:MemBandwidth ratio are compute-bound and can be
+of decode phase, we profile a single layer as opposed to the                                   executed efficiently [11]. In contrast, kernels with a lower
+40 layers of the full model. This enables us to fit 40× larger                                 arithmetic intensity fail to utilize GPUs well due to being
+batches on the GPU due to the reduced memory footprint of                                      memory-bound.
+model weights and KV caches. We find that decode saturates
+at a much larger batch (e.g., 256 with 1024 sequence length).
+                                                                                                3.2                           Pipeline Bubbles in LLM Inference
+Such large batches are infeasible to run with the full model.
+   To explain this behavior, we profile the arithmetic intensity                                Pipeline Parallelism (PP) is a popular strategy for cross-node
+of individual operations: arithmetic intensity captures the                                     deployment of large models, owing to its lower communica-
+amount of compute per memory read/write that can be used                                        tion overheads compared to Tensor Parallelism (TP). PP splits
+to distinguish between compute-bound and memory-bound                                           a model layer-wise, where each GPU is responsible for a sub-
+
+
+                                                                                         4
+                                                                      rate GPU compute even with a single request, while decodes
+                                                                      require a large batch size to be compute-efficient. However
+                                                                      large batches are impractical due to their high KV cache foot-
+                                                                      print. Such disproportionate resource utilization implies that
+                                                                      for every request, there are phases of high compute utilization
+Figure 5: Pipeline bubbles in LLM inference A 2-way                   due to efficient prefills, followed by a potentially long tail
+PP iteration-level schedule [48] across 4 requests (A,B,C,D)          of inefficient decodes which results in poor overall GPU uti-
+shows the existence of pipeline bubbles due to non-uniform            lization. Furthermore, the non-uniformity in compute times
+batch execution times.                                                across micro-batches leads to pipeline bubbles, resulting in
+                                                                      inefficient pipeline parallel multi-GPU deployments.
+set of layers; compared to TP which shards each layer across             This observation leads us to our key insight that it is possi-
+the participating GPUs. As discussed in §2.3, compared to             ble to construct uniformly compute-intensive batches by (1)
+TP, PP has a much better compute-communication ratio and              slicing a large prefill request into smaller compute-efficient
+does not require expensive interconnects.                             and uniform chunks using chunked-prefills and (2) creating
+   A challenge with PP, however, is that it introduces pipeline       a hybrid batch of a prefill chunk and piggybacking decodes
+bubbles or periods of GPU inactivity as subsequent pipeline           alongside this chunk. Consequently, creating such uniform
+stages have to wait for the completion of the corresponding           and compute-intensive batches ensures high GPU utilization
+micro-batch in the prior stages. Pipeline bubbles is a known          throughout, as well as, minimizes pipeline bubbles in multi-
+problem in training jobs, where they arise between the for-           GPU deployments by eliminating the runtime variance across
+ward and backward passes due to prior stages needing to wait          micro-batches in different stages of the pipeline.
+for the backward pass to arrive. Micro-batching is thus com-
+monly employed in PP training jobs to amortize the bubbles
+across the multiple micro-batches forming a batch [24,34,37].         4     S ARATHI: Design and Implementation
+   Unlike training, since inference jobs only do forward passes       In this section, we describe the design and implementation of
+and do not have backward passes, one might expect that the            S ARATHI, which employs two techniques - chunked-prefills
+use of micro-batches will fully avoid pipeline bubbles dur-           and decode-maximal batching to improve the performance of
+ing inference. In fact, prior work on transformer inference,          LLM inference.
+such as, FasterTransformer [6] and FastServe [46] use micro-
+batches and do not consider the problem of bubbles with PP.
+   Orca [48] suggests that the use of iteration-level schedul-        4.1    Overview
+ing eliminates bubbles in pipeline scheduling (see Figure             Conventional inference engines like FasterTransformer [6]
+8 in [48]). However, as we show in this paper, even with              perform request-level inference scheduling. They process
+iteration-level scheduling of requests, each micro-batch (or          batches at request granularity; i.e., the they pick the next batch
+iteration) in LLM inference can require a different amount            of requests to execute on the model replica only when all the
+of compute (and consequently has varying execution time),             requests in the current batch complete. While this reduces
+depending on the composition of prefill and decode tokens             the operational complexity of the scheduling framework, it is
+in the micro-batch (see Figure 5). We identify three types            inefficient in its use of resources. Shorter requests in a batch
+of bubbles during inference: (1) bubbles like PB1 that occur          have to be padded to match the length of the longest request,
+due to the varying number of prefill tokens in two consecutive        and thus does wasteful work instead of exiting early. Alterna-
+micro-batches (2) bubbles like PB2 that occur due to different        tively, iteration-level scheduling has been proposed in more
+compute times of prefill and decode stages when one is fol-           recent systems like Orca [48], vLLM [20], and HuggingFace
+lowed by the other, and (3) bubbles like PB3 that occur due to        TGI [17], where depending on the predetermined batch size
+difference in decode compute times between micro-batches              b, requests can dynamically enter and exit a batch.
+since the accumulated context length (KV cache length) varies            However, today’s iteration-level scheduling systems do not
+across requests. These pipeline bubbles are wasted GPU cy-            pay attention to the requests that comprise the batch, and the
+cles and directly correspond to a loss in serving throughput          varying execution time between batches. Specifically, a batch
+with pipeline parallelism. If we can ensure that each micro-          could comprise of requests only in the prefill phase, requests
+batch performs uniform computation, we can mitigate these             only in the decode phase, or mixed requests consisting of
+pipeline bubbles.                                                     a few prefills and decodes, with the only constraint that the
+                                                                      batch size is b at all times. As discussed in §3.3, such batch
+3.3    Insights                                                       formation results in non-uniform units of compute, resulting
+                                                                      in periods of bursty resource utilization, and pipeline bub-
+Our experiments show that the prefill and decode stages have          bles. S ARATHI tackles this challenge by introducing two key
+very different compute utilization patterns – prefill can satu-       techniques: chunked-prefills and decode-maximal batching.
+
+
+                                                                  5
+           k0    k1       k2      k3
+      q0 1        -        -       -                                                                  sources of overhead. First, the arithmetic intensity of chunked-
+      q1 1        1        -       -                                                                  prefills computation decreases as the chunk size becomes
+      q2 1        1        1       -
+      q3 1        1        1       1                                                                  smaller. Therefore, smaller chunks can affect prefill efficiency
+attention mask during first chunk prefill                                                             due to low GPU utilization. However, this can be addressed
+           k0       k1    k2      k3      k4      k5       k6       k7                                easily with a one-time profiling of the prefill throughput for
+      q4    1        1     1       1       1       -        -        -                                various chunk sizes on a given model-hardware combination
+      q5    1        1     1       1       1       1        -        -
+      q6    1        1     1       1       1       1        1        -                                and expected workloads and a chunk size can be chosen such
+      q7    1        1     1       1       1       1        1        1                                that the end-to-end throughput of the model is maximized.
+                attention mask during second chunk prefill
+                                                                                                         Second, chunked-prefills pose a slight overhead in atten-
+           k0      k1     k2      k3       k4      k5       k6     k7       k8   k9   k10   k11       tion computation due to repeated memory accesses of the
+      q8    1       1      1       1        1       1        1      1        1    -    -     -
+      q9    1       1      1       1        1       1        1      1        1    1    -     -        KV cache of a request’s tokens from prior chunks. While
+     q10    1       1      1       1        1       1        1      1        1    1    1     -        every chunked-prefills operation until the end of the prompt
+     q11    1       1      1       1        1       1        1      1        1    1    1     1
+                                attention mask during third chunk prefill                             will perform the same number of computations for FFNs, the
+                                                                                                      attention kernel in every subsequent chunk after the first will
+Figure 6: Example of how attention mask is set across dif-                                            have to reread all the KV pairs of the prior tokens from the
+ferent chunk prefill iterations in S ARATHI (q and k represent                                        GPU memory, as shown in Figure 6. For example, if a prefill
+“query" and “key" tokens, respectively). The attention mask                                           sequence is split into N chunks, then the first chunk’s KV
+for v (“values") is set similarly.                                                                    cache is loaded N times, the second chunk’s KV cache is
+                                                                                                      loaded N − 1 times, and so on. However, the overhead due
+                                                                                                      to increased attention time does not significantly affect the
+4.2 Chunked-prefills                                                                                  end-to-end prefill efficiency because attention computation is
+                                                                                                      a small fraction of the overall forward pass time as seen in
+Chunked-prefills is a prefill splitting mechanism hinged on                                           Table 2. We present a detailed analysis of the overheads of
+two key insights. First, for a given model and GPU, increas-                                          chunked-prefills in §5.4.
+ing the number of prefill tokens shows diminishing returns in
+throughput beyond a certain point as shown in Figure 4a. For
+instance, the Llama-13B model achieves peak prefill through-                                          4.3     Decode-Maximal Batching
+put on an A6000 GPU when the number of prefill tokens is                                              Harnessing the benefits of chunked-prefills requires us to
+512 or higher. At a chunk size of 256, we see a marginal re-                                          carefully construct a hybrid batch consisting of a mix of prefill
+duction of 12.5% in the peak throughput. Further, as the size                                         and decode tokens, so as to maximize compute utilization
+of the hidden dimension in the model increases, the chunk                                             and ensure uniform compute time across all batches. We
+size needed to saturate the GPU compute drops; for exam-                                              propose decode-maximal batching to alleviate the imbalance
+ple, the throughput of a single layer of GPT-3 (hidden size =                                         in compute and memory utilization in iterative scheduling by
+12288) peaks at a chunk size of 256 on an A100 GPU. This                                              exploiting the idea of chunked-prefills.
+implies that a compute-saturating batch can be formed with                                               In decode-maximal batching, we construct a batch by using
+a carefully sliced prefill chunk. Second, in many practical                                           a single prefill chunk and piggybacking the remaining slots
+scenarios, the size of prefill is reasonably large, ranging from                                      with decode tokens. This hybrid batch provides us with units
+1K – 4K in production workloads, thereby opening the doors                                            of work that are both compute saturating and uniform. We now
+for chunking a prefill request into smaller units of compute.                                         discuss how we construct a hybrid batch to achieve maximum
+   Implementing chunked-prefills requires carefully setting                                           efficiency.
+the attention mask. If a request’s input prompt of say size
+1K is split into four chunks of size 256 tokens each, we need
+                                                                                                      4.3.1   Piggybacking decodes with prefills
+to ensure that the attention masks are appropriately set for
+every subsequent prefill chunk until the end of the prompt.                                           To piggyback decodes with a prefill, we need to take care of
+For ease of exposition, using an example of chunk size of                                             two things. First, we need to identify the maximum possi-
+four, Figure 6 shows how S ARATHI progressively sets the                                              ble batch size of decodes that can be piggybacked and also
+attention mask for every successive chunk of a prefill prompt                                         identify the number of prefill tokens that comprise the prefill
+in three consecutive iterations: each query token qi can peek                                         chunk. Second, in order to actually utilize the GPU-saturating
+into the keys (and values) of all the tokens preceding it, but                                        prefill computation of the hybrid batch to make the decodes
+not the ones that follow. Setting the attention mask this way                                         efficient, we need to fuse the linear operation computations
+ensures that chunked-prefills computation is mathematically                                           for the prefill chunk and decodes of the batch into a single
+equivalent to the full prefill.                                                                       operation.
+Overhead of chunked-prefills. Splicing the input of a pre-                                            Decode batch. The maximum decode batch size to be pig-
+fill sequence into multiple smaller chunks has two potential                                          gybacked with a prefill chunk is determined based on the
+
+
+                                                                                                  6
+     Batching        Operation(s)    Total    Per-token Time
+     Scheme          Linear Attn     Time     Prefill Decode                                preproj
+                                                                               250          postproj
+    Prefill-only     224.8    10     234.8    0.229      -
+   Decode-only       44.28 5.68      49.96      -      12.49                   200          ffn
+                                                                                            total compute
+
+
+
+
+                                                                       Time (ms)
+  Decode-maximal     223.2 15.2      238.4    0.229     1.2                    150
+                                                                               100
+Table 2: Per-token prefill and decode time (in ms) For
+LLaMA-13B on A6000 GPU, the rows show operation times                              50
+for 1) prefill-only requests of prompt size 1024 of batch size                     0
+4, 2) decode-only batch size of 4 with sequence length 1024,                            0     128     256   384   512   640   768   896   1024
+                                                                                                            Sequence Length
+and c) a mixed batch of a single 1021 prefills and 3 decodes.
+Decode-maximal batching reduces the decode time per token                 Figure 7: The effect of tile quantization on the runtime of one
+by an order of magnitude.                                                 iteration of LLaMA-13B on A6000 GPU.
+
+
+available GPU memory (MG ), the model’s parameter mem-                    maximal batching with that of the baseline scheme that com-
+ory requirement per GPU (MS ), and the maximum sequence                   putes prefill and decode iterations separately. With baseline
+length L that the model supports. The total of prefill (P) and            batching, a decode-only iteration spends 12.49 milliseconds
+decode (D) tokens per request cannot exceed this maximum                  per token. In contrast, per-token decode time is only 1.2 mil-
+sequence length. Assuming the memory required per pair of                 liseconds with decode-maximal batching. This shows that pig-
+K and V for a token is mkv , the maximum permissible batch                gybacking decodes with prefills can improve decode through-
+size B is determined as follows                                           put by up to an order to magnitude.
+                                     
+                             MG − MS
+                    B=⌊                ⌋
+                              L ∗ mkv                                     4.4           Identifying the ideal chunk size
+   In the baseline scheme, decode-only batches can be of size             An important design consideration in S ARATHI is how to pick
+at most B. In S ARATHI, the number of decodes can be at most              the most suitable chunk size. A straightforward choice is to
+B − 1 as they piggyback along with one prefill chunk (the                 pick the smallest chunk size that saturates a model’s prefill
+prefill’s KV cache also needs to be in GPU memory until its               throughput. However, we find that this strategy is not the most
+corresponding decode iterations begin).                                   efficient in many cases.
+   In decode-maximal batching, we fuse all the linear opera-                 To demonstrate the importance of chunk size, we introduce
+tions, while letting the attention computations for the prefill           a simple notation “P:D ratio" that is computed as the ratio of
+and decodes happen separately. The attention operation for                the number of prefill tokens to the number of decode tokens
+decode requests is batched together, while the attention in               in a given batch. For example, a P:D ratio of 10 implies that
+prefill chunk is processed separately.                                    the number of prefill tokens is 10 times that of decode. For
+Decode efficiency. Recall that the prefill and decode phases              a fixed P+D, a lower value of P:D ratio means that there are
+follow the same computation path, i.e., the linear operations             more decode tokens in a batch compared to one with a higher
+use the same weight tensors in both the prefill and decode                value of P:D ratio.
+phases. However, compared to prefill, a decode iteration con-                The size of prefill chunks in S ARATHI impacts the number
+sists of only a few input tokens (equal to the batch size).               of decodes that can be piggybacked using decode-maximal
+Therefore, most of the computation time in baseline decoding              batching. For example, consider a batch size of four requests
+is spent fetching model weights from GPU’s global memory.                 (where one request is in the prefill phase and three are in the
+   In contrast, decode-maximal batching computes over the                 decode phase) and a chunk size of 128. A prefill of size P will
+decode tokens using matrix matrix multiplications, by com-                then yield P/128 prefill-chunks, allowing P/128 ×3 ≈ P/42
+bining decode tokens with the prefill tokens in a single matrix           decodes to piggyback. Thus, in this case, when the P:D ratio is
+multiplication operation. This, effectively eliminates the need           greater than 42, it allows us to overlap all decodes with prefills.
+to load the model weights separately for decoding — i.e., once            Similarly, if the chunk size is 256, then all decodes can be
+the model weights are fetched for prefills, they are also reused          piggybacked when the P:D ratio is greater than 84. Therefore,
+for decoding. As a result, decode-maximal batching converts               a lower chunk size can help piggyback more decode tokens
+decoding from being in a memory-bound phase to being in a                 for a given prefill sequence.
+compute-bound phase. This way, decodes, when piggybacked                     Note that decoding time increases as the the P:D ratio
+with prefills come at a marginal cost in S ARATHI (note that              goes down. Therefore, beyond a certain point, optimizing
+the attention cost remains unchanged).                                    decodes becomes more important than executing prefills at
+   To illustrate the various costs involved through an example,           peak efficiency. For example, if the prefill and decode phases
+Table 2 compares the runtime of one iteration of decode-                  consume 10% and 90% of the total time, respectively, then
+
+
+                                                                   7
+even a 5× overhead in prefills is acceptable if the decodes                     Model      GPU Num Per-GPU              Mode
+can be optimized by 2× or more.                                                                GPUs Mem(GB)
+   To sum it up, identifying a suitable chunk size involves a                LLaMA-13B A6000       1         48     Deployment
+trade-off: smaller chunks piggyback more decodes but at the                  LLaMA-33B A100        1         80     Deployment
+expense of lower prefill efficiency whereas larger chunks are                  GPT-3   A100        64        80     Simulation
+prefill efficient but piggyback fewer decodes. Therefore, the
+ideal chunk size depends on the expected P:D ratio and the                     Table 3: Models, GPUs, and mode of evaluation.
+split between prefill and decode times for a given application.
+The tile quantization effect. Additionally, we observe an
+intricate detail related to the chunk size. GPUs compute mat-             We support different model configurations in our codebase
+muls by partitioning the given matrices into tiles and assign-         to evaluate S ARATHI over different model and hardware com-
+ing them to different thread blocks for parallel computation.          binations. For example, to evaluate LLaMA-13B, we set the
+Here, each thread block refers to a group of threads and com-          number of layers and attention heads to 40, and hidden size to
+putes the same number of arithmetic operations. Therefore,             5120. For LLaMA-33B, we use 60 layers, 52 attention heads,
+matmuls achieve maximum GPU utilization when the ma-                   and hidden size of 6656. For GPT-3, we use 96 layers, 96
+trix dimensions are divisible by the tile size. Otherwise, due         attention heads, and hidden size of 12288. The configurations
+to tile quantization, some thread blocks perform extraneous            are as per the publicly available architectural parameters of
+(wasted) computation [11].                                             these models [10, 14].
+   Notice that the time to compute a prefill sequence suddenly
+increases when the sequence length is just higher than a mul-          5     Evaluation
+tiple of 128 (tile size in our experiments). For example, as
+shown in Figure 7, doubling the sequence length from 128 to            We evaluate S ARATHI on a variety of models and GPUs using
+256 tokens increases iteration time by 27% — from 55ms to              physical deployments for single GPU experiments and profile-
+69.8ms. However, adding only a single token further increases          driven simulations for large-scale experiments as shown in Ta-
+the iteration time to 92.33ms — a dramatic 32% increase due            ble 3. Our evaluation seeks to answer the following questions:
+a only one additional token. This shows that the GPU is most
+efficient at matmuls when the sequence length is a multiple            1. What is the impact of S ARATHI on the throughput of de-
+of the tile size.                                                         codes as well as the end-to-end throughput of LLMs? In
+   Therefore, selecting the ideal chunk size is a two-fold de-            addition, what is the impact of varying sequence lengths,
+cision. First, pick a chunk size based on the desired prefill             batch sizes, and P:D ratios (§5.1)?
+efficiency for the given workload. Next, ensure that the sum           2. How does S ARATHI compare to existing iteration-level
+of chunk size and the number of piggybacked decode tokens                 scheduling mechanisms like Orca (§5.2)?
+is a multiple of the tile size. This ensures that the relevant
+matrix dimension of the fused operations stays a multiple of           3. What is the impact of our techniques on GPU bubbles and
+the tile size. For example, if the chosen chunk size is 256, the          the throughput of pipeline-parallel models (§5.3)?
+tile size is 128, and the maximum permissible batch size is B,         4. What are the overheads of chunked-prefills (§5.4)?
+then, the prefill chunk size should be 256 − (B − 1).
+                                                                       5.1     Evaluation on a Single GPU
+4.5    Implementation
+                                                                       In this section, we measure the decode speedup and the end-
+We implement S ARATHI on the nanoGPT codebase [12] with                to-end throughput of S ARATHI, on a single GPU, against that
+support for both chunked-prefills and decode-maximal batch-            of the baseline which executes the prefill and decode stages
+ing. To compare against Orcas’s iteration-level scheduling, we         separately via prefill-only and decode-only batches. Further,
+use our mixed batching mechanism, with no constraint on the            we examine the effects of varying P : D ratio (ratio of prefill
+number of prefills allowed per batch. This ensures that there is       to decode tokens), sequence lengths (total tokens per request
+no discrepancy in results between the baselines and S ARATHI           — P + D), and batch sizes on the overall throughput.
+due to differences in implementation. To compute the atten-
+tion operation, we use xformers implementation [21] as in our          5.1.1    Decode speedup
+setup, it outperformed PyTorch 2.0’s in-built attention imple-
+mentations: i.e., flash attention, memory-efficient attention,         We first show the impact of our techniques on decode phase
+and math attention kernels. To avoid allocating memory for             throughput that we calculate based on the average time spent
+KV caches in each decode iteration, we pre-allocate the KV             on decoding one token. For the baseline system, we compute
+cache as per the maximum sequence length for each experi-              the average decode time per token by dividing the time to
+ment and update respective KV pairs in place when required.            process one decode iteration by the batch size. In S ARATHI,
+
+
+                                                                   8
+                    10                                               Sequence length: 1K
+                     9                                                                          5.1.2   Peak throughput gains with S ARATHI
+Speedup (decode-only)
+
+                                                                     Sequence length: 2K
+                     8                                               Sequence length: 3K
+                     7                                                                          Table 4 shows the peak throughput gain that S ARATHI
+                     6                                                                          achieves over the baseline. To demonstrate the generality
+                     5
+                     4                                                                          of our techniques, we evaluate S ARATHI on two model-GPU
+                     3                                                                          combinations: (1) LLaMA-13B on an A6000 GPU and (2)
+                     2
+                     1                                                                          LLaMA-33B on an A100 GPU. Further, we investigate the
+                         2   4    6     8       10       12     14        16      18
+                                                                                                peak throughput gain with varying sequences of length 1K,
+                                            Batch Size                                          2K and 3K. Table 4 shows the batch sizes and P:D ratios
+                                                                                                where we achieve the maximum speedup.
+     Figure 8: Decode-only speedup with S ARATHI on an A6000
+                                                                                                   In the best case, our techniques improve the end-to-end
+     GPU with LLaMA-13B (chunk size = 256).
+                                                                                                throughput by as much as 1.33× for LLaMA-13B and up
+                                                                                                to 1.25× for LLaMA-33B. We observe that the speed up is
+                                                                                                relatively higher on the A6000 GPU as compared to the A100
+                    Model    Sequence   Batch         P:D      Decode          Throughput       GPU. This is due to the higher FLOPs/MemBandwidth of the
+                    (GPU)     Length     Size        Ratio    Speedup             Gain
+                 LLaMA-13B      1K         6          50:1     5.45×             1.33×
+                                                                                                A100 GPU compared to the A6000 GPU (≈ 156 vs. ≈ 53,
+                   (A6000)      2K         6          50:1     3.26×             1.26×          ignoring GPU caches). Therefore, we require a higher chunk
+                                3K         6          50:1     2.51×             1.22×          size on the A100 GPU (or a model with a higher embedding
+                 LLaMA-33B      1K        10          28:1     3.83×             1.25×          size) to avoid losing the prefill efficiency. However, S ARATHI
+                   (A100)       2K         5          63:1     4.25×             1.22×
+                                                                                                still consistently outperforms the baseline by 1.14×-1.25× on
+                                3K         3         127:1     3.51×             1.14×
+                                                                                                the A100 GPU. These results show that piggybacking decode
+     Table 4: Peak throughput gains with S ARATHI for different se-                             tokens with prefill chunks is useful across a wide range of
+     quence lengths with two different model-GPU combinations                                   models and hardware. We note that although we improve
+     (chunk size = 256).                                                                        decode efficiency by up to an order of magnitude, the end-to-
+                                                                                                end speedups and in turn monetary savings in inference cost
+                                                                                                are in the order of 25%. This is because our technique only
+                                                                                                improves decodes and not prefills.
+     where decodes are piggybacked, for a batch with p + d tokens,
+     where p denotes the prefill chunk size and d denotes the                                   5.1.3   Effect of varying P : D ratio
+     decode batch size, we find the difference in runtime between                               In this subsection, using various sequence lengths and chunk
+     the decode-maximal batch and a prefill-only batch of prefill                               sizes, we investigate the effect of varying P : D ratios on
+     size p, and attribute the difference in time as the marginal                               the end-to-end inference throughput to cover a wide range of
+     decode time for a batch of d requests. This marginal decode                                application scenarios. P : D ratio is an important parameter for
+     time is then used to compute the decode time per token.                                    these experiments: a lower P : D ratio indicates that a request
+      Figure 8 plots the results for a chunk size of 256 for LlaMa-                             constitutes more decode tokens compared to other requests
+  13B on A6000 GPU, as we vary the batch size, up to the                                        with a higher P : D ratio. Although a lower P : D ratio implies
+  respective maximum value that fits, for three different pre-                                  that decodes will constitute a larger fraction of the inference
+  fill sequence lengths. We observe that chunked-prefills im-                                   cost and thus S ARATHI will have more surface area of attack,
+  proves decode efficiency by up to an order of magnitude over                                  however, it also means there will be fewer prefill chunks for
+  baseline. Decode throughput of S ARATHI is higher due to                                      piggybacking decodes. This trade-off results in a behavior
+  decode-maximal batching that computes decode tokens with                                      where the improvement from S ARATHI peaks at a particular
+  matrix-multiplications, allowing reuse of the model weights                                   P : D ratio and then tapers off on either side. We discuss this
+  — for both prefills and decodes — once they are fetched from                                  in more detail below.
+  the GPU’s global memory.                                                                         Figure 9 plots the results of our experiments. We find that
+                                                                                                the peak efficiency of our techniques occurs at different P : D
+        We observe that our decode speedup reduces as we increase                               ratios for different prefill chunk size and batch size scenar-
+     the batch size or sequence length. This behavior is expected                               ios. If C is the chunk size and B is the batch size, then we
+     for the following reasons: (1) decodes in the baseline system                              can show that this peak will occur when the decodes per-
+     become more efficient as the batch size increases, and (2) the                             fectly piggyback with the prefill chunks. This occurs when
+     cost of attention increases quadratically with the sequence                                the number of prefill chunks (= P/C) is the same as the re-
+     length: since all our improvements come from optimizing the                                quired number of decode iterations (=D/(B − 1)), i.e., when
+     linear operations, a higher attention cost reduces our scope for                           P : D = C/(B − 1). For example, using a chunk size of 256
+     improvement. However, our decode throughput improvement                                    at batch size of 18, S ARATHI achieves the peak throughput
+     is still significant in all cases (2.8 × −10×).                                            improvement of 1.27× at P : D = 14 (≈ C/(B−1) = 256/17)
+
+
+                                                                                            9
+                    1.35                                                                                1.35                                                                                            1.35
+                                                                  Chunk size: 128                                                                             Chunk size: 128                                                                                      Chunk size: 128
+Normalized Throughput
+
+
+
+
+                                                                                    Normalized Throughput
+
+
+
+
+                                                                                                                                                                                    Normalized Throughput
+                    1.30                                          Chunk size: 256                       1.30                                                  Chunk size: 256                           1.30                                                       Chunk size: 256
+                                                                  Chunk size: 512                                                                             Chunk size: 512                                                                                      Chunk size: 512
+                    1.25                                                                                1.25                                                                                            1.25
+                    1.20                                                                                1.20                                                                                            1.20
+                    1.15                                                                                1.15                                                                                            1.15
+                    1.10                                                                                1.10                                                                                            1.10
+                    1.05                                                                                1.05                                                                                            1.05
+                    1.00 0   20     40   60   80 100 120 140 160 180 200                                1.00 0   20          40      60   80 100 120 140 160 180 200                                    1.00 0                  20   40   60   80 100 120 140 160 180 200
+                                         Prefill / Decode Ratio                                                                      Prefill / Decode Ratio                                                                               Prefill / Decode Ratio
+          (a) Sequence length = 1K, batch size = 18.                                         (b) Sequence length = 2K, batch size = 10.                                                            (c) Sequence length = 3K, batch size = 6.
+
+Figure 9: Normalized throughput (tokens/ms) for LLaMa 13B on A6000 GPU with different sequence lengths, P:D ratios, and
+chunk sizes.
+
+
+                                                                              preproj                                              attn                       postproj                                                        ffn
+                        10                                                                                                        10                                                                                         10
+                                  seq len: 1K, chunk size: 256
+                         8                                                                                                         8 seq len: 2K, chunk size: 256                                                             8 seq len: 3K, chunk size: 256
+   Time (seconds)
+
+
+
+
+                                                                                                                 Time (seconds)
+
+
+
+
+                                                                                                                                                                                                            Time (seconds)
+                         6                                                                                                         6                                                                                          6
+                         4                                                                                                         4                                                                                          4
+                         2                                                                                                         2                                                                                          2
+                         0    2 4 6 8 10 12 14 16 18                                                                               0 2            4          6                  8                                             0 2                 4                       6
+                                                        Batch size                                                                                    Batch size                                                                                Batch size
+                        10                                                                                                        10                                                                                         10
+                                  seq len: 1K, chunk size: 512
+                         8                                                                                                         8 seq len: 2K, chunk size: 512                                                             8 seq len: 3K, chunk size: 512
+   Time (seconds)
+
+
+
+
+                                                                                                                 Time (seconds)
+
+
+
+
+                                                                                                                                                                                                            Time (seconds)
+                         6                                                                                                         6                                                                                          6
+                         4                                                                                                         4                                                                                          4
+                         2                                                                                                         2                                                                                          2
+                         0    2 4 6 8 10 12 14 16 18                                                                               0 2            4          6                  8                                             0 2                 4                       6
+                                                        Batch size                                                                                    Batch size                                                                                Batch size
+Figure 10: Breakdown of total time spent on different operations for LLaMa 13B on A6000 GPU with varying sequence lengths
+and batch sizes, using prefill chunk sizes of 256 (top half) and 512 (bottom half). Orange and blue bars represent baseline and
+S ARATHI, respectively.
+
+
+for sequence length of 1K as shown in Figure 9a. Using the                                                                                        S ARATHI either runs out of prefill tokens (if P : D is low) or
+chunk size of 512 for sequence length=1K at batch size of 18                                                                                      decode tokens (if P : D is high). In these cases, S ARATHI can
+also provides significant gains of up to 1.23× at P : D = 28                                                                                      switch to a different chunk size, or operate similar to the stan-
+(≈ C/(B − 1) = 512/17) whereas the gains are much lower                                                                                           dard baseline processing prefill-only or decode-only batches.
+with a chunk size of 128. While smaller chunks provide more                                                                                       However, note that despite this variation, our improvements
+opportunity to overlap decodes, splitting prefills into very                                                                                      are still around 10% over a large range of P : D ratios.
+small chunks leads to lower arithmetic intensity i.e. less ef-
+ficient matmuls and higher overheads (due to multiple reads
+of KV cache), resulting in reduced end-to-end performance.                                                                                        5.1.4         Effect of varying the batch and chunk sizes
+Thus we obtain a much higher throughput with chunk size                                                                                           In this section, we dive deeper to investigate the performance
+of 256/512 compared to the smaller chunk size of 128. Note                                                                                        of S ARATHI by varying the batch sizes and chunk sizes for
+that the peak gains occur at a higher value of P : D ratio when                                                                                   each sequence length. In all these experiments, we focus on
+using a larger chunk size.                                                                                                                        execution scenarios where the P : D ratio is balanced i.e.,
+   We achieve peak performance when inference is not en-                                                                                          when P : D = C/(B − 1) and all decode tokens are perfectly
+tirely dominated by either prefills or decodes (in other words,                                                                                   piggybacked with prefills. This allows us to measure the peak
+when the P : D ratio is balanced). Such a state allows us to                                                                                      performance of our system.
+overlap prefills and decodes efficiently for longer. Otherwise,                                                                                       Figure 10 shows the results for these experiments. For each
+
+
+                                                                                                                                           10
+                                  1.6                                                                        5.2    Comparison to Iteration-level Scheduling
+                                                            Baseline                 Orca (best-case)
+              Normalized Throughput
+                                  1.4                       Orca (worst-case)        SARATHI
+                                  1.2                                                                        In our evaluation thus far, we have considered a baseline
+                                  1.0
+                                                                                                             system that processes prefill-only or decode-only batches at a
+                                  0.8
+                                  0.6                                                                        time. This is how popular frameworks like FasterTransformer
+                                  0.4                                                                        deploy transformer models. In contrast, Orca’s iteration-level
+                                  0.2                                                                        scheduling [48] can add (or remove) a request to (or from) a
+                                  0.0        1K                    2K                      3K                running batch at the granularity of individual iterations.
+                                                       Sequence Length                                          Iteration-level scheduling affects GPU utilization as well:
+                 (a) Varying sequence lengths (chunk size=256 for S ARATHI).                                 when requests arrive or depart at different times, some prefills
+                 We choose the maximum batch size which fits for the se-                                     (of newly arriving requests) automatically overlap with the
+                 quence length (18, 10 and 6 for 1K, 2K and 3K sequence                                      decodes (of already running requests). Therefore, we expect
+                 lengths, respectively)                                                                      that iteration-level scheduling would do better than the base-
+                                                                                                             line — at least in some cases. However, we emphasize that
+                     1.35                                                                                    the overlap between prefills and decodes is more of a side-
+                                                                   SARATHI (chunk size = 128)
+Normalized Throughput
+
+
+
+
+                     1.30                                          SARATHI (chunk size = 256)                effect in iteration-level scheduling and its behavior can vary
+                                                                   SARATHI (chunk size = 512)
+                     1.25                                          Orca (best-case)                          significantly depending on the size and arrival or departure
+                     1.20                                                                                    time of requests. Even more importantly, current approaches
+                     1.15                                                                                    to iteration-level scheduling submit the entire input sequence
+                     1.10                                                                                    of a request in a single prefill phase. This significantly limits
+                     1.05
+                                                                                                             the opportunity of piggybacking decode tokens with prefills.
+                     1.000                                                                                      To understand the effect on overall throughput, we evaluate
+                                        10   20   30   40     50        60      70   80    90     100
+                                                   Prefill / Decode Ratio                                    the state-of-the-art iteration-level scheduler, Orca [48], in two
+                                                                                                             scenarios: its best-case and worst-case. In the best case, Orca
+                 (b) Varying P:D ratio (sequence length=1K, batch size=18).
+                                                                                                             scheduling overlaps the full prefill of one new request with the
+Figure 11: Comparison with iteration-level scheduler Orca                                                    ongoing decodes. In the worst-case, all the requests begin and
+for LLaMa 13B on A6000 GPU.                                                                                  end at the same time. In the latter case, Orca scheduling be-
+                                                                                                             haves similar to our earlier baseline where there is no overlap
+                                                                                                             between the computation of prefill and decode tokens. Note
+configuration of sequence length and chunk size, we show                                                     that in the average case of Orca, there could be more than one
+the effect of varying batch sizes. Further, for each run, we                                                 full prefill (corresponding to multiple requests) overlapping
+also show the runtime across different operations i.e., preproj,                                             with some decodes – this would further limit Orca’s ability to
+attention, postproj, and ffn.                                                                                piggyback decodes tokens with prefills.
+   Note that decode-maximal batching batches the prefill and                                                     Figure 11 shows our results for these experiments. First
+decode tokens in linear operations to improve compute uti-                                                   (Figure 11a), we show results for the optimal choice of
+lization. Therefore, the linear operations see a significant                                                 P : D = C/(B − 1), where C = 256 and B is the maximum
+runtime reduction of up to 1.6× (see ffn runtime in the first                                                batch size that fits for the sequence length. As expected, worst-
+row) compared to the baseline. However, note that the mag-                                                   case Orca scheduling performs similar to the baseline. We
+nitude of improvement also depends on the P : D ratio (in                                                    find that, for a small sequence length of 1K, the best-case Orca
+other words, it depends on what fraction of time is spent in                                                 scheduling achieves 1.11× higher throughput. This is due to
+decodes). For example, using a chunk size of 256 doubles                                                     the incidental overlapping of the prefill and decode requests
+the number of decodes that can be piggybacked compared to                                                    in the best-case schedule. However, as sequence length in-
+using 512 as the chunk size. Therefore, in the optimal config-                                               creases, the performance of best-case Orca scheduling drops
+urations (P : D = C/(B − 1)), for chunk size of 256, decodes                                                 close to the baseline. This is an artifact of our choice of
+constitute a higher fraction of total runtime, compared to the                                               P : D = C/(B − 1). As we increase sequence length, the batch
+optimal configuration when chunk size is 512. Therefore, our                                                 size B reduces, resulting in a higher optimal P : D. Since Orca
+throughput gains are higher when using chunk size of 256.                                                    submits the entire input sequence as a single prefill request,
+   We also observe that different linear operations see differ-                                              a higher P : D means that it soon runs out of the prefill to-
+ent speedups using our technique. Linear computation in the                                                  kens, at which point it processes the remaining decode tokens
+ffn module sees the highest runtime reduction of 1.3×-1.6×.                                                  similar to the baseline, making even the best-case version
+In contrast, the runtime reduction for preproj and postproj is                                               inefficient. S ARATHI consistently outperforms with overall
+1.05×-1.38×. For small batch sizes, we find that most of the                                                 throughput gains of 1.27×, 1.25× and 1.23× for the three
+throughput improvement is due to the higher efficiency of ffn                                                sequence lengths.
+computation in decode-maximal batching.                                                                         Another aspect to consider in iteration-level scheduling is
+
+
+                                                                                                        11
+                             1.0                                                             We first profile the runtime for each operation in Table 1
+                             0.8                                                          in the prefill and decode phase for various batch sizes and
+                                                                                          sequence lengths for the GPT-3 model [25]. We further profile
+                             0.6
+            CDF
+
+                                                                                          the network communication cost to faithfully simulate tensor-
+                             0.4                                                          parallel and pipeline-parallel executions. Finally, we build
+                                                                     SARATHI
+                             0.2                                                          a regression model to extrapolate and predict these values
+                                                                     TP+PP                for missing data points that may be encountered during an
+                             0.00       20        40            60          80
+                                             Bubble Time (s)                              online simulated inference serving system. We confirmed that
+                                                                                          the estimated runtimes by the simulator are within 5% of the
+                                    (a) Comparison of bubble time
+                                                                                          empirical values on an 8-GPU, 80GB A100 DGX box.
+                        3500           SARATHI                                               We report results for deployment over 64 A100 GPUs
+      Time to complete (s)
+
+
+
+
+                        3000           TP+PP                                              across eight servers connected with InfiniBand. We evalu-
+                        2500           TP (8 replicas)                                    ate three scenarios; (1) 8-way tensor-parallel (TP) within a
+                        2000                                                              node with 8-way pipeline-parallel (PP) across nodes with the
+                        1500                                                              best-case Orca-style scheduling, (2) the same TP-PP setup as
+                        1000                                                              above with scheduling using S ARATHI’s chunked-prefills and
+                         500                                                              decode-maximal batching, (3) 8 parallel replicas, each with
+                           00                                                             8-way TP, serving simultaneously. For all scenarios, we use
+                                      2000    4000       6000        8000    10000
+                                             Num Requests                                 the maximum batch size that fits the GPU — for TP+PP this
+                                                                                          was 27 and for TP only this was 11. The P:D ratio is fixed
+                               (b) End-to-end request completion time
+                                                                                          at 10 for this simulation with the minimum and maximum
+Figure 12: Impact of S ARATHI on pipeline bubbles (top) and                               sequence length of the requests set to 1K and 4K respectively.
+request completion times (bottom) for GPT-3 deployed on                                   Each request may have a different sequence length which is
+DGX A100(s) in simulation.                                                                sampled from a Zipf distribution (θ = 0.4), adhering to the
+                                                                                          maximum sequence length. The number of prefill and decode
+                                                                                          tokens is then calculated by satisfying the desired P:D ratio.
+the effect of variable sequence lengths on request latencies.                             For this experiment, we set the chunk size to be 256.
+Since the prefill time increases with the length of the input                                Figure 12a plots the cdf of pipeline bubble time per request.
+sequence, adding a longer prefill sequence in a running batch                             We define this as the sum of bubble time for all the micro-
+can delay the ongoing decodes, which in turn increases the la-                            batches across all iterations for a given request. S ARATHI
+tency of these ongoing requests in Orca scheduling. S ARATHI                              reduces the median bubble time per request by 6.29×, by
+avoids this due to the use of smaller chunk prefills.                                     creating equal-compute units of work.
+   Next, we evaluate the throughput gains at different P : D ra-                             Next, we compare the overall request completion time for
+tios for different chunk sizes in Figure 11b. We consider only                            the different scenarios in Figure 12b. This graph plots the
+sequence length of 1K for this experiment as the best-case                                time to complete a given number of requests (our simula-
+Orca baseline achieves maximum performance in this regime.                                tion considers a total of 10K requests). The TP-PP execution
+Note that best-case Orca scheduling can be considered a spe-                              requires less memory for storing parameters compared to
+cial case of S ARATHI, where the chunk size, C, is set to the                             the TP-only setup, resulting in more room for the KV cache.
+maximum sequence length. As can be seen, the optimal P : D                                Thus the TP-PP deployment supports 2.45× higher batch
+shifts to the right as chunk-size increases. S ARATHI with                                size compared to TP-only deployment, and yet, we observe
+chunk size of 256 performs the best in lower P : D regimes,                               that the TP-only execution is 1.28× faster than the baseline
+reaching a peak throughput gain of 1.27× compared to base-                                TP-PP with Orca scheduling, due to the large pipeline bub-
+line. S ARATHI with chunk size of 512 consistently outper-                                bles in the latter case. However, with chunked-prefills and
+forms Orca best-case and performs overall best in the higher                              decode-maximal batching, S ARATHI enabled PP execution is
+P : D regime, reaching a peak throughput gain of 1.23×. In                                accelerated by 1.91× compared to the baseline TP-PP, and by
+comparison, Orca best-case has much flatter gains and reaches                             1.48× compared to the TP-only execution. Thus, S ARATHI
+a peak throughput gain of 1.11× at a much higher P : D.                                   makes pipeline parallel execution an attractive option for
+                                                                                          LLM inference by significantly minimizing pipeline bubbles.
+5.3          Pipeline Parallelism with S ARATHI
+                                                                                          5.4    Ablation Study of Chunked-prefills
+Next, we evaluate how S ARATHI reduces pipeline bubbles in
+a multi-GPU pipeline-parallel setup and subsequently impacts                              In this subsection, we evaluate how splitting a full prefill
+the overall runtime of inference jobs. For this experiment, we                            computation into multiple smaller prefill chunks affects the
+report evaluations in a carefully simulated environment.                                  efficiency of the prefill stage in S ARATHI. To quantify this, we
+
+
+                                                                                     12
+Speedup (prefill-attention)
+
+                          1.4            64          192         320        448                   1.4                                                              1.4
+                          1.2            128         256         384        512                   1.2                                                              1.2
+
+
+
+
+                                                                                                                                                   Speedup (overall)
+                                                                                  Speedup (prefill)
+                          1.0                                                                     1.0                                                              1.0
+                          0.8                                                                     0.8                                                              0.8
+                          0.6                                                                     0.6                                                              0.6
+                          0.4                                                                     0.4                                                              0.4
+                          0.2                                                                     0.2                                                              0.2
+                          0.0      1K               2K                 3K                         0.0        1K             2K              3K                     0.0   1K          2K            3K
+                                               Sequence length                                                         Sequence length                                          Sequence length
+                                (a) Self-attention (prefill-only).                                      (b) chunked-prefills vs. full prefill.                (c) End-to-end speedup for the entire batch.
+
+     Figure 13: Ablation study: Effect of varying the chunk size on different components of the system for LLaMa 13B on A6000
+     GPU.
+
+
+     measure the time to compute the prefill phase for various se-                                                               6   Discussion
+     quence lengths using the full sequence at once - this represents
+     our baseline prefill performance. For each long sequence, we
+     then compute the prefill with chunked-prefills and compare its                                                              In this paper, we have comprehensively demonstrated how
+     end-to-end runtime with the baseline. The difference between                                                                S ARATHI improves the performance of LLM inference across
+     the two indicates the overhead of chunked-prefills.                                                                         several models and hardware configurations. However, there
+                                                                                                                                 are multiple challenges that require further investigation.
+       Prefill chunking has two potential sources of overheads: (1)
+    it uses smaller chunk sizes compared to the baseline which                                                                      First, we focus only on an efficient scheduling mechanism
+    may lower the GPU utilization, and (2) it needs to load the                                                                  in S ARATHI to improve the throughput of LLM inference.
+    KV cache of each chunk multiple times, depending on the                                                                      However, real-world deployments need to optimize an in-
+    number of chunks in a request. Therefore, to fully understand                                                                ference serving infrastructure simultaneously along multiple
+    the overhead of prefill chunking, we investigate the following:                                                              dimensions e.g., latency, queuing delays, fairness, etc. Meet-
+    (1) what is the impact of chunking on attention computation                                                                  ing these goals with S ARATHI requires revisiting scheduling
+    for a prefill-only batch, (2) what is the effect of chunking                                                                 policies. Second, although we show what is an appropriate
+    on the overall runtime of prefill-only batch, and (3) what is                                                                chunk size for a given P:D ratio, we leave it to future work
+    the end-to-end throughput when chunked-prefills is used in                                                                   to explore how to pick an optimal chunk size as it depends
+    tandem with decode-maximal batching. We study these by                                                                       on several factors like the hardware, model characteristics,
+    varying the chunk size from 64 to 512 as shown in Figure 13.                                                                 sequence length, and the composition of prefill-decode tokens,
+                                                                                                                                 especially in scenarios where the P:D ratio may not be known
+      First, we observe that smaller chunk sizes can add signifi-                                                                ahead of time. Third, we make a simplistic assumption in this
+   cant overhead, for both attention and the overall prefill run-                                                                paper that each request in a batch has the same number of
+   time. For example, the chunk size of 64 incurs 3× overhead                                                                    prefill and decode tokens (except the simulation experiments)
+   for attention (see Figure 13a) and about 5×(see Figure 13b)                                                                   whereas, in the real world, the sequence lengths can vary sig-
+   in the overall prefill time. As one can expect, the overhead of                                                               nificantly across different LLM inference requests. Finally,
+   chunked-prefills is lower for large chunk sizes: this is a com-                                                               we focused on sequence lengths of up to 3K, and P:D ratio in
+   bined effect of higher GPU utilization and fewer KV cache                                                                     the range of 1-200. We believe that these are representative of
+   reloads with larger chunks. Overall, we find that chunk sizes                                                                 many real-world deployments. However, there has also been
+   of 256 and 512 provide reasonable prefill efficiency, limiting                                                                an increased interest in supporting very long sequences (e.g.,
+   the end-to-end prefill computation loss to within 20% and                                                                     10s-100s of thousands [18]). Such large sequence lengths may
+   10%, respectively.                                                                                                            pose new challenges as the cost of attention grows quadrati-
+        Second, S ARATHI can compensate for some loss in pre-                                                                    cally with the number of tokens. We are actively investigating
+    fill efficiency by improving the decode throughput. For in-                                                                  these challenges.
+    stance, we see from Figure 13c that a chunk size of 64 almost
+    matches the performance of our baseline despite being 5×
+    slower in prefill whereas a chunk size of 128 yields up to
+    1.16× higher throughput despite its prefill being more than                                                                  7   Related Work
+    2× slower than the baseline, mainly due to piggybacking
+    more decodes. The tile-quantization effect is also evident
+    in Figure 13 as S ARATHI achieves higher improvement in                                                                      In this section, we provide a brief summary of related work
+    throughput when the chunk size is a multiple of 128; e.g.,                                                                   along two dimensions: systems optimizations and model in-
+    chunk size 256 shows better speedup than 320.                                                                                novations.
+
+
+                                                                                                                         13
+7.1   Systems Optimizations                                           language models or to take the next leap forward in model
+                                                                      architectures, beyond transformers. For example, multi-query
+Memory management: In auto-regressive decoding, the                   attention shares the same keys and values across all the at-
+number of tokens that need to be generated for a given re-            tention heads to reduce the size of the KV cache [41], allow-
+quest is not known apriori. Therefore, conventional systems           ing larger batch sizes. Several recent works have also shown
+pre-allocate memory for the KV cache based on a conser-               that the model sizes can be compressed significantly using
+vative estimation of the maximum number of tokens. Re-                quantization [30–32,47]. Mixture-of-expert models are aimed
+cently, vLLM showed that this approach is inefficient and             primarily at reducing the number of model parameters that get
+proposed a framework — motivated by the virtual memory                activated in an iteration [23, 33, 36]. More recently, retentive
+abstraction — that enables incremental memory allocation              networks have been proposed as a successor to transform-
+for KV caches [20]. This helps improve the batch size, espe-          ers [44]. In this work, we focus on addressing the performance
+cially when the number of tokens varies significantly across          issues of the most popular transformer models from a GPU’s
+different requests. FlexGen [42] focuses on improving the             perspective. Model innovations are orthogonal to our work.
+throughput of offline LLM inference in resource-constrained
+scenarios e.g., running a large model on a single GPU. To-
+ward this goal, FlexGen employs a judicious combination of            8   Conclusion
+memory offloading, quantization, and scheduling.
+Optimizing (self-)attention: In [40], the authors propose an          In this paper, we identify two primary reasons for LLM infer-
+algorithm to reduce the memory requirement of self-attention          ence inefficiency: 1) suboptimal GPU utilization due to lack
+from O(n2 ) to O(1), with respect to the sequence length.             of parallelism and memory-bound nature of decode phase,
+FlashAttention [29] proposed a tiling-based algorithm that            and 2) significant pipeline bubbles due to inconsistent prefill
+speeds up attention computation by minimizing the number of           and decode times across different iterations, leading to micro-
+bytes read/written between different levels of GPU memory.            batch imbalance. To address these challenges, we introduce
+Follow-up work [28] on FlashAttention further improved it             S ARATHI, a novel approach that incorporates chunked-prefills
+along parallelism and work partitioning [28]. In our exper-           and decode-maximal batching. Decode-maximal batching im-
+iments, we found the xformers memory efficient attention              proves GPU utilization by piggybacking decodes with prefills,
+implementation [21] to be the most efficient.                         which converts the memory-bound decode phase to be com-
+                                                                      pute bound. Chunked-prefills helps with making more prefills
+Kernel-level optimizations: FasterTransformer [6] proposed
+                                                                      available for decodes to piggyback, and also provides for a
+optimized layers for the transformer’s encoder and decoder
+                                                                      uniform unit of work which helps significantly reduce pipeline
+blocks. These are based on low-level GPU optimizations such
+                                                                      bubbles. We demonstrate that S ARATHI results in significant
+as kernel fusion. We expect that such low-level optimizations
+                                                                      improvements in end-to-end throughput across models and
+would equally benefit S ARATHI as well.
+                                                                      hardware configurations.
+Scheduling optimizations: Orca proposed an iteration-level
+scheduling framework that avoids wasting compute due to
+token padding that was used earlier to batch together requests
+with different sequence lengths [48]. Further, Orca reduces
+latency by returning the response as soon as a request’s end-
+of-sequence token gets generated. FastServe proposed a pre-
+emptive scheduling framework to minimize the job comple-
+tion times [46]. Some other scheduling frameworks include
+Triton [13] and Clipper [27] that separate the serving layer
+from the execution engine of the model. Our current work
+focuses on optimizing the execution layer and can be used
+with different scheduling policies proposed by such systems.
+   The optimizations proposed by several of the prior works
+can complement our optimizations e.g., more optimized atten-
+tion implementations will enable scaling S ARATHI to longer
+sequence lengths and dynamic memory allocation will help
+in supporting larger batch sizes and so on.
+
+
+7.2   Model Innovations
+A significant body of work around model innovations has
+attempted to address the shortcomings of transformer-based
+
+
+                                                                 14
+References                                                      [20] vllm: Easy, fast, and cheap llm serving for everyone.
+                                                                     https://github.com/vllm-project/vllm.
+ [1] Amazon codewhisperer. https://aws.amazon.com/
+     codewhisperer/.                                            [21] XFORMERS        OPTIMIZED       OPERATORS.
+                                                                     https://facebookresearch.github.io/xformers/
+ [2] Anthropic claude. https://claude.ai.                            components/ops.html.
+
+ [3] Bing ai. https://www.bing.com/chat.                        [22] You.com. https://you.com/.
+
+ [4] Character ai. https://character.ai.                        [23] Mikel Artetxe, Shruti Bhosale, Naman Goyal, Todor Mi-
+                                                                     haylov, Myle Ott, Sam Shleifer, Xi Victoria Lin, Jingfei
+ [5] Chatgpt. https://chat.openai.com.                               Du, Srinivasan Iyer, Ramakanth Pasunuru, Giri Anan-
+                                                                     tharaman, Xian Li, Shuohui Chen, Halil Akin, Man-
+ [6] Faster Transformer. https://github.com/NVIDIA/                  deep Baines, Louis Martin, Xing Zhou, Punit Singh
+     FasterTransformer.                                              Koura, Brian O’Horo, Jeff Wang, Luke Zettlemoyer,
+                                                                     Mona Diab, Zornitsa Kozareva, and Ves Stoyanov. Ef-
+ [7] Github copilot.       https://github.com/features/
+                                                                     ficient large scale language modeling with mixtures of
+     copilot.
+                                                                     experts, 2022.
+ [8] Google bard. https://bard.google.com.                      [24] Sanjith Athlur, Nitika Saran, Muthian Sivathanu, Ra-
+ [9] Komo. https://komo.ai/.                                         machandran Ramjee, and Nipun Kwatra. Varuna: scal-
+                                                                     able, low-cost training of massive deep learning models.
+[10] Llama model card.    https://huggingface.co/                    In Proceedings of the Seventeenth European Conference
+     decapoda-research/llama-13b-hf.                                 on Computer Systems, pages 472–487, 2022.
+
+[11] Matrix multiplication background user’s      guide.        [25] Tom Brown, Benjamin Mann, Nick Ryder, Melanie
+     https://docs.nvidia.com/deeplearning/                           Subbiah, Jared D Kaplan, Prafulla Dhariwal, Arvind
+     performance/dl-performance-matrix-                              Neelakantan, Pranav Shyam, Girish Sastry, Amanda
+     multiplication/index.html.                                      Askell, et al. Language models are few-shot learn-
+                                                                     ers. Advances in neural information processing systems,
+[12] nanogpt. https://github.com/karpathy/nanoGPT.                   33:1877–1901, 2020.
+
+[13] NVIDIA Triton Inference Server.       https:               [26] Aakanksha Chowdhery, Sharan Narang, Jacob De-
+     //developer.nvidia.com/nvidia-triton-                           vlin, Maarten Bosma, Gaurav Mishra, Adam Roberts,
+     inference-server.                                               Paul Barham, Hyung Won Chung, Charles Sutton, Se-
+                                                                     bastian Gehrmann, Parker Schuh, Kensen Shi, Sasha
+[14] Openai gpt-3: Understanding the architecture.                   Tsvyashchenko, Joshua Maynez, Abhishek Rao, Parker
+     https://www.theaidream.com/post/openai-gpt-                     Barnes, Yi Tay, Noam Shazeer, Vinodkumar Prab-
+     3-understanding-the-architecture.                               hakaran, Emily Reif, Nan Du, Ben Hutchinson, Reiner
+                                                                     Pope, James Bradbury, Jacob Austin, Michael Isard, Guy
+[15] Perplexity ai. https://www.perplexity.ai/.                      Gur-Ari, Pengcheng Yin, Toju Duke, Anselm Levskaya,
+[16] Replit ghostwriter.       https://replit.com/site/              Sanjay Ghemawat, Sunipa Dev, Henryk Michalewski,
+     ghostwriter.                                                    Xavier Garcia, Vedant Misra, Kevin Robinson, Liam Fe-
+                                                                     dus, Denny Zhou, Daphne Ippolito, David Luan, Hyeon-
+[17] Text generation inference. https://huggingface.co/              taek Lim, Barret Zoph, Alexander Spiridonov, Ryan Sep-
+     text-generation-inference.                                      assi, David Dohan, Shivani Agrawal, Mark Omernick,
+                                                                     Andrew M. Dai, Thanumalayan Sankaranarayana Pil-
+[18] The Secret Sauce behind 100K context win-                       lai, Marie Pellat, Aitor Lewkowycz, Erica Moreira, Re-
+     dow in LLMs: all tricks in one place. https:                    won Child, Oleksandr Polozov, Katherine Lee, Zong-
+     //blog.gopenai.com/how-to-speed-up-llms-                        wei Zhou, Xuezhi Wang, Brennan Saeta, Mark Diaz,
+     and-use-100k-context-window-all-tricks-in-                      Orhan Firat, Michele Catasta, Jason Wei, Kathy Meier-
+     one-place-ffd40577b4c.                                          Hellstern, Douglas Eck, Jeff Dean, Slav Petrov, and
+                                                                     Noah Fiedel. Palm: Scaling language modeling with
+[19] Using NVIDIA’s AI/ML Frameworks for Gen-                        pathways. CoRR, abs/2204.02311, 2022.
+     erative AI on VMware vSphere.         https:
+     //core.vmware.com/blog/using-nvidias-aiml-                 [27] Daniel Crankshaw, Xin Wang, Guilio Zhou, Michael J
+     frameworks-generative-ai-vmware-vsphere.                        Franklin, Joseph E Gonzalez, and Ion Stoica. Clipper:
+
+
+                                                           15
+     A {Low-Latency} online prediction serving system. In            [39] Reiner Pope, Sholto Douglas, Aakanksha Chowdh-
+     14th USENIX Symposium on Networked Systems Design                    ery, Jacob Devlin, James Bradbury, Anselm Levskaya,
+     and Implementation (NSDI 17), pages 613–627, 2017.                   Jonathan Heek, Kefan Xiao, Shivani Agrawal, and Jeff
+                                                                          Dean. Efficiently scaling transformer inference, 2022.
+[28] Tri Dao. Flashattention-2: Faster attention with better
+     parallelism and work partitioning, 2023.                        [40] Markus N. Rabe and Charles Staats. Self-attention does
+                                                                          not need o(n2 ) memory, 2022.
+[29] Tri Dao, Daniel Y. Fu, Stefano Ermon, Atri Rudra,
+     and Christopher Ré. Flashattention: Fast and memory-            [41] Noam Shazeer. Fast transformer decoding: One write-
+     efficient exact attention with io-awareness, 2022.                   head is all you need, 2019.
+
+[30] Tim Dettmers, Mike Lewis, Younes Belkada, and Luke              [42] Ying Sheng, Lianmin Zheng, Binhang Yuan, Zhuohan
+     Zettlemoyer. Llm.int8(): 8-bit matrix multiplication for             Li, Max Ryabinin, Daniel Y. Fu, Zhiqiang Xie, Beidi
+     transformers at scale, 2022.                                         Chen, Clark Barrett, Joseph E. Gonzalez, Percy Liang,
+                                                                          Christopher Ré, Ion Stoica, and Ce Zhang. Flexgen:
+[31] Tim Dettmers, Artidoro Pagnoni, Ari Holtzman, and                    High-throughput generative inference of large language
+     Luke Zettlemoyer. Qlora: Efficient finetuning of quan-               models with a single gpu, 2023.
+     tized llms, 2023.
+                                                                     [43] Mohammad Shoeybi, Mostofa Patwary, Raul Puri,
+[32] Elias Frantar, Saleh Ashkboos, Torsten Hoefler, and Dan              Patrick LeGresley, Jared Casper, and Bryan Catanzaro.
+     Alistarh. Gptq: Accurate post-training quantization for              Megatron-lm: Training multi-billion parameter language
+     generative pre-trained transformers, 2023.                           models using gpu model parallelism. arXiv preprint
+                                                                          arXiv:1909.08053, 2019.
+[33] Haiyang Huang, Newsha Ardalani, Anna Sun, Liu Ke,
+     Hsien-Hsin S. Lee, Anjali Sridhar, Shruti Bhosale,              [44] Yutao Sun, Li Dong, Shaohan Huang, Shuming Ma,
+     Carole-Jean Wu, and Benjamin Lee. Towards moe de-                    Yuqing Xia, Jilong Xue, Jianyong Wang, and Furu Wei.
+     ployment: Mitigating inefficiencies in mixture-of-expert             Retentive network: A successor to transformer for large
+     (moe) inference, 2023.                                               language models, 2023.
+
+[34] Yanping Huang, Youlong Cheng, Ankur Bapna, Orhan                [45] Jason Wei, Yi Tay, Rishi Bommasani, Colin Raffel, Bar-
+     Firat, Dehao Chen, Mia Chen, HyoukJoong Lee, Jiquan                  ret Zoph, Sebastian Borgeaud, Dani Yogatama, Maarten
+     Ngiam, Quoc V Le, Yonghui Wu, et al. Gpipe: Effi-                    Bosma, Denny Zhou, Donald Metzler, Ed H. Chi, Tat-
+     cient training of giant neural networks using pipeline               sunori Hashimoto, Oriol Vinyals, Percy Liang, Jeff Dean,
+     parallelism. Advances in neural information processing               and William Fedus. Emergent abilities of large language
+     systems, 32, 2019.                                                   models. Trans. Mach. Learn. Res., 2022, 2022.
+                                                                     [46] Bingyang Wu, Yinmin Zhong, Zili Zhang, Gang Huang,
+[35] Jared Kaplan, Sam McCandlish, Tom Henighan, Tom B.
+                                                                          Xuanzhe Liu, and Xin Jin. Fast distributed inference
+     Brown, Benjamin Chess, Rewon Child, Scott Gray, Alec
+                                                                          serving for large language models, 2023.
+     Radford, Jeffrey Wu, and Dario Amodei. Scaling laws
+     for neural language models. CoRR, abs/2001.08361,               [47] Guangxuan Xiao, Ji Lin, Mickael Seznec, Hao Wu,
+     2020.                                                                Julien Demouth, and Song Han. Smoothquant: Accu-
+                                                                          rate and efficient post-training quantization for large
+[36] Jiamin Li, Yimin Jiang, Yibo Zhu, Cong Wang, and
+                                                                          language models, 2023.
+     Hong Xu. Accelerating distributed MoE training and
+     inference with lina. In 2023 USENIX Annual Technical            [48] Gyeong-In Yu, Joo Seong Jeong, Geon-Woo Kim, Soo-
+     Conference (USENIX ATC 23), pages 945–959, Boston,                   jeong Kim, and Byung-Gon Chun. Orca: A distributed
+     MA, July 2023. USENIX Association.                                   serving system for Transformer-Based generative mod-
+                                                                          els. In 16th USENIX Symposium on Operating Systems
+[37] Deepak Narayanan, Aaron Harlap, Amar Phanishayee,                    Design and Implementation (OSDI 22), pages 521–538,
+     Vivek Seshadri, Nikhil R Devanur, Gregory R Ganger,                  Carlsbad, CA, July 2022. USENIX Association.
+     Phillip B Gibbons, and Matei Zaharia. Pipedream: gen-
+     eralized pipeline parallelism for dnn training. In Pro-
+     ceedings of the 27th ACM Symposium on Operating
+     Systems Principles, pages 1–15, 2019.
+
+[38] OpenAI.      GPT-4 technical report.             CoRR,
+     abs/2303.08774, 2023.
+
+
+                                                                16
+

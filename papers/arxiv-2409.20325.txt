@@ -1,0 +1,1081 @@
+                                        OPT2024: 16th Annual Workshop on Optimization for Machine Learning 1–19
+
+
+
+
+                                                                        Old Optimizer, New Norm:
+                                                                             An Anthology
+
+                                        Jeremy Bernstein                                                             jbernstein@mit.edu
+                                        Laker Newhouse                                                                  lakern@mit.edu
+                                        MIT CSAIL, United States
+arXiv:2409.20325v2 [cs.LG] 6 Dec 2024
+
+
+
+
+                                                                                      Abstract
+                                            Deep learning optimizers are often motivated through a mix of convex and approximate
+                                            second-order theory. We select three such methods—Adam, Shampoo and Prodigy—and
+                                            argue that each method can instead be understood as a squarely first-order method without
+                                            convexity assumptions. In fact, after switching off exponential moving averages, each method
+                                            is equivalent to steepest descent under a particular norm. By generalizing this observation,
+                                            we chart a new design space for training algorithms. Different operator norms should be
+                                            assigned to different tensors based on the role that the tensor plays within the network.
+                                            For example, while linear and embedding layers may have the same weight space of Rmˆn ,
+                                            these layers play different roles and should be assigned different norms. We hope that this
+                                            idea of carefully metrizing the neural architecture might lead to more stable, scalable and
+                                            indeed faster training.
+
+
+                                        Prologue
+                                        Deep learning optimizers are often motivated from the perspectives of convex and approximate
+                                        second-order theory. These theoretical frameworks have been used to inspire algorithmic
+                                        ideas, as well as providing means to analyse the convergence of various optimizers. However,
+                                        we believe—and will attempt to demonstrate—that there is a wealth of untapped algorithmic
+                                        opportunity in the simpler realm of exact first-order theory without convexity assumptions.
+                                            To make our case, we choose three optimizers that were originally analysed under convex
+                                        or approximate second-order theory: Adam, Shampoo and Prodigy. After disabling their
+                                        exponential moving averages (EMA), we show that each algorithm admits a parsimonious
+                                        theoretical explanation as a variant of steepest descent under a certain norm. EMA can then
+                                        be thought of as “smoothing out” the algorithm, or making it more robust to mini-batch
+                                        noise, although nailing down the precise role of EMA is perhaps still an open problem.
+                                            By steepest descent, we mean the procedure of choosing a weight update ∆w to minimise
+                                        a local quadratic model of the loss function L of the form Lpwq ` ∇w LpwqJ ∆w ` λ2 ¨ }∆w}2 ,
+                                        visualized in Figure 1. Crucially, the sharpness parameter λ and norm }¨} are chosen a priori,
+                                        without touching an (approximate) Hessian during training. As such, we consider steepest
+                                        descent to be a squarely first-order method and not an (approximate) second-order method.
+                                            Throughout the anthology, we rely on a dual description of steepest descent:
+                                        Proposition 1 (Steepest descent) For any g P Rn thought of as “the gradient” and any
+                                        λ ě 0 thought of as “the sharpness”, and for any norm }¨} : Rn Ñ R with dual norm }¨}: :
+                                                                   „                  ȷ
+                                                                             λ              }g}:
+                                                           arg min g J ∆w ` }∆w}2 “ ´            ¨ arg max g J t.            (1)
+                                                            ∆wPR n            2              λ       }t}“1
+
+
+                                        © J. Bernstein & L. Newhouse.
+                                    Bernstein Newhouse
+
+
+
+
+                                                                        ℓ1
+                        λ=2                                                  ℓ2
+                                                                                  ℓ∞
+                        λ=1
+
+              a) varying sharpness λ                 b) varying choice of norm ǁ·ǁ
+
+Figure 1: Steepest descent considers the problem  of minimizing‰ a linear functional under a
+          quadratic penalty: arg min∆wPRn g J ∆w ` λ2 }∆w}2 for g P Rn . Here we show
+                                             “
+
+          how the solution varies with the sharpness λ ą 0 and the choice of norm }¨}. We
+          overlay different norm balls on top of a linear color gradient, and use arrows to
+          denote the solution, meaning the member of the norm ball that “minimizes the
+          color”. a) Increasing the sharpness decreases the size of the solution vector. b)
+          Changing the norm can change the direction of the solution vector. For different
+          ℓp norms, the solution direction changes because the gradient is not axis-aligned.
+          In practice, we should pick the sharpness and norm to fit the geometry of our loss.
+
+
+
+Equation (1) separates the solution of the steepest descent problem into two pieces: first
+computing the step size as the dual norm of the gradient divided by the sharpness, and
+second solving for the step direction as the unit vector that maximizes the inner product
+with the gradient. The proof of this proposition is given in Appendix B.
+    Of course, the art of steepest descent lies in choosing a norm }¨} and a sharpness λ suited
+to the optimization problem at hand. While it may be possible to turn this art into a science
+(Large et al., 2024), that ambition is beyond the scope of this anthology. Here we point out
+that past methods do implicitly make decisions about norms, and in a somewhat haphazard
+manner. In fact, they implicitly assign different induced matrix norms to the network layers:
+
+
+Definition 1 (Induced operator norm) Given a matrix M P Rdout ˆdin and two normed
+vector spaces pRdin , }¨}α q and pRdout , }¨}β q, the “α to β” induced operator norm is given by:
+
+                                                     }M x}β
+                                  }M }αÑβ “ max             .                                 (2)
+                                               xPRdin }x}α
+
+
+Definition 1 tells us that by varying the choice of vector norms }¨}α and }¨}β , we can induce a
+large family of matrix norms. In turn, this implies a correspondingly large family of steepest
+descent optimizers. By foregrounding this issue, we hope that algorithm designers may
+develop more suitable optimizers by becoming more intentional about their choice of norm.
+
+                                                2
+                       Old Optimizer, New Norm: An Anthology
+
+
+
+
+Story I. Adam as Steepest Descent under the Max-of-Max Norm
+          dam is a widely used deep learning optimizer: the original paper of Kingma and
+
+A          Ba (2015) now has well over 100,000 citations. Adam has been motivated in
+           various ways, including through convex analysis (Kingma and Ba, 2015) and as an
+approximate second-order method (Sun and Spall, 2021). However, there have been efforts to
+build a more direct understanding of Adam: for instance, with exponential moving averages
+(EMA) switched off, Adam is just sign gradient descent (Balles and Hennig, 2018; Bernstein
+et al., 2018), which is equivalent to steepest descent under the infinity norm (Carlson et al.,
+2015a). In this story, we connect Adam to a certain “max-of-max” norm, showing how Adam
+respects the tensor structure of a neural network in a very particular way.
+    To begin, we review how Adam connects to sign gradient descent. Ignoring bias corrections
+and numerical stabilizations, Adam is given by the following system of updates:
+
+                                mt “ β1 ¨ mt´1 ` p1 ´ β1 q ¨ gt ,                          (3)
+                                vt “ β2 ¨ vt´1 ` p1 ´ β2 q ¨ gt2 ,                         (4)
+                                                  ?
+                              wt`1 “ wt ´ η ¨ mt { vt ,                                    (5)
+
+where t denotes the time step, gt P Rn the gradient vector and η ą 0 the step size. The EMA
+time scales of the first gradient moment mt and second moment vt are set by 0 ď β1 , β2 ă 1.
+All operations are conducted entry-wise. If we switch off EMA by setting β1 “ β2 “ 0, the
+Adam updates reduce to just sign gradient descent:
+                                                       b
+                                   wt`1 “ wt ´ η ¨ gt { gt2                              (6)
+                                        “ wt ´ η ¨ signpgt q.                              (7)
+
+    This connection to sign descent should not be surprising since Adam, published in 2015,
+builds on the RMSprop optimizer that Tieleman and Hinton (2012) already called “the
+mini-batch version of just using the sign of the gradient”. And RMSprop itself built on the
+RPROP optimizer (Riedmiller and Braun, 1993), which also uses gradient signs.
+    Still, why should using the sign of the gradient be a good idea in deep learning? In search
+of a motivation, we might consider that sign descent solves the problem of steepest descent
+under the vector ℓ8 norm, }v}8 :“ maxi |vi | (Carlson et al., 2015a, 2016; Xie and Li, 2024):
+
+
+Proposition 2 (Sign descent as steepest descent under the infinity norm)
+For any gradient vector g P Rn and sharpness λ ą 0, it holds that:
+                             „                  ȷ
+                                       λ      2        }g}1
+                     arg min g ∆w ` }∆w}8 “ ´
+                               J
+                                                             signpgq.                      (8)
+                      ∆wPRn            2                λ
+
+In words, the vector that minimizes a linear functional under an infinity norm penalty is a
+scalar multiple of a sign vector. The proof is given in Appendix B.
+    While this connection between Adam, sign descent and steepest descent is perhaps cute,
+it does not answer a basic question: Why does the vector ℓ8 norm have anything to do with
+neural network training? In particular, taking the weight space to be Rn equipped with
+
+                                               3
+                                     Bernstein Newhouse
+
+
+
+
+the simple infinity norm seems to “throw away” the fact that the weight space of a neural
+network is built in a structured way out of layers of matrices (and perhaps other tensors).
+    To resolve this conundrum, we suggest that in fact the vector ℓ8 norm on the flattened
+weight space doesn’t have anything to do with deep learning. Instead, there is a coincidence at
+play. The ℓ8 norm enjoys a special property summarized by the slogan “a max of a max is a
+max”. To see this, consider a neural network with a list of L weight matrices W1 , . . . , WL . Let
+rowr pWl q denote the rth row of the lth weight matrix, and let w “ flattenpW1 , . . . , WL q P Rn
+denote the full flattened weight vector. Then we have that:
+
+                      }w}8 “ max max }rowr pWl q}8 “ max }Wl }ℓ1 Ñℓ8 ,                          (9)
+                                 l    r                        l
+
+where the second equality follows via Proposition 8. In words, the infinity norm of the
+flattened weight vector coincides with the largest ℓ1 to ℓ8 operator norm of the layers.
+So Equation (9) connects the unstructured space of the flattened weight vector to the
+structured space of the list of weight matrices. We refer to the object maxl }Wl }ℓ1 Ñℓ8 as
+the “max-of-max norm”. And sign descent emerges as steepest descent under this norm:
+
+Proposition 3 (Sign descent as steepest descent under the max-of-max norm)
+For any list of gradient matrices G1 , ..., GL and any sharpness λ ą 0, consider the problem:
+                                 «                                    ff
+                                   L
+                                                    λ L
+                                     xGl , ∆Wl y ` max }∆Wl }2ℓ1 Ñℓ8 ,
+                                   ÿ
+                       arg min                                                           (10)
+                     ∆W1 ,...,∆WL l“1               2 l“1
+
+where x¨, ¨y denotes
+                ř the Frobenius     inner product, and ∆Wl has the same shape as Gl . For
+step size η “ λ1 Ll“1 }G } :
+                        l ℓ1 Ñℓ8 , where : denotes the dual norm, Equation (10) is solved by:
+
+                     ∆Wl “ ´η ¨ signpGl q           for each layer l “ 1, ..., L.             (11)
+
+In words, the matrix-aware steepest descent problem of Equation (10) is solved by layerwise
+sign descent as given in Equation (11). This observation—that sign descent updates are
+implicitly doing per-matrix gradient normalization—may be a major reason that Adam, sign
+descent and Lion (Chen et al., 2023) outperform vanilla gradient descent in large language
+model training (Zhao et al., 2024; Large et al., 2024). The proof is given in Appendix B.
+
+
+    All told, this story has shown that Adam without EMA is sign descent and that,
+coincidentally, sign descent solves two different steepest descent problems: one on the
+flattened weight space, and one that is aware of the matrix structure of neural architecture.
+But, at the end of this story, questions linger. Why does the ℓ1 to ℓ8 induced operator
+norm rear its head? What does it have to do with deep learning? Aren’t there other induced
+operator norms on matrices we could equally well consider? For answers to these questions,
+dear reader, you’ll have to wait for our next story... a story about Shampoo!
+
+
+
+
+                                                4
+                      Old Optimizer, New Norm: An Anthology
+
+
+
+
+Story II. Shampoo as Steepest Descent under the Spectral Norm
+        ow, dear reader, we turn our attention to Shampoo (Gupta et al., 2017, 2018).
+
+N        A variant of the Shampoo optimizer won the external tuning track of the 2024
+         AlgoPerf: Training Algorithms competition (Dahl et al., 2023). While the method
+was originally motivated as a generalization of the AdaGrad convex optimizer (Duchi et al.,
+2011) to tensor spaces, more recent work casts Shampoo as an approximate second-order
+method (Anil et al., 2020; Morwani et al., 2024). We will show that Shampoo—with
+accumulation disabled—is steepest descent under the max spectral norm over layers.
+   To begin, we show that Shampoo updates, without accumulation, are semi-orthogonal
+matrices. At time step t and for each layer, Shampoo collects the gradient matrix Gt and
+makes the following update to the weight matrix Wt :
+                                Lt “ Lt´1 ` Gt GTt ,                                   (12)
+                              Rt “ Rt´1 ` GTt Gt ,                                     (13)
+                                              ´1{4  ´1{4
+                             Wt`1 “ Wt ´ η ¨ Lt Gt Rt .                                (14)
+All operations, including the inverse fourth roots, are matrix operations. The accumulators
+Lt and Rt are referred to as the “left and right pre-conditioners”. Practitioners usually
+replace the simple sums in Equations (12) and (13) with EMAs (Shi et al., 2023). If we
+disable the accumulation, setting Lt “ Gt GJ  t and Rt “ Gt Gt , Shampoo reduces to:
+                                                            J
+
+
+                                                                                       (15)
+                                                   1             1
+                       Wt`1 “ Wt ´ η ¨ pGt GJ
+                                            t q
+                                               ´ {4
+                                                    Gt pGJ
+                                                         t Gt q
+                                                               ´ {4
+
+                             “ Wt ´ η ¨ Ut VtJ ,                                       (16)
+where Equation (16) is reached by substituting the reduced singular value decomposition
+(SVD) of the gradient Gt “ Ut Σt VtJ into Equation (15). Notice that there is a direct
+parallel between Equations (6) and (7) for Adam and Equations (15) and (16) for Shampoo.
+So, Shampoo without accumulation makes a semi-orthogonal weight update. In fact:
+Proposition 4 (Projection to the␣closest semi-orthogonal matrix) (Consider the
+semi-orthogonal matrices Omˆn :“ A P Rmˆn : AAJ “ Im or AJ A “ In and let }¨}F
+denote the Frobenius norm. For any matrix G P Rmˆn with reduced SVD G “ U ΣV J :
+                               arg min }A ´ G}F “ U V J ,                              (17)
+                               APOmˆn
+
+where the minimizer U V J is unique if and only if the matrix G has full rank.
+So, Shampoo without accumulation projects the gradient matrix to the closest semi-
+orthogonal matrix in Frobenius norm. The proof is in Appendix B. Why might this be
+a good idea, you ask? Well, for one thing, it’s steepest descent—this time under the
+maximum spectral norm }¨}ℓ2 Ñℓ2 (Definition 1) over all the matrices in the network:
+
+Proposition 5 (Shampoo as steepest descent under the spectral norm) For any
+list of gradient matrices G1 , ..., GL and any sharpness λ ą 0, consider the problem:
+                                    «                                  ff
+                                      L
+                                                     λ L
+                                        xGl , ∆Wl y ` max }∆Wl }2ℓ2 Ñℓ2 ,
+                                      ÿ
+                       arg min                                                        (18)
+                     ∆W1 ,...,∆WL l“1                2 l “1
+
+
+                                            5
+                                    Bernstein Newhouse
+
+
+
+
+where x¨, ¨y denotes the Frobenius inner product and ∆Wl has the same shape as Gl . Suppose
+that Gl has reduced SVD given by Gl “ Ul Σl VlJ for each l “ 1, ..., L. Then Equation (18)
+is solved with a step size η “ λ1 L l“1 tr Σl and an update:
+                                 ř
+
+
+                          ∆Wl “ ´η ¨ Ul VlJ            for each l “ 1, ..., L.              (19)
+
+This solution for ∆Wl is unique if and only if the matrix Gl is of full rank.
+
+The proof is given in Appendix B. A novelty of this proposition in contrast to prior work
+on stochastic spectral descent (Carlson et al., 2015a, 2016) is our use of a max norm over
+layers to handle the multi-layer case. However, our main contribution here is to draw the
+connection between Proposition 5 and Shampoo as in Equations (15) and (16).
+    So, Shampoo without accumulation is steepest descent under the spectral norm. Why
+might this be a good idea in deep learning? The idea that we wish to advance is that one
+can derive upper bounds on the loss of machine learning models in terms of spectral norms.
+Here we present the simplest possible example: a linear model and the square loss.
+
+Proposition 6 (Bounding the square loss of a linear predictor) Consider a matrix
+W P Rdout ˆdin that we shall think of as a linear predictor mapping an input x P Rdin to an
+output y “ W x P Rdout . Given a dataset of ?  n samples D “ tpx1 , y1 q, ..., pxn , yn qu, where
+the ith input is normalized such that }xi }2 “ din , we can construct the “square loss”:
+                                               n
+                                          1 ÿ 1
+                              LpW q :“               }yi ´ W xi }22 .                       (20)
+                                         2n i“1 dout
+
+Then, for any matrix ∆W P Rdout ˆdin thought of as a weight update, it holds that:
+
+            LpW ` ∆W q ď LpW q ` x∇W LpW q, ∆W y ` 12 ¨ ddout
+                                                           in
+                                                              ¨ }∆W }2ℓ2 Ñℓ2 ,              (21)
+
+where x¨, ¨y is the Frobenius inner product.
+
+In words: the square loss of a linear predictor admits an upper bound that is quadratic in
+the spectral norm of the weight perturbation. Choosing the weight perturbation to minimize
+this upper bound is precisely steepest descent under the spectral norm! The proof is given
+in Appendix B. This optimizer design pattern, which starts by deriving an upper bound
+on the loss (as in Proposition 6) and then minimizes it (as in Proposition 5), is known
+generally as majorization-minimization (Lange, 2016). It is an exact and first-principles
+design pattern, without Hessian approximations or appeals to convex theory. This design
+pattern is used extensively by Carlson et al. (2015a, 2016) to design optimizers for restricted
+Boltzmann machines and discrete graphical models. Generalizing the pattern to arbitrary
+network architectures and loss functions requires more advanced machinery (Bernstein et al.,
+2023; Streeter, 2023; Large et al., 2024).
+
+
+
+   And so, dear reader, we have reached the end of our second story. We have shown that
+Shampoo without accumulation corresponds to projecting the gradient matrix to the closest
+
+                                                   6
+                      Old Optimizer, New Norm: An Anthology
+
+
+
+
+  Domain         Norm            Solution                  Optimizer            Cousin
+
+     Rn       Euclidean ℓ2    ∆w “ ´ }gλ}2 }gg}2     vanilla gradient descent     SGD
+     Rn        infinity ℓ8    ∆w “ ´ }gλ}1 signpgq         sign descent          Adam
+
+    Rmˆn      Frobenius S2    ∆W “ ´ }Gλ}F }GG}F     vanilla gradient descent     SGD
+    Rmˆn       spectral S8    ∆W “ ´ trλΣ U V J          spectral descent       Shampoo
+
+Table 1: Popular optimizers are related to steepest descent under different norms. For
+         vector-valued optimization problems, we consider the steepest descent prob-
+         lem arg min∆w g J ∆w ` λ2 ¨ }∆w}2 . For matrix-valued problems, we consider
+         arg min∆W xG, ∆W y ` λ2 ¨ }∆W }2 , where x¨, ¨y is the Frobenius inner product.
+         We list the solution for different vector ℓp norms and Schatten Sp norms. The
+         Schatten Sp norm of a matrix returns the ℓp norm of its vector of singular values.
+         Finally, G “ U ΣV J is the reduced singular value decomposition of the gradient.
+
+
+
+semi-orthogonal matrix, which solves the problem of steepest descent under the spectral
+norm. And we showed how steepest descent under the spectral norm emerges from upper
+bounding the square loss of a linear predictor. This perspective, of viewing Shampoo as a
+(smoothed out) projection to the space of semi-orthogonal matrices, grounds the algorithm
+in a prior literature on spectral descent (Carlson et al., 2015a, 2016; Fan, 2017). And in
+Appendix A, we discuss how it might unlock new means for computing the Shampoo updates.
+    We summarize our first two stories in Table 1. And we still have one more left to tell...
+
+
+
+
+                                              7
+                                   Bernstein Newhouse
+
+
+
+
+Story III. Prodigy: Automatically Computing the Escape Velocity
+        or our final story, we speak of Prodigy (Mishchenko and Defazio, 2023). The Prodigy
+
+F        optimizer falls amid a series of recent works (Defazio and Mishchenko, 2023; Khaled
+         et al., 2023; Ivgi et al., 2023) that attempt to apply convex theory to design and
+analyse deep learning optimizers that do not require tuning. In contrast, we argue that
+Prodigy (without EMA) is but another example of steepest descent, where instead of using
+the step size η “ }g}: {λ from Proposition 1, Prodigy uses a heuristic to automatically warm
+up to a good step size. This demonstrates the value of Proposition 1 for disentangling the
+optimizer design problem. If one knows a good norm }¨} but is ignorant of the sharpness
+parameter λ, then one may obtain the step direction by solving arg max}t}“1 g J t from
+Proposition 1, while using another means to find a good step size.
+    Then let us make our case. We focus on Algorithm 3 in the Prodigy paper, since this is
+the version used in their experiments. We first show that with EMA switched off, Prodigy
+implements sign gradient descent with a step size that warms up automatically. Ignoring
+the numerical stabilization and learning rate schedule, Prodigy is given by:
+                       mt “ β1 ¨ mt´1 ` p1 ´ β1 q ¨ ηt gt ,                              (22)
+                        vt “ β2 ¨ vt´1 ` p1 ´ β2 q ¨ ηt2 gt2 ,                           (23)
+                        rt “ β2 ¨ rt´1 ` p1 ´ β2 q ¨ ηt2 gtJ pw0 ´ wt q,
+                             a                  a
+                                                                                         (24)
+                        st “ β2 ¨ st´1 ` p1 ´ β2 q ¨ ηt2 gt ,
+                             a                  a
+                                                                                         (25)
+                                ´           ¯
+                     ηt`1 “ max ηt , }srtt}1 ,                                           (26)
+                                            ?
+                     wt`1 “ wt ´ ηt ¨ mt { vt ,                                          (27)
+where t denotes the time step and gt P Rn the gradient vector. While this system of updates
+may seem intimidating, if we switch off EMA by setting β1 “ β2 “ 0, the Prodigy updates
+simplify dramatically to just sign gradient descent with a dynamical step size as follows:
+                                            ´                 ¯
+                                                 g J pw ´ w q
+                                 ηt`1 “ max ηt , t }g0t }1 t ,                          (28)
+                                wt`1 “ wt ´ ηt ¨ signpgt q.                              (29)
+But Proposition 2 showed that sign descent is steepest descent under the infinity norm.
+Therefore Equations (28) and (29) prove our claim that Prodigy without EMA is steepest
+descent, although with a dynamically chosen step size denoted ηt .
+    All that remains is to understand the dynamical rule, given by Equation (28), for choosing
+the step size ηt . We shall argue that this dynamical rule can be understood to approximate
+a heuristic algorithm for achieving, but not exceeding, what we shall call escape velocity:
+  • Choose a very small initial step size η0 —small enough to be a priori sure that η0 ! η‹ ,
+    where η‹ denotes escape velocity: the unknown but optimal initial step size;
+  • At each step, check if the weights wt have escaped the linearization of the loss around
+    the initial weights w0 —if not, double the step size according to ηt`1 “ 2 ˆ ηt ;
+  • Once the weights wt have escaped the initial linearization, stop increasing the step
+    size. We say that the step size ηt has reached escape velocity η‹ .
+
+                                               8
+                       Old Optimizer, New Norm: An Anthology
+
+
+
+
+The rationale behind this procedure is that if we knew the optimal initial step size η‹ , then
+the weights should escape the initial linearization of the loss in a single step. Formally, the
+directional derivative pw1 ´ w0 qJ g1 must vanish if the step size is chosen optimally (Cauchy,
+1847). If the directional derivative in the direction of the first weight update is still negative
+pw1 ´ w0 qJ g1 ă 0, then we could have taken a larger step. Said another way, we can use
+the angle that the gradient g1 makes with the change in weights w1 ´ w0 to tell us whether
+or not we should increase the step size. Notice that procedure has no reliance on convexity.
+    With this in mind, let us massage Prodigy’s step size update (Equation (28)) as follows:
+                         ´                ¯       ´                                 ¯
+                              g J pw ´w q
+            ηt`1 “ max ηt , t }g0t }1 t “ max ηt , }}ggtt }}21 ˆ }wt ´ w0 }2 ˆ cos θ ,        (30)
+
+where θ denotes the angle between the gradient gt and the difference in weights w0 ´ wt .
+To help make sense of this expression, we make two assumptions:
+                                                                              ?
+  1. The gradient is a “dense” vector in Rn , meaning that }gt }2 {}gt }1 « 1{ n;
+
+   2. wt is still close enough to the initialization w0 that cos θ « 1.
+Under these assumptions, Equation (30) becomes just ηt`1 « max pηt , }wt ´ w0 }RMS q,
+where the root mean square (RMS) norm is defined via }¨}RMS :“ ?1n }¨}2 . Combined with
+Equation (29), this allows us to estimate the size of the weight change at step t ` 1:
+
+  }wt`2 ´ wt`1 }RMS “ ηt`1 ¨ }signpgt q}RMS « max pηt , }wt ´ w0 }RMS q ě }wt ´ w0 }RMS ,
+
+where we have used the fact that a sign vector has unit RMS norm. In words, while
+assumptions (1) and (2) hold, the step size at time t ` 1 is equivalent to the whole progress
+up to step t. This suggests exponential growth in the step size that continues until assumption
+(2) breaks, which we think of as the step size reaching the escape velocity η‹
+    Now we wish to point out that this procedure is just one amongst a space of line search
+methods that one might consider (Armijo, 1966; Riedmiller and Braun, 1993; Kenneweg
+et al., 2024). For instance, Prodigy’s decision to only let ηt increase and never decrease
+could be sub-optimal. And the decision to measure the angle between the gradient and the
+weight difference wt ´ w0 has alternatives. One could instead use the most recent weight
+difference wt ´ wt´1 . Lastly, in place of relying on the norm ratio }g}2 {}g1 } to implicitly
+convert the ℓ2 norm }wt ´ w0 }2 into the RMS norm }wt ´ w0 }RMS , one could consider a
+more explicit method. For instance, we found a rule akin to ηt`1 “ ηt ˆ p1 ` cos θq to work
+well in some preliminary experiments.
+
+
+    Our time grows short, dear reader, and our third story draws to an end. We have
+argued that Prodigy without EMA is sign descent—an example of steepest descent—with a
+particular mechanism for warming up the step size. Starting with a tiny initial step size,
+Prodigy multiplicatively increases the step size until the weights escape the initial locally
+linear region of the loss. Prodigy’s step size adjustment is based on the angle between the
+gradient and the total weight change. This is a form of online line search. This highlights
+that once one has chosen a norm, the steepest descent framework allows freedom to estimate
+the step size in various different ways.
+
+                                                9
+                                     Bernstein Newhouse
+
+
+
+
+Epilogue
+This anthology has presented new ways of understanding old optimizers. Proposition 1
+decouples the optimizer design problem into two pieces: first choosing a norm and second
+finding a step size. This design space is already broad. We have argued that Adam chooses
+the infinity norm (Proposition 2) or equivalently the max-of-max norm (Proposition 3), which
+respects a layered matrix structure. Shampoo chooses the spectral norm (Proposition 5).
+Prodigy chooses the same norm as Adam, and then uses a heuristic to automatically warm
+up to a good step size, as in Equation (28), which we term reaching escape velocity.
+    Through the lens of steepest descent, the decisions that Adam, Shampoo and Prodigy
+make may seem arbitrary. In fact, we think that they are somewhat arbitrary. And there
+may be more principled ways to make these decisions. To demonstrate this point, we now
+introduce a tool called the modular norm (Large et al., 2024) and its corresponding steepest
+descent algorithm. The modular norm generalizes the norms that appeared in Proposition 3
+for Adam and Proposition 5 for Shampoo. Formally:
+
+Proposition 7 (Steepest descent under the modular norm) Given scalar coefficients
+s1 , . . . , sL ą 0 and norms }¨}1 , . . . , }¨}L , we define the modular norm as the mapping:
+
+                       W1 , . . . , WL ÞÑ max ts1 }W1 }1 , . . . , sL }WL }L u .             (31)
+
+The corresponding steepest descent problem is given by:
+                                 «                                ff
+                                   L
+                                   ÿ              λ L 2         2
+                      arg min        xGl , ∆Wl y ` max sl }∆Wl }l ,                          (32)
+                     ∆W1 ,...,∆WL l“1             2 l “1
+
+where x¨, ¨y denotes the Frobenius inner product, and for each l “ 1, ..., L theřtwo matrices
+∆Wl and Gl are of the same shape. If we define the global step size η “ λ1 L           1      :
+                                                                                  k“1 sk }Gk }k ,
+then the solution to Equation (32) is given by:
+                            η
+                 ∆Wl “ ´      ¨ arg max xGl , Tl y     for each layer l “ 1, ..., L.         (33)
+                            sl }Tl }l “1
+
+In words, steepest descent under the modular norm updates each layer in a direction informed
+by that layer’s norm and with a global step size computed as a weighted sum of the dual
+norms of the gradients over layers. The proof of this proposition is given in Appendix B.
+    When confronted with the modular norm, it’s natural to ask how one should assign
+norms to layers. And there are so many norms to choose from! Beyond the familiar ℓ2 Ñ ℓ2
+spectral norm, many other induced operator norms are computationally tractable:
+
+Proposition 8 (ℓ1 Ñ ℓp and ℓp Ñ ℓ8 induced operator norms are tractable) For a
+                                       i“1 and n columns tcolj pM quj “1 , and 1 ď p ď 8:
+matrix M P Rmˆn with m rows trowi pM qum                            n
+
+
+            }M }ℓ1 Ñℓp “ max }colj pM q}p ;          }M }ℓp Ñℓ8 “ max }rowi pM q} p .        (34)
+                            j                                          i               p´1
+
+
+
+In words, the ℓ1 Ñ ℓp operator norm is the largest ℓp norm of the columns; the ℓp Ñ ℓ8
+operator norm is the largest dual ℓp norm over the rows. The proof is given in Appendix B.
+
+                                                  10
+                      Old Optimizer, New Norm: An Anthology
+
+
+
+
+    To assign a norm to a layer, we believe that one should consider the role that layer plays
+in the neural network. For instance, since linear layers are typically used to map to and from
+vectors with roughly unit RMS norm, it is appropriate to equip linear layers with the induced
+RMS to RMS operator norm (Yang et al., 2023), which resolves to a rescaled spectral norm.
+And since embedding layers map from one-hot vectors to vectors with roughly unit RMS
+norm, it is appropriate to equip embedding layers with the ℓ1 to RMS operator norm, which
+resolves to a rescaled ℓ1 to ℓ2 operator norm. So embedding layers and linear layers should
+be equipped with different norms despite the weight space being a matrix space in both cases.
+In short, the algorithm designer has freedom to choose input and output norms for layers
+that capture differences in how the layers are used; inducing the corresponding operator
+norm on the layer’s weights provides control over how the optimizer learns representations.
+    We believe that picking the right norms could improve the speed and scalability of neural
+network training. We are seeing evidence that equipping neural network layers with better
+norms can lead to learning rate transfer across scale (Yang et al., 2023; Large et al., 2024).
+And since Shampoo won the external tuning track of the 2024 AlgoPerf competition (Dahl
+et al., 2023), it is garnering interest as a fast training method. The second story in our
+anthology shows that Shampoo is closely connected to the spectral norm.
+    In conclusion, this work highlights a perspective on optimizer design as choosing two
+things: a norm and a step size. We have shown that three popular methods—Adam,
+Shampoo and Prodigy—fit within this perspective. We hope that researchers can design
+improved training algorithms by choosing norms and step sizes more intentionally.
+
+                                        “Though this be madness, yet there is method in’t.”
+                                                                                   Hamlet
+
+Acknowledgements
+We are grateful to Tim Large and Phillip Isola for invaluable discussions on the stories in
+this anthology. We also thank Jack Gallagher, Keller Jordan, Tongzhou Wang and Victor
+Butoi for very helpful conversations.
+
+
+
+
+                                             11
+                                   Bernstein Newhouse
+
+
+
+
+References
+Rohan Anil, Vineet Gupta, Tomer Koren, Kevin Regan, and Yoram Singer. Scalable second
+  order optimization for deep learning. arXiv:2002.09018, 2020. Cited on pages 5 and 15.
+
+Larry Armijo. Minimization of functions having Lipschitz continuous first partial derivatives.
+  Pacific Journal of Mathematics, 1966. Cited on page 9.
+
+Lukas Balles and Philipp Hennig. Dissecting Adam: The sign, magnitude and variance of
+  stochastic gradients. In International Conference on Machine Learning, 2018. Cited on
+  page 3.
+
+Jeremy Bernstein, Yu-Xiang Wang, Kamyar Azizzadenesheli, and Animashree Anandkumar.
+  signSGD: Compressed optimisation for non-convex problems. In International Conference
+  on Machine Learning, 2018. Cited on page 3.
+
+Jeremy Bernstein, Chris Mingard, Kevin Huang, Navid Azizan, and Yisong Yue. Automatic
+  Gradient Descent: Deep Learning without Hyperparameters. arXiv:2304.05187, 2023.
+  Cited on page 6.
+
+Åke Björck and C. Bowie. An iterative algorithm for computing the best estimate of an
+ orthogonal matrix. SIAM Journal on Numerical Analysis, 1971. Cited on page 15.
+
+David Carlson, Volkan Cevher, and Lawrence Carin. Stochastic spectral descent for Restricted
+  Boltzmann Machines. In International Conference on Artificial Intelligence and Statistics,
+ 2015a. Cited on pages 3, 6, and 7.
+
+David Carlson, Edo Collins, Ya-Ping Hsieh, Lawrence Carin, and Volkan Cevher. Precon-
+ ditioned spectral descent for deep learning. In Neural Information Processing Systems,
+ 2015b. Cited on page 15.
+
+David Carlson, Ya-Ping Hsieh, Edo Collins, Lawrence Carin, and Volkan Cevher. Stochastic
+  spectral descent for discrete graphical models. Selected Topics in Signal Processing, 2016.
+  Cited on pages 3, 6, and 7.
+
+Augustin-Louis Cauchy. Méthode générale pour la résolution des systèmes d’équations
+ simultanées. Comptes Rendus Hebdomadaires des Séances de l’Académie des Sciences,
+ 1847. Cited on page 9.
+
+Xiangning Chen, Chen Liang, Da Huang, Esteban Real, Kaiyuan Wang, Hieu Pham, Xuanyi
+  Dong, Thang Luong, Cho-Jui Hsieh, Yifeng Lu, and Quoc V Le. Symbolic discovery of
+  optimization algorithms. In Neural Information Processing Systems, 2023. Cited on page
+  4.
+
+George E. Dahl, Frank Schneider, Zachary Nado, Naman Agarwal, Chandramouli Shama
+ Sastry, Philipp Hennig, Sourabh Medapati, Runa Eschenhagen, Priya Kasimbeg, Daniel
+ Suo, Juhan Bae, Justin Gilmer, Abel L. Peirson, Bilal Khan, Rohan Anil, Mike Rabbat,
+ Shankar Krishnan, Daniel Snider, Ehsan Amid, Kongtao Chen, Chris J. Maddison,
+ Rakshith Vasudev, Michal Badura, Ankush Garg, and Peter Mattson. Benchmarking
+ neural network training algorithms. arXiv:2306.07179, 2023. Cited on pages 5 and 11.
+
+                                             12
+                      Old Optimizer, New Norm: An Anthology
+
+
+
+
+Aaron Defazio and Konstantin Mishchenko. Learning-rate-free learning by D-adaptation. In
+ International Conference on Machine Learning, 2023. Cited on page 8.
+John C. Duchi, Elad Hazan, and Yoram Singer. Adaptive subgradient methods for online
+  learning and stochastic optimization. Journal Machine Learning Research, 2011. Cited on
+  page 5.
+Kai Fan. Unifying the stochastic spectral descent for Restricted Boltzmann Machines with
+ Bernoulli or Gaussian inputs. arXiv:1703.09766, 2017. Cited on page 7.
+Vladimir Feinberg, Xinyi Chen, Y. Jennifer Sun, Rohan Anil, and Elad Hazan. Sketchy:
+  Memory-efficient adaptive regularization with frequent directions. In Neural Information
+  Processing Systems, 2023. Cited on page 15.
+Vineet Gupta, Tomer Koren, and Yoram Singer. A unified approach to adaptive regularization
+  in online and stochastic optimization. Technical report, Google Brain, 2017. Cited on
+  page 5.
+Vineet Gupta, Tomer Koren, and Yoram Singer. Shampoo: Preconditioned stochastic tensor
+  optimization. In International Conference on Machine Learning, 2018. Cited on page 5.
+Nicholas J. Higham. Functions of Matrices. Society for Industrial and Applied Mathematics,
+  2008. Cited on page 15.
+Maor Ivgi, Oliver Hinder, and Yair Carmon. DoG is SGD’s best friend: A parameter-free
+ dynamic step size schedule. In International Conference on Machine Learning, 2023. Cited
+ on page 8.
+Philip Kenneweg, Tristan Kenneweg, and Barbara Hammer. Improving line search meth-
+  ods for large scale neural network training. In International Conference on Artificial
+ Intelligence, Computer, Data Sciences and Applications, 2024. Cited on page 9.
+Ahmed Khaled, Konstantin Mishchenko, and Chi Jin. DoWG unleashed: An efficient
+ universal parameter-free gradient descent method. In Neural Information Processing
+ Systems, 2023. Cited on page 8.
+Diederik P. Kingma and Jimmy Ba. Adam: A method for stochastic optimization. In
+  International Conference on Learning Representations, 2015. Cited on page 3.
+Zdislav Kovarik. Some iterative methods for improving orthonormality. SIAM Journal on
+  Numerical Analysis, 1970. Cited on page 15.
+Slobodan Lakić. On the computation of the matrix k-th root. Journal of Applied Mathematics
+  and Mechanics, 1998. Cited on page 15.
+Kenneth Lange. MM Optimization Algorithms. Society for Industrial and Applied Mathe-
+ matics, 2016. Cited on page 6.
+Tim Large, Yang Liu, Minyoung Huh, Hyojin Bahng, Phillip Isola, and Jeremy Bernstein.
+  Scalable optimization in the modular norm. arXiv:2405.14813, 2024. Cited on pages 2, 4,
+  6, 10, and 11.
+
+                                           13
+                                 Bernstein Newhouse
+
+
+
+
+Per-Gunnar Martinsson and Joel A. Tropp. Randomized numerical linear algebra: Founda-
+  tions and algorithms. Acta Numerica, 2020. Cited on page 15.
+
+Konstantin Mishchenko and Aaron Defazio. Prodigy: An expeditiously adaptive parameter-
+  free learner. arXiv:2306.06101, 2023. Cited on page 8.
+
+Depen Morwani, Itai Shapira, Nikhil Vyas, Eran Malach, Sham Kakade, and Lucas Janson.
+ A new perspective on Shampoo’s preconditioner. arXiv:2406.17748, 2024. Cited on page
+  5.
+
+Martin Riedmiller and Heinrich Braun. A direct adaptive method for faster backpropagation
+ learning: The RPROP algorithm. In International Conference on Neural Networks, 1993.
+ Cited on pages 3 and 9.
+
+Hao-Jun Michael Shi, Tsung-Hsien Lee, Shintaro Iwasaki, Jose Gallego-Posada, Zhijing Li,
+ Kaushik Rangadurai, Dheevatsa Mudigere, and Michael Rabbat. A distributed data-
+ parallel PyTorch implementation of the distributed Shampoo optimizer for training neural
+ networks at-scale. arXiv:2309.06497, 2023. Cited on page 5.
+
+Matthew Streeter. Universal majorization-minimization algorithms. arXiv:2308.00190, 2023.
+ Cited on page 6.
+
+Shiqing Sun and James C. Spall. Connection of diagonal Hessian estimates to natural
+  gradients in stochastic optimization. In Information Sciences and Systems, 2021. Cited
+  on page 3.
+
+Tijmen Tieleman and Geoffrey Hinton. RMSprop. Coursera: Neural Networks for Machine
+  Learning, Lecture 6.5, 2012. Cited on page 3.
+
+Shuo Xie and Zhiyuan Li. Implicit bias of AdamW: ℓ8 -norm constrained optimization. In
+  International Conference on Machine Learning, 2024. Cited on page 3.
+
+Greg Yang, James B. Simon, and Jeremy Bernstein. A spectral condition for feature learning.
+ arXiv:2310.17813, 2023. Cited on page 11.
+
+Rosie Zhao, Depen Morwani, David Brandfonbrener, Nikhil Vyas, and Sham Kakade.
+ Deconstructing what makes a good optimizer for language models. arXiv:2407.07972,
+ 2024. Cited on page 4.
+
+
+
+
+                                            14
+                       Old Optimizer, New Norm: An Anthology
+
+
+
+
+Appendix A. Computational Strategies for Shampoo
+Let G P Rmˆn be a gradient matrix with reduced SVD G “ U ΣV J . By Equations (15)
+and (16), the corresponding Shampoo update (with EMA disabled) is given by:
+
+                     ∆W “ ´η ¨ pGGJ q´ {4 G pGJ Gq´ {4 “ ´η ¨ U V J .                          (35)
+                                            1              1
+
+
+
+
+Here we list every means we know of computing or approximating this equation. First, we
+mention that pGGJ q´ {4 G pGJ Gq´ {4 “ pGGJ q´ {2 G “ G pGJ Gq´ {2 , so if one is willing
+                      1           1             1                1
+
+
+to compute inverse matrix roots, one need only compute either pGGJ q´ {2 or pGJ Gq´ {2 ,
+                                                                       1               1
+
+
+whichever has smaller dimension. With that said, to compute Equation (35), one may:
+  1. Do the SVD. Apply an SVD routine to compute U , Σ and V J and just discard Σ.
+
+  2. Do sketching. Sketching is a randomized method (Martinsson and Tropp, 2020) that
+     can be used to approximate the SVD. See, for instance, Sketchy (Feinberg et al., 2023)
+     and spectral descent for deep learning (Carlson et al., 2015b).
+
+  3. Do Newton iteration for inverse pth roots. Inverse matrix roots such as
+     pGGJ q´ {2 can be computed via Newton iteration (Lakić, 1998). This is discussed in
+            1
+
+
+     Chapter 7 of Higham (2008)’s book. And see Anil et al. (2020)’s paper.
+
+  4. Do Newton-Schulz iteration. We developed a “Newton-Schulz iteration” for
+     computing U V J , adapted from Equation 5.22 in Higham (2008)’s book. In short, if
+     we set X0 “ G{}G}ℓ2 Ñℓ2 (or alternatively X0 “ G{}G}F ) and iterate:
+                                            3       1
+                                   Xt`1 “     ¨ Xt ´ ¨ Xt XtJ Xt ,                             (36)
+                                            2       2
+     then as t Ñ 8, the sequence Xt Ñ U V J . To see this, one should  ? plot the univariate
+     cubic function f pxq :“ 32 ¨ x ´ 12 ¨ x3 and see that, for 0 ă x ă 3, iterating this cubic
+     will push x closer and closer to `1. The final step is to realize that the effect of the
+     iteration in Equation (36) is to apply this cubic f pxq to each singular value of Xt .
+     This also shows that the spectral normalization X0 “ G{}G}ℓ2 Ñℓ2 is stronger than
+     what is required: we? need only ensure that X0 has all singular values greater than
+     zero and less than 3 in order for the iteration to converge.
+     There are in fact a family of degree 2n ` 1 polynomial iterations of the form
+
+             Xt`1 “ a ¨ Xt ` b ¨ Xt XtJ Xt ` c ¨ pXt XtJ q2 Xt ` ... ` z ¨ pXt XtJ qn Xt       (37)
+
+     for suitable a, b, c, ..., z that could be used instead of Equation (36). One should choose
+     coefficients a, b, c, ..., z so that the univariate polynomial gpxq “ a ¨ x ` b ¨ x3 ` c ¨ x5 `
+     ... ` z ¨ x2n`1 is a suitable approximation to signpxq. The coefficients can be tuned
+     graphically to achieve the fastest convergence.
+     After posting the first version of this paper on arXiv, we found out that the iteration,
+     at least for fixed coefficients, is classical (Kovarik, 1970; Björck and Bowie, 1971).
+Which of these methods is most useful in practice may depend on factors such as the
+condition number of the matrix G or the nature of the available computational resources.
+
+                                                15
+                                        Bernstein Newhouse
+
+
+
+
+Appendix B. Proofs
+Proposition 1: Steepest descent
+First, let’s study the minimization under the change of variables ∆w “ c ¨ t, where c ě 0
+encodes the “magnitude” and t is a unit vector (}t} “ 1) encoding the “direction”:
+                      „                ȷ                   „                   ȷ
+                                λ    2                                 λ 2 2
+               min        g ∆w ` }∆w} “ min min
+                           J                                       J
+                                                             c ¨ g t ` c }t}               (38)
+              ∆wPRn             2          cě0 tPRn :}t}“1             2
+                                               „                             ȷ
+                                                                 “ J ‰ λ 2
+                                         “ min c ¨ min            g  t `   c               (39)
+                                           cě0      tPRn :}t}“1          2
+                                               „                     ȷ
+                                                                 λ
+                                         “ min ´c ¨ }g}: ` c2 ,                            (40)
+                                           cě0                   2
+
+Inspecting Equation (39), we see that the minimizer for the direction t is given by:
+
+                               t “ arg min g J t “ ´ arg max g J t                         (41)
+                                           “    ‰           “      ‰
+                                   tPRn :}t}“1              tPRn :}t}“1
+
+
+And similarly, by inspecting Equation (40), the minimizer for the magnitude c is given by:
+                                             „           ȷ
+                                                     λ 2   }g}:
+                               c “ arg min ´c ¨ }g} ` c “
+                                                        :
+                                                                .                          (42)
+                                     cě 0            2      λ
+
+Multiplying these expressions, we obtain the minimizer for ∆w, yielding the result.
+
+
+
+Proposition 2: Sign descent as steepest descent under the infinity norm
+The result follows by applying Proposition 1. We just need that arg max}t}8 “1 g J t “ signpgq,
+and also that the dual norm }g}:8 :“ max}t}8 “1 g J t “ g J signpgq “ }g}1 .
+
+
+
+Proposition 3: Sign descent as steepest descent under the max-of-max norm
+The result follows from Proposition 7 by setting all the scalars s1 , ..., sL to one and all the
+norms }¨}1 , ..., }¨}L to the ℓ1 to ℓ8 operator norm. All we need is to show that the argmax
+at each matrix space l “ 1, ..., L satisfies:
+
+                                   arg max trpGJ
+                                               l Tl q “ signpGl q.                         (43)
+                                  }Tl }ℓ1 Ñℓ8 “1
+
+
+But this holds because, by Proposition 8, }T }ℓ1 Ñℓ8 “ maxi }coli pT q}8 “ maxij |Tij |, and
+therefore all components in the argmax must be of unit size and gradient aligned.
+
+
+
+                                                   16
+                        Old Optimizer, New Norm: An Anthology
+
+
+
+
+Proposition 4: Projection to the closest semi-orthogonal matrix
+To begin, we observe that the minimizer over semi-orthogonal matrices of the “distance”
+}A ´ G}F is the same as the maximizer over semi-orthogonal matrices of the “alignment”
+xA, Gy, where x¨, ¨y denotes the Frobenius inner product. This is because:
+
+                           }A ´ G}2F “ }A}2F ´ 2 ¨ xA, Gy ` }G}2F ,                           (44)
+
+and the term }A}2F is fixed at }A}2F “ minpm, nq for a semi-orthogonal matrix A P Omˆn .
+   Now, let G “ i σi ui viJ denote the SVD of G. Then the alignment satisfies:
+                 ř
+
+                                     ÿ                      ÿ                  ÿ
+                       xA, Gy “ tr       σi vi uJ
+                                                i A“            σi u J
+                                                                     i Avi ď           σi ,   (45)
+                                     i                      i                      i
+
+where the second equality follows by the cyclic property of the trace, and the inequality is
+since A being semi-orthogonal means that uJ Av ď 1 for any two unit vectors u and v.
+    Next, observe that for the semi-orthogonal matrix A‹ “ i ui viJ , we have that:
+                                                             ř
+
+                                         ÿ         ÿ                    ÿ
+                            xA‹ , Gy “        σi        uJ     J
+                                                         i uj vj vi “       σi ,              (46)
+                                          i        j                    i
+
+since the tui u and tvi u are orthonormal. Comparing against Equation (45),  ř we see that
+A‹ indeed maximizes the alignment, since it achieves the upper bound of i σi . And A‹
+therefore also minimizes the distance }A ´ G}F amongst semi-orthogonal matrices A. Note
+that if U is the matrix that has the tui u as columns, and likewise for V and the tvi u, then
+this solution may equivalently be expressed as A‹ “ U V J .
+    All that remains is to explore the uniqueness of this solution:
+
+   • If G is full rank, the solution A‹ is unique. G being full rank means that all the
+     singular values σi are positive. In this case, we see from Equation (45) that to maximize
+     the alignment the semi-orthogonal matrix A must satisfy uJ        i Avi “ 1 for all i. Since
+     A has spectral norm one, in turn this requires     that  Av i “ ui and A ui “ vi for all i.
+                                                                              J
+
+     These conditions uniquely pick out A “ i ui viJ .
+                                                  ř
+
+   • If G is not full rank then the solution A‹ is not unique. This solution is just as good:
+                                       ÿ            ÿ
+                               A: “        ui viJ `     ui p´vi qJ .                     (47)
+                                         i:σi ą0            i:σi “0
+
+
+This completes the proof.
+
+
+Proposition 5: Shampoo as steepest descent under the spectral norm
+First, we apply Proposition 7 with scalars s1 , ..., sL set to one and all norms set to }¨}ℓ2 Ñℓ2 .
+This tells us that the solution is given by ∆Wl “ ´η ¨ arg max}Tl }l “1 trpGJ     l Tl q for each
+                           1 řL
+l “ 1, ..., L and with η “ λ k“1 }Gk }ℓ2 Ñℓ2 . We just need to resolve the dual norm and
+                                       :
+
+evaluate the argmax.
+
+                                                       17
+                                           Bernstein Newhouse
+
+
+
+
+   Let’s start with the dual norm. For a matrix G with SVD                                              we have:
+                                                                                  ř          J        J
+                                                                                    i σi ui vi “ U ΣV
+                                                                           ÿ
+          }G}:ℓ2 Ñℓ2 :“      max          tr GJ T “      max          tr       σi vi uJ
+                                                                                      i T                    (48)
+                          }T }ℓ2 Ñℓ2 “1               }T }ℓ2 Ñℓ2 “1
+                                                                           i
+                                                                      ÿ                     ÿ
+                                                 “       max               σi uJ
+                                                                               i T vi ď         σi “ tr Σ,   (49)
+                                                      }T }ℓ2 Ñℓ2 “1
+                                                                       i                    i
+
+where the upper bound follows from the spectral norm constraint on T . But this upper
+bound is attained by setting T “ U V J (also resolving the argmax) and so }G}:ℓ2 Ñℓ2 “ tr Σ.
+   The uniqueness claim follows by the same argument as for Proposition 4.
+
+
+
+Proposition 6: Bounding the square loss of a linear predictor
+First observe that the square loss is quadratic in W so there are no cubic terms or higher.
+The bound must agree to first-order with the first-order Taylor expansion of LpW ` ∆W q,
+which is precisely LpW q ` x∇W LpW q, ∆W y, since otherwise the bound would be violated
+for sufficiently small ∆W . To obtain the second-order piece of the bound, it’s easiest just to
+multiply out LpW ` ∆W q and see that the second-order piece of LpW ` ∆W q satisfies:
+         n                          n
+      1 ÿ 1                      1 ÿ 1                                 1 din
+                 }∆W xpiq }22 ď             }∆W }2ℓ2 Ñℓ2 ¨ }xpiq }22 “        }∆W }2ℓ2 Ñℓ2 ,                 (50)
+     2n i“1 dout                2n i“1 dout                            2 dout
+                                                                                    ?
+where the last equality uses the input normalization }xpiq }2 “                         din . We are done.
+
+
+
+Proposition 7: Steepest descent under the modular norm
+For each layer l “ 1, ..., L, we decompose ∆Wl into its magnitude and direction: ∆Wl “ cl ¨Tl ,
+for cl ě 0 and }Tl }l “ 1. Under this change of variables, the minimization becomes:
+                                      «                                             ff
+                                          L
+                                                                  λ L 2
+                                            xGl , ∆Wl y ` max sl }∆Wl }2l
+                                          ÿ
+                       min                                                                                   (51)
+                     ∆W1 ,...,∆WL
+                                        l“1
+                                                                  2 l“1
+                                            «                                          ff
+                                                L
+                                              ÿ                             λ L 2 2
+                          “ min                     cl min xGl , Tl y ` max sl cl                            (52)
+                              c1 ,...,cL ě0
+                                              l “1
+                                                       }Tl }l “1            2 l “1
+                                            «                                    ff
+                                                    L
+                                                  ÿ                  λ L 2 2
+                          “ min               ´        cl }Gl }l ` max sl cl
+                                                                 :
+                                                                                                             (53)
+                              c1 ,...,cL ě0
+                                                  l “1
+                                                                     2 l “1
+                                      «                              ff
+                                            L
+                                                 η               λ
+                                                    }Gl }:l ` η 2 ,
+                                           ÿ
+                          “ min ´                                                                            (54)
+                               η ě0
+                                          l“1 l
+                                                s                2
+
+where Equation (54) follows by observing that at the minimum we must have s1 c1 , ..., sL cL
+all takingřthe same value of η ě 0 (still to be determined), since otherwise we could increase
+the sum l cl }Gl }:l by increasing any of the slack cl without paying a penalty in terms of
+
+                                                       18
+                         Old Optimizer, New Norm: An Anthology
+
+
+
+
+the max. We can now read off the minimizers from Equations (52) to (54):
+
+                          Tl “ arg min xGl , Tl y “ ´ arg max xGl , Tl y;                           (55)
+                                 }Tl }l “1                     }Tl }l “1
+                                 η
+                          cl “      ;                                                               (56)
+                                 sl
+                                      L
+                                 1 ÿ 1
+                           η“                 }Gk }:k .                                             (57)
+                                 λ k “1 s k
+
+Combining, we obtain the overall minimizer for each l “ 1, ..., L via ∆Wl “ cl ¨ Tl “
+´ sηl arg max xGl , Tl y, where η is given by Equation (57), proving the result.
+
+
+Proposition 8: ℓ1 Ñ ℓp and ℓp Ñ ℓ8 induced operator norms are tractable
+Let’s start with the ℓ1 Ñ ℓp operator norm. Here we observe that, in matrix-vector
+multiplication, each component of an input vector selects and scales a column of the matrix:
+                                     ›ÿ              ›          ÿ
+ }M }ℓ1 Ñℓp “ max }M x}p “ max › colj pM qxj › ď max                                    (58)
+                                     ›               ›
+                                                                   |xj | ¨ }colj pM q}p
+               }x}1 “1             }x}1 “1                        p        }x}1 “1
+                                                j                                    j
+
+                                                                      ď max }x}1 ¨ max }colj pM q}p (59)
+                                                                           }x}1 “1       j
+
+                                                                      “ max }colj pM q}p ,          (60)
+                                                                             j
+
+by the triangle inequality and Hölder’s inequality. But the upper bound in Equation (60) is
+attained by selecting the column index j‹ “ arg maxj }colj pM q}p with the largest norm, then
+setting xj‹ “ 1 and the other input components to zero. So }M }ℓ1 Ñℓp “ maxj }colj pM q}p .
+    Next, let’s deal with the ℓp Ñ ℓ8 operator norm. Here we break up a matrix-vector
+product in terms of the dot product between the vector and the matrix rows:
+
+                   }M }ℓp Ñℓ8 “ max }M x}8 “ max max |xJ rowi pM q|                                 (61)
+                                   }x}p “1                  }x}p “1    i
+
+                                                          “ max max |xJ rowi pM q|                  (62)
+                                                              i   }x}p “1
+
+                                                          “ max }rowi pM q}:p .                     (63)
+                                                              i
+
+The proof is completed by recalling that the vector ℓp norm is dual to the vector ℓq norm
+for 1{p ` 1{q “ 1. In other words, }¨}:p “ }¨} p .
+                                                      p´1
+
+
+
+
+                                                      19
+

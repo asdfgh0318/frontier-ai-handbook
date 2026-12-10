@@ -1,0 +1,459 @@
+[0:15] The goal here is simple, explain what a
+[0:17] derivative is.
+[0:19] The thing is though, there's some
+[0:20] subtlety to this topic and a lot of
+[0:21] potential for paradoxes if you're not
+[0:23] careful. So kind of a secondary goal is
+[0:26] that you have an appreciation for what
+[0:27] those paradoxes are and how to avoid
+[0:29] them.
+[0:31] You see, it's common for people to say
+[0:32] that the derivative measures an
+[0:34] instantaneous rate of change. But when
+[0:36] you think about it, that phrase is
+[0:38] actually an oxymoron. Change is
+[0:40] something that happens between separate
+[0:42] points in time and when you blind
+[0:44] yourself to all but just a single
+[0:45] instant, there's not really any room for
+[0:48] change.
+[0:49] You'll see what I mean more as we get
+[0:50] into it, but when you appreciate that a
+[0:52] phrase like instantaneous rate of change
+[0:54] is actually nonsense, I think it makes
+[0:56] you appreciate just how clever the
+[0:58] fathers of calculus were in capturing
+[1:00] the idea that that phrase is meant to
+[1:02] evoke, but with a perfectly sensible
+[1:04] piece of math, the derivative.
+[1:07] As our central example, I want you to
+[1:09] imagine a car that starts at some point
+[1:10] A, speeds up, and then slows down to a
+[1:13] stop at some point B 100 m away. And
+[1:16] let's say it all happens over the course
+[1:18] of 10 seconds.
+[1:20] That's the setup to have in mind as we
+[1:22] lay out what the derivative is.
+[1:24] We could graph this motion, letting the
+[1:26] vertical axis represent the distance
+[1:28] traveled and the horizontal axis
+[1:30] represent time.
+[1:35] So at each time T, represented with a
+[1:37] point somewhere on this horizontal axis,
+[1:39] the height of the graph tells us how far
+[1:42] the car has traveled in total after that
+[1:44] amount of time.
+[1:46] It's pretty common to name a distance
+[1:48] function like this S of T.
+[1:50] I would use the letter D for distance,
+[1:52] but that guy already has another
+[1:54] full-time job in calculus.
+[1:56] Initially, this curve is quite shallow
+[1:58] since the car is slow to start. During
+[2:00] that first second, the distance that it
+[2:02] travels doesn't really change that much.
+[2:05] Then for the next few seconds, as the
+[2:06] car speeds up, the distance traveled in
+[2:08] a given second gets larger, which
+[2:10] corresponds to a steeper slope in this
+[2:12] graph.
+[2:13] And then towards the end, when it slows
+[2:15] down, that curve shallows out again.
+[2:20] And if we were to plot the car's
+[2:22] velocity in meters per second as a
+[2:24] function of time, it might look like
+[2:26] this bump.
+[2:27] At early times, the velocity is very
+[2:29] small. Up to the middle of the journey,
+[2:31] the car builds up to some maximum
+[2:33] velocity, covering a relatively large
+[2:35] distance each second.
+[2:37] Then it slows back down towards the
+[2:39] speed of zero.
+[2:41] And these two curves here are definitely
+[2:43] related to each other, right? If you
+[2:45] change the specific distance versus time
+[2:47] function, you're going to have some
+[2:48] different velocity versus time function.
+[2:51] And what we want to understand is the
+[2:53] specifics of that relationship. Exactly
+[2:56] how does velocity depend on a distance
+[2:58] versus time function?
+[3:01] And to do that, it's worth taking a
+[3:03] moment to think critically about what
+[3:05] exactly velocity means here.
+[3:08] Intuitively, we all might know what
+[3:09] velocity at a given moment means. It's
+[3:11] just whatever the car's speedometer
+[3:13] shows in that moment.
+[3:16] And intuitively, it might make sense
+[3:18] that the car's velocity should be higher
+[3:20] at times when this distance function is
+[3:22] steeper, when the car traverses more
+[3:24] distance per unit time.
+[3:26] But the funny thing is, velocity at a
+[3:28] single moment makes no sense. If I show
+[3:31] you a picture of a car, just a snapshot
+[3:34] in an instant, and I ask you how fast
+[3:36] it's going, you'd have no way of telling
+[3:38] me.
+[3:39] What you'd need are two separate points
+[3:41] in time to compare.
+[3:43] That way you can compute whatever the
+[3:44] change in distance across those times
+[3:46] is, divided by the change in time.
+[3:49] Right? I mean, that's what velocity is.
+[3:51] It's the distance traveled per unit
+[3:53] time.
+[3:55] So, how is it that we're looking at a
+[3:57] function for velocity that only takes in
+[3:59] a single value of T, a single snapshot
+[4:01] in time?
+[4:03] It's weird, isn't it? We want to
+[4:04] associate individual points in time with
+[4:06] a velocity, but actually computing
+[4:09] velocity requires comparing two separate
+[4:11] points in times.
+[4:14] If that feels strange and paradoxical,
+[4:17] good. You're grappling with the same
+[4:18] conflicts that the fathers of calculus
+[4:20] did. And if you want a deep
+[4:22] understanding for rates of change, not
+[4:24] just for a moving car, but for all sorts
+[4:26] of things in science, you're going to
+[4:28] need to resolve this apparent paradox.
+[4:32] First, I think it's best to talk about
+[4:33] the real world, and then we'll go into a
+[4:35] purely mathematical one.
+[4:37] Let's think about what the car's
+[4:38] speedometer is probably doing.
+[4:41] At some point, say 3 seconds into the
+[4:43] journey, the speedometer might measure
+[4:45] how far the car goes in a very small
+[4:47] amount of time. Maybe the distance
+[4:49] traveled between 3 seconds and 3.01
+[4:51] seconds.
+[4:53] Then, it could compute the speed in
+[4:54] meters per second as that tiny distance
+[4:57] traversed in meters divided by that tiny
+[4:59] time, 0.01 seconds.
+[5:02] That is, a physical car just sidesteps
+[5:04] the paradox and doesn't actually compute
+[5:06] speed at a single point in time. It
+[5:08] computes speed during a very small
+[5:10] amount of time.
+[5:13] So, let's call that difference in time
+[5:14] dt, which you might think of in this
+[5:16] case as 0.01 seconds. And let's call
+[5:19] that resulting difference in distance
+[5:21] ds.
+[5:23] So, the velocity at some point in time
+[5:25] is ds divided by dt, the tiny change in
+[5:28] distance over the tiny change in time.
+[5:31] Graphically, you can imagine zooming in
+[5:33] on some point of this distance versus
+[5:35] time graph above T equals 3.
+[5:38] That dt is a small step to the right,
+[5:41] since time is on the horizontal axis.
+[5:43] And that ds is the resulting change in
+[5:46] the height of the graph, since the
+[5:48] vertical axis represents the distance
+[5:49] traveled.
+[5:51] So, ds / dt
+[5:53] is something you can think of as the
+[5:55] rise over run slope between two very
+[5:57] close points on this graph.
+[6:00] Of course, there's nothing special about
+[6:02] the value t = 3. We could apply this to
+[6:04] any other point in time, so we consider
+[6:06] this expression ds/dt to be a function
+[6:09] of t. Something where I can give you a
+[6:12] time t and you can give me back the
+[6:14] value of this ratio at that time, the
+[6:16] velocity as a function of time.
+[6:19] So, for example, when I had the computer
+[6:21] draw this bump curve here, the one
+[6:23] representing the velocity function,
+[6:25] here's what I had the computer actually
+[6:26] do.
+[6:27] First, I chose a small value for dt. I
+[6:30] think in this case it was 0.01.
+[6:33] Then, I had the computer look at a whole
+[6:35] bunch of times t between 0 and 10 and
+[6:38] compute the distance function s at t +
+[6:41] dt and then subtract off the value of
+[6:43] that function at t.
+[6:45] In other words, that's the difference in
+[6:47] the distance traveled between the given
+[6:49] time t and the time 0.01 seconds after
+[6:53] that.
+[6:54] Then, you can just divide that
+[6:55] difference by the change in time, dt,
+[6:58] and that gives you velocity in m/s
+[7:00] around each point in time.
+[7:04] So, with a formula like this, you could
+[7:06] give the computer any curve representing
+[7:08] any distance function s(t) and it could
+[7:10] figure out the curve representing
+[7:12] velocity.
+[7:13] So, now would be a good time to pause,
+[7:15] reflect, make sure that this idea of
+[7:17] relating distance to velocity by looking
+[7:19] at tiny changes makes sense. Because
+[7:21] what we're going to do is tackle the
+[7:23] paradox of the derivative head on.
+[7:27] This idea of ds/dt, a tiny change in the
+[7:30] value of the function s divided by the
+[7:33] tiny change in the input that caused it,
+[7:35] that's almost what a derivative is.
+[7:38] And even though a car's speedometer will
+[7:40] actually look at a concrete change in
+[7:42] time like 0.01 seconds. And even though
+[7:45] the drawing program here is looking at
+[7:46] an actual concrete change in time,
+[7:49] in pure math, the derivative is not this
+[7:51] ratio ds/dt for a specific choice of dt.
+[7:55] Instead, it's whatever that ratio
+[7:57] approaches as your choice for dt
+[7:59] approaches zero.
+[8:02] Luckily, there is a really nice visual
+[8:04] understanding for what it means to ask
+[8:06] what this ratio approaches.
+[8:08] Remember, for any specific choice of dt,
+[8:11] this ratio ds/dt is the slope of a line
+[8:14] passing through two separate points on
+[8:15] the graph, right?
+[8:17] Well, as dt approaches zero, and as
+[8:20] those two points approach each other,
+[8:23] the slope of the line approaches the
+[8:25] slope of a line that's tangent to the
+[8:27] graph at whatever point t we're looking
+[8:29] at.
+[8:30] So, the true, honest-to-goodness, pure
+[8:32] math derivative is not the rise-over-run
+[8:34] slope between two nearby points on the
+[8:36] graph. It's equal to the slope of a line
+[8:38] tangent to the graph at a single point.
+[8:42] Now, notice what I'm not saying. I'm not
+[8:44] saying that the derivative is whatever
+[8:45] happens when dt is infinitely small,
+[8:48] whatever that would mean.
+[8:49] Nor am I saying that you plug in zero
+[8:51] for dt.
+[8:52] This dt is always a finitely small,
+[8:55] non-zero value. It's just that it
+[8:57] approaches zero as all.
+[9:03] I think that's really clever. Even
+[9:05] though change in an instant makes no
+[9:07] sense, this idea of letting dt approach
+[9:09] zero is a really sneaky back door way to
+[9:12] talk reasonably about the rate of change
+[9:15] at a single point in time.
+[9:16] Isn't that neat? It's kind of flirting
+[9:19] with the paradox of change in an instant
+[9:20] without ever needing to actually touch
+[9:22] it. And it comes with such a nice visual
+[9:24] intuition, too, as the slope of a
+[9:26] tangent line to a single point on the
+[9:28] graph.
+[9:30] And because change in an instant still
+[9:31] makes no sense, I think it's healthiest
+[9:33] for you to think of the slope not as
+[9:35] some instantaneous rate of change, but
+[9:37] instead as the best constant
+[9:39] approximation for a rate of change
+[9:41] around a point.
+[9:44] By the way, it's worth saying a couple
+[9:45] words on notation here. Throughout this
+[9:47] video, I've been using dt to refer to a
+[9:49] tiny change in t with some actual size
+[9:52] and ds to refer to the resulting change
+[9:54] in s, which again has an actual size.
+[9:58] And this is because that's how I want
+[9:59] you to think about them.
+[10:01] But the convention in calculus is that
+[10:03] whenever you're using the letter d like
+[10:05] this, you're kind of announcing your
+[10:07] intention that eventually you're going
+[10:08] to see what happens as dt approaches
+[10:10] zero.
+[10:11] For example, the honest-to-goodness pure
+[10:13] math derivative is written as ds divided
+[10:16] by dt, even though it's technically not
+[10:18] a fraction per se, but whatever that
+[10:20] fraction approaches for smaller and
+[10:22] smaller nudges in t.
+[10:25] I think a specific example should help
+[10:27] here.
+[10:28] You might think that asking about what
+[10:29] this ratio approaches for smaller and
+[10:31] smaller values would make it much more
+[10:33] difficult to compute. But weirdly, it
+[10:36] kind of makes things easier.
+[10:38] Let's say that you have a given distance
+[10:39] versus time function that happens to be
+[10:41] exactly t cubed. So, after 1 second, the
+[10:44] car has traveled 1 cubed equals 1 m.
+[10:47] After 2 seconds, it's traveled 2 cubed
+[10:49] or 8 m and so on.
+[10:52] Now, what I'm about to do might seem
+[10:54] somewhat complicated, but once the dust
+[10:56] settles, it really is simpler. And more
+[10:58] importantly, it's the kind of thing that
+[10:59] you only ever have to do once in
+[11:01] calculus.
+[11:03] Let's say you wanted to compute the
+[11:04] velocity ds divided by dt at some
+[11:07] specific time like t equals 2.
+[11:09] And for right now, let's think of dt as
+[11:11] having an actual size, some concrete
+[11:13] nudge. We'll let it go to zero in just a
+[11:15] bit.
+[11:17] The tiny change in distance between 2
+[11:19] seconds and 2 plus dt seconds, well,
+[11:22] that's s of 2 plus dt minus s of 2.
+[11:26] And we divide that by dt.
+[11:28] Since our function is t cubed, that
+[11:30] numerator looks like 2 + dt cubed - 2
+[11:33] cubed.
+[11:35] And this This is something we can work
+[11:37] out algebraically. Again, bear with me.
+[11:39] There's a reason that I'm showing you
+[11:40] the details here.
+[11:42] When you expand that top, what you get
+[11:44] is 2 cubed + 3 * 2 squared dt
+[11:49] + 3 * 2 * dt squared
+[11:53] + dt cubed and all of that is - 2 cubed.
+[11:58] Now, there's a lot of terms, and I want
+[11:59] you to remember that it looks like a
+[12:01] mess, but it does simplify.
+[12:03] Those 2 cubed terms, they cancel out.
+[12:06] And then everything remaining here has a
+[12:08] dt in it. And since there's a dt on the
+[12:10] bottom there, many of those cancel out
+[12:12] as well.
+[12:14] What this means is that the ratio ds /
+[12:16] dt has boiled down into 3 * 2 squared
+[12:20] plus Well, two different terms that each
+[12:23] have a dt in them.
+[12:25] So, if we ask what happens as dt
+[12:27] approaches zero, representing the idea
+[12:29] of looking at a smaller and smaller
+[12:31] change in time, we can just completely
+[12:33] ignore those other terms.
+[12:36] By eliminating the need to think about a
+[12:37] specific dt, we've actually eliminated a
+[12:40] lot of the complication in the full
+[12:42] expression.
+[12:43] So, what we're left with is this nice
+[12:45] clean 3 * 2 squared.
+[12:48] You can think of that as meaning that
+[12:49] the slope of a line tangent to the point
+[12:52] at t = 2 of this graph is exactly 3 * 2
+[12:55] squared, or 12.
+[12:58] And of course, there's nothing special
+[12:59] about the time t = 2. We could more
+[13:01] generally say that the derivative of t
+[13:04] cubed as a function of t is 3 * t
+[13:07] squared.
+[13:11] Now, take a step back because that's
+[13:12] beautiful. The derivative is this crazy
+[13:15] complicated idea. We've got tiny changes
+[13:17] in distance over tiny changes in time,
+[13:19] but instead of looking at any specific
+[13:21] one of those, we're talking about what
+[13:23] that thing approaches. I mean, that's a
+[13:26] lot to think about. And yet, what we've
+[13:28] come out with is such a simple
+[13:29] expression, 3 * t squared.
+[13:32] And in practice, you wouldn't go through
+[13:34] all this algebra each time. Knowing that
+[13:36] the derivative of t cubed is 3t squared
+[13:39] is one of those things that all calculus
+[13:40] students learn how to do immediately
+[13:42] without having to re-derive it each
+[13:44] time. And in the next video, I'm going
+[13:46] to show you a nice way to think about
+[13:47] this and a couple other derivative
+[13:48] formulas in really nice geometric ways.
+[13:52] But the point I want to make by showing
+[13:54] you all of the algebraic guts here is
+[13:56] that when you consider the tiny change
+[13:57] in distance caused by a tiny change in
+[14:00] time for some specific value of dt,
+[14:03] you'd have kind of a mess. But when you
+[14:05] consider what that ratio approaches as
+[14:07] dt approaches zero, it lets you ignore
+[14:10] much of that mess, and it really does
+[14:11] simplify the problem.
+[14:13] That right there is kind of the heart of
+[14:15] why calculus becomes useful.
+[14:18] Another reason to show you a concrete
+[14:19] derivative like this is that it sets the
+[14:21] stage for an example of the kind of
+[14:23] paradoxes that come about if you believe
+[14:25] too much in the illusion of
+[14:27] instantaneous rate of change.
+[14:29] So, think about the actual car traveling
+[14:31] according to this t cubed distance
+[14:33] function, and consider its motion at the
+[14:36] moment t equals zero, right at the
+[14:38] start.
+[14:39] Now, ask yourself whether or not the car
+[14:41] is moving at that time.
+[14:45] On the one hand, we can compute its
+[14:47] speed at that point using the
+[14:48] derivative, 3t squared, which for time t
+[14:51] equals zero works out to be zero.
+[14:54] Visually, this means that the tangent
+[14:56] line to the graph at that point is
+[14:58] perfectly flat. So, the car's {quote}
+[15:00] instantaneous velocity is zero. And that
+[15:04] suggests that obviously it's not moving.
+[15:07] But on the other hand, if it doesn't
+[15:08] start moving at time zero, when does it
+[15:11] start moving?
+[15:12] Really, pause and ponder that for a
+[15:14] moment. Is the car moving at time t
+[15:16] equals zero?
+[15:22] Do Do see the paradox?
+[15:24] The issue is that the question makes no
+[15:25] sense. It references the idea of change
+[15:28] in a moment, but that doesn't actually
+[15:29] exist. That's just not what the
+[15:31] derivative measures.
+[15:33] What it means for the derivative of a
+[15:35] distance function to be zero is that the
+[15:37] best constant approximation for the
+[15:39] car's velocity around that point is zero
+[15:42] meters per second.
+[15:44] For example, if you look at an actual
+[15:45] change in time, say between time zero
+[15:48] and 0.1 seconds, the car does move. It
+[15:51] moves 0.001 meters.
+[15:54] That's very small, and importantly, it's
+[15:56] very small compared to the change in
+[15:58] time, giving an average speed of only
+[16:00] 0.01 meters per second.
+[16:04] And remember, what it means for the
+[16:05] derivative of this motion to be zero is
+[16:08] that for smaller and smaller nudges in
+[16:10] time, this ratio of meters per second
+[16:12] approaches zero.
+[16:14] But that's not to say that the car is
+[16:16] static. Approximating its movement with
+[16:18] a constant velocity of zero is, after
+[16:21] all, just an approximation.
+[16:24] So, whenever you hear people refer to
+[16:25] the derivative as an instantaneous rate
+[16:27] of change, a phrase which is
+[16:29] intrinsically oxymoronic, I want you to
+[16:31] think of that as a conceptual shorthand
+[16:34] for the best constant approximation for
+[16:36] rate of change.
+[16:39] In the next couple of videos, I'll be
+[16:40] talking more about the derivative, what
+[16:42] it looks like in different contexts, how
+[16:43] do you actually compute it, why is it
+[16:45] useful, things like that, focusing on
+[16:47] visual intuition, as always.

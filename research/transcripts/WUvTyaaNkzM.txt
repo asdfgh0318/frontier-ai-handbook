@@ -1,0 +1,470 @@
+[0:15] Hey everyone, Grant here. This is the
+[0:17] first video in a series on the essence
+[0:19] of calculus, and I'll be publishing the
+[0:20] following videos once per day for the
+[0:22] next 10 days.
+[0:24] The goal here, as the name suggests, is
+[0:26] to really get the heart of the subject
+[0:27] out in one binge-watchable set. But with
+[0:30] a topic that's as broad as calculus,
+[0:32] there's a lot of things that can mean.
+[0:34] So, here's what I have in mind
+[0:35] specifically.
+[0:36] Calculus has a lot of rules and
+[0:38] formulas, which are often presented as
+[0:40] things to be memorized. Lots of
+[0:42] derivative formulas, the product rule,
+[0:44] the chain rule, implicit
+[0:46] differentiation, the fact that integrals
+[0:48] and derivatives are opposite, Taylor
+[0:50] series, just a lot of things like that.
+[0:52] And my goal is for you to come away
+[0:54] feeling like you could have invented
+[0:56] calculus yourself.
+[0:57] That is, cover all those core ideas, but
+[1:00] in a way that makes clear where they
+[1:01] actually come from and what they really
+[1:03] mean, using an all-around visual
+[1:05] approach.
+[1:06] Inventing math is no joke, and there is
+[1:09] a difference between being told why
+[1:10] something's true and actually generating
+[1:13] it from scratch. But at all points, I
+[1:15] want you to think to yourself, if you
+[1:17] were an early mathematician pondering
+[1:19] these ideas and drawing out the right
+[1:21] diagrams, does it feel reasonable that
+[1:23] you could have stumbled across these
+[1:25] truths yourself?
+[1:27] In this initial video, I want to show
+[1:29] how you might stumble into the core
+[1:30] ideas of calculus by thinking very
+[1:32] deeply about one specific bit of
+[1:34] geometry, the area of a circle.
+[1:37] Maybe you know that this is pi times its
+[1:39] radius squared, but why? Is there a nice
+[1:42] way to think about where this formula
+[1:43] comes from?
+[1:45] Well, contemplating this problem and
+[1:47] leaving yourself open to exploring the
+[1:49] interesting thoughts that come about can
+[1:51] actually lead you to a glimpse of three
+[1:52] big ideas in calculus, integrals,
+[1:55] derivatives, and the fact that they're
+[1:57] opposites.
+[2:00] But the story starts more simply, just
+[2:01] you and a circle. Let's say with radius
+[2:04] three.
+[2:05] You're trying to figure out its area,
+[2:07] and after going through a lot of paper
+[2:09] trying different ways to chop up and
+[2:10] rearrange the pieces of that area, many
+[2:13] of which might lead to their own
+[2:14] interesting observations, maybe you try
+[2:17] out the idea of slicing up the circle
+[2:19] into many concentric rings.
+[2:21] This should seem promising because it
+[2:23] respects the symmetry of the circle, and
+[2:26] math has a tendency to reward you when
+[2:28] you respect its symmetries.
+[2:30] Let's take one of those rings, which has
+[2:31] some inner radius r that's between zero
+[2:34] and three.
+[2:36] If we can find a nice expression for the
+[2:37] area of each ring like this one, and if
+[2:40] we have a nice way to add them all up,
+[2:42] it might lead us to an understanding of
+[2:44] the full circle's area.
+[2:46] Maybe you start by imagining
+[2:47] straightening out this ring.
+[2:50] And you could try thinking through
+[2:52] exactly what this new shape is and what
+[2:54] its area should be, but for simplicity,
+[2:57] let's just approximate it as a
+[2:58] rectangle.
+[3:00] The width of that rectangle is the
+[3:01] circumference of the original ring,
+[3:03] which is 2 pi * r, right? I mean, that's
+[3:06] essentially the definition of pi.
+[3:08] And its thickness?
+[3:10] Well, that depends on how finely you
+[3:12] chopped up the circle in the first
+[3:13] place, which was kind of arbitrary.
+[3:16] In the spirit of using what will come to
+[3:17] be standard calculus notation, let's
+[3:19] call that thickness dr for a tiny
+[3:22] difference in the radius from one ring
+[3:24] to the next. Maybe you think of it as
+[3:26] something like 0.1.
+[3:28] So, approximating this unwrapped ring as
+[3:31] a thin rectangle, its area is 2 pi * r,
+[3:34] the radius, * dr, the little thickness.
+[3:38] And even though that's not perfect, for
+[3:40] smaller and smaller choices of dr, this
+[3:42] is actually going to be a better and
+[3:44] better approximation for that area,
+[3:47] since the top and the bottom sides of
+[3:48] this shape are going to get closer and
+[3:50] closer to being exactly the same length.
+[3:53] So, let's just move forward with this
+[3:54] approximation, keeping in the back of
+[3:56] our minds that it's slightly wrong, but
+[3:59] it's going to become more accurate for
+[4:00] smaller and smaller choices of dr.
+[4:03] That is, if we slice up the circle into
+[4:05] thinner and thinner rings.
+[4:07] So, just to sum up where we are, you've
+[4:09] broken up the area of the circle into
+[4:11] all of these rings, and you're
+[4:13] approximating the area of each one of
+[4:15] those as 2 pi times its radius times dr.
+[4:19] Where the specific value for that inner
+[4:21] radius ranges from zero for the smallest
+[4:23] ring up to just under three for the
+[4:25] biggest ring, spaced out by whatever the
+[4:28] thickness is that you choose for dr,
+[4:30] something like 0.1.
+[4:33] And notice that the spacing between the
+[4:34] values here corresponds to the thickness
+[4:37] dr of each ring, the difference in
+[4:39] radius from one ring to the next.
+[4:42] In fact, a nice way to think about the
+[4:43] rectangles approximating each ring's
+[4:45] area is to fit them all upright side by
+[4:48] side along this axis.
+[4:50] Each one has a thickness dr, which is
+[4:52] why they fit so snugly right there
+[4:54] together, and the height of any one of
+[4:56] these rectangles sitting above some
+[4:58] specific value of r, like 0.6, is
+[5:01] exactly 2 pi times that value.
+[5:04] That's the circumference of the
+[5:06] corresponding ring that this rectangle
+[5:07] approximates.
+[5:09] Pictures like this 2 pi r can actually
+[5:11] get kind of tall for the screen. I mean,
+[5:12] 2 * pi * 3 is around 19, so let's just
+[5:16] throw up a y axis that's scaled a little
+[5:18] differently so that we can actually fit
+[5:20] all of these rectangles on the screen.
+[5:23] A nice way to think about this setup is
+[5:24] to draw the graph of 2 pi r, which is a
+[5:27] straight line that has a slope 2 pi.
+[5:30] Each of these rectangles extends up to
+[5:32] the point where it just barely touches
+[5:33] that graph.
+[5:35] Again, we're being approximate here.
+[5:37] Each of these rectangles only
+[5:39] approximates the area of the
+[5:40] corresponding ring from the circle.
+[5:42] But remember, that approximation, 2 pi r
+[5:45] times dr,
+[5:46] gets less and less wrong as the size of
+[5:49] dr gets smaller and smaller.
+[5:51] And this has a very beautiful meaning
+[5:53] when we're looking at the sum of the
+[5:54] areas of all those rectangles.
+[5:57] For smaller and smaller choices of dr,
+[5:59] you might at first think that that turns
+[6:00] the problem into a monstrously large
+[6:02] sum. I mean, there's many many
+[6:04] rectangles to consider and the decimal
+[6:06] precision of each one of their areas is
+[6:07] going to be an absolute nightmare.
+[6:10] But notice, all of their areas in
+[6:12] aggregate just looks like the area under
+[6:14] a graph.
+[6:16] And that portion under the graph is just
+[6:17] a triangle. A triangle with a base of
+[6:20] three and a height that's 2π * 3.
+[6:24] So, its area, 1/2 base * height, works
+[6:27] out to be exactly
+[6:29] π * 3 squared.
+[6:31] Or if the radius of our original circle
+[6:33] was some other value, capital R, that
+[6:36] area comes out to be π * R squared.
+[6:39] And that's the formula for the area of a
+[6:41] circle.
+[6:42] It doesn't matter who you are or what
+[6:43] you typically think of math, that right
+[6:45] there is a beautiful argument.
+[6:50] But if you want to think like a
+[6:51] mathematician here, you don't just care
+[6:53] about finding the answer. You care about
+[6:55] developing general problem-solving tools
+[6:58] and techniques.
+[6:59] So, take a moment to meditate on what
+[7:01] exactly just happened and why it worked.
+[7:04] Cuz the way that we transitioned from
+[7:05] something approximate to something
+[7:07] precise is actually pretty subtle and it
+[7:09] cuts deep to what calculus is all about.
+[7:14] You had this problem that could be
+[7:15] approximated with the sum of many small
+[7:17] numbers, each of which looked like 2πr *
+[7:20] dr for values of r ranging between 0 and
+[7:23] 3.
+[7:26] Remember, the small number dr here
+[7:28] represents our choice for the thickness
+[7:30] of each ring, for example, 0.1.
+[7:33] And there are two important things to
+[7:34] note here.
+[7:36] First of all, not only is dr a factor in
+[7:38] the quantities we're adding up, 2πr *
+[7:41] dr,
+[7:42] it also gives the spacing between the
+[7:44] different values of r.
+[7:46] And secondly, the smaller our choice for
+[7:48] dr, the better the approximation.
+[7:52] Adding all of those numbers could be
+[7:53] seen in a different, pretty clever way
+[7:55] as adding the areas of many thin
+[7:57] rectangles sitting underneath the graph,
+[8:00] the graph of the function 2πr in this
+[8:01] case.
+[8:03] Then, and this is key, by considering
+[8:05] smaller and smaller choices for dr,
+[8:08] corresponding to better and better
+[8:09] approximations of the original problem,
+[8:12] the sum, thought of as the aggregate
+[8:14] area of those rectangles, approaches the
+[8:16] area under the graph.
+[8:18] And because of that, you can conclude
+[8:20] that the answer to the original
+[8:21] question, in full unapproximated
+[8:24] precision, is exactly the same as the
+[8:27] area underneath this graph.
+[8:31] A lot of other hard problems in math and
+[8:33] science can be broken down and
+[8:35] approximated as the sum of many small
+[8:37] quantities. Things like figuring out how
+[8:40] far a car has traveled based on its
+[8:42] velocity at each point in time.
+[8:44] In a case like that, you might range
+[8:46] through many different points in time,
+[8:48] and at each one multiply the velocity at
+[8:50] that time times a tiny change in time,
+[8:53] dt, which would give the corresponding
+[8:55] little bit of distance traveled during
+[8:57] that little time.
+[8:59] I'll talk through the details of
+[9:00] examples like this later in the series,
+[9:02] but at a high level, many of these types
+[9:05] of problems turn out to be equivalent to
+[9:07] finding the area under some graph, in
+[9:09] much the same way that our circle
+[9:11] problem did.
+[9:13] This happens whenever the quantities
+[9:14] that you're adding up, the one whose sum
+[9:16] approximates the original problem, can
+[9:19] be thought of as the areas of many thin
+[9:21] rectangles sitting side by side like
+[9:23] this.
+[9:24] If finer and finer approximations of the
+[9:27] original problem correspond to thinner
+[9:29] and thinner rings,
+[9:30] then the original problem is going to be
+[9:32] equivalent to finding the area under
+[9:34] some graph.
+[9:36] Again, this is an idea we'll see in more
+[9:38] detail later in the series, so don't
+[9:40] worry if it's not 100% clear right now.
+[9:43] The point now is that you, as the
+[9:45] mathematician having just solved a
+[9:47] problem by reframing it as the area
+[9:49] under a graph,
+[9:51] might start thinking about how to find
+[9:52] the areas under other graphs.
+[9:55] I mean, we were lucky in the circle
+[9:56] problem that the relevant area turned
+[9:58] out to be a triangle, but imagine
+[10:00] instead something like a parabola, the
+[10:02] graph of x squared.
+[10:04] What's the area underneath that curve,
+[10:07] say between the values of x = 0 and x =
+[10:10] 3?
+[10:12] Well, it's hard to think about, right?
+[10:15] And let me reframe that question in a
+[10:16] slightly different way.
+[10:18] We'll fix that left end point in place
+[10:20] at zero, and let the right end point
+[10:22] vary.
+[10:26] Are you able to find a function A of X
+[10:29] that gives you the area under this
+[10:31] parabola between zero and X?
+[10:35] A function A of X like this is called an
+[10:38] integral of X squared.
+[10:40] Calculus holds within it the tools to
+[10:42] figure out what an integral like this
+[10:43] is, but right now, it's just a mystery
+[10:46] function to us. We know it gives the
+[10:48] area under the graph of X squared
+[10:50] between some fixed left point and some
+[10:52] variable right point, but we don't know
+[10:54] what it is.
+[10:55] And again, the reason we care about this
+[10:57] kind of question is not just for the
+[10:59] sake of asking hard geometry questions,
+[11:02] it's because many practical problems
+[11:04] that can be approximated by adding up a
+[11:06] large number of small things can be
+[11:08] reframed as a question about an area
+[11:11] under a certain graph.
+[11:13] And I'll tell you right now that finding
+[11:15] this area, this integral function, is
+[11:17] genuinely hard.
+[11:19] And whenever you come across a genuinely
+[11:21] hard question in math, a good policy is
+[11:23] to not try too hard to get at the answer
+[11:25] directly, since usually you just end up
+[11:28] banging your head against a wall.
+[11:29] Instead, play around with the idea with
+[11:32] no particular goal in mind. Spend some
+[11:34] time building up familiarity with the
+[11:36] interplay between the function defining
+[11:38] the graph, in this case x squared, and
+[11:41] the function giving the area.
+[11:44] In that playful spirit, if you're lucky,
+[11:46] here's something that you might notice.
+[11:48] When you slightly increase x by some
+[11:50] tiny nudge, dx,
+[11:53] look at the resulting change in area,
+[11:55] represented with this sliver that I'm
+[11:57] going to call dA, for a tiny difference
+[11:59] in area.
+[12:01] That sliver can be pretty well
+[12:03] approximated with a rectangle, one whose
+[12:05] height is x squared, and whose width is
+[12:08] dx.
+[12:09] And the smaller the size of that nudge,
+[12:11] dx, the more that sliver actually looks
+[12:14] like a rectangle.
+[12:16] Now, this gives us an interesting way to
+[12:18] think about how A of x is related to x
+[12:20] squared.
+[12:21] A change to the output of A, this little
+[12:24] dA, is about equal to x squared, where x
+[12:27] is whatever input you started at, times
+[12:30] dx, the little nudge to the input that
+[12:32] caused A to change.
+[12:34] Or rearranged, dA divided by dx, the
+[12:38] ratio of a tiny change in A to the tiny
+[12:40] change in x that caused it, is
+[12:43] approximately whatever x squared is at
+[12:45] that point.
+[12:46] And that's an approximation that should
+[12:47] get better and better for smaller and
+[12:49] smaller choices of dx.
+[12:52] In other words, we don't know what A of
+[12:53] x is. That remains a mystery. But, we do
+[12:57] know a property that this mystery
+[12:58] function must have.
+[13:00] When you look at two nearby points, for
+[13:02] example, 3 and 3.001,
+[13:05] consider the change to the output of A
+[13:08] between those two points. The difference
+[13:10] between the mystery function evaluated
+[13:12] at 3.001
+[13:14] and evaluated at 3.
+[13:16] That change divided by the difference in
+[13:18] the input values, which in this case is
+[13:20] 0.001,
+[13:22] should be about equal to the value of x
+[13:24] squared for the starting input, in this
+[13:27] case, 3 squared.
+[13:30] And this relationship between tiny
+[13:32] changes to the mystery function and the
+[13:34] values of x squared itself is true at
+[13:36] all inputs, not just three.
+[13:39] That doesn't immediately tell us how to
+[13:40] find A of X, but it provides a very
+[13:43] strong clue that we can work with.
+[13:46] And there's nothing special about the
+[13:47] graph x squared here. Any function
+[13:50] defined as the area under some graph has
+[13:52] this property that dA divided by dx, a
+[13:55] slight nudge to the output of A divided
+[13:58] by a slight nudge to the input that
+[14:00] caused it,
+[14:01] is about equal to the height of the
+[14:02] graph at that point.
+[14:06] Again, that's an approximation that gets
+[14:07] better and better for smaller choices of
+[14:09] dx.
+[14:11] And here, we're stumbling into another
+[14:13] big idea from calculus, derivatives.
+[14:17] This ratio dA divided by dx is called
+[14:19] the derivative of A,
+[14:21] or more technically, the derivative is
+[14:23] whatever this ratio approaches as dx
+[14:26] gets smaller and smaller.
+[14:28] I'll dive much more deeply into the idea
+[14:29] of a derivative in the next video, but
+[14:32] loosely speaking, it's a measure of how
+[14:34] sensitive a function is to small changes
+[14:36] in its input.
+[14:37] You'll see as the series goes on that
+[14:39] there are many, many ways that you can
+[14:41] visualize a derivative, depending on
+[14:43] what function you're looking at and how
+[14:44] you think about tiny nudges to its
+[14:46] output.
+[14:49] And we care about derivatives because
+[14:50] they help us solve problems. And in our
+[14:52] little exploration here, we already have
+[14:55] a slight glimpse of one way that they're
+[14:56] used.
+[14:57] They are the key to solving integral
+[14:59] questions, problems that require finding
+[15:01] the area under a curve.
+[15:04] Once you gain enough familiarity with
+[15:05] computing derivatives, you'll be able to
+[15:08] look at a situation like this one where
+[15:10] you don't know what a function is, but
+[15:11] you do know that its derivative should
+[15:13] be x squared,
+[15:14] and from that, reverse engineer what the
+[15:17] function must be.
+[15:20] And this back and forth between
+[15:22] and derivatives, where the derivative of
+[15:25] a function for the area under a graph
+[15:27] gives you back the function defining the
+[15:29] graph itself,
+[15:30] is called the fundamental theorem of
+[15:32] calculus.
+[15:34] It ties together the two big ideas of
+[15:36] integrals and derivatives.
+[15:38] And it shows how, in some sense, each
+[15:40] one is an inverse of the other.
+[15:45] All of this is only a high-level view,
+[15:47] just a peek at some of the core ideas
+[15:48] that emerge in calculus. And what
+[15:50] follows in the series are the details
+[15:52] for derivatives and integrals and more.
+[15:55] At all points, I want you to feel that
+[15:56] you could have invented calculus
+[15:58] yourself.
+[15:59] That if you drew the right pictures and
+[16:01] played with each idea in just the right
+[16:02] way,
+[16:03] these formulas and rules and constructs
+[16:05] that are presented could have just as
+[16:07] easily popped out naturally from your
+[16:09] own explorations.
+[16:12] And before you go, it would feel wrong
+[16:14] not to give the people who supported
+[16:15] this series on Patreon a well-deserved
+[16:17] thanks, both for their financial backing
+[16:20] as well as for the suggestions they gave
+[16:22] while the series was being developed.
+[16:24] You see, supporters got early access to
+[16:26] the videos as I made them, and they'll
+[16:28] continue to get early access for future
+[16:30] Essence of type series.
+[16:32] And as a thanks to the community, I keep
+[16:34] ads off of new videos for their first
+[16:35] month.
+[16:37] I'm still astounded that I can spend
+[16:38] time working on videos like these, and
+[16:40] in a very direct way, you are the one to
+[16:42] thank for that.

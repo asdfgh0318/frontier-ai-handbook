@@ -1,0 +1,546 @@
+[0:00] Large language models can be really
+[0:02] large and if you want to run them
+[0:04] locally with full privacy and no
+[0:07] internet connection then you probably
+[0:09] have to shrink them first. This process
+[0:12] is called model quantization.
+[0:14] The most popular tool today is GGUF
+[0:18] which is backed by Llama CBP an LLM
+[0:21] inference engine. With the right
+[0:23] settings you can bring down a Deepseek
+[0:25] R1 model from 700 GB down to 100 GB.
+[0:30] However, getting the settings right for
+[0:32] your particular use case is incredibly
+[0:35] overwhelming. That's because there are
+[0:37] multiple algorithms and a ton of options
+[0:40] and nobody really understands what they
+[0:42] do. Unfortunately, the documentation is
+[0:45] really sparse and we're probably never
+[0:47] going to see an official paper. One of
+[0:50] the authors said, "There are no papers
+[0:53] because I don't like writing papers. I
+[0:55] see no reason to go and advertise on
+[0:58] archive. So, no wonder everybody's
+[1:01] confused. There are a ton of questions
+[1:03] on Reddit and the answers are sometimes
+[1:06] halfbaked or even wrong. This video is
+[1:09] my attempt at fixing this situation. I
+[1:12] made a public GitHub repo which is
+[1:14] linked in the description with a write
+[1:16] up of this video and hopefully that can
+[1:19] function as the documentation that they
+[1:21] don't want to write. So if you see any
+[1:24] mistakes, which is totally possible, or
+[1:27] emissions, feel free to send a pull
+[1:29] request. So here's what I was able to
+[1:32] piece together by reading the code and
+[1:34] the comments on the pull request.
+[1:37] The technology stack we're about to
+[1:39] discuss falls under the umbrella of
+[1:41] postraining quantization. We take an
+[1:45] already trained full precision model
+[1:47] like Llama and map each floatingoint
+[1:50] weight to a lower bit integer. This
+[1:53] reduces the memory bottleneck and allows
+[1:56] us to run a fullyfledged LLM on a
+[1:58] consumer CPU. Over the years, various
+[2:02] post-training quantization methods took
+[2:04] center stage, including research
+[2:06] projects like GPTQ and AWQ.
+[2:10] But currently, as of July 2025, GGUF is
+[2:14] the dominant quantization framework for
+[2:17] running llamaike models on CPUs. But
+[2:20] unlike previous methods which originated
+[2:22] from research labs, GJUF comes from a
+[2:25] prolific and independent open- source
+[2:28] contributor. Gorgi Ganov seen here not
+[2:32] very pleased with older quantization
+[2:34] methods. Ganov built a much broader
+[2:37] ecosystem for LM inference which among
+[2:40] other things also supports quantization.
+[2:44] At the basis of his technology stack
+[2:46] sits GGML, a minimal high-performance
+[2:50] tensored library for machine learning
+[2:52] written mostly in C and C++.
+[2:55] You can think of it as a very lean
+[2:57] alternative to PyTorch. It implements
+[3:00] the core linear algebra needed to run
+[3:03] efficient model inference on CPUs.
+[3:06] Lamo CPP is an LLM inference built on
+[3:09] top of GGML. It adds higher level
+[3:12] primitives for loading and running
+[3:15] llamaike models on your computer. It
+[3:18] also comes with tools to quantize models
+[3:20] and run inference on quantized
+[3:22] checkpoints.
+[3:24] And finally, GGUF is a binary file
+[3:28] format that stores the quantized
+[3:30] weights. It's similar to hugging faces
+[3:32] safe tensors, but stores additional
+[3:35] metadata about the model and each
+[3:37] tensor. Presumably, Geonov woke up one
+[3:41] morning and decided there were too many
+[3:44] model formats out there, so he made a
+[3:46] universal one. From now on, I'll be
+[3:49] using the widely adopted term GGUF
+[3:52] quantization to refer to this entire
+[3:55] stack, but keep in mind it's a bit of a
+[3:58] misnomer since technically the GGF
+[4:01] format is only the tip of the iceberg.
+[4:04] So, here's what a typical workflow looks
+[4:06] like. I'll include these commands in the
+[4:08] GitHub repo linked in the description.
+[4:11] Step one, install Lama CBP, which comes
+[4:14] with a bunch of useful binaries. Step
+[4:16] two, make sure your full precision model
+[4:19] is in GG format. Step three, run llama
+[4:23] quantise to shrink it.
+[4:26] And step four, run inference on your
+[4:28] quantise model with Llama CLI. This
+[4:32] workflow might seem straightforward, but
+[4:34] the real challenge is choosing the right
+[4:36] quantization settings. There are about
+[4:39] 40 options to choose from, and the best
+[4:42] choice depends on a bunch of factors.
+[4:44] The original model you're starting with,
+[4:46] your hardware setup, and the trade-off
+[4:49] you're willing to make between quality
+[4:50] and speed. The reality is there's no
+[4:53] silver bullet. I won't be able to
+[4:55] provide a one-sizefits-all solution that
+[4:58] works best in all scenarios. But what I
+[5:00] can do is walk you through the various
+[5:03] algorithms and options so that you can
+[5:06] make an informed decision. Again, I
+[5:08] can't promise I won't make any mistakes,
+[5:11] especially in a world of no
+[5:12] documentation and AI agents that
+[5:15] completely hallucinate on the topic.
+[5:18] Also, I won't be able to edit this
+[5:20] video. So, let's use the GitHub repo
+[5:22] linked in the description as a more
+[5:24] up-to-date live resource. So far, Llama
+[5:28] CPP has seen three major generations of
+[5:32] quantization algorithms.
+[5:34] Legacy quants, Kquans, and I quants.
+[5:38] Each of these categories contains
+[5:40] multiple versions. And luckily, there's
+[5:43] a naming convention that helps us tell
+[5:46] them apart. Legacy quans usually end in
+[5:49] zero or one, while Kquans and Iquans
+[5:53] include their letter in the name. The Q
+[5:56] part tells us the bit width. For
+[5:58] example, Q4 means the weights are stored
+[6:02] as 4bit integers. So let's start with
+[6:05] legacy quants. Even though they're
+[6:08] deprecated as a standalone quantization
+[6:10] method, they're still relevant because
+[6:13] later versions build on top of them
+[6:15] rather than replace them. Legacy quans
+[6:19] use the most basic form of linear
+[6:21] quantization which I covered in detail
+[6:23] in my foundations video. There are two
+[6:26] subcategories, type zero and type one.
+[6:30] In a nutshell, they correspond to
+[6:32] symmetric and asymmetric quantization
+[6:35] respectively.
+[6:37] If you're already familiar with these
+[6:39] concepts, feel free to skip this
+[6:41] chapter. Otherwise, let's start with
+[6:44] legacy type zero. We'll take a concrete
+[6:47] example and quantize float 16 weights
+[6:50] into int 4. Say the model weights range
+[6:54] between minus1 and + one. More
+[6:57] generally, I'll call these boundaries
+[6:59] alpha, the minimum, and beta, the
+[7:02] maximum. On the integer side, we'll use
+[7:05] a symmetric range between minus 7 and +
+[7:08] 7, which gives us 15 evenly spaced bins.
+[7:13] Given a real value R, the question is
+[7:15] which integer bin should it map to? The
+[7:19] first step is to compute the scale S,
+[7:21] which is the ratio between the width of
+[7:24] the floating point interval and the
+[7:26] width of the integer interval. In other
+[7:28] words, the scale measures how wide one
+[7:31] space is compared to the other. If we
+[7:34] stretch the real interval by 1 / s, the
+[7:37] two spaces align and we can now assign r
+[7:41] to its nearest bin. This is exactly how
+[7:44] type zero quants work. In the
+[7:46] checkpoint, each weight is stored as a
+[7:48] quantized integer along with a floating
+[7:51] point scale. Now, the setup we just
+[7:54] discussed assumes the real interval is
+[7:56] centered around zero. But in practice,
+[7:59] that's not always true. What happens if
+[8:02] your weights span from minus1 to +2? If
+[8:06] you naively stretch this interval to
+[8:08] match the integer range, the alignment
+[8:11] will be off. To fix this, type zero
+[8:14] quants fake symmetry by pretending the
+[8:17] range goes from minus2 to +2. Then we
+[8:21] run the same symmetric algorithm as
+[8:23] before. But this comes at a cost. The
+[8:26] buckets covering the fake region from
+[8:28] minus2 to minus1 go completely unused.
+[8:32] This is where type one quantization
+[8:35] comes in. To fully use the available
+[8:38] bins, it maps the minimum alpha to the
+[8:40] leftmost bucket and the maximum beta to
+[8:43] the rightmost. In our example where
+[8:46] weights go from minus1 to +2, the
+[8:49] floating point value zero sits about
+[8:52] onethird of the way in landing in bucket
+[8:56] -2. This bucket is called the zero point
+[8:59] and is denoted by Z. Z can be computed
+[9:02] from alpha S and the integer boundaries
+[9:05] and it serves as an alignment offset. It
+[9:09] tells us how much to shift left before
+[9:13] rescaling the float interval. So type
+[9:16] one quants depend on two constants s and
+[9:20] z. In practice, gjuf stores s and alpha
+[9:25] from which z can be easily derived. This
+[9:28] extra value which they often call min or
+[9:31] offset is the reason why type one is
+[9:34] less memory efficient but more precise
+[9:37] than type zero. So how much extra
+[9:40] storage does type one require compared
+[9:43] to type zero? Well that depends on how
+[9:47] many sets of quantization constants we
+[9:49] have. In theory we could have one per
+[9:52] model or one per weight matrix. In
+[9:55] practice, legacy quants use block
+[9:58] quantization. That means one set of
+[10:01] constants for each block of 16 or 32
+[10:05] individual scalar weights.
+[10:08] Given a weight matrix W, we'll split it
+[10:11] into fixed size blocks independently. In
+[10:15] each block, we'll find the minimum value
+[10:17] alpha and maximum value beta. Based on
+[10:20] these, we'll calculate a separate scales
+[10:23] S for each block and apply quantization.
+[10:27] So in the final checkpoint, we'll store
+[10:29] the in4 matrix together with two sets of
+[10:33] quantization constants in floatingoint
+[10:35] 16 precision. The block size is like a
+[10:38] knob. When you increase it, you save
+[10:41] space by storing fewer quantization
+[10:42] constants, but you lose granularity. For
+[10:45] a block size of 32, a 16 billion
+[10:48] parameter model would need about 2 GB
+[10:52] just to store the quantization constants
+[10:54] on top of the quantized weights
+[10:56] themselves.
+[10:58] Kquans, the second generation of the
+[11:00] Llama CBP quantization algorithm,
+[11:03] reduces this overhead with a deceptively
+[11:05] simple solution. Why not quantise the
+[11:08] quantization constants themselves?
+[11:12] This time we'll group eight regular
+[11:14] blocks into one big super block. On the
+[11:17] quantise side, each regular block still
+[11:20] contains 32 in four weights, but this
+[11:24] time the scales s and offsets alpha
+[11:27] corresponding to each block are stored
+[11:29] as int 8. They are themselves quantized
+[11:33] values. So to dequantize them, we now
+[11:36] need an extra pair of floating point 16
+[11:39] constants for the entire super block.
+[11:42] This is a two-level quantization scheme.
+[11:44] The super scale dequantizes the block
+[11:47] scale which dequantizes the weights.
+[11:51] This saves quite a bit of space. In our
+[11:53] 16 billion parameter model, the overhead
+[11:56] is only 1 GB instead of two. While the
+[12:00] term superb blocks is gi specific, the
+[12:03] core idea isn't new. The Qura paper
+[12:06] published a few years earlier called
+[12:08] this technique double quantization.
+[12:11] What is relatively novel in GGUF is the
+[12:14] use of superlocks to improve memory
+[12:17] access efficiency. The basic idea is
+[12:20] that reading small scattered chunks of
+[12:23] memory like a single 32 element block
+[12:26] can lead to poor utilization of cache
+[12:28] lines and memory bandwidth. By grouping
+[12:31] blocks into superb blocks and accessing
+[12:33] them together, the runtime can take
+[12:35] better advantage of sequential reads and
+[12:38] reduce memory overhead. So to recap, key
+[12:42] quants are not replacing legacy quants.
+[12:44] There's simply an improvement that
+[12:46] introduces an extra layer of
+[12:48] quantization for the constants.
+[12:50] And now here's a question that is harder
+[12:53] than it should be. What does the K in K
+[12:55] quants stand for? There are plenty of
+[12:59] hypotheses online, but the truth is we
+[13:01] don't know for sure. Based on this
+[13:03] project's history of naming things after
+[13:05] people, I believe it comes from Kavarov,
+[13:08] which is the name of the developer who
+[13:10] submitted the cake's pull request. or it
+[13:14] could stand for kernels because they had
+[13:16] to implement new CPU kernels. I not sure
+[13:20] but I will tell you one thing. It does
+[13:23] not come from C means clustering. This
+[13:26] is a misunderstanding that you'll see
+[13:28] everywhere online and even Claude Opus
+[13:31] with deep research gets it wrong. Here's
+[13:34] where I think this misunderstanding
+[13:36] comes from. K means is a specific type
+[13:39] of vector quantization which I'll
+[13:42] explain in a bit. Vector quantization is
+[13:45] what I quant use not quants. So the fact
+[13:49] that K means that Kquans share a letter
+[13:53] is just an unfortunate coincidence.
+[13:56] So then let's move on to iquans.
+[14:00] This third generation of the llama CPP
+[14:02] quantization algorithm is quite a big
+[14:05] conceptual departure from Kquans. IQ
+[14:08] interpret groups of weights as vectors
+[14:11] in an n-dimensional space. For instance,
+[14:14] let's look at a group of three weights.
+[14:17] We can visualize it as a 3D vector where
+[14:20] the weights are the XYZ coordinates. In
+[14:23] this space, we define a set of fixed
+[14:26] reference vectors, the conceptual
+[14:28] equivalent of integer bins used in
+[14:31] legacy and cake ones. Reference vectors
+[14:34] are stored in a code book, which maps
+[14:37] each vector to an arbitrary binary code.
+[14:41] Quantizing the three weights or our
+[14:43] yellow vector means finding its nearest
+[14:46] reference vector in the code book and
+[14:48] then applying a scale to match its norm.
+[14:52] Effectively, we quantized three full
+[14:55] precision weights into a single binary
+[14:57] code. This is a lossy operation. The
+[15:01] scale will allow us to recover the
+[15:03] magnitude of the original vector, but
+[15:06] the angular distance between the two
+[15:08] vectors is forever lost. To minimize the
+[15:11] loss, we'll have to make sure that the
+[15:13] codebook covers as many directions as
+[15:15] possible.
+[15:17] Now, groups of three weights are easy to
+[15:19] visualize, but in practice, GJUF
+[15:22] primarily uses eight dimensional
+[15:24] vectors. So, how are these reference
+[15:27] vectors chosen? Honestly, we don't know
+[15:30] for sure. They're just hard-coded in one
+[15:33] of the header files. Each of these
+[15:35] hexadesimal values store an entire
+[15:39] 8dimensional vector in a very compact
+[15:41] way. The exact decoding scheme that
+[15:44] turns them back into eight different
+[15:47] dimensions is different for every I
+[15:49] quant subtype. So I won't describe it
+[15:52] exhaustively, but if you have the
+[15:54] patience to read the code, it's quite
+[15:56] incredible to see how they utilize every
+[15:58] single bit to the fullest. Here's one
+[16:02] hack related to the codebook table that
+[16:04] I thought was pretty smart. In their
+[16:06] code book, reference vectors always have
+[16:09] positive coordinates. Before matching a
+[16:12] weight vector against the code book,
+[16:14] they flip the sign of all its negative
+[16:17] dimensions. So the nearest neighbor
+[16:19] search will always compare exclusively
+[16:22] positive vectors against each other,
+[16:24] apples to apples. But of course, we
+[16:27] wouldn't want to lose the sign
+[16:29] information. So a quantized vector is
+[16:32] stored as the code of its reference
+[16:34] vector plus its original signs which can
+[16:37] be compressed into a bite. The net
+[16:40] effect is we've virtually expanded the
+[16:43] size of the code book by a factor of
+[16:45] 256.
+[16:47] A smaller code book is easier to store
+[16:50] and nearest neighbor search is also
+[16:52] faster. Now let's do some quick math to
+[16:55] figure out the compression rate for this
+[16:57] setup. For an 8dimensional weight
+[16:59] vector, we're storing an 8 bit code plus
+[17:03] 8 bits worth of signs. That's two bits
+[17:06] per weight, not accounting for the
+[17:08] scale. But because icquans share the
+[17:11] same scale across 256 vectors, this is
+[17:15] the equivalent of a block in the world
+[17:16] of Kquans, the overhead is minimal. So
+[17:20] what we describe here is the IQ2 quant.
+[17:23] There's also IQ1, IQ3, and IQ4. These
+[17:27] different bit rates are obtained by
+[17:29] tweaking parameters like the codebook
+[17:31] size.
+[17:32] So what does the I in I quants stand
+[17:35] for? The answer is a little bit nuanced.
+[17:38] Most likely I stands for importance as
+[17:42] in importance matrix. The importance
+[17:44] matrix was added at the same time with
+[17:47] icquans, but it's actually an orthogonal
+[17:50] concept that can be applied to legacy
+[17:53] and kquans as well. The core idea is
+[17:57] that not all model weights are equally
+[18:00] important. A weight is considered
+[18:02] important if small changes to it cause
+[18:05] large changes in the model's output. So
+[18:08] it deserves more precise quantization.
+[18:11] To estimate importance, we observe model
+[18:14] behavior on a calibration data set.
+[18:16] Typically a few hundred examples from
+[18:18] wiki text, a small Wikipedia subset.
+[18:22] Quantization with an Imatrix becomes a
+[18:24] two-step process. Step one, compute the
+[18:28] important scores based on the full
+[18:30] precision models behavior on the
+[18:32] calibration data set. Step two, run
+[18:35] quantization with the I matrix as an
+[18:37] input.
+[18:39] During step one, GGUF assigns an
+[18:43] important score to each row of the
+[18:45] matrix W. During inference on a
+[18:48] calibration data point, an input
+[18:50] activation X is multiplied by the matrix
+[18:52] W to produce an output activation Y.
+[18:56] Then the important score for each row is
+[18:59] given by the squared output activation
+[19:02] for that row. This idea was borrowed
+[19:04] from an older algorithm called
+[19:07] activationaware quantization or AWQ.
+[19:11] The final importance matrix combines the
+[19:14] per row importance with the magnitude of
+[19:17] each individual weight. The more
+[19:20] interesting question is how do we
+[19:22] leverage the importance matrix to
+[19:24] allocate more precision to the important
+[19:26] weights? In the methods discussed so
+[19:29] far, the same constants S and Z are used
+[19:33] during both quantization, which maps
+[19:35] floats to integers, and dequantization,
+[19:38] which attempts the reverse. Of course,
+[19:41] we won't be able to perfectly recover
+[19:43] the original values because rounding
+[19:46] wipes out some precision, hence the
+[19:48] clusters.
+[19:50] Moreover, the loss in precision affects
+[19:53] all weights equally. But now we want to
+[19:56] take weight importance into account.
+[19:59] Let's say this weight over here has
+[20:02] value.5 and was deemed important.
+[20:05] Quantization will map it to bucket zero
+[20:08] and dequantization will reconstruct it
+[20:11] as 429,
+[20:14] but it would be great to actually
+[20:16] recover the original.5 since it's so
+[20:19] important. And to do that, we'll tweak
+[20:22] the dequantization process.
+[20:25] Instead of using the original scale 21,
+[20:27] we'll use a different scale s prime and
+[20:30] set it to 0.25 which will nudge the
+[20:33] dequantized value to the desired place.
+[20:36] Effectively, we decoupled the constants
+[20:39] used during quantization and
+[20:41] dequantization.
+[20:42] So, we already have formulas for S and
+[20:45] Z. But how can we find the optimal S
+[20:48] prime and Zprime in a way that takes
+[20:51] into account the importance matrix?
+[20:53] Well, we can treat this as an
+[20:55] optimization problem. The ultimate goal
+[20:58] is to keep dequantized values in W hat
+[21:01] as close as possible to their
+[21:03] counterparts in W, which can be
+[21:05] expressed as this mean squared error.
+[21:09] The trick is we'll weigh each error by
+[21:11] its importance. This way important
+[21:13] weights will contribute more to the
+[21:15] loss, so they will be quantized more
+[21:18] accurately. What is a function of our
+[21:21] four quantization constants with S and Z
+[21:25] fixed by the formulas on the previous
+[21:27] slide. This becomes an optimization
+[21:29] problem with parameters S prime and Zp
+[21:32] prime. And since this is a simple
+[21:34] quadratic, it turns out there's a closed
+[21:37] form expression for the optimal
+[21:39] solution, which I won't spell out here.
+[21:41] It's straightforward math. S prime and
+[21:44] Zprime are the constants we'll end up
+[21:46] storing in our checkpoint alongside the
+[21:48] quantized weights. The original S and Z
+[21:52] don't need to be stored explicitly.
+[21:54] They've already impacted the quantized
+[21:56] weights. So, we're almost done with the
+[21:58] importance matrix, but there's one final
+[22:01] wrinkle. So far, we've been using these
+[22:03] formulas to calculate S and Z for
+[22:06] quantization.
+[22:07] But GGUF goes one step further and does
+[22:10] a small grid search around this S. For
+[22:13] instance, if we increase it just a
+[22:16] little bit, we're effectively clipping
+[22:18] out high magnitude weights and
+[22:21] reallocating more precision around zero.
+[22:24] So the final algorithm for picking
+[22:26] quantization constants looks like this.
+[22:29] Calculate initial S and Z values. Then
+[22:33] do grid search in the vicinity of S. For
+[22:36] each S candidate, calculate S prime and
+[22:39] Zprime that minimize the loss. Keep
+[22:43] track of that loss and ultimately pick
+[22:45] the combination that has the minimum
+[22:48] loss. And we're finally done. So to
+[22:52] recap, GDUF went through three
+[22:55] generations of quantization algorithms.
+[22:58] Legacy quans are basic linear
+[23:00] quantization where the scale is shared
+[23:03] across the weights within a block.
+[23:06] Cakewans introduced superb blocks which
+[23:09] reduced the overhead incurred by
+[23:11] quantization constants and led to more
+[23:14] efficient memory reads. Iekquans
+[23:17] switched to vector quantization which
+[23:19] improved the compression rate even
+[23:21] further. And finally, the importance
+[23:24] matrix is a quality improvement that can
+[23:27] be applied to any of these versions and
+[23:30] which comes for free. It's simply a way
+[23:32] to select better scales. There's one
+[23:35] more aspect that I wanted to touch on.
+[23:38] Some of the quant variants have a size
+[23:40] modifier. Be it S for small, M for
+[23:43] medium, L for large, and so on. These
+[23:46] modifiers are present because not all
+[23:49] model weights get quantized down to the
+[23:51] same bit width. Here we're looking at a
+[23:54] Quen model that was quantized with Q4
+[23:57] quants, small or S on the left and M or
+[24:01] medium on the right. Even though
+[24:04] officially the quantization method I
+[24:06] used was Q4, we see a variety of
+[24:09] precisions across the model. Indeed,
+[24:12] some weights are truly in four bits, but
+[24:14] some are in full precision like the
+[24:16] layer norm ones and some are somewhere
+[24:20] in between. The small version uses Q5
+[24:23] and the median version uses Q6. These in
+[24:26] between weights were manually flagged by
+[24:29] the GDUF authors to be allocated more
+[24:31] precision. The size modifiers in the
+[24:34] file name loosely indicate how much
+[24:37] precision. If you want to learn more
+[24:39] about mix precision and why it's
+[24:42] critical to preserve model quality,
+[24:44] check out my previous video in the
+[24:46] quantization series. I know that was a
+[24:48] lot. It was a lot for me, too. And I
+[24:51] haven't even covered all the smart
+[24:53] tricks that they use for bitacking.
+[24:55] Also, reading C and C++ is definitely
+[24:58] not my favorite pastime. Anyway, don't
+[25:00] forget about the GitHub repo. I'd love
+[25:02] your contributions.

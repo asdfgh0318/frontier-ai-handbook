@@ -1,0 +1,272 @@
+[0:00] [Music]
+[0:11] Hey everyone. Where we last left off, I
+[0:13] showed what linear transformations look
+[0:14] like and how to represent them using
+[0:16] matrices.
+[0:18] This is worth a quick recap because it's
+[0:19] just really important. But of course, if
+[0:21] this feels like more than just a recap,
+[0:23] go back and watch the full video.
+[0:25] Technically speaking, linear
+[0:27] transformations are functions with
+[0:29] vectors as inputs and vectors as
+[0:30] outputs. But I showed last time how we
+[0:32] can think about them visually as
+[0:34] smooshing around space in such a way
+[0:36] that grid lines stay parallel and evenly
+[0:38] spaced and so that the origin remains
+[0:40] fixed.
+[0:41] The key takeaway was that a linear
+[0:43] transformation is completely determined
+[0:46] by where it takes the basis vectors of
+[0:47] the space, which for two dimensions
+[0:49] means I hat and J hat.
+[0:52] This is because any other vector can be
+[0:53] described as a linear combination of
+[0:56] those basis vectors. A vector with
+[0:58] coordinates XY is X * I hat + Y * J hat.
+[1:03] After going through the transformation,
+[1:05] this property that grid lines remain
+[1:06] parallel and evenly spaced has a
+[1:08] wonderful consequence. The place where
+[1:10] your vector lands will be X times the
+[1:13] transformed version of I hat + Y times
+[1:15] the transformed version of J hat.
+[1:18] This means if you keep a record of the
+[1:19] coordinates where I hat lands and the
+[1:22] coordinates where J hat lands, you can
+[1:24] compute that a vector which starts at XY
+[1:27] must land on X times the new coordinates
+[1:29] of I hat + Y times the new coordinates
+[1:32] of J hat.
+[1:33] The convention is to record the
+[1:34] coordinates of where I hat and J hat
+[1:36] land as the columns of a matrix and to
+[1:39] define this sum of the scaled versions
+[1:41] of those columns by X and Y to be matrix
+[1:44] vector multiplication.
+[1:46] In this way, a matrix represents a
+[1:48] specific linear transformation and
+[1:50] multiplying a matrix by a vector is what
+[1:52] it means computationally to apply that
+[1:55] transformation to that vector.
+[1:58] All right, recap over. On to the new
+[2:00] stuff.
+[2:01] Oftentimes, you find yourself wanting to
+[2:03] describe the effects of applying one
+[2:05] transformation and then another. For
+[2:07] example, maybe you want to describe what
+[2:09] happens when you first rotate the plane
+[2:11] 90° counterclockwise, then apply a
+[2:13] shear.
+[2:15] The overall effect here, from start to
+[2:17] finish, is another linear transformation
+[2:19] distinct from the rotation and the
+[2:21] shear.
+[2:22] This new linear transformation is
+[2:24] commonly called the composition of the
+[2:26] two separate transformations we applied.
+[2:28] And like any linear transformation, it
+[2:30] can be described with a matrix all of
+[2:32] its own by following I hat and J hat.
+[2:36] In this example, the ultimate landing
+[2:38] spot for I hat after both
+[2:39] transformations is 1 1. So let's make
+[2:42] that the first column of a matrix.
+[2:44] Likewise, J hat ultimately ends up at
+[2:47] the location -1 0. So we make that the
+[2:50] second column of the matrix.
+[2:52] This new matrix captures the overall
+[2:55] effect of applying a rotation then a
+[2:57] shear, but as one single action rather
+[3:00] than two successive ones.
+[3:03] Here's one way to think about that new
+[3:04] matrix. If you were to take some vector
+[3:06] and pump it through the rotation then
+[3:08] the shear, the long way to compute where
+[3:10] it ends up is to first multiply it on
+[3:13] the left by the rotation matrix. Then
+[3:15] take whatever you get and multiply that
+[3:17] on the left by the shear matrix. This
+[3:20] is, numerically speaking, what it means
+[3:22] to apply a rotation then a shear to a
+[3:25] given vector.
+[3:26] But whatever you get should be the same
+[3:28] as just applying this new composition
+[3:30] matrix that we just found by that same
+[3:32] vector, no matter what vector you chose,
+[3:34] since this new matrix is supposed to
+[3:36] capture the same overall effect as the
+[3:39] rotation then shear action.
+[3:42] Based on how things are written down
+[3:43] here, I think it's reasonable to call
+[3:45] this new matrix the product of the
+[3:47] original two matrices. Don't you?
+[3:50] We can think about how to compute that
+[3:51] product more generally in just a moment,
+[3:53] but it's way too easy to get lost in the
+[3:55] forest of numbers. Always remember that
+[3:58] multiplying two matrices like this has
+[4:00] the geometric meaning of applying one
+[4:02] transformation then another.
+[4:06] One thing that's kind of weird here is
+[4:07] that this has us reading from right to
+[4:09] left. You first apply the transformation
+[4:11] represented by the matrix on the right,
+[4:13] then you apply the transformation
+[4:15] represented by the matrix on the left.
+[4:17] This stems from function notation, since
+[4:19] we write functions on the left of
+[4:20] variables, so every time you compose two
+[4:22] functions, you always have to read it
+[4:24] right to left. Good news for the Hebrew
+[4:26] readers, bad news for the rest of us.
+[4:29] Let's look at another example.
+[4:31] Take the matrix with columns 1 1 and -2
+[4:34] 0, whose transformation looks like this.
+[4:37] And let's call it M1.
+[4:39] Next, take the matrix with columns 0 1
+[4:42] and 2 0, whose transformation looks like
+[4:45] this.
+[4:47] And let's call that guy M2.
+[4:49] The total effect of applying M1 then M2
+[4:52] gives us a new transformation. So let's
+[4:54] find its matrix. But this time, let's
+[4:57] see if we can do it without watching the
+[4:59] animations and instead just using the
+[5:01] numerical entries in each matrix.
+[5:04] First, we need to figure out where I hat
+[5:06] goes.
+[5:07] After applying M1, the new coordinates
+[5:10] of I hat, by definition, are given by
+[5:12] that first column of M1, namely 1 1.
+[5:16] To see what happens after applying M2,
+[5:19] multiply the matrix for M2 by that
+[5:22] vector 1 1.
+[5:25] Working it out the way that I described
+[5:27] last video, you'll get the vector 2 1.
+[5:30] This will be the first column of the
+[5:32] composition matrix.
+[5:34] Likewise, to follow J hat, the second
+[5:36] column of M1 tells us that it first
+[5:38] lands on -2 0.
+[5:42] Then, when we apply M2 to that vector,
+[5:48] you can work out the matrix vector
+[5:49] product to get 0 -2,
+[5:52] which becomes the second column of our
+[5:54] composition matrix.
+[5:56] Let me talk through that same process
+[5:58] again, but this time I'll show variable
+[6:00] entries in each matrix just to show that
+[6:02] the same line of reasoning works for any
+[6:04] matrices. This is more symbol-heavy and
+[6:06] will require some more room, but it
+[6:08] should be pretty satisfying for anyone
+[6:10] who has previously been taught matrix
+[6:11] multiplication the more rote way.
+[6:14] To follow where I hat goes, start by
+[6:16] looking at the first column of the
+[6:17] matrix on the right, since this is where
+[6:19] I hat initially lands.
+[6:21] Multiplying that column by the matrix on
+[6:24] the left is how you can tell where the
+[6:26] intermediate version of I hat ends up
+[6:28] after applying the second
+[6:29] transformation.
+[6:31] So the first column of the composition
+[6:33] matrix will always equal the left matrix
+[6:35] times the first column of the right
+[6:37] matrix.
+[6:42] Likewise, J hat will always initially
+[6:44] land on the second column of the right
+[6:46] matrix.
+[6:48] So multiplying the left matrix by this
+[6:51] second column will give its final
+[6:53] location and hence that's the second
+[6:55] column of the composition matrix.
+[7:00] Notice, there's a lot of symbols here
+[7:02] and it's common to be taught this
+[7:03] formula as something to memorize along
+[7:05] with a certain algorithmic process to
+[7:07] kind of help remember it. But I really
+[7:09] do think that before memorizing that
+[7:11] process, you should get in the habit of
+[7:13] thinking about what matrix
+[7:14] multiplication really represents,
+[7:16] applying one transformation after
+[7:18] another.
+[7:19] Trust me, this will give you a much
+[7:21] better conceptual framework that makes
+[7:23] the properties of matrix multiplication
+[7:24] much easier to understand.
+[7:26] For example, here's a question. Does it
+[7:29] matter what order we put the two
+[7:30] matrices in when we multiply them?
+[7:33] Well, let's think through a simple
+[7:35] example like the one from earlier. Take
+[7:37] a shear which fixes I hat and smooshes J
+[7:40] hat over to the right and a 90°
+[7:42] rotation.
+[7:43] If you first do the shear then rotate,
+[7:46] we can see that I hat ends up at 0 1 and
+[7:49] J hat ends up at -1 1. Both are
+[7:51] generally pointing close together.
+[7:53] If you first rotate then do the shear,
+[7:57] I hat ends up over at 1 1 and J hat is
+[8:01] often a different direction at -1 0 and
+[8:03] they're pointing, you know, farther
+[8:05] apart.
+[8:06] The overall effect here is clearly
+[8:07] different, so evidently order totally
+[8:10] does matter.
+[8:12] Notice, by thinking in terms of
+[8:13] transformations, that's the kind of
+[8:15] thing that you can do in your head by
+[8:17] visualizing. No matrix multiplication
+[8:19] necessary.
+[8:21] I remember when I first took linear
+[8:23] algebra, there was this one homework
+[8:24] problem that asked us to prove that
+[8:26] matrix multiplication is associative.
+[8:29] This means that if you have three
+[8:30] matrices A, B, and C and you multiply
+[8:33] them all together, it shouldn't matter
+[8:35] if you first compute A * B then multiply
+[8:38] the result by C, or if you first
+[8:40] multiply B * C then multiply that result
+[8:43] by A on the left. In other words, it
+[8:45] doesn't matter where you put the
+[8:46] parentheses.
+[8:48] Now, if you try to work through this
+[8:49] numerically like I did back then, it's
+[8:52] horrible, just horrible and
+[8:54] unenlightening for that matter. But when
+[8:56] you think about matrix multiplication as
+[8:58] applying one transformation after
+[9:00] another, this property is just trivial.
+[9:03] Can you see why?
+[9:04] What it's saying is that if you first
+[9:06] apply C then B then A, it's the same as
+[9:10] applying C then B then A.
+[9:12] I mean, there's nothing to prove. You're
+[9:14] just applying the same three things one
+[9:16] after the other, all in the same order.
+[9:19] This might feel like cheating, but it's
+[9:21] not. This is an honest-to-goodness proof
+[9:23] that matrix multiplication is
+[9:25] associative. And even better than that,
+[9:27] it's a good explanation for why that
+[9:29] property should be true.
+[9:31] I really do encourage you to play around
+[9:33] more with this idea, imagining two
+[9:35] different transformations, thinking
+[9:37] about what happens when you apply one
+[9:38] after the other, and then working out
+[9:40] the matrix product numerically. Trust
+[9:42] me, this is the kind of playtime that
+[9:44] really makes the idea sink in.
+[9:47] In the next video, I'll start talking
+[9:48] about extending these ideas beyond just
+[9:50] two dimensions. See you then.
+[9:59] [Music]
+[10:03] I

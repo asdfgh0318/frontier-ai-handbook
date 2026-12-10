@@ -1,0 +1,98 @@
+[00:00:00] Here's something strange about running a
+[00:00:02] large language model. To generate one
+[00:00:04] single token, the GPU has to read every
+[00:00:07] weight of the model from memory. For a
+[00:00:10] 70 billion parameter model, that's about
+[00:00:13] 140 GB
+[00:00:15] streamed through the chip just to pick
+[00:00:17] the next word.
+[00:00:18] In the actual arithmetic, it's so small
+[00:00:22] compared to all that reading that the
+[00:00:24] compute units spend most of their time
+[00:00:26] waiting. And then, the next token costs
+[00:00:29] the exact same full read all over again.
+[00:00:33] So, serving one request at a time leaves
+[00:00:36] one of the most expensive chips in the
+[00:00:38] world almost completely idle.
+[00:00:41] So, here's the obvious fix. If the
+[00:00:43] expensive part is loading the weights,
+[00:00:46] then once they're loaded, use them more
+[00:00:49] than once.
+[00:00:50] Take four requests, stack them into a
+[00:00:52] batch, and run them through the same
+[00:00:55] decode step together. Now, one weight
+[00:00:57] load produces four tokens instead of
+[00:01:00] one. Same cost, four times the
+[00:01:03] throughput. In another step, same thing
+[00:01:05] again. The bigger the batch, the more
+[00:01:08] useful work you squeeze out of every
+[00:01:11] read, which is why every serving system
+[00:01:13] batches requests. But, batching has a
+[00:01:16] problem of its own.
+[00:01:18] Requests don't finish together. Let's
+[00:01:20] batch four requests and watch them
+[00:01:22] decode step by step. With static
+[00:01:25] batching, the batch is locked from start
+[00:01:28] to finish. So, when request B finishes
+[00:01:31] after just two tokens, it can't leave,
+[00:01:34] and the requests waiting in the queue
+[00:01:36] can't take its place.
+[00:01:38] Its slot just sits there step after step
+[00:01:41] doing nothing while the longest request
+[00:01:44] grinds on. And by the end, the damage is
+[00:01:47] real. 14 of our 32 slots produced
+[00:01:51] nothing at all. Nearly half the batch
+[00:01:54] was dead weight, and the queue kept
+[00:01:56] growing the whole time.
+[00:01:58] Now, here's the idea that fixed it.
+[00:02:01] Decoding happens one token at a time,
+[00:02:04] which means between any two steps,
+[00:02:06] there's a natural breakpoint. So, why
+[00:02:09] decide the batch once up front? Decide
+[00:02:12] it at every single step. The moment a
+[00:02:15] request finishes, evict it and let the
+[00:02:17] next request in the queue take that slot
+[00:02:20] at the very next iteration. Watch the
+[00:02:22] same workload again. When B finishes, E
+[00:02:25] slides right into its row. When D
+[00:02:28] finishes, F takes over. When A finishes,
+[00:02:31] G fills in. No dead slots and the grid
+[00:02:34] stays completely full. This is
+[00:02:36] continuous batching. The schedule runs
+[00:02:39] per token, not per batch.
+[00:02:42] But wait, can you really swap a
+[00:02:43] passenger mid-flight? You can and the
+[00:02:46] reason sits in how a batched decode step
+[00:02:49] actually works.
+[00:02:50] Inside one step, each sequence reads
+[00:02:53] only its own KV cache. The rows share
+[00:02:56] the same weight load, but they never
+[00:02:58] talk to each other. So, replacing one
+[00:03:01] row disturbs nobody.
+[00:03:03] The only wrinkle is that a newcomer
+[00:03:05] arrives with a whole prompt that hasn't
+[00:03:08] been processed yet. So, the server first
+[00:03:11] runs a prefill one parallel pass over
+[00:03:14] the prompt that builds the newcomer's
+[00:03:17] cache and from that point on, it decodes
+[00:03:20] in lockstep with everyone else.
+[00:03:23] Put the two schedules side by side and
+[00:03:26] the difference is hard to ignore.
+[00:03:28] On our little example, static batching
+[00:03:31] kept the GPU busy barely more than half
+[00:03:34] the time and it only gets worse as the
+[00:03:37] lengths vary more. Continuous batching
+[00:03:39] keeps it essentially full.
+[00:03:41] And notice what we didn't change. Not
+[00:03:43] the model, not the math, not a single
+[00:03:46] weight. We only stopped letting the
+[00:03:48] slowest request hold everyone else
+[00:03:50] hostage. That one scheduling idea is
+[00:03:53] worth an order of magnitude in
+[00:03:55] throughput, and it's how engines like
+[00:03:58] vLLM serve thousands of users on the
+[00:04:00] same chip. And that's basically it. If
+[00:04:03] you found this helpful, hit that like
+[00:04:05] button, subscribe for more, and drop a
+[00:04:08] comment if you have any questions. See
+[00:04:10] you in the next one. Bye-bye.

@@ -1,0 +1,595 @@
+[0:04] Last video, I laid out the structure of
+[0:06] a neural network. I'll give a quick
+[0:08] recap here just so that it's fresh in
+[0:09] our minds, and then I have two main
+[0:11] goals for this video. The first is to
+[0:13] introduce the idea of gradient descent,
+[0:16] which underlies not only how neural
+[0:17] networks learn, but how a lot of other
+[0:19] machine learning works as well.
+[0:21] Then after that, we're going to dig in a
+[0:22] little more to how this particular
+[0:23] network performs and what those hidden
+[0:25] layers of neurons end up actually
+[0:27] looking for.
+[0:29] As a reminder, our goal here is the
+[0:31] classic example of handwritten digit
+[0:33] recognition, the hello world of neural
+[0:35] networks.
+[0:37] These digits are rendered on a 28 by 28
+[0:39] pixel grid, each pixel with some
+[0:41] grayscale value between 0 and 1. Those
+[0:44] are what determine the activations of
+[0:46] 784 neurons in the input layer of the
+[0:49] network.
+[0:51] And then the activation for each neuron
+[0:52] in the following layers is based on a
+[0:55] weighted sum of all the activations in
+[0:57] the previous layer plus some special
+[0:59] number called a bias.
+[1:02] Then you compose that sum with some
+[1:03] other function, like the sigmoid
+[1:05] squishification or a ReLU, the way that
+[1:07] I walked through last video.
+[1:09] In total, given the somewhat arbitrary
+[1:11] choice of two hidden layers here with 16
+[1:13] neurons each, the network has about
+[1:15] 13,000 weights and biases that we can
+[1:18] adjust. And it's these values that
+[1:21] determine what exactly the network, you
+[1:23] know, actually does.
+[1:25] Then what we mean when we say that this
+[1:26] network classifies a given digit is that
+[1:29] the brightest of those 10 neurons in the
+[1:31] final layer corresponds to that digit.
+[1:34] And remember, the motivation that we had
+[1:35] in mind here for the layered structure
+[1:37] was that maybe the second layer could
+[1:40] pick up on the edges, and the third
+[1:42] layer might pick up on patterns like
+[1:44] loops and lines, and the last one could
+[1:46] just piece together those patterns to
+[1:47] recognize digits.
+[1:49] So here, we learn how the network
+[1:51] learns. What we want is an algorithm
+[1:54] where you can show this network a whole
+[1:56] bunch of training data, which comes in
+[1:58] the form of a bunch of images of
+[1:59] handwritten digits, along with labels
+[2:02] for what they're supposed to be.
+[2:04] And it'll adjust those 13,000 weights
+[2:06] and biases so as to improve its
+[2:08] performance on the training data.
+[2:11] this layered structure will mean that
+[2:13] what it learns generalizes to images
+[2:15] beyond that training data.
+[2:17] And the way we test that is that after
+[2:19] you train the network, you show it more
+[2:21] labeled data that it's never seen
+[2:22] before, and you see how accurately it
+[2:25] classifies those new images.
+[2:31] Fortunately for us, and what makes this
+[2:32] such a common example to start with, is
+[2:34] that the good people behind the MNIST
+[2:36] database have put together a collection
+[2:38] of tens of thousands of handwritten
+[2:40] digit images, each one labeled with the
+[2:42] numbers that they're supposed to be.
+[2:44] And as provocative as it is to describe
+[2:46] a machine as learning, once you actually
+[2:48] see how it works, it feels a lot less
+[2:50] like some crazy sci-fi premise and a lot
+[2:52] more like, well, a calculus exercise.
+[2:56] I mean, basically it comes down to
+[2:57] finding the minimum of a certain
+[2:59] function.
+[3:01] Remember, conceptually we're thinking of
+[3:03] each neuron as being connected to all of
+[3:06] the neurons in the previous layer, and
+[3:08] the weights in the weighted sum defining
+[3:10] its activation are kind of like the
+[3:12] strengths of those connections. And the
+[3:14] bias is some indication of whether that
+[3:16] neuron tends to be active or inactive.
+[3:19] And to start things off, we're just
+[3:20] going to initialize all of those weights
+[3:22] and biases totally randomly. Needless to
+[3:25] say, this network is going to perform
+[3:26] pretty horribly on a given training
+[3:28] example since it's just doing something
+[3:30] random. For example, you feed in this
+[3:32] image of a three, and the output layer
+[3:34] it just looks like a mess.
+[3:36] So what you do is you define a cost
+[3:38] function, a way of telling the computer,
+[3:41] no, bad computer, that output should
+[3:44] have activations which are zero for most
+[3:46] neurons, but one for this neuron. What
+[3:48] you gave me is utter trash.
+[3:51] To say that a little more
+[3:52] mathematically, what you do is add up
+[3:54] the squares of the differences between
+[3:57] each of those trash output activations
+[3:59] and the value that you want them to
+[4:00] have.
+[4:01] And this is what we'll call the cost of
+[4:03] a single training example.
+[4:05] Notice, this sum is small when the
+[4:08] network confidently classifies the image
+[4:10] correctly,
+[4:12] but it's large when the network seems
+[4:14] like it doesn't really know what it's
+[4:15] doing.
+[4:18] So then what you do is consider the
+[4:20] average cost over all of the tens of
+[4:23] thousands of training examples at your
+[4:24] disposal.
+[4:27] This average cost is our measure for how
+[4:29] lousy the network is and how bad the
+[4:31] computer should feel.
+[4:33] And that's a complicated thing. Remember
+[4:35] how the network itself was basically a
+[4:37] function, one that takes in 784 numbers
+[4:40] as inputs, the pixel values, and spits
+[4:43] out 10 numbers as its output. And in a
+[4:45] sense, it's parameterized by all these
+[4:47] weights and biases.
+[4:49] Well, the cost function is a layer of
+[4:51] complexity on top of that. It takes as
+[4:53] its input those 13,000 or so weights and
+[4:56] biases, and it spits out a single number
+[4:59] describing how bad those weights and
+[5:01] biases are.
+[5:02] And the way it 's defined depends on the
+[5:04] network's behavior over all the tens of
+[5:07] thousands of pieces of training data.
+[5:09] That's a lot to think about.
+[5:12] But just telling the computer what a
+[5:13] crappy job it's doing isn't very
+[5:15] helpful. You want to tell it how to
+[5:17] change those weights and biases so that
+[5:19] it gets better.
+[5:21] To make it easier, rather than
+[5:22] struggling to imagine a function with
+[5:24] 13,000 inputs, just imagine a simple
+[5:26] function that has one number as an input
+[5:29] and one number as an output.
+[5:31] How do you find an input that minimizes
+[5:33] the value of this function?
+[5:36] Calculus students will know that you can
+[5:37] sometimes figure out that minimum
+[5:39] explicitly, but that's not always
+[5:41] feasible for really complicated
+[5:43] functions, certainly not in the 13,000
+[5:46] input version of this situation for our
+[5:48] crazy complicated neural network cost
+[5:50] function.
+[5:51] A more flexible tactic is to start at
+[5:53] any old input and figure out which
+[5:56] direction you should step to make that
+[5:58] output lower.
+[6:00] Specifically, if you can figure out the
+[6:01] slope of the function where you are,
+[6:04] then shift to the left if that slope is
+[6:06] positive, and shift the input to the
+[6:08] right if that slope is negative.
+[6:12] If you do this repeatedly at each point
+[6:14] checking the new slope and taking the
+[6:16] appropriate step, you're going to
+[6:17] approach some local minimum of the
+[6:19] function.
+[6:20] And the image you might have in mind
+[6:21] here is a ball rolling down a hill.
+[6:24] And notice, even for this really
+[6:26] simplified single input function, there
+[6:28] are many possible valleys that you might
+[6:30] land in depending on which random input
+[6:32] you start at. And there's no guarantee
+[6:34] that the local minimum you land in is
+[6:36] going to be the smallest possible value
+[6:38] of the cost function.
+[6:40] That's going to carry over to our neural
+[6:41] network case as well.
+[6:43] And I also want you to notice how if you
+[6:44] make your step sizes proportional to the
+[6:47] slope,
+[6:48] then when the slope is flattening out
+[6:49] towards the minimum, your steps get
+[6:51] smaller and smaller. And that kind of
+[6:53] helps you from overshooting.
+[6:55] Bumping up the complexity a bit, imagine
+[6:58] instead a function with two inputs and
+[7:00] one output.
+[7:01] You might think of the input space as
+[7:02] the XY plane and the cost function as
+[7:05] being graphed as a surface above it.
+[7:08] Now instead of asking about the slope of
+[7:10] the function, you have to ask which
+[7:12] direction should you step in this input
+[7:14] space so as to decrease the output of
+[7:17] the function most quickly.
+[7:19] In other words, what's the downhill
+[7:21] direction? And again, it's helpful to
+[7:23] think of a ball rolling down that hill.
+[7:26] Those of you familiar with multivariable
+[7:28] calculus will know that the gradient of
+[7:30] a function gives you the direction of
+[7:33] steepest ascent. Basically, which
+[7:35] direction should you step to increase
+[7:37] the function most quickly?
+[7:39] Naturally enough, taking the negative of
+[7:41] that gradient gives you the direction to
+[7:43] step that decreases the function most
+[7:45] quickly.
+[7:47] And even more than that, the length of
+[7:48] this gradient vector is actually an
+[7:50] indication for just how steep that
+[7:52] steepest slope is.
+[7:54] Now if you're unfamiliar with
+[7:55] multivariable calculus and you want to
+[7:57] learn more, check out some of the work
+[7:58] that I did for Khan Academy on the
+[7:59] topic.
+[8:01] Honestly though, all that matters for
+[8:02] you and me right now is that in
+[8:04] principle there exists a way to compute
+[8:07] this vector.
+[8:08] This vector that tells you what the
+[8:09] downhill direction is and how steep it
+[8:11] is.
+[8:12] You'll be okay if that's all you know
+[8:14] and you're not rock solid on the
+[8:15] details.
+[8:17] Cuz if you can get that, the algorithm
+[8:19] for minimizing the function is to
+[8:21] compute this gradient direction then
+[8:23] take a small step downhill and just
+[8:25] repeat that over and over.
+[8:28] It's the same basic idea for a function
+[8:29] that has 13,000 inputs instead of two
+[8:32] inputs.
+[8:33] Imagine organizing all 13,000 weights
+[8:36] and biases of our network into a giant
+[8:38] column vector.
+[8:40] The negative gradient of the cost
+[8:42] function is just a vector. It's some
+[8:44] direction inside this insanely huge
+[8:47] input space that tells you which nudges
+[8:50] to all of those numbers is going to
+[8:51] cause the most rapid decrease to the
+[8:54] cost function.
+[8:55] And of course, with our specially
+[8:57] designed cost function, changing the
+[8:59] weights and biases to decrease it
+[9:01] means making the output of the network
+[9:03] on each piece of training data look less
+[9:06] like a random array of 10 values and
+[9:08] more like an actual decision that we
+[9:09] wanted to make.
+[9:11] It's important to remember this cost
+[9:12] function involves an average over all of
+[9:15] the training data. So if you minimize
+[9:17] it, it means it's a better performance
+[9:19] on all of those samples.
+[9:24] The algorithm for computing this
+[9:25] gradient efficiently, which is
+[9:27] effectively the heart of how a neural
+[9:29] network learns, is called back
+[9:30] propagation and it's what I'm going to
+[9:32] be talking about next video.
+[9:34] There I really want to take the time to
+[9:36] walk through what exactly happens to
+[9:38] each weight and each bias for a given
+[9:40] piece of training data, trying to give
+[9:42] an intuitive feel for what's happening
+[9:44] beyond the pile of relevant calculus and
+[9:46] formulas.
+[9:47] Right here, right now, the main thing I
+[9:49] want you to know, independent of
+[9:51] implementation details, is that what we
+[9:53] mean when we talk about a network
+[9:55] learning is that it's just minimizing a
+[9:57] cost function.
+[9:59] And notice one consequence of that is
+[10:00] that it's important for this cost
+[10:02] function to have a nice smooth output so
+[10:04] that we can find a local minimum by
+[10:06] taking little steps downhill.
+[10:09] This is why, by the artificial neurons
+[10:11] have continuously ranging activations,
+[10:13] rather than simply being active or
+[10:15] inactive in a binary way, the way that
+[10:17] biological neurons are.
+[10:20] This process of repeatedly nudging an
+[10:22] input of a function by some multiple of
+[10:24] the negative gradient is called gradient
+[10:26] descent. It's a way to converge towards
+[10:28] some local minimum of a cost function,
+[10:30] basically a valley in this graph.
+[10:33] I'm still showing the picture of a
+[10:34] function with two inputs, of course,
+[10:36] because nudges in a 13,000 dimensional
+[10:38] input space are a little hard to wrap
+[10:40] your mind around, but there is actually
+[10:41] a nice non-spatial way to think about
+[10:43] this.
+[10:44] Each component of the negative gradient
+[10:47] tells us two things. The sign, of
+[10:49] course, tells us whether the
+[10:50] corresponding component of the input
+[10:52] vector should be nudged up or down.
+[10:55] But importantly, the relative magnitudes
+[10:58] of all these components kind of tells
+[11:00] you which changes matter more.
+[11:05] You see, in our network, an adjustment
+[11:07] to one of the weights might have a much
+[11:09] greater impact on the cost function than
+[11:11] the adjustment to some other weight.
+[11:14] Some of these connections just matter
+[11:16] more for our training data.
+[11:19] So a way that you can think about this
+[11:20] gradient vector of our mind-warpingly
+[11:22] massive cost function is that it encodes
+[11:25] the relative importance of each weight
+[11:27] and bias. That is, which of these
+[11:29] changes is going to carry the most bang
+[11:31] for your buck.
+[11:33] This really is just another way of
+[11:35] thinking about direction. To take a
+[11:37] simpler example, if you have some
+[11:39] function with two variables as an input
+[11:41] and you compute that its gradient at
+[11:43] some particular point comes out as 3 1,
+[11:47] then on the one hand, you can interpret
+[11:49] that as saying that when you're standing
+[11:51] at that input, moving along this
+[11:53] direction increases the function most
+[11:54] quickly. That when you graph the
+[11:56] function above the plane of input
+[11:58] points, that vector is what's giving you
+[12:00] the straight uphill direction.
+[12:02] But another way to read that is to say
+[12:04] that changes to this first variable have
+[12:07] three times the importance as changes to
+[12:09] the second variable. That at least in
+[12:11] the neighborhood of the relevant input,
+[12:13] nudging the x value carries a lot more
+[12:15] bang for your buck.
+[12:19] All right, let's zoom out and sum up
+[12:21] where we are so far. The network itself
+[12:23] is this function with 784 inputs and 10
+[12:26] outputs defined in terms of all of these
+[12:29] weighted sums.
+[12:30] The cost function is a layer of
+[12:32] complexity on top of that. It takes the
+[12:34] 13,000 weights and biases as inputs and
+[12:37] spits out a single measure of lousiness
+[12:40] based on the training examples.
+[12:42] And the gradient of the cost function is
+[12:44] one more layer of complexity still. It
+[12:47] tells us what nudges to all of these
+[12:49] weights and biases cause the fastest
+[12:52] change to the value of the cost
+[12:53] function, which you might interpret as
+[12:55] saying which changes to which weights
+[12:56] matter the most.
+[13:02] So when you initialize the network with
+[13:04] random weights and biases and adjust
+[13:06] them many times based on this gradient
+[13:08] descent process, how well does it
+[13:10] actually perform on images that it's
+[13:12] never seen before?
+[13:14] Well, the one that I've described here
+[13:15] with the two hidden layers of 16 neurons
+[13:17] each chosen mostly for aesthetic
+[13:19] reasons,
+[13:20] well, it's not bad. It classifies about
+[13:23] 96% of the new images that it sees
+[13:25] correctly.
+[13:26] And honestly, if you look at some of the
+[13:28] examples that it messes up on, you kind
+[13:30] of feel compelled to cut it a little
+[13:31] slack.
+[13:36] Now, if you play around with the hidden
+[13:37] layer structure and make a couple
+[13:38] tweaks, you can get this up to 98
+[13:40] percent.
+[13:41] And that's pretty good. It's not the
+[13:43] best. You can certainly get better
+[13:45] performance by getting more
+[13:46] sophisticated than this plain vanilla
+[13:48] network. But given how daunting the
+[13:50] initial task is, I just think there's
+[13:52] something incredible about any network
+[13:54] doing this well on images that it's
+[13:56] never seen before, given that we never
+[13:58] specifically told it what patterns to
+[14:00] look for.
+[14:02] Originally, the way that I motivated
+[14:04] this structure was by describing a hope
+[14:06] that we might have, that the second
+[14:08] layer might pick up on little edges,
+[14:10] that the third layer would piece
+[14:11] together those edges to recognize loops
+[14:13] and longer lines, and that those might
+[14:15] be pieced together to recognize digits.
+[14:18] So, is this what our network is actually
+[14:20] doing?
+[14:21] Well,
+[14:22] for this one, at least, not at all.
+[14:24] Remember how last video we looked at how
+[14:26] the weights of the connections from all
+[14:28] of the neurons in the first layer to a
+[14:30] given neuron in the second layer can be
+[14:32] visualized as a given pixel pattern that
+[14:35] that second layer neuron is picking up
+[14:36] on?
+[14:37] Well, when we actually do that for the
+[14:39] weights associated with these
+[14:41] transitions from the first layer to the
+[14:42] next,
+[14:43] instead of picking up on isolated little
+[14:45] edges here and there, they look,
+[14:48] well, almost random, just with some very
+[14:51] loose patterns in the middle there.
+[14:54] It would seem that in the unfathomably
+[14:56] large 13,000 dimensional space of
+[14:58] possible weights and biases, our network
+[15:00] found itself a happy little local
+[15:02] minimum that, despite successfully
+[15:04] classifying most images, doesn't exactly
+[15:06] pick up on the patterns that we might
+[15:08] have hoped for.
+[15:09] And to really drive this point home,
+[15:11] watch what happens when you input a
+[15:12] random image.
+[15:14] If the system was smart, you might
+[15:16] expect it to either feel uncertain,
+[15:18] maybe not really activating any of those
+[15:20] 10 output neurons or activating them all
+[15:22] evenly,
+[15:23] but instead, it confidently gives you
+[15:25] some nonsense answer, as if it feels as
+[15:28] sure that this random noise is a five as
+[15:31] it does that an actual image of a five
+[15:33] is a five.
+[15:34] Phrased differently, even if this
+[15:36] network can recognize digits pretty
+[15:37] well, it has no idea how to draw them.
+[15:41] A lot of this is because it's such a
+[15:43] tightly constrained training setup.
+[15:45] I mean, put yourself in the network's
+[15:47] shoes here. From its point of view, the
+[15:49] entire universe consists of nothing but
+[15:51] clearly defined unmoving digits centered
+[15:54] in a tiny grid, and its cost function
+[15:56] just never gave it any incentive to be
+[15:58] anything but utterly confident in its
+[16:00] decisions.
+[16:02] So, if this is the image of what those
+[16:03] second layer neurons are really doing,
+[16:05] you might wonder why I would introduce
+[16:07] this network with the motivation of
+[16:08] picking up on edges and patterns. I
+[16:10] mean, that's just not at all what it
+[16:11] ends up doing.
+[16:13] Well, this is not meant to be our end
+[16:15] goal, but instead a starting point.
+[16:17] Frankly, this is old technology, the
+[16:19] kind researched in the '80s and '90s.
+[16:21] And you do need to understand it before
+[16:23] you can understand more detailed modern
+[16:25] variants, and it clearly is capable of
+[16:27] solving some interesting problems.
+[16:29] But the more you dig into what those
+[16:31] hidden layers are really doing, the less
+[16:33] intelligent it seems.
+[16:38] Shifting the focus for a moment from how
+[16:40] networks learn to how you learn, that'll
+[16:43] only happen if you engage actively with
+[16:44] the material here somehow.
+[16:47] One pretty simple thing that I want you
+[16:48] to do is just pause right now and think
+[16:51] deeply for a moment about what changes
+[16:54] you might make to this system and how it
+[16:56] perceives images if you wanted it to
+[16:58] better pick up on things like edges and
+[17:00] patterns.
+[17:01] But better than that, to actually engage
+[17:03] with the material, I highly recommend
+[17:06] the book by Michael Nielsen on deep
+[17:07] learning and neural networks. In it, you
+[17:10] can find the code and the data to
+[17:12] download and play with for this exact
+[17:14] example, and the book will walk you
+[17:16] through step by step what that code is
+[17:17] doing.
+[17:19] What's awesome is that this book is free
+[17:21] and publicly available. So if you do get
+[17:23] something out of it, consider joining me
+[17:25] in making a donation towards Nielsen's
+[17:27] efforts.
+[17:28] I've also linked a couple other
+[17:29] resources that I like a lot in the
+[17:30] description, including the phenomenal
+[17:33] and beautiful blog post by Chris Olah
+[17:35] and the articles in Distill.
+[17:38] To close things off here for the last
+[17:39] few minutes, I want to jump back into a
+[17:41] snippet of the interview that I had with
+[17:43] Lisha Li.
+[17:44] You might remember her from the last
+[17:45] video. She did her PhD work in deep
+[17:47] learning.
+[17:48] And in this little snippet, she talks
+[17:49] about two recent papers that really dig
+[17:51] into how some of the more modern image
+[17:53] recognition networks are actually
+[17:55] learning. Just to set up where we were
+[17:57] in the conversation, the first paper
+[17:58] took one of these particularly deep
+[18:00] neural networks that's really good at
+[18:02] image recognition, and instead of
+[18:04] training it on a properly labeled
+[18:05] dataset, it shuffled all of the labels
+[18:07] around before training.
+[18:09] Obviously, the testing accuracy here was
+[18:11] going to be no better than random since
+[18:13] everything's just randomly labeled. But
+[18:15] it was still able to achieve the same
+[18:17] training accuracy as you would on a
+[18:19] properly labeled data set.
+[18:21] Basically the millions of weights for
+[18:23] this particular network were enough for
+[18:25] it to just memorize the random data,
+[18:28] which kind of raises the question for
+[18:29] whether minimizing this cost function
+[18:31] actually corresponds to any sort of
+[18:33] structure in the image or is it just,
+[18:35] you know, memorization.
+[18:37] the entire data set of what the correct
+[18:38] classification is. And so a couple of,
+[18:41] you know, half a year later at ICML this
+[18:43] year,
+[18:44] there was not exactly a rebuttal paper,
+[18:46] but a paper that addressed some aspects
+[18:48] of like, hey, actually these networks
+[18:50] are doing something a little bit smarter
+[18:51] than that. If you look at that accuracy
+[18:54] curve, if you were just training on a
+[18:58] random data set, that curve sort of went
+[19:00] down very, you know, very slowly and
+[19:03] almost kind of a linear fashion. So
+[19:05] you're really struggling to find that
+[19:07] local minima of possible, you know, the
+[19:10] the right weights that would get you
+[19:11] that accuracy. Whereas if you're
+[19:12] actually training on a structured data
+[19:14] set, one that has the right labels, you
+[19:16] know, you fiddle around a little bit in
+[19:18] the beginning, but then you kind of
+[19:19] dropped very fast to get to that
+[19:22] accuracy level. And so in some sense it
+[19:24] was easier to find that local maxima.
+[19:28] And so what was also interesting about
+[19:29] that is it
+[19:31] brings into light another paper from
+[19:32] actually a couple of years ago, which
+[19:34] has a lot more simplifications about the
+[19:38] network layers, but one of the results
+[19:40] was saying how if you look at the
+[19:41] optimization landscape, the local minima
+[19:44] that these networks tend to learn are
+[19:47] actually of equal quality. So in some
+[19:49] sense if your data set is structured,
+[19:52] you should be able to find that much
+[19:53] more easily.
+[19:58] My thanks as always to those of you
+[20:00] supporting on Patreon. I've said before
+[20:02] just what a game changer on Patreon is,
+[20:04] but these videos really would not be
+[20:05] possible without you.
+[20:07] I also want to give a special thanks to
+[20:08] the VC firm Amplify Partners and their
+[20:11] support of these initial videos in the
+[20:12] series.

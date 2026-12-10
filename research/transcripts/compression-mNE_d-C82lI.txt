@@ -1,0 +1,389 @@
+[0:00] welcome my name is Martin and I am GPU
+[0:03] poor I cannot run 70 billion parameter
+[0:06] models on my tiny tiny laptop instead I
+[0:09] use compression methods like
+[0:11] quantization so that I can run these
+[0:13] models without the need of an overly
+[0:15] expensive GPU in this tutorial we will
+[0:18] go through such quantization methods and
+[0:20] we will find out which one is right for
+[0:23] you let's get started as always we start
+[0:27] with the Google collab notebook and the
+[0:29] link you will find in the description
+[0:31] throughout this notebook we will go
+[0:33] through different quantization methods
+[0:35] the very first thing that we start with
+[0:37] is actually enabling our GPU making sure
+[0:40] that you have your GPU enabled helps
+[0:42] running some of these models and some
+[0:44] quantization methods require it we start
+[0:47] installing a number of packages that
+[0:49] we're using throughout this example and
+[0:51] that we're using for some of these
+[0:52] quantization methods but the thing that
+[0:54] we're starting with is loading in our
+[0:57] large language model and we're doing
+[0:58] that without any tricks without any
+[1:00] quantization without any compression the
+[1:02] model that we're using is the sephr 7B
+[1:06] model it's a small incredibly accurate
+[1:08] model that will work well throughout
+[1:11] this example we simply run this piece of
+[1:13] code and I've already cached some of
+[1:15] these uh shards so we'll load those in
+[1:18] after having loaded in our model with
+[1:20] basic Transformers we need to create our
+[1:23] prom template we're going to ask the
+[1:25] model tell me a funny joke about large
+[1:27] language models but by doing that we
+[1:29] need make sure that the prompt template
+[1:32] fits the large language model so it has
+[1:34] certain tokens to differentiate the
+[1:37] system with the user The Prompt template
+[1:40] looks a little bit like this we have a
+[1:43] token that indicates the system prompt
+[1:45] so you are a friendly chatbot or
+[1:47] something else that generally describes
+[1:49] the situation after that we have an end
+[1:51] of sequence token and that end of
+[1:53] sequence token basically tells us okay
+[1:56] we're done with whatever type of context
+[1:58] or token was before so after the system
+[2:01] prompt we have the user instruction or
+[2:03] user prompt where we ask the model tell
+[2:05] me if any joke about large language
+[2:07] models we end that with an anal sequence
+[2:10] token to indicate okay we're done with
+[2:12] asking our question after that we have
+[2:15] the answer of the model will be outputed
+[2:17] after this but by using the internal
+[2:21] tokenizer we can apply this chat
+[2:23] template automatically and we don't have
+[2:25] to type this every time we create a
+[2:28] prompt after doing this we simply run
+[2:32] the pipeline with a few parameters and
+[2:35] it will output the text after running
+[2:37] the model we get an output like this we
+[2:40] will see the prompt template that we
+[2:42] used before with the response of the
+[2:44] large language model why did the large
+[2:46] language model go to the party to
+[2:48] network and make new connections of
+[2:49] course there is a trick though that
+[2:51] happened during loading this model and
+[2:54] that's called sharding and sharding
+[2:56] essentially splits up a large language
+[2:57] model into smaller pieces so that we can
+[3:00] easily load in the large language model
+[3:02] without running into memory issues
+[3:04] instead of loading the entirety of the
+[3:06] model piece by piece tends to be a
+[3:09] little bit less taxing for your memory
+[3:11] there's a small piece of code here to do
+[3:13] this where you can specify the size of
+[3:16] each chart but the model that we loaded
+[3:18] in before was already charted so we
+[3:20] didn't have to do that ourselves but
+[3:22] here's a small code for you to use if
+[3:24] you want to do it yourself next let's
+[3:26] explore quantization methods what we
+[3:29] normally do with models is we represent
+[3:32] their values with a something called a
+[3:34] float 32-bit representation it's a large
+[3:37] way of representing values and if we
+[3:40] find a way to compress the way we can
+[3:43] represent these values so we use less
+[3:45] bits the memory necessary to load in
+[3:47] these models and to use these models
+[3:49] will become less taxing for your GPU
+[3:53] memory so what we have here is a float
+[3:55] 32-bit representation um which has a
+[3:58] number of bits it needs to accurately
+[4:01] represent a value and if we lower the
+[4:04] number of bits we obviously need less
+[4:07] bits to represent these values and as a
+[4:09] result we need less memory to do so but
+[4:12] the way you lower these number of bits
+[4:15] has a huge effect on the quality of the
+[4:18] representations to illustrate let's take
+[4:20] this example let's say we have a value
+[4:22] of .12 3 4 and if we take that in the
+[4:26] float 32bit representation it's rather
+[4:29] accurate right it has a view zeros after
+[4:32] this uh it doesn't do perfect
+[4:34] representation because you know there's
+[4:36] an infinite number of zeros off it but
+[4:38] it rounds it to up to a certain extent
+[4:41] the float 16 though is already less
+[4:44] accurate because it has less bits to
+[4:46] represent that initial value in a way it
+[4:49] has to do some guesses and it nears the
+[4:52] original value very well but it still
+[4:55] makes some mistakes now at some point
+[4:57] those mistakes aren't necessarily an
+[4:58] issue the the more they are after The
+[5:01] Comma right now with B float 16 which is
+[5:04] a rather well-known way of representing
+[5:06] you see the same thing it doesn't
+[5:09] perfectly create the original
+[5:11] representation but that isn't always
+[5:13] necessary as long as we come quite close
+[5:16] to that value and the same applies to
+[5:19] large values and with large values you
+[5:20] can see that even with float 16 it
+[5:23] cannot represent it perfectly because
+[5:26] basically returns
+[5:28] infinite now what we do through
+[5:30] quantization is we typically use 4 bit
+[5:33] normal flow now it's a little bit more
+[5:35] complex than the ones that we saw
+[5:36] previously but generally what it does it
+[5:38] normalizes the values of the the weights
+[5:41] of the model into a normal distribution
+[5:44] and because it then forms a normal
+[5:46] distribution we can split it up into
+[5:49] evenly spaced values because there is
+[5:52] some structure to the values that we
+[5:54] have we can do that quantization in
+[5:56] forbit a little bit easier it's a more
+[5:59] efficient ient way of representing that
+[6:01] we store it in four bits but during
+[6:03] inference we can de quantize those four
+[6:06] bits into something like B flat 16 to
+[6:09] improve the performance during inference
+[6:11] so there's a difference between saving
+[6:14] storing them in four bits and then using
+[6:16] them for inference to use 4bit
+[6:19] quantization we can delete any models
+[6:21] previously created but generally I
+[6:24] simply like to restart the runtime that
+[6:26] way we don't have any you know variables
+[6:28] messing around round or stuff that's
+[6:30] still on the GPU we're doing this 4 bit
+[6:33] quantization with bits and bytes and
+[6:35] bits and bytes gives us a configuration
+[6:37] on how to do this quantization we want
+[6:40] to do a 4bit quantization with normal
+[6:42] float 4bit and during inference we're
+[6:45] going to use B float 16 because it
+[6:47] increases performance a little bit so we
+[6:49] run this
+[6:51] piece and then after that we Define the
+[6:54] model that we're going to be
+[6:56] quantizing here we're using seph 7B and
+[6:59] we're using using the configuration that
+[7:01] we previously created we've run this and
+[7:04] it might take a while because it has to
+[7:05] load in the model and do the
+[7:07] quantization after having loaded our
+[7:09] model and performed quantization we can
+[7:12] use the prompt that we created
+[7:14] previously and simply run it to the
+[7:16] pipeline as we did originally and what
+[7:18] you will get similar output why did
+[7:20] large language model go to the party to
+[7:22] network and make connections and it goes
+[7:24] on and on and on and on this 4bit
+[7:26] quantization is amazing to use because
+[7:28] it lowers the amount of ram that you
+[7:31] need the amount of vram it also
+[7:33] maintains a certain degree of accuracy
+[7:36] which is great but loading the model in
+[7:38] and then doing the quantization really
+[7:40] doesn't make sense so what we're going
+[7:42] to explore are a number of
+[7:43] prequantization methods prequantization
+[7:46] is essentially what we did before we
+[7:49] loaded in a model we quantized it to 4
+[7:52] bit or whatever representation that you
+[7:53] have and that new representation you can
+[7:56] save that somewhere in many different
+[7:58] formats and use that to load in instead
+[8:01] of having to load in the unquantized
+[8:03] model first these quantized models are
+[8:06] given us by a username the bloke if you
+[8:09] go to his page you will find thousands
+[8:11] of models he has created for us to use
+[8:14] easily they're all quantized models pre
+[8:17] quantized models that allow us to skip
+[8:20] over the quantization ourself and
+[8:22] quickly load in these models however
+[8:24] there are a number of formats that are
+[8:26] being used awq GG and gptq those are the
+[8:30] three most common quantization methods
+[8:33] that are out there but knowing which one
+[8:36] to choose can be rather tricky so let's
+[8:39] go through some of the most common
+[8:41] examples uh that we see the most
+[8:43] well-known method is gptq which is a pro
+[8:47] post trining quantization methods for
+[8:49] again 4bit quantization one of the most
+[8:51] important things to note here is that it
+[8:53] focuses on GPU inference and performance
+[8:56] other methods my focus on the on using
+[8:59] using on the CPU this one is primarily
+[9:01] GPU in
+[9:03] inference again we can delete any mobs
+[9:05] we created previously but let's simply
+[9:08] restart the runtime now to do this to
+[9:11] load a gptq model there are a number of
+[9:14] ways to do that but we want to use it
+[9:16] within the hugging phase pipeline just
+[9:18] to make it easily comparable to all the
+[9:20] other methods that we use so far so to
+[9:23] do that it's relatively straightforward
+[9:25] we assign or we give a model ID
+[9:29] we say okay we're going to use gptq and
+[9:32] we load in a tokenizer and the automodel
+[9:35] for Callo LM it's important that you
+[9:39] also identify which revision of this
+[9:42] quantization you want there are many
+[9:44] forms but we typically choose the main
+[9:46] one that works relatively well after
+[9:48] loading in this model we can run it the
+[9:51] same way as we did before we have the
+[9:53] prompt you know tell me a funny joke
+[9:55] about large language models and again
+[9:57] the pipeline that we can run as we
+[9:59] generated before why did the larger
+[10:02] language model go to the party to make
+[10:03] some small talk and and then it explains
+[10:06] a lot of things about what large
+[10:07] language models are they're not yet
+[10:09] Advanced enough to carry on a natural
+[10:11] conversation like a human I'm not
+[10:13] entirely sure about that especially if
+[10:16] you take a look at gp4 it definitely
+[10:18] does but either way gptq allows us to do
+[10:21] fast inference on the GPU with 4bit
+[10:24] quantization without the need to do the
+[10:26] quantization ourselves which is amazing
+[10:29] the next way of doing this quantization
+[10:31] to use a pre- quantized model is through
+[10:34] gdf which was formerly known as ggl
+[10:37] which you might have seen before the
+[10:39] focus here is on CPU and although a GPU
+[10:42] is much more faster than using a CPU
+[10:45] these models are becoming smaller and
+[10:46] smaller easier to use and at some point
+[10:49] instead of having 7 billion parameter
+[10:51] models we might have 1 billion parameter
+[10:53] models because there's always some sort
+[10:55] of optimization and efficiency trick
+[10:57] that we can use to better represent
+[10:59] these
+[11:00] values we're restarting the runtime and
+[11:03] instead of just using Transformers we
+[11:06] can use something called C Transformers
+[11:08] and it's a C++ uh version of
+[11:11] Transformers for us to load in the ggf
+[11:14] format so again the bloke of course
+[11:17] server
+[11:19] 7B this time there's a parameter called
+[11:22] GPU layers and what that means is that
+[11:24] we can upload some of the initial model
+[11:28] to the GP so we can do a mix of CPU and
+[11:31] GPU so although this ggf format is
+[11:34] focused on the CPU we can still leverage
+[11:37] a GPU if you have you know a very small
+[11:40] one a tiny one but will still want to
+[11:43] use some of its power now that the model
+[11:45] has loaded indeed a little bit over 4
+[11:48] gigabytes we again can use this
+[11:51] prompt and run it through the pipeline
+[11:54] to see if it can create a a valid
+[11:57] response so why did the large language
+[11:58] model go to the party to impress
+[12:00] everyone with its vocabulary as you
+[12:02] might notice the types of outputs all
+[12:04] remain relatively similar and that's a
+[12:06] very good thing because it shows that
+[12:08] even though we're compressing the model
+[12:09] we're doing quantization tricks it still
+[12:12] generates a very similar response and we
+[12:14] want to make sure that the performance
+[12:16] doesn't decrease that much because a
+[12:18] smaller representation typically results
+[12:20] in a less performant model now the last
+[12:23] way of doing this uh quantization
+[12:26] another semic common format it's a new
+[12:29] one it's activation aware weight
+[12:32] quantization which essentially means
+[12:34] that like gptq it does the quantization
+[12:38] but it focuses on weights that are more
+[12:40] important than others because you know
+[12:43] some weights are not as important
+[12:45] important for the performance of an llm
+[12:47] so a small fraction of Weights will be
+[12:49] skipped during quantization and that
+[12:51] generally helps with the quantization
+[12:53] loss to use
+[12:55] awq what we need to do is we need to
+[12:58] disconnect and delete the entire run
+[13:00] time and the reason for this is the
+[13:02] dependencies have some conflicts so if
+[13:04] we disconnect and delete runtime when we
+[13:06] do this pip install of vlm it helps us
+[13:10] ignore all of these other dependencies
+[13:12] that were very specific to gptq and ggf
+[13:16] so we run this it might take well after
+[13:18] installing vlm which is the main package
+[13:21] that we're using for running awq
+[13:24] quantization we can simply load in the
+[13:27] parameters and the model so again bloke
+[13:31] 77b beta awq and here we can Define the
+[13:35] sampling parameters that we're using
+[13:37] things like uh temperature top PE the
+[13:39] number of tokens it can generate Etc
+[13:42] unfortunately I could not could not find
+[13:44] a package that could easily be loaded
+[13:46] into the hugging F phas pipeline but
+[13:48] this process works relatively well and
+[13:51] it's a it's a very solid well-built
+[13:53] package to be used so after we have
+[13:55] loaded in our model s7b beta
+[13:59] awq we again Define The Prompt using the
+[14:02] template that we created before you are
+[14:04] a friendly chatbot tell me funny joke
+[14:06] about large language models and we can
+[14:08] generate the output through the generate
+[14:10] function so the sampling parameters we
+[14:13] created them before uh so instead of
+[14:16] doing it during generation like we did
+[14:18] with the pipeline we Define them
+[14:21] beforehand and again it does something
+[14:23] very similar to network and expand its
+[14:25] vocabulary is the joke here uh why did
+[14:29] the large language model
+[14:31] blush because it was saying uh because I
+[14:34] overheard another model saying it was a
+[14:36] little too wordy which is definitely the
+[14:37] case because it goes on and on and on
+[14:40] and on but this is an example of doing
+[14:43] quantization with a method like awq and
+[14:46] that was it for all of the quantization
+[14:48] methods the most common methods gptq gtf
+[14:52] awq you will find them typically on
+[14:55] hugging phase and you can load them in
+[14:57] quite easily but to know know which
+[14:59] quantization method is actually right
+[15:00] for you it depends on the number of
+[15:02] things if you have a GPU that's large
+[15:05] enough to hold your entire model without
+[15:07] compression go for that if you have a
+[15:10] GPU that is not ready to hold in the
+[15:13] entire model gptq is the very first step
+[15:16] that you take into this quantization
+[15:19] methods and if you have a very very
+[15:21] small GPU but you still want to play
+[15:23] around with large language model ggf is
+[15:26] an amazing method aw Q is new is doing
+[15:31] amazing things but might take a little
+[15:33] while for it to be integrated within
+[15:35] common packages and common methods so to
+[15:38] choose the quantization methods
+[15:39] definitely try them out see what works
+[15:41] best for you if you have any question
+[15:43] leave them in the comments uh if you
+[15:45] have any feedback I would love to hear
+[15:47] it and as always I'll see you next time

@@ -1,0 +1,118 @@
+[0:11] Hey everyone, I've got another quick
+[0:12] footnote for you between chapters today.
+[0:15] When I've talked about linear
+[0:16] transformation so far, I've only really
+[0:17] talked about transformations from 2D
+[0:19] vectors to other 2D vectors represented
+[0:21] with 2 by 2 matrices or from 3D vectors
+[0:24] to other 3D vectors represented with 3
+[0:27] by 3 matrices.
+[0:29] But several commenters have asked about
+[0:30] non-square matrices, so I thought I'd
+[0:32] take a moment to just show what those
+[0:33] mean geometrically.
+[0:35] By now in the series, you actually have
+[0:37] most of the background you need to start
+[0:38] pondering a question like this on your
+[0:40] own, but I'll start talking through it
+[0:41] just to give a little mental momentum.
+[0:44] It's perfectly reasonable to talk about
+[0:45] transformations between dimensions, such
+[0:48] as one that takes 2D vectors to 3D
+[0:50] vectors. Again, what makes one of these
+[0:53] linear is that grid lines remain
+[0:55] parallel and evenly spaced and that the
+[0:57] origin maps to the origin.
+[1:00] What I have pictured here is the input
+[1:01] space on the left, which is just 2D
+[1:03] space, and the output of the
+[1:04] transformation shown on the right.
+[1:06] The reason I'm not showing the inputs
+[1:08] move over to the outputs like I usually
+[1:10] do is not just animation laziness. It's
+[1:12] worth emphasizing that 2D vector inputs
+[1:15] are very different animals from these 3D
+[1:17] vector outputs living in a completely
+[1:19] separate unconnected space.
+[1:21] Encoding one of these transformations
+[1:23] with a matrix is really just the same
+[1:25] thing as what we've done before. You
+[1:27] look at where each basis vector lands
+[1:29] and write the coordinates of the landing
+[1:31] spots as the columns of a matrix. For
+[1:33] example, what you're looking at here is
+[1:35] an output of a transformation that takes
+[1:37] I hat to the coordinates 2 -1 -2 and J
+[1:42] hat to the coordinates 0 1 1.
+[1:47] Notice, this means the matrix encoding
+[1:49] our transformation has three rows and
+[1:52] two columns, which to use standard
+[1:54] terminology makes it a 3 by 2 matrix.
+[1:57] In the language of last video, the
+[1:59] column space of this matrix, the place
+[2:01] where all the vectors land, is a 2D
+[2:04] plane slicing through the origin of 3D
+[2:06] space.
+[2:07] But the matrix is still full rank since
+[2:09] the number of dimensions in this column
+[2:11] space is the same as the number of
+[2:13] dimensions of the input space.
+[2:17] So, if you see a 3 by 2 matrix out in
+[2:19] the wild, you can know that it has the
+[2:21] geometric interpretation of mapping two
+[2:23] dimensions to three dimensions since the
+[2:26] two columns indicate that the input
+[2:27] space has two basis vectors and the
+[2:30] three rows indicate that the landing
+[2:32] spots for each of those basis vectors is
+[2:34] described with three separate
+[2:36] coordinates.
+[2:37] Likewise, if you see a 2 by 3 matrix
+[2:40] with two rows and three columns, what do
+[2:42] you think that means?
+[2:43] Well, the three columns indicate that
+[2:45] you're starting in a space that has
+[2:46] three basis vectors, so we're starting
+[2:48] in three dimensions. And the two rows
+[2:51] indicate that the landing spot for each
+[2:53] of those three basis vectors is
+[2:55] described with only two coordinates, so
+[2:57] they must be landing in two dimensions.
+[3:00] So, it's a transformation from 3D space
+[3:02] onto the 2D plane.
+[3:05] A transformation that should feel very
+[3:07] uncomfortable if you imagine going
+[3:08] through it.
+[3:13] You could also have a transformation
+[3:15] from two dimensions to one dimension.
+[3:17] One-dimensional space is really just the
+[3:19] number line, so a transformation like
+[3:21] this takes in 2D vectors and spits out
+[3:24] numbers.
+[3:25] Thinking about grid lines remaining
+[3:27] parallel and evenly spaced is a little
+[3:29] bit messy due to all of the
+[3:30] squishification happening here. So, in
+[3:32] this case, the visual understanding for
+[3:34] what linearity means is that if you have
+[3:36] a line of evenly spaced dots, it would
+[3:39] remain evenly spaced once they're mapped
+[3:41] onto the number line.
+[3:43] One of these transformations is encoded
+[3:45] with a 1 by 2 matrix, each of whose two
+[3:48] columns has just a single entry. The two
+[3:51] columns represent where the basis
+[3:52] vectors land and each one of those
+[3:54] columns requires just one number, the
+[3:56] number that that basis vector landed on.
+[3:59] This is actually a surprisingly
+[4:00] meaningful type of transformation with
+[4:02] close ties to the dot product and I'll
+[4:04] be talking about that next video.
+[4:06] Until then, I encourage you to play
+[4:07] around with this idea on your own
+[4:09] contemplating the meanings of things
+[4:11] like matrix multiplication and linear
+[4:12] systems of equations in the context of
+[4:15] transformations between different
+[4:16] dimensions. Have fun.

@@ -1,0 +1,273 @@
+<!doctype html>
+<html lang="en" data-track="foundations">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>viz.js worked examples · Frontier AI Handbook</title>
+<link rel="stylesheet" href="../assets/style.css">
+<script src="../assets/core.js"></script>
+<script src="../assets/viz.js"></script>
+</head>
+<body>
+<main class="chapter-main">
+<article class="prose">
+  <header>
+    <p class="eyebrow">For chapter writers</p>
+    <h1>viz.js worked examples</h1>
+    <p class="lede">Three complete widgets built with <code>assets/viz.js</code>. Read the source of this page and copy the pattern: a <code>&lt;figure&gt;</code>, a state object, one <code>draw</code> function, controls bound to the state.</p>
+  </header>
+
+  <p>This page is not handbook content. It exists so that every widget in the handbook is built the same way. The rules are in <code>CONTRACT.md</code>, section "Visualizations".</p>
+
+  <h2>1. Gradient descent on a loss surface</h2>
+  <p>Drag the dot to choose a starting point, then press Play or Step. Each step moves the point against the gradient, scaled by the learning rate. Try the ravine with a learning rate of 0.95, then add momentum.</p>
+
+  <figure id="gd" data-caption="The colour shows the loss (see the legend). The thin curves are lines of equal loss. The arrow is the next step: minus the learning rate times the gradient (plus momentum, if any)."></figure>
+
+  <script>
+  (function () {
+    // 1. The model: plain functions and numbers, no DOM.
+    var surfaces = {
+      bowl:   { f: function (x, y) { return 0.5 * (x * x + y * y); },
+                g: function (x, y) { return [x, y]; } },
+      ravine: { f: function (x, y) { return 0.5 * (0.2 * x * x + 2 * y * y); },
+                g: function (x, y) { return [0.2 * x, 2 * y]; } },
+      two:    { f: function (x, y) { return 0.25 * (x * x - 1) * (x * x - 1) + 0.15 * x + 0.5 * y * y; },
+                g: function (x, y) { return [x * (x * x - 1) + 0.15, y]; } }
+    };
+    var START = { x: -2.4, y: 1.3 };
+
+    // 2. State. Assigning to a field schedules one redraw on the next frame.
+    var s = Viz.state({ surface: 'ravine', lr: 0.3, momentum: 0, x: START.x, y: START.y, step: 0 });
+    var vel = [0, 0], path = [[s.x, s.y]], range = null, shown = null;
+
+    function restart(x, y) {
+      s.x = x; s.y = y; s.step = 0; vel = [0, 0]; path = [[x, y]];
+      s.$touch();
+    }
+
+    // 3. Frame, canvas, plot.
+    var f = Viz.figure('#gd', { title: 'Gradient descent' });
+    var c = Viz.canvas(f.stage, { aspect: 1.6, maxHeight: 440, label: 'Loss surface with the path taken by gradient descent' });
+    var p = Viz.plot(c, { x: [-3, 3], y: [-1.9, 1.9], equal: true, pad: 0 });
+    var tip = Viz.tooltip(f.stage);
+
+    function lossRange(surf) {
+      var r = p.range(), lo = Infinity, hi = -Infinity;
+      for (var i = 0; i <= 40; i++) for (var j = 0; j <= 40; j++) {
+        var v = surf.f(Viz.lerp(r.x[0], r.x[1], i / 40), Viz.lerp(r.y[0], r.y[1], j / 40));
+        lo = Math.min(lo, v); hi = Math.max(hi, v);
+      }
+      return [lo, hi];
+    }
+
+    // 4. One draw function that paints everything from the state.
+    c.draw = function () {
+      var t = Viz.theme(), surf = surfaces[s.surface];
+      range = lossRange(surf);
+      var norm = function (v) { return Math.sqrt((v - range[0]) / (range[1] - range[0])); };
+      p.heat(surf.f, { transform: norm, res: 6 });
+      var levels = [];
+      for (var k = 1; k <= 9; k++) levels.push(range[0] + (range[1] - range[0]) * Math.pow(k / 10, 2));
+      p.contour(surf.f, levels, { color: t.ink, alpha: 0.35 });
+      p.line(path, { color: t.series[1], width: 2 });
+      path.forEach(function (q) { p.dot(q[0], q[1], { r: 2.5, color: t.series[1], ring: false }); });
+      var g = surf.g(s.x, s.y);
+      var nx = s.x + s.momentum * vel[0] - s.lr * g[0], ny = s.y + s.momentum * vel[1] - s.lr * g[1];
+      p.arrow(s.x, s.y, nx, ny, { color: t.ink, width: 2 });
+      p.dot(s.x, s.y, { r: 7, color: t.series[1] });
+
+      f.readout.textContent = 'step ' + s.step + '   x = ' + Viz.fmt(s.x) + '   y = ' + Viz.fmt(s.y) +
+        '   loss = ' + Viz.fmt(surf.f(s.x, s.y), 4) + '   |gradient| = ' + Viz.fmt(Math.hypot(g[0], g[1]), 4);
+    };
+    s.$on(function () {
+      if (shown !== s.surface) { shown = s.surface; path = [[s.x, s.y]]; vel = [0, 0]; s.step = 0; }
+      c.redraw();
+    });
+
+    // 5. Animation: tick advances the model by one step.
+    var loop = Viz.loop({
+      interval: 120,
+      tick: function () {
+        var g = surfaces[s.surface].g(s.x, s.y);
+        vel = [s.momentum * vel[0] - s.lr * g[0], s.momentum * vel[1] - s.lr * g[1]];
+        s.x += vel[0]; s.y += vel[1]; s.step += 1;
+        path.push([s.x, s.y]);
+        if (path.length > 400) path.shift();
+        var diverged = Math.abs(s.x) > 50 || Math.abs(s.y) > 50;
+        var settled = Math.hypot(g[0], g[1]) < 1e-3 && Math.hypot(vel[0], vel[1]) < 1e-3;
+        return !(diverged || settled);   // returning false stops the loop
+      }
+    });
+
+    // 6. Pointer: drag the current point, hover for the loss under the cursor.
+    Viz.pointer(c, {
+      plot: p,
+      hit: function (x, y, px, py) { return Viz.nearest(p, [{ id: 'start', x: s.x, y: s.y }], px, py, 22); },
+      drag: function (id, x, y) { loop.pause(); restart(Viz.clamp(x, -3, 3), Viz.clamp(y, -1.9, 1.9)); },
+      move: function (x, y, px, py) { tip.show(px, py, [['loss', Viz.fmt(surfaces[s.surface].f(x, y), 3)], ['x, y', Viz.fmt(x) + ', ' + Viz.fmt(y)]]); },
+      leave: tip.hide
+    });
+
+    // 7. Controls, bound to the state by key.
+    Viz.playbar(f.controls, loop, { reset: function () { restart(START.x, START.y); } });
+    Viz.select(f.controls, { label: 'Surface', state: s, key: 'surface',
+      options: [{ value: 'bowl', label: 'Round bowl' }, { value: 'ravine', label: 'Ravine' }, { value: 'two', label: 'Two valleys' }] });
+    Viz.slider(f.controls, { label: 'Learning rate', min: 0.01, max: 1.1, step: 0.01, state: s, key: 'lr' });
+    Viz.slider(f.controls, { label: 'Momentum', min: 0, max: 0.95, step: 0.05, state: s, key: 'momentum' });
+    // Light and dark themes run the ramp in opposite directions, so a legend is not optional.
+    Viz.legend(f.controls, { scale: Viz.scale.sequential, domain: ['low', 'high'], label: 'loss' });
+  })();
+  </script>
+
+  <h2>2. A matrix transforming a grid</h2>
+  <p>A 2×2 matrix is fully described by where it sends the two unit arrows. Drag the tips of the arrows, or type into the matrix. The first column is where <span class="math">î</span> lands, the second where <span class="math">ĵ</span> lands.</p>
+
+  <figure id="mat" data-caption="The shaded shape is the image of the unit square; its area is the absolute value of the determinant. Play animates from the identity to the matrix."></figure>
+
+  <script>
+  (function () {
+    var presets = {
+      custom: null,
+      identity: [[1, 0], [0, 1]],
+      rotate: [[0.71, -0.71], [0.71, 0.71]],
+      shear: [[1, 1], [0, 1]],
+      stretch: [[2, 0], [0, 0.5]],
+      flip: [[-1, 0], [0, 1]],
+      collapse: [[1, 2], [0.5, 1]]
+    };
+    // M = [[a, b], [c, d]]; t blends from the identity (0) to M (1)
+    var s = Viz.state({ a: 1.5, b: 0.5, c: 0.5, d: 1, t: 1, preset: 'custom' });
+
+    var f = Viz.figure('#mat', { title: 'What a matrix does to the plane' });
+    var c = Viz.canvas(f.stage, { aspect: 1.5, maxHeight: 460, label: 'A grid transformed by a 2 by 2 matrix' });
+    var p = Viz.plot(c, { x: [-4.5, 4.5], y: [-3, 3], equal: true, pad: 0 });
+
+    function blend() {
+      return [[Viz.lerp(1, s.a, s.t), Viz.lerp(0, s.b, s.t)], [Viz.lerp(0, s.c, s.t), Viz.lerp(1, s.d, s.t)]];
+    }
+    function apply(M, x, y) { return [M[0][0] * x + M[0][1] * y, M[1][0] * x + M[1][1] * y]; }
+
+    c.draw = function () {
+      var t = Viz.theme(), M = blend(), N = 8, k;
+      p.grid({ step: 1 }).axes({ ticks: false });
+      for (k = -N; k <= N; k++) {
+        p.line([apply(M, k, -N), apply(M, k, N)], { color: t.accent, width: k === 0 ? 2 : 1, alpha: k === 0 ? 0.9 : 0.45 });
+        p.line([apply(M, -N, k), apply(M, N, k)], { color: t.accent, width: k === 0 ? 2 : 1, alpha: k === 0 ? 0.9 : 0.45 });
+      }
+      var i = apply(M, 1, 0), j = apply(M, 0, 1);
+      p.poly([[0, 0], i, [i[0] + j[0], i[1] + j[1]], j], { fill: t.series[3], fillAlpha: 0.3 });
+      p.arrow(0, 0, i[0], i[1], { color: t.series[0], width: 3, label: 'î' });
+      p.arrow(0, 0, j[0], j[1], { color: t.series[1], width: 3, label: 'ĵ' });
+      if (s.t === 1) { p.dot(i[0], i[1], { r: 6, color: t.series[0] }); p.dot(j[0], j[1], { r: 6, color: t.series[1] }); }
+      var det = M[0][0] * M[1][1] - M[0][1] * M[1][0];
+      f.readout.textContent = 'determinant = ' + Viz.fmt(det, 3) + (Math.abs(det) < 0.005 ? '   (the plane is squashed onto a line)' : det < 0 ? '   (orientation is flipped)' : '');
+    };
+
+    // the matrix itself, editable; kept in sync with the state both ways
+    var holder = document.createElement('div'); holder.className = 'viz-control';
+    f.controls.appendChild(holder);
+    var view = Viz.matrix(holder, [[s.a, s.b], [s.c, s.d]], {
+      label: 'M =', editable: true, step: 0.1,
+      onChange: function (M) { s.$set({ a: M[0][0], b: M[0][1], c: M[1][0], d: M[1][1], t: 1, preset: 'custom' }); }
+    });
+
+    var lastPreset = s.preset;
+    s.$on(function () {
+      if (s.preset !== lastPreset) {
+        lastPreset = s.preset;
+        var P = presets[s.preset];
+        if (P) s.$set({ a: P[0][0], b: P[0][1], c: P[1][0], d: P[1][1], t: 1 });
+      }
+      view.set([[s.a, s.b], [s.c, s.d]]);
+      c.redraw();
+    });
+
+    Viz.pointer(c, {
+      plot: p,
+      hit: function (x, y, px, py) {
+        return Viz.nearest(p, [{ id: 'i', x: s.a, y: s.c }, { id: 'j', x: s.b, y: s.d }], px, py, 24);
+      },
+      drag: function (id, x, y) {
+        x = Math.round(x * 20) / 20; y = Math.round(y * 20) / 20;   // snap to 0.05
+        if (id === 'i') s.$set({ a: x, c: y, t: 1, preset: 'custom' }); else s.$set({ b: x, d: y, t: 1, preset: 'custom' });
+      }
+    });
+
+    var loop = Viz.loop({
+      tick: function (dt) {
+        if (s.t >= 1) s.t = 0;
+        s.t = Math.min(1, s.t + dt / 1.6);
+        return s.t < 1;
+      }
+    });
+    Viz.playbar(f.controls, loop, { reset: function () { s.$set({ a: 1, b: 0, c: 0, d: 1, t: 1, preset: 'identity' }); } });
+    Viz.slider(f.controls, { label: 'Blend', min: 0, max: 1, step: 0.01, state: s, key: 't' });
+    Viz.select(f.controls, { label: 'Preset', state: s, key: 'preset', options: [
+      { value: 'custom', label: 'Custom' }, { value: 'identity', label: 'Identity' }, { value: 'rotate', label: 'Rotate 45°' },
+      { value: 'shear', label: 'Shear' }, { value: 'stretch', label: 'Stretch' }, { value: 'flip', label: 'Flip' }, { value: 'collapse', label: 'Collapse (det = 0)' }] });
+  })();
+  </script>
+
+  <h2>3. A heatmap with a tooltip</h2>
+  <p>Take <span class="math">n</span> arrows of length 1, spread evenly over half a turn. Cell (<span class="math">i</span>, <span class="math">j</span>) is the cosine of the angle between arrow <span class="math">i</span> and arrow <span class="math">j</span>: 1 when they point the same way, 0 at a right angle, −1 when opposite. The values are computed, not sampled.</p>
+
+  <figure id="heat" data-caption="A diverging scale: blue for negative, red for positive, grey at zero. Hover a cell for its value."></figure>
+
+  <script>
+  (function () {
+    var s = Viz.state({ n: 8, hover: null });
+    var f = Viz.figure('#heat', { title: 'Cosine similarity between evenly spaced unit vectors' });
+    var c = Viz.canvas(f.stage, { height: 340, label: 'Heatmap of cosine similarities' });
+    var tip = Viz.tooltip(f.stage);
+    var map = null;
+
+    function data() {
+      var M = [], i, j;
+      for (i = 0; i < s.n; i++) { M.push([]); for (j = 0; j < s.n; j++) M[i].push(Math.cos((i - j) * Math.PI / s.n)); }
+      return M;
+    }
+    function labels() { var out = []; for (var i = 0; i < s.n; i++) out.push(Math.round(i * 180 / s.n) + '°'); return out; }
+
+    c.draw = function () {
+      map = Viz.heatmap(c, data(), { domain: [-1, 1], scale: Viz.scale.diverging, values: true, digits: 2,
+        rowLabels: labels(), colLabels: labels(), labelWidth: 44, highlight: s.hover });
+    };
+    s.$on(c.redraw);
+
+    Viz.pointer(c, {
+      move: function (x, y, px, py) {
+        var cell = map && map.hit(px, py);
+        s.hover = cell ? { i: cell.i, j: cell.j } : null;   // a new object each time, so the state always redraws
+        if (cell) tip.show(px, py, [['angle between', Math.abs(cell.i - cell.j) * 180 / s.n + '°'], ['cosine', Viz.fmt(cell.value, 3)]]);
+        else tip.hide();
+      },
+      leave: function () { s.hover = null; tip.hide(); }
+    });
+
+    Viz.stepper(f.controls, { label: 'Vectors', min: 3, max: 12, step: 1, state: s, key: 'n' });
+    Viz.legend(f.controls, { scale: Viz.scale.diverging, domain: [-1, 1], label: 'cosine' });
+  })();
+  </script>
+
+  <h2>4. The lab card</h2>
+  <p>Not part of viz.js, but shown here so that one page has every component. The markup is in <code>CONTRACT.md</code>, section "Lab cards".</p>
+
+  <section class="lab" data-tier="laptop-cpu" data-time="1 min" data-tested="no" data-script="labs/foundations/example.py">
+    <h3>Example card: a script on the laptop</h3>
+    <p>This card is a specimen. The file it names does not exist.</p>
+    <pre data-lang="shell"><code>python3 labs/foundations/example.py</code></pre>
+  </section>
+
+  <section class="lab" data-tier="colab-h100" data-time="25 min" data-tested="2026-12-10 · Colab H100" data-notebook="labs/training/example.ipynb">
+    <h3>Example card: a Colab notebook</h3>
+    <p>This card is a specimen. The notebook it names does not exist.</p>
+  </section>
+</article>
+</main>
+<script>
+  HANDBOOK.topbar({});
+  HANDBOOK.enhance(document);
+</script>
+</body>
+</html>

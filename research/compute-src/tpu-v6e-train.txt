@@ -1,0 +1,930 @@
+
+ Train a model using TPU v6e  |  Google Cloud Documentation
+ Skip to main content
+ Documentation
+ close
+ Get Started
+ Get Started with Google Cloud
+ Product List
+ Cloud Customer Care
+ Featured Products
+ Agent Platform
+ Apigee API Management
+ BigQuery
+ Compute Engine
+ Cloud CDN
+ Cloud Run
+ Cloud Storage
+ Cloud SQL
+ Gemini Enterprise
+ Google Kubernetes Engine
+ Looker
+ Cross-product Tools
+ Access and resources management
+ Costs and usage management
+ Infrastructure as code
+ SDK, languages, frameworks, and tools
+ Technology Areas
+ AI and ML
+ Application development
+ Application hosting
+ Compute
+ Data analytics and pipelines
+ Databases
+ Distributed, hybrid, and multicloud
+ Industry solutions
+ Migration
+ Networking
+ Observability and monitoring
+ Security
+ Storage
+ /
+ Console
+ English
+ Deutsch
+ Español
+ Español – América Latina
+ Français
+ Indonesia
+ Italiano
+ Português
+ Português – Brasil
+ עברית
+ 中文 – 简体
+ 中文 – 繁體
+ 日本語
+ 한국어
+ Sign in
+ Cloud TPU
+ Start free
+ Overview
+ Guides
+ Reference
+ Samples
+ Support
+ Resources
+ Documentation
+ More
+ Overview
+ Guides
+ Reference
+ Samples
+ Support
+ Resources
+ Console
+ Discover
+ Introduction to Cloud TPU
+ TPU architecture
+ TPU versions
+TPU7x (Ironwood)
+TPU v6e
+TPU v5p
+TPU v5e
+TPU v4
+ Regions and zones
+ Cloud TPU resources in Compute Engine
+ TPU capacity modes
+ PyTorch on Cloud TPU
+ JAX AI stack
+ Get started
+ Set up a Google Cloud project
+ Quickstarts
+Create a TPU instance
+Create a multi-host TPU slice
+ Plan your Cloud TPU resources
+ Reserve TPUs
+About TPU reservations
+Request a reservation for up to 90 days (in calendar mode)
+Request a future reservation for one year or longer
+Share a reservation
+Consume a reservation
+ Create TPUs
+TPU creation overview
+Create a TPU VM instance
+Create TPU Flex-start VMs
+Create TPU Spot VMs
+TPU instances in MIGs
+Create a MIG for a multi-host TPU slice
+Create a MIG for single-host TPU slices
+ Configure TPUs
+ Configure networking and access
+ TPU OS images
+ Use a custom OS image
+ Encrypt a TPU VM boot disk with a CMEK
+ Use a cross-project service account
+ Manage storage
+Storage options for TPU VMs
+Storage best practices
+Attach storage disks
+Connect to Cloud Storage buckets
+ Manage TPUs
+ Manage TPU resources with Compute Engine
+ Manage maintenance events in managed capacity mode
+ Failure recovery of TPU instances
+ Manage TPUs in All Capacity mode
+All Capacity mode overview
+Request an All Capacity mode reservation
+View the topology and health of All Capacity mode TPUs
+Report and repair faulty hosts in All Capacity mode
+Manage maintenance events in All Capacity mode
+ Multislice training
+ Schedule TPU collections for inference workloads
+ Run workloads
+ Train a model using TPU7x
+ Run inference on Cloud TPU
+ Train on Cloud TPU slices
+ Scale a model on TPUs
+ Optimize performance
+ Cloud TPU performance guide
+ Improve your model's performance with bfloat16
+ TPU7x (Ironwood) performance optimizations
+ Monitor and troubleshoot TPUs
+ Monitor TPU VMs
+ Monitor TPU health
+ Monitor TPU capacity
+ Monitor TPU goodput
+ TPU monitoring library
+ Monitor with tpu-info CLI
+ Troubleshoot PyTorch models
+ Troubleshoot JAX models
+ Troubleshoot with the ML Workload Debugging Wiki
+ ML Diagnostics platform
+Overview
+Set up GKE or self-managed Kubernetes
+Set up Slurm
+Get started with the SDK
+Get started with the CLI
+Use ML Diagnostics with MaxText
+Use ML Diagnostics with Cluster Toolkit
+Use ML Diagnostics with TorchTPU
+Run vLLM workloads
+Use ML Diagnostics for reinforcement learning
+View machine learning runs
+Monitor workloads
+Monitor framework metrics
+Managed profiling
+ Profile TPUs
+ Profile TPU VMs
+ Profile Multislice environments
+ Profile PyTorch/XLA workloads
+ Cloud TPU API
+ Discover
+TPU software versions
+ TPU versions
+TPU v3
+TPU v2
+ Get started
+Set up a Google Cloud project
+Create TPUs
+Consume a reservation
+Run JAX on Cloud TPU VM
+Run PyTorch on Cloud TPU VM
+Run JAX on Cloud TPU slices
+Run PyTorch on Cloud TPU slices
+ Configure TPUs
+Connect a TPU to a shared VPC network
+Connect to a TPU VM without a public IP address
+Configure networking and access
+Encrypt a TPU VM boot disk with a CMEK
+Use a cross-project service account
+Attach durable block storage to a TPU VM
+Connect to Cloud Storage buckets
+Mount a Filestore instance on a TPU VM
+ Manage TPUs
+Manage TPU resources
+Manage queued resources
+Request TPU Flex-start VMs
+Manage TPU Spot VMs
+Prepare for maintenance events
+Autocheckpoint
+View maintenance notifications
+Manually start host maintenance
+Preemptible TPUs
+ Run workloads
+Train a model using v6e
+Train a model using v5e
+Run TPU applications in a Docker container
+ Monitor and troubleshoot TPUs
+Troubleshoot TPU VMs
+Monitor TPU VMs
+Dashboards for monitoring and logging
+Troubleshoot TensorFlow models
+Cloud TPU error glossary
+Cloud TPU audit logs
+ Tutorials and notebooks
+MaxDiffusion inference on v6e
+ Get Started
+ Get Started with Google Cloud
+ Product List
+ Cloud Customer Care
+ Featured Products
+ Agent Platform
+ Apigee API Management
+ BigQuery
+ Compute Engine
+ Cloud CDN
+ Cloud Run
+ Cloud Storage
+ Cloud SQL
+ Gemini Enterprise
+ Google Kubernetes Engine
+ Looker
+ Cross-product Tools
+ Access and resources management
+ Costs and usage management
+ Infrastructure as code
+ SDK, languages, frameworks, and tools
+ Technology Areas
+ AI and ML
+ Application development
+ Application hosting
+ Compute
+ Data analytics and pipelines
+ Databases
+ Distributed, hybrid, and multicloud
+ Industry solutions
+ Migration
+ Networking
+ Observability and monitoring
+ Security
+ Storage
+ Home
+ Documentation
+ AI and ML
+ Cloud TPU
+ Guides
+ Send feedback
+ Stay organized with collections
+ Save and categorize content based on your preferences.
+ Train a model using TPU v6e
+ Caution: This page applies to the Cloud TPU API, which is no longer under active
+ development. The Cloud TPU API will receive bug fixes and security updates only. For the latest
+ features and support for the latest TPU versions, we recommend using Compute Engine or
+ Google Kubernetes Engine to manage TPU resources.
+ For more information, see TPU resources in Compute Engine
+ and About TPUs in GKE. The
+ Cloud TPU API is not supported on TPU7x and later TPU versions.
+This document guides you through training models on Cloud TPU v6e (also
+called Trillium), covering environment setup, performance optimization, and
+practical training examples using JAX and PyTorch.
+TPU v6e, also called Trillium, is Google's 6th generation of TPUs. On all
+technical surfaces, such as the API and logs, and throughout this document,
+Trillium will be referred to as v6e. With 256 chips per Pod, the architecture of
+TPU v6e shares many similarities with v5e. TPU v6e is optimized
+for transformer, text-to-image, and convolutional neural network (CNN) training,
+fine-tuning, and serving. For more information about the TPU v6e system
+architecture and configurations, see TPU v6e.
+For information about running inference on Cloud TPU v6e, see the following tutorials:
+MaxDiffusion inference on v6e
+vLLM inference on v6e
+Before you begin
+Before you begin, you need to:
+Set up a Google Cloud project for TPUs
+Install Google Cloud CLI
+Enable the Compute Engine API
+Create a Compute Engine service account and grant permissions
+For more information, see Set up the Cloud TPU environment.
+Verify quota and permissions
+Verify that your project has the following quotas:
+Compute Engine TPU-accelerator quota
+Compute Engine VM quota
+IP address quota
+Quota for Hyperdisk Balanced and for any other disk types you want to use
+Note: v6e supports Hyperdisk Balanced and
+Hyperdisk ML. v6e doesn't support Persistent Disk (PD). For more
+information, see Storage options for Cloud TPU data.
+If you're using Google Kubernetes Engine (GKE) with XPK (Accelerated Processing Kit), you
+need additional permissions in the Google Cloud console. For more information, see
+Permissions needed on Google Cloud console
+.
+Provisioning options
+You can provision and manage TPU v6e using the following methods:
+Compute Engine (Google Cloud CLI): You can use the Google Cloud CLI tool to
+manage TPU VMs directly as Compute Engine resources. You can provision
+individual TPU VMs or use Managed Instance Groups (MIGs) to manage groups of
+TPU VMs. For more information, see
+TPU creation overview.
+GKE: You can use GKE to provision and
+manage TPUs as a pool of accelerators for your containerized machine
+learning workloads. For more information, see
+About TPUs in GKE.
+GKE and XPK: XPK is a command-line tool that simplifies
+cluster creation and workload execution on GKE. It's designed
+for ML practitioners to provision TPUs and run training jobs without
+needing deep Kubernetes expertise. For more information, see the XPK GitHub
+repository.
+Provision v6e TPUs with GKE and XPK
+If you are using GKE with v6e TPUs, you can use Kubernetes
+commands or XPK
+to provision TPUs and train or serve models. For more information about
+using GKE with TPUs, see About TPUs in
+GKE.
+Cloud TPU v6e supports network interface card (NIC) configurations that let
+you scale throughput across multiple networks. The following sections provide
+commands to create a GKE cluster with single-NIC support or
+multi-NIC support using XPK. For most single-slice workloads,
+single-NIC provides sufficient performance with less
+configuration. For Multislice
+workloads and workloads that require high data ingestion speeds, use
+multi-NIC.
+Create a cluster with single-NIC support using XPK
+For most single-slice workloads, single-NIC provides sufficient performance with
+less configuration. For Multislice
+workloads and workloads that require high data ingestion speeds, use
+multi-NIC.
+The following sections show how to create a GKE cluster with
+single-NIC support using XPK.
+Install XPK and set up environment variables
+Install XPK. Follow the instructions in the XPK GitHub
+repository.
+Set up environment variables for your cluster:
+export CLUSTER_NAME=XPK_CLUSTER_NAME
+export ZONE=us-east1-d
+export PROJECT_ID=PROJECT_ID
+export ACCELERATOR_TYPE=ACCELERATOR_TYPE
+export NUM_SLICES=1
+Set the following environment variables:
+CLUSTER_NAME: A name for your cluster.
+ZONE: The zone where the TPU cluster will be created. For more
+information about supported zones, see Regions and
+zones.
+PROJECT_ID: Your Google Cloud project ID.
+ACCELERATOR_TYPE: The TPU type, also called accelerator type, specifies the
+version and size of the Cloud TPU you want to create. For example,
+v6e-256. For more information about supported accelerator types for
+each TPU version, see TPU
+versions.
+NUM_SLICES: The number of TPU slices for your cluster. Each slice has
+the number of chips specified in ACCELERATOR_TYPE. For a single-slice cluster, set
+NUM_SLICES to 1. For a Multislice cluster, specify the number of
+slices based on your workload's scalability requirements. The total number
+of chips in the cluster is the number of chips in ACCELERATOR_TYPE multiplied
+by NUM_SLICES.
+Create the cluster
+Choose one of the following options to create your cluster. Using a custom
+network with 8,896 MTU is recommended for optimal performance. For
+more information, see Configure MTU.
+Custom network
+To create a custom network with 8,896 MTU and use it for your cluster,
+follow these steps:
+Set environment variables for the network and firewall names:
+export NETWORK_NAME=NETWORK_NAME
+export NETWORK_FW_NAME=FIREWALL_NAME
+Replace the following:
+NETWORK_NAME: A name for the network.
+FIREWALL_NAME: A name for the network firewall rule.
+Create a custom network with an MTU of 8,896:
+gcloud compute networks create ${NETWORK_NAME} \
+ --mtu=8896 \
+ --project=${PROJECT_ID} \
+ --subnet-mode=auto \
+ --bgp-routing-mode=regional
+Create a firewall rule that allows TCP, ICMP, and UDP traffic on your
+network:
+gcloud compute firewall-rules create ${NETWORK_FW_NAME} \
+ --network=${NETWORK_NAME} \
+ --allow tcp,icmp,udp \
+ --project=${PROJECT_ID}
+Set an environment variable for the XPK cluster arguments to use the
+network you created:
+export CLUSTER_ARGUMENTS="--network=${NETWORK_NAME} --subnetwork=${NETWORK_NAME}"
+Create the XPK cluster. The following command provisions on-demand capacity:
+xpk cluster create --cluster=${CLUSTER_NAME} \
+ --cluster-cpu-machine-type=e2-standard-8 \
+ --num-slices=${NUM_SLICES} \
+ --tpu-type=${ACCELERATOR_TYPE} \
+ --zone=${ZONE} \
+ --project=${PROJECT_ID} \
+ --on-demand \
+ --custom-cluster-arguments="${CLUSTER_ARGUMENTS}"
+To use reserved capacity, replace --on-demand with
+--reservation=RESERVATION_NAME. To use TPU
+Spot VMs, replace --on-demand with --spot.
+Default network
+If you don't require a high-MTU network, you can create a cluster that uses
+the default VPC network. The following command provisions on-demand capacity:
+xpk cluster create --cluster=${CLUSTER_NAME} \
+ --cluster-cpu-machine-type=e2-standard-8 \
+ --num-slices=${NUM_SLICES} \
+ --tpu-type=${ACCELERATOR_TYPE} \
+ --zone=${ZONE} \
+ --project=${PROJECT_ID} \
+ --on-demand
+To use reserved capacity, replace --on-demand with
+--reservation=RESERVATION_NAME. To use TPU
+Spot VMs, replace --on-demand with --spot.
+Note: The --cluster-cpu-machine-type flag specifies the machine type for
+the CPU host VMs in the cluster. While e2-standard-8 is a recommended
+default for many workloads, you can select a different machine type if your
+workload has specific CPU or memory requirements for tasks like data
+preprocessing.
+Create a cluster with multi-NIC support using XPK
+For Multislice workloads or other workloads that require high network
+bandwidth, such as for data ingestion, you can use multi-NIC to improve
+performance. When you use multi-NIC, each TPU VM is allocated additional network
+interfaces, each connected to a unique VPC network, increasing overall network
+throughput. For most single-slice workloads, single-NIC provides
+sufficient performance with less configuration.
+Note: The two subnetworks must have mutually exclusive IP ranges. This includes
+both the primary and secondary IP CIDR ranges in the subnetwork.
+The following sections show how to create a GKE cluster with
+multi-NIC support using XPK.
+Install XPK and set up environment variables
+Install XPK. Follow the instructions in the XPK GitHub
+repository.
+Set up environment variables for your cluster and primary network:
+export CLUSTER_NAME=XPK_CLUSTER_NAME
+export REGION=REGION
+export ZONE=us-east1-d
+export PROJECT_ID=PROJECT_ID
+export ACCELERATOR_TYPE=ACCELERATOR_TYPE
+export NUM_SLICES=2
+export NETWORK_NAME_1=${CLUSTER_NAME}-mtu9k-1-${ZONE}
+export SUBNET_NAME_1=${CLUSTER_NAME}-privatesubnet-1-${ZONE}
+export FIREWALL_RULE_NAME_1=${CLUSTER_NAME}-privatefirewall-1-${ZONE}
+export ROUTER_NAME_1=${CLUSTER_NAME}-network-1-${ZONE}
+export NAT_CONFIG_1=${CLUSTER_NAME}-natconfig-1-${ZONE}
+export NETWORK_NAME_2=${CLUSTER_NAME}-mtu9k-2-${ZONE}
+export SUBNET_NAME_2=${CLUSTER_NAME}-privatesubnet-2-${ZONE}
+export FIREWALL_RULE_NAME_2=${CLUSTER_NAME}-privatefirewall-2-${ZONE}
+export ROUTER_NAME_2=${CLUSTER_NAME}-network-2-${ZONE}
+export NAT_CONFIG_2=${CLUSTER_NAME}-natconfig-2-${ZONE}
+Set the following environment variables:
+CLUSTER_NAME: A name for your cluster.
+REGION: The region where your TPU cluster will be created.
+ZONE: The zone where the TPU cluster will be created. For more
+information about supported zones, see Regions and
+zones.
+PROJECT_ID: Your Google Cloud project ID.
+ACCELERATOR_TYPE: The accelerator type specifies the version and size of the
+Cloud TPU you want to create. For example, v6e-256. For more
+information about supported accelerator types for each TPU version, see
+TPU versions.
+NUM_SLICES: The number of TPU slices for your cluster. Each slice has
+the number of chips specified in ACCELERATOR_TYPE. For a single-slice cluster, set
+NUM_SLICES to 1. For a Multislice cluster, specify the number of
+slices based on your workload's scalability requirements. The total number
+of chips in the cluster is the number of chips in ACCELERATOR_TYPE multiplied
+by NUM_SLICES.
+Create the primary network resources
+Create the primary network with a maximum transmission unit (MTU) of 8,896:
+gcloud compute networks create ${NETWORK_NAME_1} \
+ --mtu=8896 \
+ --bgp-routing-mode=regional \
+ --subnet-mode=custom \
+ --project=${PROJECT_ID}
+Using a custom network with an MTU of 8,896 provides better performance. For
+more information, see Configure MTU.
+Create the primary subnetwork:
+gcloud compute networks subnets create ${SUBNET_NAME_1} \
+ --network=${NETWORK_NAME_1} \
+ --range=10.11.0.0/18 \
+ --region=${REGION} \
+ --project=${PROJECT_ID}
+Create a firewall rule for the primary network that allows tcp, icmp,
+and udp traffic on the primary network:
+gcloud compute firewall-rules create ${FIREWALL_RULE_NAME_1} \
+ --network=${NETWORK_NAME_1} \
+ --allow tcp,icmp,udp \
+ --project=${PROJECT_ID}
+Create a Cloud Router for the primary network:
+gcloud compute routers create ${ROUTER_NAME_1} \
+ --project=${PROJECT_ID} \
+ --network=${NETWORK_NAME_1} \
+ --region=${REGION}
+Configure NAT for the primary network. The following command allows traffic
+from your cluster to reach the internet:
+gcloud compute routers nats create ${NAT_CONFIG_1} \
+ --router=${ROUTER_NAME_1} \
+ --region=${REGION} \
+ --auto-allocate-nat-external-ips \
+ --nat-all-subnet-ip-ranges \
+ --project=${PROJECT_ID} \
+ --enable-logging
+Create the secondary network resources
+Create the secondary network:
+gcloud compute networks create ${NETWORK_NAME_2} --mtu=8896 \
+ --bgp-routing-mode=regional \
+ --subnet-mode=custom \
+ --project=${PROJECT_ID}
+Create a subnetwork for the secondary network:
+gcloud compute networks subnets create ${SUBNET_NAME_2} \
+ --network=${NETWORK_NAME_2} \
+ --range=10.10.0.0/18 \
+ --region=${REGION} \
+ --project=${PROJECT_ID}
+Create a firewall rule to allow traffic within the new network:
+gcloud compute firewall-rules create ${FIREWALL_RULE_NAME_2} \
+ --network=${NETWORK_NAME_2} \
+ --allow tcp,icmp,udp \
+ --source-ranges 10.10.0.0/18 \
+ --project=${PROJECT_ID}
+Create a Cloud Router for the secondary network:
+gcloud compute routers create ${ROUTER_NAME_2} \
+ --project=${PROJECT_ID} \
+ --network=${NETWORK_NAME_2} \
+ --region=${REGION}
+Create a NAT configuration for the Cloud Router:
+gcloud compute routers nats create ${NAT_CONFIG_2} \
+ --router=${ROUTER_NAME_2} \
+ --region=${REGION} \
+ --auto-allocate-nat-external-ips \
+ --nat-all-subnet-ip-ranges \
+ --project=${PROJECT_ID} \
+ --enable-logging
+Create the cluster
+Set an environment variable for the cluster and node pool arguments to
+use the networks and subnetworks you created:
+export CLUSTER_ARGUMENTS="--enable-dataplane-v2 --enable-ip-alias --enable-multi-networking --network=${NETWORK_NAME_1} --subnetwork=${SUBNET_NAME_1}"
+export NODE_POOL_ARGUMENTS="--additional-node-network network=${NETWORK_NAME_2},subnetwork=${SUBNET_NAME_2}"
+These arguments configure the cluster to use the two networks you created
+for multi-NIC support.
+Create the cluster. The following command provisions on-demand capacity:
+xpk cluster create \
+ --cluster=${CLUSTER_NAME} \
+ --cluster-cpu-machine-type=e2-standard-8 \
+ --num-slices=${NUM_SLICES} \
+ --tpu-type=${ACCELERATOR_TYPE} \
+ --zone=${ZONE} \
+ --project=${PROJECT_ID} \
+ --on-demand \
+ --custom-cluster-arguments="${CLUSTER_ARGUMENTS}" \
+ --custom-nodepool-arguments="${NODE_POOL_ARGUMENTS}" \
+ --create-vertex-tensorboard
+To use reserved capacity, replace --on-demand with
+--reservation=RESERVATION_NAME. To use TPU
+Spot VMs, replace --on-demand with --spot.
+Note: The --cluster-cpu-machine-type flag specifies the machine type for
+the CPU host VMs in the cluster. While e2-standard-8 is a recommended
+default for many workloads, you can select a different machine type if your
+workload has specific CPU or memory requirements for tasks like data
+preprocessing.
+Validate multi-NIC setup
+After you create a cluster with multi-NIC support, you can validate that
+both NICs are being used by creating an XPK
+workload
+and adding the --command ifconfig flag.
+Use the following command to display the output of the ifconfig command in
+Google Cloud console logs. You must either specify the --base-docker-image
+maxtext_base_image flag to use the MaxText base image, as in the following
+example, or specify the --docker-image flag and the image you want to use.
+xpk workload create \
+ --cluster ${CLUSTER_NAME} \
+ --base-docker-image maxtext_base_image \
+ --workload=${USER}-xpk-${ACCELERATOR_TYPE}-${NUM_SLICES} \
+ --tpu-type=${ACCELERATOR_TYPE} \
+ --num-slices=${NUM_SLICES} \
+ --on-demand \
+ --zone=${ZONE} \
+ --project=${PROJECT_ID} \
+ --command "ifconfig"
+If you want to enable debug logs or use 
+Vertex AI TensorBoard, add
+the following optional arguments to the command:
+--enable-debug-logs \
+--use-vertex-tensorboard
+Verify that both eth0 and eth1 have MTU set to 8,896 by checking the
+output of the XPK workload in Google Cloud console logs.
+Set up JAX or PyTorch
+The following resources show how to set up JAX or PyTorch on your TPU,
+depending on which provisioning and management method you use:
+GKE Autopilot: Prepare your TPU application
+GKE Standard: Prepare your workloads
+GKE and XPK: XPK README
+Single-host Cloud TPU using JAX: Run a calculation on a Cloud TPU
+VM using JAX
+Multi-host Cloud TPU using JAX: Run JAX code on TPU slices
+Cloud TPU using PyTorch: PyTorch on Cloud TPU
+To set up and run XPK with
+MaxText, see Running
+MaxText at Scale with XPK
+.
+Use SkyPilot
+You can use Cloud TPU v6e with
+SkyPilot. SkyPilot is an open-source
+framework that simplifies the process of running, managing, and scaling AI
+workloads. You can add v6e-related location and pricing information to SkyPilot.
+For more information, see the SkyPilot TPU v6e
+example.
+Training examples
+The following sections provide examples for training MaxText,
+MaxDiffusion, and PyTorch models on Cloud TPU v6e.
+These examples have been tested with the following software versions:
+Python 3.10 or later
+Nightly software versions:
+Nightly JAX 0.4.32.dev20240912
+Nightly LibTPU 0.1.dev20240912+nightly
+Stable software versions:
+JAX + JAX Lib of v0.4.37
+Train MaxText and MaxDiffusion on Cloud TPU v6e
+The following sections cover the training lifecycle of the
+MaxText and
+MaxDiffusion models.
+In general, the high-level steps are:
+Build the workload base image.
+Run your workload using XPK.
+Build the training command for the workload.
+Deploy the workload.
+Follow the workload and view metrics.
+Delete the XPK workload if it isn't needed.
+Delete the cluster when it's no longer needed.
+Build base image
+Install MaxText or MaxDiffusion and build the Docker image:
+Clone the repository you want to use and change to the directory for the
+repository:
+MaxText:
+git clone https://github.com/google/maxtext.git
+cd maxtext
+git checkout maxtext-v0.2.0
+MaxDiffusion:
+git clone https://github.com/google/maxdiffusion.git && cd maxdiffusion && git checkout 4a8155ec0129512812b31930f0a91c6d5a141103
+Configure Docker to use the Google Cloud CLI:
+gcloud auth configure-docker
+Build the Docker image using the following command or using a JAX AI image.
+For more information about JAX AI images, see JAX AI images.
+MaxText:
+bash dependencies/scripts/docker_build_dependency_image.sh MODE=stable
+MaxDiffusion:
+bash .github/workflows/build_and_upload_images.sh CLOUD_IMAGE_NAME=maxdiffusion_jax_stable_stack MODE=jax_ai_image PROJECT=${PROJECT_ID} LOCAL_IMAGE_NAME=maxdiffusion_jax_stable_stack BASEIMAGE=us-docker.pkg.dev/cloud-tpu-images/jax-ai-image/tpu:latest
+Set your project ID in your active gcloud CLI configuration:
+gcloud config set project ${PROJECT_ID}
+If you're launching the workload from a machine that doesn't have the image
+built locally, upload the image.
+Note: Make sure you are using bash version 4.2 or newer.
+Set the CLOUD_IMAGE_NAME environment variable:
+export CLOUD_IMAGE_NAME=${USER}_runner
+Upload the image:
+bash dependencies/scripts/docker_upload_runner.sh ${CLOUD_IMAGE_NAME}
+Run your workload using XPK
+Set the following environment variables if you're not using the
+default values set by MaxText
+or
+MaxDiffusion:
+export BASE_OUTPUT_DIR=gs://YOUR_BUCKET
+export PER_DEVICE_BATCH_SIZE=2
+export NUM_STEPS=30
+export MAX_TARGET_LENGTH=8192
+Build your model script. This script will be copied as a training command in
+a later step.
+Don't execute the model script yet.
+Note: Autocheckpointing is not enabled. If you see errors like, Could
+not find a known environment for initializing distributed JAX, use JAX_FORCE_TPU_INIT=true.
+MaxText
+MaxText is a
+high performance, highly scalable, open-source LLM written in pure
+Python and JAX and targeting Google Cloud TPUs and GPUs for training
+and inference.
+JAX_PLATFORMS=tpu,cpu \
+ENABLE_PJRT_COMPATIBILITY=true \
+TPU_SLICE_BUILDER_DUMP_CHIP_FORCE=true \
+TPU_SLICE_BUILDER_DUMP_ICI=true && \
+python3 -m maxtext.trainers.pre_train.train src/maxtext/configs/base.yml \
+ base_output_directory=${BASE_OUTPUT_DIR} \
+ dataset_type=synthetic \
+ per_device_batch_size=${PER_DEVICE_BATCH_SIZE} \
+ enable_checkpointing=false \
+ gcs_metrics=true \
+ profiler=xplane \
+ skip_first_n_steps_for_profiler=5 \
+ steps=${NUM_STEPS} # attention='dot_product'"
+Gemma2
+Gemma is a family of
+open-weights LLMs developed by Google DeepMind,
+based on Gemini research and technology.
+Note: To run this model, you must provision a TPU that is v6e-256 or larger.
+python3 -m maxtext.trainers.pre_train.train src/maxtext/configs/base.yml \
+ model_name=gemma2-27b \
+ run_name=gemma2-27b-run \
+ base_output_directory=${BASE_OUTPUT_DIR} \
+ max_target_length=${MAX_TARGET_LENGTH} \
+ per_device_batch_size=${PER_DEVICE_BATCH_SIZE} \
+ steps=${NUM_STEPS} \
+ enable_checkpointing=false \
+ use_iota_embed=true \
+ gcs_metrics=true \
+ dataset_type=synthetic \
+ profiler=xplane \
+ attention=flash
+Mixtral 8x7b
+Mixtral is a
+state-of-the-art AI model developed by Mistral AI, utilizing a sparse mixture-of-experts (MoE) architecture.
+Note: To run this model, you must provision a TPU that is v6e-256 or larger.
+python3 -m maxtext.trainers.pre_train.train src/maxtext/configs/base.yml \
+ base_output_directory=${BASE_OUTPUT_DIR} \
+ per_device_batch_size=${PER_DEVICE_BATCH_SIZE} \
+ model_name=mixtral-8x7b \
+ steps=${NUM_STEPS} \
+ max_target_length=${MAX_TARGET_LENGTH} \
+ tokenizer_path=assets/tokenizer.mistral-v1 \
+ attention=flash \
+ dtype=bfloat16 \
+ dataset_type=synthetic \
+ profiler=xplane
+MaxDiffusion
+MaxDiffusion is
+a collection of reference implementations of various latent diffusion
+models written in pure Python and JAX that run on XLA devices including
+Cloud TPUs and GPUs. Stable Diffusion is a latent text-to-image model
+that generates photo-realistic images from any text input.
+You need to install a specific Git branch to run MaxDiffusion as shown
+in the following training script.
+git clone https://github.com/google/maxdiffusion.git
+&& cd maxdiffusion
+&& git checkout 4a8155ec0129512812b31930f0a91c6d5a141103
+&& pip install -r requirements.txt && pip install .
+&& pip install huggingface_hub==0.30.2 && OUT_DIR=${BASE_OUTPUT_DIR}
+&& python src/maxdiffusion/train_sdxl.py \
+ src/maxdiffusion/configs/base_xl.yml \
+ revision=refs/pr/95 \
+ activations_dtype=bfloat16 \
+ weights_dtype=bfloat16 \
+ resolution=1024 \
+ per_device_batch_size=1 \
+ output_dir=${OUT_DIR} \
+ jax_cache_dir=${OUT_DIR}/cache_dir/ \
+ max_train_steps=200 \
+ attention=flash \
+ run_name=sdxl-ddp-v6e
+Note: Optionally, set the dcn_data_parallelism for
+Multislice runs.
+Export the following variables:
+export CLUSTER_NAME=CLUSTER_NAME
+export ACCELERATOR_TYPE=ACCELERATOR_TYPE
+export NUM_SLICES=NUM_SLICES
+export YOUR_MODEL_SCRIPT=YOUR_MODEL_SCRIPT
+Environment variable descriptions
+ CLUSTER_NAME: The name of your cluster.
+ ACCELERATOR_TYPE: The accelerator type specifies the version and size of the Cloud TPU
+ you want to create. For more information about supported accelerator
+ types for each TPU version, see
+ TPU versions.
+ NUM_SLICES: The number of TPU slices.
+ YOUR_MODEL_SCRIPT: The model script to execute as a training command.
+Run the model using the script you created in the previous step. You must
+either specify the --base-docker-image flag to use the MaxText base image
+or specify the --docker-image flag and the image you want to use.
+You can choose to add the following optional flags:
+You can enable debug logging by including the --enable-debug-logs
+flag. For more information, see Debug JAX on
+MaxText.
+You can create a Vertex AI Experiment to upload data to
+Vertex AI TensorBoard by including the --use-vertex-tensorboard
+flag. For more information, see Monitor JAX on MaxText using
+Vertex AI.
+xpk workload create \
+ --cluster ${CLUSTER_NAME} \
+ {--base-docker-image maxtext_base_image | --docker-image gcr.io/${PROJECT_ID}/${CLOUD_IMAGE_NAME}:latest} \
+ --workload=${USER}-xpk-${ACCELERATOR_TYPE}-${NUM_SLICES} \
+ --tpu-type=${ACCELERATOR_TYPE} \
+ --num-slices=${NUM_SLICES} \
+ --on-demand \
+ --zone=${ZONE} \
+ --project=${PROJECT_ID} \
+ --command="${YOUR_MODEL_SCRIPT}"
+The output includes a link to follow your workload.
+Open the link and click the Logs tab to track your workload in real time.
+Debug JAX on MaxText
+Use supplemental XPK commands to diagnose why the cluster or workload isn't
+running:
+XPK workload list
+XPK inspector
+Enable verbose logging in your workload logs using the --enable-debug-logs
+flag when you create the XPK workload
+Monitor JAX on MaxText using Vertex AI
+To use TensorBoard, your Google Cloud user account must have the aiplatform.user
+role. Run the following command to grant this role:
+gcloud projects add-iam-policy-binding your-project-id \
+ --member='user:your-email' \
+ --role='roles/aiplatform.user'
+View scalar and profile data through the Vertex AI managed TensorBoard.
+Increase resource management (CRUD) requests for the zone you're using from
+600 to 5000. This might not be an issue for small workloads using less than 16 VMs.
+Install dependencies such as cloud-accelerator-diagnostics for Vertex AI:
+# xpk dependencies will install cloud-accelerator-diagnostics for Vertex AI
+cd ~/xpk
+pip install .
+Create your cluster using the --create-vertex-tensorboard flag, as
+documented in Create Vertex AI TensorBoard.
+You can also run this command on existing clusters.
+Create your Vertex AI experiment when running your XPK workload
+using the --use-vertex-tensorboard flag and the optional
+--experiment-name flag. For the full list of steps, see Create
+Vertex AI Experiment to upload data to Vertex AI TensorBoard.
+Note: If you're running a non-MaxText workload, use this MaxText example
+to make the corresponding data upload changes.
+The logs include a link to a Vertex AI TensorBoard, similar to the
+following:
+View your TensorBoard at https://us-central1.tensorboard.googleusercontent.com/experiment/project_id+locations+us-central1+tensorboards+hash+experiments+name
+You can also find the Vertex AI TensorBoard link in the Google Cloud console.
+Go to Vertex AI Experiments in
+the Google Cloud console. Select the appropriate region from the drop-down.
+The TensorBoard directory is also written to the Cloud Storage bucket that
+you specified with ${BASE_OUTPUT_DIR}.
+Delete your XPK workload
+Use the xpk workload delete command
+to delete one or more workloads based on the job prefix or job status. This
+command might be useful if you sent XPK workloads that no longer need to be run,
+or if you have jobs that are stuck in the queue.
+Delete your cluster
+Use the xpk cluster delete command to delete your cluster:
+xpk cluster delete --cluster ${CLUSTER_NAME} \
+ --zone=${ZONE} --project=${PROJECT_ID}
+MaxDiffusion benchmarking results
+We ran the training script for MaxDiffusion on a v6e-4, a v6e-16, and
+two v6e-16. The following table shows the measured throughputs.
+ | 
+ v6e-4
+ | 
+ v6e-16
+ | 
+ Two v6e-16
+ | 
+ Training steps
+ | 
+ 0.069
+ | 
+ 0.073
+ | 
+ 0.13
+ | 
+ Global batch size
+ | 
+ 8
+ | 
+ 32
+ | 
+ 64
+ | 
+ Throughput (examples/sec)
+ | 
+ 115.9
+ | 
+ 438.4
+ | 
+ 492.3
+ | 
+Train a model using PyTorch on Cloud TPU
+You can use TorchTPU directly to
+train your model or reuse the
+TorchTitan reference library. To
+get started with v6e workloads, see
+Get started with TorchTPU on a TPU VM
+and the
+TorchTitan Trillium recipes.
+For more information about the PyTorch ecosystem on Cloud TPU, see
+PyTorch on Cloud TPU.
+ Send feedback
+ Except as otherwise noted, the content of this page is licensed under the Creative Commons Attribution 4.0 License, and code samples are licensed under the Apache 2.0 License. For details, see the Google Developers Site Policies. Java is a registered trademark of Oracle and/or its affiliates.
+ Last updated 2026-12-03 UTC.
+ Need to tell us more?
+ [[["Easy to understand","easyToUnderstand","thumb-up"],["Solved my problem","solvedMyProblem","thumb-up"],["Other","otherUp","thumb-up"]],[["Hard to understand","hardToUnderstand","thumb-down"],["Incorrect information or sample code","incorrectInformationOrSampleCode","thumb-down"],["Missing the information/samples I need","missingTheInformationSamplesINeed","thumb-down"],["Other","otherDown","thumb-down"]],["Last updated 2026-12-03 UTC."],[],[]]
+ Products and pricing
+ See all products
+ Google Cloud pricing
+ Google Cloud Marketplace
+ Contact sales
+ Support
+ Community forums
+ Support
+ Release Notes
+ System status
+ Resources
+ GitHub
+ Getting Started with Google Cloud
+ Code samples
+ Cloud Architecture Center
+ Training and Certification
+ Builders Hub
+ Engage
+ Blog
+ Events
+ X (Twitter)
+ Google Cloud on YouTube
+ Google Cloud Tech on YouTube
+ Android
+ Chrome
+ Firebase
+ Google AI
+ About Google
+ Privacy
+ Site terms
+ Google Cloud terms
+ Manage cookies
+ Our third decade of climate action: join us
+ Sign up for the Google Cloud newsletter
+ Subscribe
+ English
+ Deutsch
+ Español
+ Español – América Latina
+ Français
+ Indonesia
+ Italiano
+ Português
+ Português – Brasil
+ עברית
+ 中文 – 简体
+ 中文 – 繁體
+ 日本語
+ 한국어
+

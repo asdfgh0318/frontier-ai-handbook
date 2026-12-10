@@ -1,0 +1,728 @@
+[0:00] in the last chapter you and I started to
+[0:01] step through the internal workings of a
+[0:03] transformer this is one of the key
+[0:05] pieces of Technology inside large
+[0:06] language models and a lot of other tools
+[0:09] in the Modern Wave of AI it first hit
+[0:11] the scene in a now famous 2017 paper
+[0:13] called attention is all you need and in
+[0:15] this chapter you and I will dig into
+[0:17] what this attention mechanism is
+[0:19] visualizing how it processes
+[0:25] data as a quick recap here's the
+[0:27] important context I want you to have in
+[0:29] mind the goal of the model that you and
+[0:31] I are studying is to take in a piece of
+[0:33] text and predict what word comes next
+[0:36] the input text is broken up into little
+[0:38] pieces that we call tokens and these are
+[0:40] very often words or pieces of words but
+[0:43] just to make the examples in this video
+[0:45] easier for you and me to think about
+[0:47] let's simplify by pretending that tokens
+[0:49] are always just words the first step in
+[0:51] a Transformer is to associate each token
+[0:54] with a high dimensional Vector what we
+[0:56] call its embedding now the most
+[0:58] important idea I want you to have in
+[1:00] mind is how directions in this
+[1:02] high-dimensional space of all possible
+[1:03] embeddings can correspond with semantic
+[1:06] meaning in the last chapter we saw an
+[1:08] example for how Direction can correspond
+[1:10] to gender in the sense that adding a
+[1:12] certain step in this space can take you
+[1:15] from the embedding of a masculine noun
+[1:17] to the embedding of the corresponding
+[1:18] feminine noun that's just one example
+[1:21] you could imagine how many other
+[1:22] directions in this high-dimensional
+[1:23] space could correspond to numerous other
+[1:26] aspects of a word's
+[1:27] meaning the aim of a transformer is to
+[1:30] progressively adjust these embeddings so
+[1:32] that they don't merely encode an
+[1:34] individual word but instead they bake in
+[1:36] some much much richer contextual meaning
+[1:40] I should say up front that a lot of
+[1:41] people find the attention mechanism this
+[1:43] key piece in a Transformer very
+[1:45] confusing so don't worry if it takes
+[1:47] some time for things to sink in I think
+[1:49] that before we dive into the
+[1:50] computational details and all the Matrix
+[1:52] multiplications it's worth thinking
+[1:54] about a couple examples for the kind of
+[1:56] behavior that we want attention to
+[1:58] enable consider the phrases American
+[2:01] true mole one mole of carbon dioxide and
+[2:04] take a biopsy of the mole you and I know
+[2:07] that the word mole has different
+[2:08] meanings in each one of these based on
+[2:10] the context but after the first step of
+[2:12] a transformer the one that breaks up the
+[2:14] text and Associates each token with a
+[2:16] vector the vector that's associated with
+[2:18] mole would be the same in all three of
+[2:20] these cases because this initial token
+[2:22] embedding is effectively a lookup table
+[2:24] with no reference to the context it's
+[2:27] only in the next step of the Transformer
+[2:29] that the surrounding embeddings have the
+[2:30] chance to pass information into this one
+[2:33] the picture you might have in mind is
+[2:35] that there are multiple distinct
+[2:36] directions in this embedding space
+[2:38] encoding the multiple distinct meanings
+[2:40] of the word mole and that a well-trained
+[2:42] attention block calculates what you need
+[2:44] to add to the generic embedding to move
+[2:47] it to one of these more specific
+[2:49] directions as a function of the
+[2:52] context to take another example consider
+[2:54] the embedding of the word tower this is
+[2:57] presumably some very generic
+[2:58] non-specific Direction in the space
+[3:00] associated with lots of other large tall
+[3:02] nouns if this word was immediately
+[3:05] preceded by Eiffel you could imagine
+[3:07] wanting the mechanism to update this
+[3:09] Vector so that it points in a direction
+[3:11] that more specifically encodes the
+[3:13] Eiffel Tower maybe correlated with
+[3:15] vectors associated with Paris and France
+[3:17] and things made of steel if it was also
+[3:20] preceded by the word miniature then the
+[3:23] vector should be updated even further so
+[3:24] that it no longer correlates with large
+[3:26] tall
+[3:28] things more generally than just refining
+[3:30] the meaning of a word the attention
+[3:32] block allows the model to move
+[3:34] information encoded in one embedding to
+[3:36] that of another potentially ones that
+[3:38] are quite far away and potentially with
+[3:40] information that's much richer than just
+[3:42] a single word what we saw in the last
+[3:44] chapter was how after all of the vectors
+[3:46] flow through the network including many
+[3:48] different attention blocks the
+[3:50] computation that you perform to produce
+[3:52] a prediction of the next token is
+[3:55] entirely a function of the last Vector
+[3:57] in the sequence so imagine for example
+[4:00] that the text you input is most of an
+[4:02] entire mystery novel all the way up to a
+[4:04] point near the end which reads therefore
+[4:06] the murderer was if the model's going to
+[4:09] accurately predict the next word that
+[4:11] final Vector in the sequence which began
+[4:13] its life simply embedding the word was
+[4:16] will have to have been updated by all of
+[4:18] the attention blocks to represent much
+[4:20] much more than any individual word
+[4:22] somehow encoding all of the information
+[4:24] from the full context window that's
+[4:26] relevant to predicting the next
+[4:28] word to step through the computations
+[4:30] though let's take a much simpler example
+[4:32] imagine that the input includes the
+[4:34] phrase a fluffy blue creature roamed The
+[4:37] Verdant forest and for the moment
+[4:39] suppose that the only type of update
+[4:41] that we care about is having the
+[4:43] adjectives adjust the meanings of their
+[4:45] corresponding nouns what I'm about to
+[4:47] describe is what we would call a single
+[4:49] head of attention and later we will see
+[4:51] how the attention block consists of many
+[4:53] different heads run in parallel again
+[4:56] the initial embedding for each word is
+[4:58] some high-dimensional vector that only
+[5:00] encodes the meaning of that particular
+[5:02] word with no context actually that's not
+[5:04] quite true they also encode the position
+[5:06] of the word there's a lot more to say
+[5:08] about the specific way that positions
+[5:10] are encoded but right now all you need
+[5:12] to know is that the entries of this
+[5:14] Vector are enough to tell you both what
+[5:16] the word is and where it exists in the
+[5:18] context let's go ahead and denote these
+[5:20] embeddings with the letter E the goal is
+[5:22] to have a series of computations produce
+[5:25] a new refined set of embeddings where
+[5:27] for example those corresponding to the
+[5:29] nouns have ingested the meaning from
+[5:31] their corresponding adjectives and
+[5:33] playing the Deep learning game we want
+[5:35] most of the computations involved to
+[5:37] look like Matrix Vector products where
+[5:39] the matrices are full of tunable weights
+[5:42] things that the model will learn Based
+[5:43] on data to be clear I'm making up this
+[5:46] example of adjectives updating nouns
+[5:48] just to illustrate the type of behavior
+[5:50] that you could imagine an intention head
+[5:51] doing as with so much deep learning the
+[5:54] true behavior is much harder to parse
+[5:56] because it's based on tweaking and
+[5:57] tuning a huge number of parameters to
+[5:59] minimize some cost function it's just
+[6:02] that as we step through all of the
+[6:03] different matrices filled with
+[6:04] parameters that are involved in this
+[6:06] process I think it's really helpful to
+[6:08] have an imagined example of something
+[6:10] that it could be doing to help keep it
+[6:12] all more concrete for the first step of
+[6:14] this process you might imagine each noun
+[6:16] like creature asking the question hey
+[6:19] are there any adjectives sitting in
+[6:21] front of me and for the words fluffy and
+[6:23] blue to each be able to answer yeah I'm
+[6:26] an adjective and I'm in that
+[6:28] position that question is somehow
+[6:30] encoded as yet another Vector another
+[6:32] list of numbers which we call the query
+[6:35] for this word this query Vector though
+[6:38] has a much smaller Dimension than the
+[6:39] embedding Vector say
+[6:41] 128 Computing this query looks like
+[6:44] taking a certain Matrix which I'll label
+[6:46] WQ and multiplying it by the
+[6:49] embedding compressing things a bit let's
+[6:52] write that query Vector as q and then
+[6:54] anytime you see me put a matrix next to
+[6:56] an arrow like this one it's meant to
+[6:58] represent that multiplying this matrix
+[7:00] by the vector at the Arrow's start gives
+[7:03] you the vector at the Arrow's
+[7:05] end in this case you multiply this
+[7:07] matrix by all of the embeddings in the
+[7:09] context producing one query Vector for
+[7:11] each token the entries of this Matrix
+[7:14] are parameters of the model which means
+[7:16] the true behavior is learned from data
+[7:19] and in practice what this Matrix does in
+[7:20] a particular attention head is
+[7:22] challenging to parse but for our sake
+[7:24] imagining an example that we might hope
+[7:26] that it would learn we'll suppose that
+[7:28] this query Matrix Maps the embed Bings
+[7:29] of nouns to certain directions in this
+[7:32] smaller query space that somehow encodes
+[7:34] the notion of looking for adjectives in
+[7:36] preceding positions as to what it does
+[7:39] to other embeddings who knows maybe it
+[7:41] simultaneously tries to accomplish some
+[7:43] other goal with those right now we're
+[7:45] laser focused on the nouns at the same
+[7:47] time associated with this is a second
+[7:49] Matrix called the key Matrix which you
+[7:52] also multiply by every one of the
+[7:54] embeddings this produces a second
+[7:56] sequence of vectors that we call the
+[7:58] keys consider seally you want to think
+[8:00] of the keys as potentially answering the
+[8:02] queries this key Matrix is also full of
+[8:05] tunable parameters and just like the
+[8:07] query Matrix It Maps the embedding
+[8:08] vectors to that same smaller dimensional
+[8:11] space you think of the keys as matching
+[8:13] the queries whenever they closely align
+[8:16] with each other in our example you would
+[8:18] imagine that the key Matrix Maps the
+[8:20] adjectives like fluffy and blue to
+[8:22] vectors that are closely aligned with
+[8:24] the query produced by the word creature
+[8:27] to measure how well each key matches
+[8:29] each query you compute a DOT product
+[8:32] between each possible key query pair I
+[8:34] like to visualize a grid full of a bunch
+[8:37] of dots where the bigger dots correspond
+[8:39] to the larger dot products the places
+[8:41] where the keys and queries align for our
+[8:43] adjective noun example that would look a
+[8:45] little more like this where if the keys
+[8:48] produced by fluffy and blue really do
+[8:51] align closely with the query produced by
+[8:52] creature then the dot products in these
+[8:55] two spots would be some large positive
+[8:58] numbers in the link dingo machine
+[9:00] learning people would say that this
+[9:01] means the embeddings of fluffy and blue
+[9:03] attend to the embedding of creature by
+[9:06] contrast to the dot product between the
+[9:07] key for some other word like the and the
+[9:10] query for creature would be some small
+[9:12] or negative value that reflects that
+[9:14] these are unrelated to each
+[9:16] other so we have this grid of values
+[9:19] that can be any real number from
+[9:21] negative Infinity to Infinity giving us
+[9:23] a score for how relevant each word is to
+[9:26] updating the meaning of every other word
+[9:29] the way we're about to use these scores
+[9:31] is to take a certain weighted Sum along
+[9:33] each column weighted by the relevance so
+[9:36] instead of having values range from
+[9:37] negative Infinity to Infinity what we
+[9:40] want is for the numbers in these columns
+[9:42] to be between 0 and 1 and for each
+[9:44] column to add up to one as if they were
+[9:46] a probability
+[9:48] distribution if you're coming in from
+[9:49] the last chapter you know what we need
+[9:51] to do then we compute a soft Max along
+[9:54] each one of these columns to normalize
+[9:56] the values
+[10:00] in our picture after you apply softmax
+[10:02] to all of the columns we'll fill in the
+[10:03] grid with these normalized values at
+[10:06] this point you're safe to think about
+[10:08] each column as giving weights according
+[10:10] to how relevant the word on the left is
+[10:12] to the corresponding value at the top we
+[10:15] call this grid an attention pattern now
+[10:18] if you look at the original Transformer
+[10:19] paper there's a really compact way that
+[10:21] they write this all down here the
+[10:24] variables q and K represent the full
+[10:27] arrays of query and key vector vectors
+[10:29] respectively those little vectors you
+[10:31] get by multiplying the embeddings by the
+[10:33] query and the key matrices this
+[10:35] expression up in the numerator is a
+[10:37] really compact way to represent the grid
+[10:39] of all possible dot products between
+[10:41] Pairs of keys and queries a small
+[10:44] technical detail that I didn't mention
+[10:46] is that for numerical stability it
+[10:48] happens to be helpful to divide all of
+[10:49] these values by the square root of the
+[10:51] dimension in that key query space then
+[10:55] this soft Max that's wrapped around the
+[10:56] full expression is meant to be
+[10:58] understood to apply column by column as
+[11:01] to that V term we'll talk about it in
+[11:04] just a second before that there's one
+[11:06] other technical detail that so far I
+[11:07] have skipped during the training process
+[11:10] when you run this model on a given text
+[11:11] example and all of the weights are
+[11:13] slightly adjusted and tuned to either
+[11:15] reward or punish it based on how high a
+[11:17] probability it assigns to the true next
+[11:19] word in the passage it turns out to make
+[11:21] the whole training process a lot more
+[11:23] efficient if you simultaneously have it
+[11:25] predict every possible next token
+[11:27] following each initial subsequence of
+[11:30] tokens in this passage for example with
+[11:32] the phrase that we've been focusing on
+[11:34] it might also be predicting what words
+[11:36] follow creature and what words follow
+[11:39] the this is really nice because it means
+[11:41] what would otherwise be a single
+[11:42] training example effectively acts as
+[11:45] many for the purposes of our attention
+[11:47] pattern it means that you never want to
+[11:49] allow later words to influence earlier
+[11:52] words since otherwise they could kind of
+[11:54] give away the answer for what comes next
+[11:56] what this means is that we want all of
+[11:58] these spots here the ones ones
+[11:59] representing later tokens influencing
+[12:01] earlier ones to somehow be forced to be
+[12:04] zero the simplest thing you might think
+[12:06] to do is to set them equal to zero but
+[12:08] if you did that the columns wouldn't add
+[12:10] up to one anymore they wouldn't be
+[12:11] normalized so instead a common way to do
+[12:14] this is that before applying softmax you
+[12:16] set all of those entries to be negative
+[12:18] Infinity if you do that then after
+[12:20] applying soft Max all of those get
+[12:22] turned into zero but the columns stay
+[12:25] normalized this process is called
+[12:26] masking there are versions of attention
+[12:28] where you don't apply it but in our GPT
+[12:31] example even though this is more
+[12:32] relevant during the training phase than
+[12:34] it would be say running it as a chatbot
+[12:36] or something like that you do always
+[12:37] apply this masking to prevent later
+[12:39] tokens from influencing earlier ones
+[12:42] another fact that's worth reflecting on
+[12:44] about this attention pattern is how its
+[12:46] size is equal to the square of the
+[12:48] context size so this is why context size
+[12:51] can be a really huge bottleneck for
+[12:52] large language models and scaling it up
+[12:54] is non-trivial As you might imagine
+[12:57] motivated by a desire for bigger and
+[12:58] bigger context Windows recent years have
+[13:01] seen some variations to the attention
+[13:02] mechanism aimed at making context more
+[13:04] scalable but right here you and I are
+[13:06] staying focused on the
+[13:09] basics okay great Computing this pattern
+[13:12] lets the model deduce which words are
+[13:14] relevant to which other words now you
+[13:16] need to actually update the embeddings
+[13:18] allowing words to pass information to
+[13:20] whichever other words they're relevant
+[13:22] to for example you want the embedding of
+[13:24] fluffy to somehow cause a change to
+[13:27] creature that moves it to a different
+[13:29] part of this 12,000 dimensional
+[13:30] embedding space that more specifically
+[13:33] encodes a fluffy creature what I'm going
+[13:35] to do here is first show you the most
+[13:37] straightforward way that you could do
+[13:38] this though there's a slight way that
+[13:40] this gets modified in the context of
+[13:42] multi-headed attention this most
+[13:44] straightforward way would be to use a
+[13:46] third Matrix what we call the value
+[13:48] Matrix which you multiply by the
+[13:49] embedding of that first word for example
+[13:52] fluffy the result of this is what you
+[13:54] would call a value vector and this is
+[13:56] something that you add to the embedding
+[13:58] of the SE word in this case something
+[14:00] you add to the embedding of creature so
+[14:02] this value Vector lives in the same very
+[14:04] high dimensional space as the embeddings
+[14:07] when you multiply this value matrix by
+[14:09] the embedding of a word you might think
+[14:10] of it as saying if this word is relevant
+[14:13] to adjusting the meaning of something
+[14:14] else what exactly should be added to the
+[14:18] embedding of that something else in
+[14:19] order to reflect this looking back in
+[14:22] our diagram let's set aside all of the
+[14:24] keys and the queries since after you
+[14:27] compute the attention pattern you're
+[14:28] done with those then you're going to
+[14:30] take this value Matrix and multiply it
+[14:32] by every one of those embeddings to
+[14:34] produce a sequence of value vectors you
+[14:37] might think of these value vectors as
+[14:38] being kind of associated with the
+[14:39] corresponding
+[14:41] keys for each column in this diagram you
+[14:44] multiply each of the value vectors by
+[14:47] the corresponding weight in that column
+[14:49] for example here under the embedding of
+[14:52] creature you would be adding large
+[14:53] proportions of the value vectors for
+[14:55] fluffy and blue while all of the other
+[14:58] value vectors get zero out or at least
+[15:00] nearly zero out and then finally the way
+[15:03] to actually update the embedding
+[15:04] associated with this column previously
+[15:06] encoding some context-free meaning of
+[15:08] creature you add together all of these
+[15:10] rescaled values in the column producing
+[15:13] a change that you want to add that all
+[15:15] label Delta e and then you add that to
+[15:18] the original embedding hopefully what
+[15:20] results is a more refined Vector
+[15:22] encoding the more contextually Rich
+[15:24] meaning like that of a fluffy blue
+[15:26] creature and of course you don't just do
+[15:28] this to one embedding you apply the same
+[15:30] weighted sum across all of the columns
+[15:32] in this picture producing a sequence of
+[15:35] changes adding all of those changes to
+[15:37] the corresponding embeddings produces a
+[15:39] full sequence of more refined embeddings
+[15:41] popping out of the attention
+[15:43] block zooming out this whole process is
+[15:46] what you would describe as a single head
+[15:48] of attention as I've described things so
+[15:50] far this process is parameterized by
+[15:53] three distinct matrices all filled with
+[15:55] tunable parameters the key the query and
+[15:58] the value I want to take a moment to
+[16:00] continue what we started in the last
+[16:01] chapter with the scorekeeping where we
+[16:03] count up the total number of model
+[16:05] parameters using the numbers from
+[16:08] gpt3 these key and query matrices each
+[16:10] have 12,288 columns matching the
+[16:13] embedding Dimension and 128 rows
+[16:16] matching the dimension of that smaller
+[16:18] key query space this gives us an
+[16:20] additional 1.5 million or so parameters
+[16:23] for each one if you look at that value
+[16:25] matrix by contrast the way I've
+[16:27] described things so far would suggest
+[16:29] that it's a square Matrix that has
+[16:32] 12,288 columns and 12,288 rows since
+[16:36] both its inputs and its outputs live in
+[16:39] this very large embedding space if true
+[16:42] that would mean about 150 million added
+[16:44] parameters and to be clear you could do
+[16:47] that you could devote orders of
+[16:48] magnitude more parameters to the value
+[16:50] map than to the key in query but in
+[16:52] practice it is much more efficient If
+[16:54] instead you make it so that the number
+[16:55] of parameters devoted to this value map
+[16:58] is the same as the number devoted to the
+[16:59] key in the query this is especially
+[17:02] relevant in the setting of running
+[17:03] multiple attention heads in parallel the
+[17:06] way this looks is that the value map is
+[17:07] factored as a product of two smaller
+[17:09] matrices conceptually I would still
+[17:12] encourage you to think about the overall
+[17:13] linear map one with inputs and outputs
+[17:16] both in this larger embedding space for
+[17:18] example taking the embedding of blue to
+[17:20] this bless direction that you would add
+[17:22] to nouns it's just that it's broken up
+[17:24] into two separate steps the first Matrix
+[17:27] on the right here has a smaller number
+[17:29] of rows typically the same size as the
+[17:31] key query space what this means is you
+[17:33] can think of it as mapping the large
+[17:35] embedding vectors down to a much smaller
+[17:38] space this is not the conventional
+[17:40] naming but I'm going to call this the
+[17:41] value down Matrix the second Matrix maps
+[17:44] from the smaller space back up to the
+[17:46] embedding space producing the vectors
+[17:48] that you use to make the actual updates
+[17:50] I'm going to call this one the value up
+[17:52] Matrix which again is not conventional
+[17:55] the way that you would see this written
+[17:56] in most papers looks a little different
+[17:58] I'll talk about it in a minute in my
+[17:59] opinion it tends to make things a little
+[18:01] more conceptually confusing to throw in
+[18:03] linear algebra jargon here what we're
+[18:05] basically doing is constraining the
+[18:07] overall value map to be a low rank
+[18:10] transformation turning back to the
+[18:12] parameter count all four of these
+[18:13] matrices have the same size and adding
+[18:16] them all up we get about 6.3 million
+[18:18] parameters for one attention
+[18:20] head as a quick side note to be a little
+[18:23] more accurate everything described so
+[18:24] far is what people would call a self
+[18:26] attention head to distinguish it from a
+[18:28] very that comes up in other models
+[18:30] that's called cross attention this isn't
+[18:32] relevant to our GPT example but if
+[18:34] you're curious cross attention involves
+[18:36] models that process two distinct types
+[18:38] of data like text in one language and
+[18:41] text in another language that's part of
+[18:43] an ongoing generation of a translation
+[18:45] or maybe audio input of speech and an
+[18:48] ongoing
+[18:49] transcription a cross attention head
+[18:51] looks almost identical the only
+[18:53] difference is that the key and query
+[18:54] Maps act on different data sets in a
+[18:57] model doing translation for example the
+[19:00] keys might come from one language while
+[19:02] the queries come from another and the
+[19:04] attention pattern could describe which
+[19:06] words from one language correspond to
+[19:08] which words in another and in this
+[19:10] setting there would typically be no
+[19:12] masking since there's not really any
+[19:13] notion of later tokens affecting earlier
+[19:16] ones staying focused on self attention
+[19:18] though if you understood everything so
+[19:20] far and if you were to stop here you
+[19:22] would come away with the essence of what
+[19:23] attention really is all that's really
+[19:26] left to us is to lay out the sense sense
+[19:29] in which you do this many many different
+[19:31] times in our Central example we focused
+[19:33] on adjectives updating nouns but of
+[19:35] course there are lots of different ways
+[19:37] that context can influence the meaning
+[19:39] of a word if the words they crashed thee
+[19:42] preceded the word car it has
+[19:44] implications for the shape and the
+[19:45] structure of that car and a lot of
+[19:47] associations might be less grammatical
+[19:49] if the word wizard is anywhere in the
+[19:51] same passage as Harry it suggests that
+[19:54] this might be referring to Harry Potter
+[19:56] whereas if instead the words Queen
+[19:58] Sussex and William were in that passage
+[20:00] then perhaps the embedding of Harry
+[20:01] should instead be updated to refer to
+[20:03] the prince for every different type of
+[20:06] contextual updating that you might
+[20:07] imagine the parameters of these key
+[20:09] inquery matrices would be different to
+[20:12] capture the different attention patterns
+[20:13] and the parameters of our value map
+[20:15] would be different based on what should
+[20:17] be added to the embeddings and again in
+[20:20] practice the true behavior of these Maps
+[20:22] is much more difficult to interpret
+[20:24] where the weights are set to do whatever
+[20:26] the model needs them to do to best
+[20:27] accomplish its goal of predicting the
+[20:29] next
+[20:30] token as I said before everything we
+[20:32] described as a single head of attention
+[20:35] and a full attention block inside a
+[20:36] Transformer consists of what's called
+[20:38] multi-headed attention where you run a
+[20:40] lot of these operations in parallel each
+[20:42] with its own distinct key query and
+[20:45] value
+[20:46] maps gpt3 for example uses 96 attention
+[20:50] heads inside each block considering that
+[20:52] each one is already a bit confusing it's
+[20:54] certainly a lot to hold in your head
+[20:56] just to spell it all out very explicitly
+[20:59] this means you have 96 distinct key and
+[21:01] query matrices producing 96 distinct
+[21:03] attention patterns then each head has
+[21:06] its own distinct value matrices used to
+[21:09] produce 96 sequences of value vectors
+[21:12] these are all added together using the
+[21:14] corresponding attention patterns as
+[21:16] weights what this means is that for each
+[21:18] position in the context each token every
+[21:21] one of these heads produces a proposed
+[21:24] change to be added to the embedding in
+[21:26] that position so what you do is you sum
+[21:29] together all of those proposed changes
+[21:31] one for each head and you add the result
+[21:33] to the original embedding of that
+[21:35] position this entire sum here would be
+[21:38] one slice of what's outputed from this
+[21:41] multi-headed attention block a single
+[21:43] one of those refined embeddings that
+[21:46] pops out the other end of it again this
+[21:48] is a lot to think about so don't worry
+[21:50] at all if it takes some time to sink in
+[21:52] the overall idea is that by running many
+[21:54] distinct heads in parallel you're giving
+[21:56] the model the capacity to learn many
+[21:58] distinct ways that context changes
+[22:02] meaning pulling up our running tally for
+[22:05] parameter count with 96 heads each
+[22:07] including its own variation of these
+[22:08] four matrices each block of multi-headed
+[22:11] detention ends up with around 600
+[22:13] million
+[22:15] parameters there's one added slightly
+[22:17] annoying thing that I should really
+[22:18] mention for any of you who go on to read
+[22:20] more about Transformers you remember how
+[22:22] I said that the value map is factored
+[22:24] out into these two distinct matrices
+[22:26] which I labeled as the value down and
+[22:28] the value up matrices the way that I
+[22:30] framed things would suggest that you see
+[22:32] this pair of matrices inside each
+[22:34] attention head and you could absolutely
+[22:37] implement it this way that would be a
+[22:39] valid design but the way that you see
+[22:41] this written in papers and the way that
+[22:42] it's implemented in practice looks a
+[22:44] little different all of these value up
+[22:46] matrices for each head appear stapled
+[22:49] together in one giant Matrix that we
+[22:51] call the output Matrix associated with
+[22:54] the entire multi-headed attention block
+[22:56] and when you see people refer to the
+[22:58] value Matrix for a given attention head
+[23:00] they're typically only referring to this
+[23:02] first step the one that I was labeling
+[23:04] as the value down projection into the
+[23:06] smaller space for the Curious among you
+[23:09] I've left an on-screen note about it
+[23:11] it's one of those details that runs the
+[23:12] risk of distracting from the main
+[23:13] conceptual points but I do want to call
+[23:15] it out just so that you know if you read
+[23:17] about this in other sources setting
+[23:19] aside all the technical nuances in the
+[23:21] preview from the last chapter we saw how
+[23:23] data flowing through a Transformer
+[23:25] doesn't just flow through a single
+[23:27] attention block for one thing it also
+[23:29] goes through these other operations
+[23:31] called multi-layer perceptrons we'll
+[23:33] talk more about those in the next
+[23:34] chapter and then it repeatedly goes
+[23:36] through many many copies of both of
+[23:38] these operations what this means is that
+[23:41] after a given word embies some of its
+[23:43] context there are many more chances for
+[23:45] this more nuanced embedding to be
+[23:47] influenced by its more nuanced
+[23:49] surroundings the further down the
+[23:51] network you go with each embedding
+[23:53] taking in more and more meaning from all
+[23:55] the other embeddings which themselves
+[23:57] are getting more and more new nuanced
+[23:59] the hope is that there's the capacity to
+[24:00] encode higher level and more abstract
+[24:02] ideas about a given input Beyond just
+[24:05] descriptors and grammatical structure
+[24:07] things like sentiment and tone and
+[24:10] whether it's a poem and what underlying
+[24:12] scientific truths are relevant to the
+[24:13] piece and things like
+[24:15] that turning back one more time to our
+[24:18] scorekeeping gpt3 includes 96 distinct
+[24:21] layers so the total number of key query
+[24:24] and value parameters is multiplied by
+[24:26] another 96 which brings the total sum to
+[24:29] just under 58 billion distinct
+[24:31] parameters devoted to all of the
+[24:33] attention heads that is a lot to be sure
+[24:36] but it's only about a third of the 175
+[24:39] billion that are in the network in total
+[24:41] so even though attention gets all of the
+[24:43] attention the majority of parameters
+[24:45] come from the blocks sitting in between
+[24:47] these steps in the next chapter you and
+[24:49] I will talk more about those other
+[24:50] blocks and also a lot more about the
+[24:52] training process a big part of the story
+[24:54] for the success of the attention
+[24:56] mechanism is not so much any specific
+[24:59] kind of behavior that it enables but the
+[25:01] fact that it's extremely parallelizable
+[25:04] meaning that you can run a huge number
+[25:05] of computations in a short time using
+[25:08] gpus given that one of the big lessons
+[25:10] about deep learning in the last decade
+[25:12] or two has been that scale alone seems
+[25:14] to give huge qualitative improvements in
+[25:16] model performance there's a huge
+[25:17] advantage to parallelizable
+[25:19] architectures that let you do this if
+[25:22] you want to learn more about this stuff
+[25:23] I've left lots of links in the
+[25:24] description in particular anything
+[25:26] produced by Andre carpy or Chris Ola
+[25:28] tend to be pure gold in this video I
+[25:31] wanted to just jump into attention in
+[25:32] its current form but if you're curious
+[25:34] about more of the history for how we got
+[25:36] here and how you might reinvent this
+[25:37] idea for yourself my friend VC just put
+[25:39] up a couple videos giving a lot more of
+[25:41] that motivation also Brit Cruz from the
+[25:44] channel the art of the problem has a
+[25:45] really nice video about the history of
+[25:47] large language models

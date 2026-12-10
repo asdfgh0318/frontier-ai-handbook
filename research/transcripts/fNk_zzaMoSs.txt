@@ -1,0 +1,287 @@
+[0:11] The fundamental, root of it all,
+[0:12] building block for linear algebra is the
+[0:14] vector. So, it's worth making sure that
+[0:16] we're all on the same page about what
+[0:18] exactly a vector is. You see, broadly
+[0:21] speaking, there are three distinct but
+[0:23] related ideas about vectors, which I'll
+[0:25] call the physics student perspective,
+[0:26] the computer science student
+[0:27] perspective, and the mathematician's
+[0:29] perspective.
+[0:30] The physics student perspective is that
+[0:32] vectors are arrows pointing in space.
+[0:34] What defines a given vector is its
+[0:36] length and the direction it's pointing.
+[0:39] But as long as those two facts are the
+[0:40] same, you can move it all around and
+[0:42] it's still the same vector.
+[0:43] Vectors that live in the flat plane are
+[0:45] two-dimensional, and those sitting in
+[0:47] broader space that you and I live in are
+[0:49] three-dimensional.
+[0:51] The computer science perspective is that
+[0:53] vectors are ordered lists of numbers.
+[0:56] For example, let's say you were doing
+[0:57] some analytics about house prices, and
+[0:59] the only features you cared about were
+[1:01] square footage and price. You might
+[1:03] model each house with a pair of numbers,
+[1:05] the first indicating square footage, and
+[1:07] the second indicating price.
+[1:09] Notice the order matters here.
+[1:12] In the lingo, you'd be modeling houses
+[1:14] as two-dimensional vectors, where in
+[1:16] this context vector is pretty much just
+[1:18] a fancy word for list, and what makes it
+[1:20] two-dimensional is the fact that the
+[1:22] length of that list is two.
+[1:25] The mathematician, on the other hand,
+[1:27] seeks to generalize both these views,
+[1:29] basically saying that a vector can be
+[1:31] anything where there's a sensible notion
+[1:33] of adding two vectors and multiplying a
+[1:35] vector by a number, operations that I'll
+[1:37] talk about later on in this video.
+[1:39] The details of this view are rather
+[1:41] abstract, and I actually think it's
+[1:42] healthy to ignore it until the last
+[1:44] video of this series, favoring a more
+[1:46] concrete setting in the interim. But the
+[1:48] reason I bring it up here is that it
+[1:50] hints at the fact that the ideas of
+[1:52] vector addition and multiplication by
+[1:53] numbers will play an important role
+[1:55] throughout linear algebra.
+[1:57] But before I talk about these
+[1:58] operations, let's just settle in on a
+[2:00] specific thought to have in mind when I
+[2:02] say the word vector. Given the geometric
+[2:05] focus that I'm shooting for here,
+[2:06] whenever I introduce a new topic
+[2:08] involving vectors, I want you to first
+[2:10] think about an arrow, and specifically,
+[2:13] think about that arrow inside a
+[2:14] coordinate system like the XY plane with
+[2:17] its tail sitting at the origin.
+[2:19] This is a little bit different from the
+[2:20] physics student perspective, where
+[2:22] vectors can freely sit anywhere they
+[2:24] want in space. In linear algebra, it's
+[2:26] almost always the case that your vector
+[2:28] will be rooted at the origin.
+[2:30] Then, once you understand a new concept
+[2:33] in the context of arrows in space, we'll
+[2:35] translate it over to the list of numbers
+[2:37] point of view, which we can do by
+[2:38] considering the coordinates of the
+[2:39] vector.
+[2:41] Now, while I'm sure that many of you are
+[2:42] already familiar with this coordinate
+[2:44] system, it's worth walking through
+[2:45] explicitly, since this is where all of
+[2:47] the important back and forth happens
+[2:49] between the two perspectives of linear
+[2:51] algebra.
+[2:52] Focusing our attention on two dimensions
+[2:54] for the moment, you have a horizontal
+[2:55] line called the x-axis, and a vertical
+[2:58] line called the y-axis.
+[3:00] The place where they intersect is called
+[3:01] the origin, which you should think of as
+[3:03] the center of space and the root of all
+[3:04] vectors.
+[3:06] After choosing an arbitrary length to
+[3:07] represent one, you make tick marks on
+[3:09] each axis to represent this distance.
+[3:12] When I want to convey the idea of 2D
+[3:13] space as a whole, which you'll see comes
+[3:15] up a lot in these videos, I'll extend
+[3:17] these tick marks to make grid lines, but
+[3:19] right now, they'll actually get a little
+[3:20] bit in the way.
+[3:21] The coordinates of a vector is a pair of
+[3:23] numbers that basically gives
+[3:25] instructions for how to get from the
+[3:27] tail of that vector at the origin to its
+[3:29] tip.
+[3:30] The first number tells you how far to
+[3:32] walk along the x-axis, positive numbers
+[3:34] indicating rightward motion, negative
+[3:36] numbers indicating leftward motion, and
+[3:38] the second number tells you how far to
+[3:40] walk parallel to the y-axis after that,
+[3:43] positive numbers indicating upward
+[3:44] motion, and negative numbers indicating
+[3:46] downward motion.
+[3:48] To distinguish vectors from points, the
+[3:49] convention is to write this pair of
+[3:51] numbers vertically with square brackets
+[3:53] around them.
+[3:55] Every pair of numbers gives you one and
+[3:58] only one vector, and every vector is
+[4:00] associated with one and only one pair of
+[4:02] numbers.
+[4:04] What about in three dimensions? Well,
+[4:06] you add a third axis called the Z axis,
+[4:08] which is perpendicular to both the X and
+[4:11] Y axes, and in this case, each vector is
+[4:13] associated with an ordered triplet of
+[4:15] numbers. The first tells you how far to
+[4:17] move along the X axis, the second tells
+[4:20] you how far to move parallel to the Y
+[4:22] axis, and the third one tells you how
+[4:24] far to then move parallel to this new Z
+[4:26] axis.
+[4:28] Every triplet of numbers gives you one
+[4:30] unique vector in space, and every vector
+[4:32] in space gives you exactly one triplet
+[4:34] of numbers.
+[4:36] All right. So, back to vector addition
+[4:38] and multiplication by numbers. After
+[4:40] all, every topic in linear algebra is
+[4:42] going to center around these two
+[4:43] operations. Luckily, each one's pretty
+[4:46] straightforward to define.
+[4:48] Let's say we have two vectors, one
+[4:49] pointing up and a little to the right,
+[4:51] and the other one pointing right and
+[4:52] down a bit.
+[4:53] To add these two vectors, move the
+[4:55] second one so that its tail sits at the
+[4:58] tip of the first one.
+[4:59] Then, if you draw a new vector from the
+[5:02] tail of the first one to where the tip
+[5:04] of the second one now sits, that new
+[5:06] vector is their sum.
+[5:11] This definition of addition, by the way,
+[5:13] is pretty much the only time in linear
+[5:15] algebra where we let vectors stray away
+[5:17] from the origin.
+[5:19] Now, why is this a reasonable thing to
+[5:20] do? Why this definition of addition and
+[5:22] not some other one?
+[5:25] Well, the way I like to think about it
+[5:26] is that each vector represents a certain
+[5:28] movement, a step with a certain distance
+[5:31] and direction in space.
+[5:33] If you take a step along the first
+[5:35] vector, then take a step in the
+[5:37] direction and distance described by the
+[5:38] second vector, the overall effect is
+[5:40] just the same as if you moved along the
+[5:42] sum of those two vectors to start with.
+[5:45] You could think about this as an
+[5:46] extension of how we think about adding
+[5:47] numbers on a number line.
+[5:49] One way that we teach kids to think
+[5:50] about this, say with 2 + 5, is to think
+[5:53] of moving two steps to the right,
+[5:55] followed by another five steps to the
+[5:57] right. The overall effect is the same as
+[5:59] if you just took seven steps to the
+[6:01] right.
+[6:02] In fact, let's see how vector addition
+[6:03] looks numerically.
+[6:05] The first vector here has coordinates 1
+[6:07] 2.
+[6:09] And the second one has coordinates 3 -1.
+[6:14] When you take the vector sum using this
+[6:15] tip-to-tail method, you can think of a
+[6:17] four-step path from the origin to the
+[6:19] tip of the second vector. Walk one to
+[6:21] the right, then two up, then three to
+[6:23] the right, then one down.
+[6:26] Reorganizing these steps so that you
+[6:27] first do all of the rightward motion,
+[6:29] then do all the vertical motion, you can
+[6:31] read it as saying, "First move 1 + 3 to
+[6:34] the right, then move 2 - 1 up."
+[6:39] So, the new vector has coordinates 1 + 3
+[6:42] and 2 + -1.
+[6:45] In general, vector addition in this list
+[6:47] of numbers conception looks like
+[6:49] matching up their terms and adding each
+[6:51] one together.
+[6:54] The other fundamental vector operation
+[6:56] is multiplication by a number. Now, this
+[6:58] is best understood just by looking at a
+[7:00] few examples. If you take the number two
+[7:02] and multiply it by a given vector, it
+[7:04] means you stretch out that vector so
+[7:06] that it's two times as long as when you
+[7:08] started.
+[7:09] If you multiply that vector by, say,
+[7:11] 1/3, it means you squish it down so that
+[7:14] it's 1/3 the original length.
+[7:17] When you multiply it by a negative
+[7:18] number, like -1.8,
+[7:21] then the vector first gets flipped
+[7:22] around, then stretched out by that
+[7:24] factor of 1.8.
+[7:26] This process of stretching or squishing
+[7:28] or sometimes reversing the direction of
+[7:30] a vector is called scaling. And whenever
+[7:33] you catch a number, like two or 1/3 or
+[7:35] -1.8, acting like this, scaling some
+[7:38] vector, you call it a scalar.
+[7:41] In fact, throughout linear algebra, one
+[7:43] of the main things that numbers do is
+[7:45] scale vectors. So, it's common to use
+[7:47] the word scalar pretty much
+[7:48] interchangeably with the word number.
+[7:51] Numerically, stretching out a vector by
+[7:53] a factor of, say, two corresponds with
+[7:55] multiplying each of its components by
+[7:57] that factor, two.
+[7:59] So, in the conception of vectors as
+[8:01] lists of numbers, multiplying a given
+[8:03] vector by a scalar means multiplying
+[8:05] each one of those components by that
+[8:07] scalar.
+[8:09] You'll see in the following videos what
+[8:11] I mean when I say that linear algebra
+[8:12] topics tend to revolve around these two
+[8:15] fundamental operations, vector addition
+[8:17] and scalar multiplication.
+[8:19] And I'll talk more in the last video
+[8:20] about how and why the mathematician
+[8:22] thinks only about these operations
+[8:24] independent and abstracted away from
+[8:26] however you choose to represent vectors.
+[8:29] In truth, it doesn't matter whether you
+[8:30] think about vectors as fundamentally
+[8:32] being arrows in space, like I'm
+[8:34] suggesting you do, that happen to have a
+[8:35] nice numerical representation, or
+[8:37] fundamentally as lists of numbers that
+[8:39] happen to have a nice geometric
+[8:40] interpretation. The usefulness of linear
+[8:42] algebra has less to do with either one
+[8:44] of these views than it does with the
+[8:46] ability to translate back and forth
+[8:48] between them.
+[8:49] It gives the data analyst a nice way to
+[8:51] conceptualize many lists of numbers in a
+[8:53] visual way, which can seriously clarify
+[8:56] patterns in data and give a global view
+[8:58] of what certain operations do.
+[9:00] And on the flip side, it gives people
+[9:01] like physicists and computer graphics
+[9:03] programmers a language to describe space
+[9:06] and the manipulation of space using
+[9:08] numbers that can be crunched and run
+[9:10] through a computer.
+[9:11] When I do mathy animations, for example,
+[9:14] I start by thinking about what's
+[9:15] actually going on in space, and then get
+[9:17] the computer to represent things
+[9:18] numerically, thereby figuring out where
+[9:21] to place the pixels on the screen. And
+[9:22] doing that usually relies on a lot of
+[9:24] linear algebra understanding.
+[9:27] So there are your vector basics, and in
+[9:28] the next video, I'll start getting into
+[9:30] some pretty neat concepts surrounding
+[9:31] vectors, like span, basis, and linear
+[9:34] dependence. See you then.

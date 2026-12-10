@@ -1,0 +1,1925 @@
+
+  Reproducing GPT-2 (124M) in llm.c in 90 minutes for $20 · karpathy/llm.c · Discussion #481 · GitHub
+      Skip to content
+  Navigation Menu
+Sign in
+ProductsPlatformGitHubRepository hosting, code review, and collaboration
+CopilotAI coding agent for tasks, projects, and automated work
+Build & ShipActionsCI/CD and automation
+Code QualityQuality analysis, fixes, and enforcement
+CodespacesCloud development environments
+SecureCode SecurityVulnerability detection and remediation
+Secret ProtectionSecret scanning and leak prevention
+All Features
+DevelopersLearnDocumentation
+Training
+Certifications
+BuildBuild with Copilot
+Customize Copilot
+Integrations
+ExploreTrending repos
+GitHub Sponsors
+Developer articles
+ChangelogChangelogYour source for the latest features, improvements, and fixes across GitHub products, all in one place.
+BusinessesBy StageEnterprises
+Small and medium teams
+Startups
+Nonprofits
+By IndustryHealthcare
+Financial services
+Manufacturing
+Government
+See all industries
+Evaluate GitHubWhy GitHub
+Customer Stories
+Business insights
+Trust Center
+Add-onsGitHub Advanced SecurityEnterprise-grade code security
+Copilot for businessEnterprise-grade AI features
+Premium SupportEnterprise-grade 24/7 support
+ResourcesLearn & ConnectDocumentation
+Resource center
+Blog
+Events & webinars
+Community Forum
+Customer Stories
+Integrations
+SupportCustomer support
+Training
+GitHub Status
+CompanyAbout
+Partners
+Changelog
+GitHub UniverseGitHub UniverseThe event for developers, by developers — talks, workshops, and what’s next for GitHub.
+Pricing
+Search/
+Sign in
+Sign upAppearance settings
+          You signed in with another tab or window. Reload to refresh your session.
+          You signed out in another tab or window. Reload to refresh your session.
+          You switched accounts on another tab or window. Reload to refresh your session.
+Dismiss alert
+      {{ message }}
+  karpathy
+llm.c
+Repository navigation
+Code
+Issues97 (97)
+Pull requests139 (139)
+Discussions
+Actions
+Projects
+Security and quality
+Insights
+More items
+                Reproducing GPT-2 (124M) in llm.c in 90 minutes for $20
+              #481
+                      karpathy
+                  started this conversation in
+                General
+              Reproducing GPT-2 (124M) in llm.c in 90 minutes for $20
+            #481
+          karpathy
+    May 28, 2024
+    ·
+    48 comments
+      ·
+      83 replies
+        Return to top
+Discussion options
+              Uh oh!
+              There was an error while loading. Please reload this page.
+        {{title}}
+            Something went wrong.
+              Uh oh!
+              There was an error while loading. Please reload this page.
+    Quote reply
+    edited
+              Uh oh!
+              There was an error while loading. Please reload this page.
+        {{editor}}'s edit
+                {{actor}} deleted this content
+        .
+        {{editor}}'s edit
+            Something went wrong.
+              Uh oh!
+              There was an error while loading. Please reload this page.
+    karpathy
+          May 28, 2024
+  Maintainer
+        Let's reproduce the GPT-2 (124M) in llm.c (~4,000 lines of C/CUDA) in 90 minutes for $20. The 124M model is the smallest model in the GPT-2 series released by OpenAI in 2019, and is actually quite accessible today, even for the GPU poor. With llm.c, which is quite efficient at up to ~60% model flops utilization, reproducing this model on one 8X A100 80GB SXM node takes ~90 minutes. For example, on Lambda this node goes for ~$14/hr, so the total cost of reproducing this model today is about $20. You can train the model with a single GPU too, it would just take proportionally longer (e.g. ~4-24 hours depending on the GPU). In addition, llm.c still has a lot of pending optimizations and people haven't tried to tune the training in the style of cramming, so I'd say we're likely to see significant improvements on this number. So here is the run, training the 12-layer, 12-headed, 768-dimension, 124M Transformer on 10 billion tokens of FineWeb:
+The left pane shows that we outperform the checkpoint released by OpenAI on the FineWeb withheld validation dataset. This is not the ideal metric because the data distribution of GPT-2 was different (it was trained on the never released "WebText" dataset) and the statistics of the internet may have been different 5 years ago, so it's not a super fair comparison. Therefore, in addition on the right we also plot the HellaSwag accuracy, a benchmark commonly used to assess LLM capability that is nice, smooth, and well-behaved. I'd mostly look at HellaSwag, but FineWeb val is a nice confirmation. That said, HellaSwag has no math/code so it slightly favors our setting (common crawl-like data). One more point of reference is that GPT-3 in Appendix H cites HellaSwag accuracy at 33.7 for GPT-3 Small (124M) model. We get to 29.9 here, which surpasses GPT-2 (124M) at 29.4. Keep in mind that here we trained for 10B tokens, while GPT-3 models were all trained for 300B tokens.
+Now here is the shortest path to reproducing this result yourself. You'll need a GPU. I like and run my work on Lambda labs (who graciously sponsors in llm.c development), though the inventory can be limited at times. Many other providers exist and you can use the Discussion below for tips and tricks around this. Here is the example process for a Linux x86 64bit Ubuntu 22.04 with CUDA 12 (this is somewhere around the current, default "modern" configuration). If you're on a different system, the comments and discussion in the main README file might be helpful.
+# install miniconda
+mkdir -p ~/miniconda3
+wget https://repo.anaconda.com/miniconda/Miniconda3-latest-Linux-x86_64.sh -O ~/miniconda3/miniconda.sh
+bash ~/miniconda3/miniconda.sh -b -u -p ~/miniconda3
+rm -rf ~/miniconda3/miniconda.sh
+~/miniconda3/bin/conda init bash
+source ~/.bashrc
+# pytorch nightly (optional) https://pytorch.org/get-started/locally/
+# conda install --yes pytorch torchvision torchaudio pytorch-cuda=12.1 -c pytorch-nightly -c nvidia
+# pip installs so we can tokenize the FineWeb dataset
+yes | pip install tqdm tiktoken requests datasets
+# install cudnn so we can use FlashAttention and run fast (optional)
+# https://developer.nvidia.com/cudnn-downloads
+# for me, CUDA 12 (run `nvcc --version`) running on Linux x86_64 Ubuntu 22.04
+wget https://developer.download.nvidia.com/compute/cuda/repos/ubuntu2204/x86_64/cuda-keyring_1.1-1_all.deb
+sudo dpkg -i cuda-keyring_1.1-1_all.deb
+sudo apt-get update
+sudo apt-get -y install libcudnn9-dev-cuda-12
+# "install" cudnn-frontend to ~/
+git clone https://github.com/NVIDIA/cudnn-frontend.git
+# install MPI (optional, if you intend to use multiple GPUs)
+sudo apt install openmpi-bin openmpi-doc libopenmpi-dev
+# tokenize the FineWeb dataset 10B tokens sample (takes ~1 hour, get lunch?)
+# writes ~19GB of raw GPT-2 tokens to dev/data/fineweb10B
+# and ~46GB in ~/.cache/huggingface/datasets/HuggingFaceFW___fineweb
+git clone https://github.com/karpathy/llm.c.git
+cd llm.c
+python dev/data/fineweb.py --version 10B
+# compile llm.c (mixed precision, with cuDNN flash-attention)
+# first compilation is ~1 minute, mostly due to cuDNN
+make train_gpt2cu USE_CUDNN=1
+# train on a single GPU
+./train_gpt2cu \
+    -i "dev/data/fineweb10B/fineweb_train_*.bin" \
+    -j "dev/data/fineweb10B/fineweb_val_*.bin" \
+    -o log124M \
+    -e "d12" \
+    -b 64 -t 1024 \
+    -d 524288 \
+    -r 1 \
+    -z 1 \
+    -c 0.1 \
+    -l 0.0006 \
+    -q 0.0 \
+    -u 700 \
+    -n 5000 \
+    -v 250 -s 20000 \
+    -h 1
+# if you have multiple GPUs (e.g. 8), simply prepend the mpi command, e.g.:
+# mpirun -np 8 ./train_gpt2cu \ ... (the rest of the args are same)
+Args guide. A lot of these hyperparameters follow the GPT-3 paper instead of the GPT-2 paper, because it was a lot more detailed. Args explanation:
+-i -j are training and validation splits token files, written by fineweb.py
+-o is the output directory to write logs and checkpoints into
+-e "d12" asks to initialize, a depth 12 GPT-2 model from scratch
+-b 64 sets the micro-batch size to 64 . If you are running out of memory, decrease this value, e.g. try 32, 16, 8, all the way down to 1 potentially.
+-t 1024 sets the maximum sequence length to 1024, as GPT-2 did
+-d 524288 requests that the total batch size per single update be ~0.5M tokens. The code will take this desired batch size and calculate the needed gradient accumulation "inner loop" steps of the optimization. For example on 8 GPUs, at -b 64 and -t 1024, every microbatch is doing exactly 8 X 64 X 1024 = 524288 tokens, so there is no need for gradient accumulation. But if we we only have 1 GPU, then the code will set it to 8, and do an inner loop of 8 iterations to add up to this "total batch size" per step. While the batch size used to train GPT-2 is unknown, this number ~0.5M comes from the GPT-3 paper table, for this model size.
+-r 1 sets the recompute setting = 1, so we will re-compute the GeLU activations. This slightly increases the runtime, but saves quite a bit of memory, allowing us to increase the batch size and get a net increase in token throughput.
+-z 1 turns on ZeRO-1 (i.e. optimizer state sharding) across multiple GPUs. If you're training with > 1 GPU, this setting is a no-brainer and should basically always be on. On 1 GPU this setting is a no-op.
+-c 0.1 sets the weight decay to 0.1. Only (2D) weights are decayed exactly as in GPT-2, and this number comes from the GPT-3 paper
+-l 0.0006 sets the maximum learning rate, from GPT-3 paper.
+-q 0.0 says that we will decay the learning rate to 0 over the course of training.
+-u 700 says that we will ramp up the learning rate from 0 to max learning rate over the first 700 iterations, which at total batch size 0.5M is 350M tokens, following GPT-3 paper.
+-n 5000 asks to save model checkpoints every 5000 steps.
+-v 250 asks to evaluate and log the validation loss every 250 steps
+-s 20000 asks to sample some tokens every 20000 steps. Because the total number of steps will be less than this (see below), this basically turns generation off and we will only basically sample a single time at the very end.
+-h 1 asks to evaluate the HellaSwag accuracy, something we can compare across papers.
+Because we did not set the maximum number of steps using -x flag, it defaults to exactly one epoch over the training data, i.e. 10B tokens. Because the total batch size is ~0.5M and total number of tokens is 10B, there will be a total of ~ 10B/0.5M = 20K steps.
+There's a lot of detail above but the TLDR is that we're training a 12-layer GPT-2 (124M), from scratch, on 10B tokens of FineWeb, with max sequence length of 1024 tokens. If you are running out of memory, I would first make sure you have -r 1 turned on, and then I would start decreasing the batch size -b by dividing it by 2, until the runs. Once it runs, I'd see if you can get away with turning -r 0 back on to recover a little bit of speed.
+Training. The code will print something like this over time (this is an example of a single A100 40GB PCIe GPU, $1.29/hr):
+step   80/18865 | train loss 7.577051 | norm 1.1461 | lr 6.86e-05 | 2950.68 ms | 49.0% A100 fp16 MFU | 177968 tok/s
+step   81/18865 | train loss 7.540626 | norm 1.4001 | lr 6.94e-05 | 2952.59 ms | 49.0% A100 fp16 MFU | 177948 tok/s
+step   82/18865 | train loss 7.465753 | norm 1.0613 | lr 7.03e-05 | 2953.98 ms | 48.9% A100 fp16 MFU | 177924 tok/s
+step   83/18865 | train loss 7.472681 | norm 1.1553 | lr 7.11e-05 | 2955.67 ms | 48.9% A100 fp16 MFU | 177897 tok/s
+What is going on? Well, we have 10B training tokens and our batch size is ~0.5M, so we'd expect about 10B/0.5M ~= 20K steps in total. It actually works out to exactly 18,865 because one of the data shards is reserved for validation data and the exact batch size is a nice power of 2 @ 524,288. So here we are on step 80/18865, which in total took 2950.68ms. MFU is short for "Model Flops Utilization". The A100 claims to offer 312 TFLOPS, but in practice this is very hard to achieve because the training is memory-bound and we can't feed the TensorCores that do the matrix multiplies. On this A100 40GB PCIe GPU, we see that when we count up the FLOPs we're doing and divide by time, we're roughly at half the theoretical, maximum peak FLOPS, which is quite good. If you used the A100 80GB SXM with higher memory bandwidth and max thermal design power, this goes up to ~60%. (If you use a GPU that is not A100, ignore this number because it is in units of A100 fp16 FLOPS). We also see that the token throughput we are achieving is about 178K tok/s. Next, our current loss is 7.577. The lower this is, the better our model is at predicting the next token in the sequence on average. Step 80 is very early in the training here. Because the perplexity is exp(7.577) ~= 2K, our model is as confused about each next token on average, as if it was guessing at random from 2,000 tokens. The full vocab size is 50,257. By the end of the optimization we'll get to about 3.29, so it's as if we're guessing uniformly at random from exp(3.29) ~= 27 tokens at each time step. Finally we see the gradient norm is 1.1461. When this number spikes, the gradient is exploding and this is very bad. To mitigate gradient explosions, as is standard, llm.c uses gradient clipping at 1.0, so if the gradient norm exceeds 1.0 (like in this time step) we forcefully scale it down so it's norm is up to 1.0. Later in the optimization, the gradient norm usually "calms down" to lower values.
+Visualization. Finally, you'll want to make pretty charts like the one I posted up above. For that, our program is printing some very rudimentary logs to an improvised log124M/main.log file. I have attached an example Jupyter notebook that parses these files and visualizes them in the style above.
+Tokenizer. When you're training up above, you'll see a warning that llm.c couldn't find the GPT-2 tokenizer .bin file. That's totally fine for training, but it means that we can't decode - i.e. we can't convert integer tokens that we sample into little string pieces, to create text that we can read. Here is how we can generate it:
+# install pytorch nightly
+conda install --yes pytorch torchvision torchaudio pytorch-cuda=12.1 -c pytorch-nightly -c nvidia
+# install huggingface transformers
+pip install transformers
+# preprocess the TinyShakespeare dataset (very fast, much faster than FineWeb)
+python dev/data/tinyshakespeare.py
+# run a little training loop in Python/PyTorch
+# it saved a lot of .bin files, including the Tokenizer
+python train_gpt2.py
+The Python script is a parallel implementation to llm.c used for error checking and unit tests (but doesn't have full feature parity). In particular, if we run it like above it will write the file gpt2_tokenizer.bin, which the C code can read and use to output nice text during sampling.
+Sampling. The code is currently not really intended for inference, but you can hack the code to do inference very inefficiently (without any kv-cache etc.) with something like this:
+make train_gpt2cu USE_CUDNN=1
+./train_gpt2cu \
+    -i "dev/data/fineweb10B/fineweb_train_*.bin" \
+    -j "dev/data/fineweb10B/fineweb_val_*.bin" \
+    -e "log124M/gpt2_124M_00018865.bin" \
+    -b 1 -t 1024 \
+    -x 1 \
+    -l 0.0 \
+    -s 1 -g 256
+The -i -j flags are spurious. -e flag is pointing at the final model checkpoint of our GPT-2 124M model, which llm.c will initialize the model from. The -b 1 is saying to use only a single batch element (one row of length 1024 tokens in which we sample from left to right). The -x 1 is saying we only want to run for a single step, and -l 0.0 is setting the learning rate to zero so we don't actually train the model on this single step. Finally -s 1 is saying "sample every step" and -g 256 is saying sample 256 tokens.
+Now, the above is just unconditional sampling. It's possible to hack the code to do conditional sampling, i.e. sequence completion. E.g. I asked our 124M model to complete the text "The GitHub project llm.c is a", and it continued:  "free service to enhance the scholarly infrastructure of the academic community.". I then re-sampled with a different seed and got "The GitHub project llm.c is a collaborative effort that rocks GitHub itself". So, not bad I guess :) I had to directly hack the code by setting gen_tokens[1:10] to be the prompt tokens 464, 21722, 1628, 32660, 76, 13, 66, 318, 257 (from tiktokenizer ty), then hacked the loop index that samples to start at token position 10, ... you get the idea TLDR conditional generation is not really supported but in principle possible, possibly coming soon.
+Code. 95% of the heavy lifting is in the train_gpt2.cu file. It started as a nice clean 1,000 LOC C code, but has grown quite a bit and now it's closer to 3,500 LOC, with 4 supporting files of file I/O utils, tokenizer, dataloader, and random number generation. Roughly speaking, the first 500 LOC are just basic setup of up MPI, NCCL, cuDNN, cuBLAS, etc etc. The next 1,500 LOC are all the layers of the Transformer, and both their forward and backward implementation in efficient CUDA code. All the CUDA kernel development for these files happens in dev/cuda. So for example there is a gelu_forward() and then also a gelu_backward(), and the same way for all the other layers. The next 1,000 LOC are the gpt2 model, which just strings together the layers and itself has one big gpt2_forward() and gpt2_backward(). The last 1,000 LOC are int main(), which has the main training loop and all the related bookkeeping and argument parsing, and a lot of tedious code around e.g. resuming training from a previous checkpoint, etc.
+350M model. Overnight I also reproduced the 350M parameter model. Take a look at the file scripts/run_gpt2_350M.sh for the exact launch command. I found that 10B tokens was not enough for the 350M model, so you'll have to download and preprocess the FineWeb100B (or try to do multiple epochs on just the 10B above, which might work, I have not checked). I configured it to train for 30B tokens, so we have that:
+FLOPS using 6ND approximation:
+124M on 10B tokens => 6 * 124e6 * 10e9 = 7.44e18 ~= 7e18 capability model
+350M on 30B tokens => 6 * 350e6 * 31.5e9 = 6.615e19 ~= 7e19 capability model (~10X)
+On 8X A100 80GB SXM the 350M stepped at 820ms/iter. Trained for 60K steps (instead of ~20K), for a total of ~30B tokens (instead of ~10B tokens). Total training time 14 hours. Cost $14/hr => 14 X 14 ~= $200 (10X of 124M). However looking at the plot, it's possible that we could have gotten away with slightly less:
+Coming up. That's it for now! We are moving on to the 740M and then, of course, the actual "GPT-2" 1558M. If I can find the GPUs... By very rough napkin math, on my single 8X A100 80GB GPU box, the 1558M model would take ~1 week and cost ~$2.5K. This is in acceptable territory, but we'll want to take some time to make the current code better, cleaner, better tested, and add multi-node training support. And also very much still on my mind, I want to build the whole thing again, from scratch and piece by piece, coming to you soon^TM.
+FAQ:
+Can I sample from it? kind of, but it's inefficient and a bit weird.
+Can I chat with it? no, this is currently only pretraining, not chat finetuning.
+Can you train multi-node distributed? in principle yes, there is a slurm PR up that got this working for up 50 nodes. In practice I personally haven't tried yet.
+Are you bitwise deterministic? No but we are very close, one more kernel to patch.
+Can you train in fp8? No, we're currently mostly training in bf16, but coming soon.
+I have a non-NVIDIA GPU (AMD, Apple Silicon, etc.) can I run llm.c? No, llm.c supports C/CUDA only, but I am very happy to link to any forks under "notable forks" section, or accept PRs that would make porting llm.c to other platforms easier.
+I only have a CPU, can I play? You won't be able to reproduce GPT-2 models, but you can take on fun projects by finetuning OpenAI GPT-2 models on other data, e.g. TinyShakespeare or TinyStories. Support for these datasets, initialization, and CPU finetuning exists in llm.c in train_gpt2.c. (It's a lot more rudimentary though, intended mostly as a reference for the CUDA code).
+How does this compare to PyTorch? llm.c is a "straight up" C/CUDA implementation. The PyTorch code at train_gpt2.py does not have full feature parity (e.g. doesn't do sharded data loading, etc.) and is meant to be more as a reference, but I think you can get something similar to the 124M model above stepping as follows: torchrun --standalone --nproc_per_node=4 python train_gpt2.py --input_bin dev/data/fineweb10B/fineweb_train_000001.bin --write_tensors 0 --model d12 --batch_size 64 --sequence_length 1024 --total_batch_size 524288 --dtype bfloat16 --compile 1 --tensorcores 1 --flash 1 --num_iterations 18865 --weight_decay 0.1 --overfit_single_batch 0. I am interested in and would accept PRs that bring the PyTorch training closer up to feature parity to the llm.c training loop.
+Why do you care so much about GPT-2? GPT-2 is the grand-daddy of LLMs, the first time that the modern LLM stack came together in a recognizably modern form, and the parameters were released by OpenAI. GPT-3 actually didn't change too much at all about the model (context size 1024 -> 2048, I think that's it?). GPT-4 details were never published. Many other LLMs also strongly resemble GPT-2, despite it being from 2019, e.g. Llama 3 from the architecture perspective is a non-linearity change in the MLP and the addition of the RoPE relative positional encoding.
+Acknowledgements
+Call out to @ngc92 and @ademeure who have both made substantial contributions to llm.c across the board and especially on CUDA kernel optimization, @chinthysl and @PeterZhizhin for distributed optimization PRs, and @rosslwheeler for Windows support and tooling.
+Please feel free to use the Discussions for any FAQ and related, or if you'd like something faster, #llmc on Discord, or #llmdotc on CUDA MODE Discord.
+        163
+        You must be logged in to vote
+                👍
+            204
+                🎉
+            51
+                ❤️
+            156
+                🚀
+            64
+                👀
+            11
+    All reactions
+                  👍
+                  204
+                  🎉
+                  51
+                  ❤️
+                  156
+                  🚀
+                  64
+                  👀
+                  11
+    Replies: 
+      48 comments
+      ·
+        83 replies
+    Oldest
+    Newest
+    Top
+Comment options
+              Uh oh!
+              There was an error while loading. Please reload this page.
+        {{title}}
+            Something went wrong.
+              Uh oh!
+              There was an error while loading. Please reload this page.
+    Quote reply
+    timlmit
+          May 28, 2024
+        boss <3
+        21
+        You must be logged in to vote
+                ❤️
+            10
+    All reactions
+                  ❤️
+                  10
+                    0 replies
+Comment options
+              Uh oh!
+              There was an error while loading. Please reload this page.
+        {{title}}
+            Something went wrong.
+              Uh oh!
+              There was an error while loading. Please reload this page.
+    Quote reply
+    karpathy
+          May 28, 2024
+  Maintainer
+  Author
+        Few more pointers:
+I answered some questions in HN thread
+I answered some question in X thread
+        20
+        You must be logged in to vote
+                👍
+            4
+                🎉
+            1
+                ❤️
+            2
+                👀
+            7
+    All reactions
+                  👍
+                  4
+                  🎉
+                  1
+                  ❤️
+                  2
+                  👀
+                  7
+                    0 replies
+Comment options
+              Uh oh!
+              There was an error while loading. Please reload this page.
+        {{title}}
+            Something went wrong.
+              Uh oh!
+              There was an error while loading. Please reload this page.
+    Quote reply
+    Niskarsh12
+          May 28, 2024
+        I wanted to try it but sadly I am gpu poor :/
+        11
+        You must be logged in to vote
+    All reactions
+                    10 replies
+           -->
+    Show 5 previous replies
+Comment options
+              Uh oh!
+              There was an error while loading. Please reload this page.
+        {{title}}
+            Something went wrong.
+              Uh oh!
+              There was an error while loading. Please reload this page.
+    Quote reply
+            hotwa
+          Jun 1, 2024
+        same
+    All reactions
+Comment options
+              Uh oh!
+              There was an error while loading. Please reload this page.
+        {{title}}
+            Something went wrong.
+              Uh oh!
+              There was an error while loading. Please reload this page.
+    Quote reply
+            Eliah7
+          Jun 27, 2024
+        Check this out
+#562
+    All reactions
+Comment options
+              Uh oh!
+              There was an error while loading. Please reload this page.
+        {{title}}
+            Something went wrong.
+              Uh oh!
+              There was an error while loading. Please reload this page.
+    Quote reply
+            Minecon724
+          Aug 13, 2024
+        if anybody else doesn't want to pay that much try vast.ai where the exact same machine is 5$/hr right now
+(just remember it might not be as reliable or even available as it's a marketplace)
+    All reactions
+Comment options
+              Uh oh!
+              There was an error while loading. Please reload this page.
+        {{title}}
+            Something went wrong.
+              Uh oh!
+              There was an error while loading. Please reload this page.
+    Quote reply
+    edited
+              Uh oh!
+              There was an error while loading. Please reload this page.
+        {{editor}}'s edit
+                {{actor}} deleted this content
+        .
+        {{editor}}'s edit
+            Something went wrong.
+              Uh oh!
+              There was an error while loading. Please reload this page.
+            thundergolfer
+          Feb 16, 2025
+Take the money you'd spend on the cloud and save until you can afford a GPU rig.
+What a massive opportunity cost. Your time is valuable. The best time to start learning this stuff is 10 years ago. The next best time is today (not months down the line when you've saved $100,000+ for an 8x A100 SXM system).
+Renting is wonderful for the hobbyist.
+                ❤️
+            4
+    All reactions
+                  ❤️
+                  4
+Comment options
+              Uh oh!
+              There was an error while loading. Please reload this page.
+        {{title}}
+            Something went wrong.
+              Uh oh!
+              There was an error while loading. Please reload this page.
+    Quote reply
+            lantos1618
+          Feb 17, 2025
+        I agree with thunder golf , most people spend 100 usd on drinks on a Friday.
+start building if your idea is good enough
+the gpu’s find you
+                🚀
+            1
+    All reactions
+                  🚀
+                  1
+Comment options
+              Uh oh!
+              There was an error while loading. Please reload this page.
+        {{title}}
+            Something went wrong.
+              Uh oh!
+              There was an error while loading. Please reload this page.
+    Quote reply
+    edited
+              Uh oh!
+              There was an error while loading. Please reload this page.
+        {{editor}}'s edit
+                {{actor}} deleted this content
+        .
+        {{editor}}'s edit
+            Something went wrong.
+              Uh oh!
+              There was an error while loading. Please reload this page.
+    sebhtml
+          May 28, 2024
+        Thank you @karpathy for your valuable teaching lessons in your GitHub repositories.
+I cloned llm.c to check how you do the dropout.
+I found some random number generation functions that run on the NVIDIA CUDA GPU devices.
+Where is the Dropout being performed ?
+        3
+        You must be logged in to vote
+                👍
+            3
+                ❤️
+            2
+    All reactions
+                  👍
+                  3
+                  ❤️
+                  2
+                    2 replies
+Comment options
+              Uh oh!
+              There was an error while loading. Please reload this page.
+        {{title}}
+            Something went wrong.
+              Uh oh!
+              There was an error while loading. Please reload this page.
+    Quote reply
+            karpathy
+          May 28, 2024
+  Maintainer
+  Author
+        There is no Dropout right now. It probably works a bit better to add weak Dropout, e.g. 0.05, but it introduces a layer of complexity around having a train and eval mode, and dealing with all of that is too much headache at this point. We're training very small models on sufficiently large datasets, so I think there is less need for regularization. It still probably helps a bit.
+                👍
+            11
+    All reactions
+                  👍
+                  11
+Comment options
+              Uh oh!
+              There was an error while loading. Please reload this page.
+        {{title}}
+            Something went wrong.
+              Uh oh!
+              There was an error while loading. Please reload this page.
+    Quote reply
+            sebhtml
+          May 28, 2024
+        OK, thank you Mr @karpathy !
+    All reactions
+Comment options
+              Uh oh!
+              There was an error while loading. Please reload this page.
+        {{title}}
+            Something went wrong.
+              Uh oh!
+              There was an error while loading. Please reload this page.
+    Quote reply
+    edited
+              Uh oh!
+              There was an error while loading. Please reload this page.
+        {{editor}}'s edit
+                {{actor}} deleted this content
+        .
+        {{editor}}'s edit
+            Something went wrong.
+              Uh oh!
+              There was an error while loading. Please reload this page.
+    sebhtml
+          May 28, 2024
+        Hello Mr @karpathy
+I saw MPI_Allgather in https://github.com/karpathy/llm.c/blob/master/train_gpt2.cu#L425
+Why is MPI_Allgather used here if all the 8 A100 80GB SXM GPUs are on the same node ?
+        1
+        You must be logged in to vote
+    All reactions
+                    3 replies
+Comment options
+              Uh oh!
+              There was an error while loading. Please reload this page.
+        {{title}}
+            Something went wrong.
+              Uh oh!
+              There was an error while loading. Please reload this page.
+    Quote reply
+            karpathy
+          May 28, 2024
+  Maintainer
+  Author
+        We wish to support multinode training imminently.
+                👍
+            6
+    All reactions
+                  👍
+                  6
+Comment options
+              Uh oh!
+              There was an error while loading. Please reload this page.
+        {{title}}
+            Something went wrong.
+              Uh oh!
+              There was an error while loading. Please reload this page.
+    Quote reply
+            sebhtml
+          May 28, 2024
+        Oh this is exciting !
+    All reactions
+Comment options
+              Uh oh!
+              There was an error while loading. Please reload this page.
+        {{title}}
+            Something went wrong.
+              Uh oh!
+              There was an error while loading. Please reload this page.
+    Quote reply
+            karpathy
+          May 28, 2024
+  Maintainer
+  Author
+        👍  There's already a PR up (linked to above in the post), but I haven't gotten around to it yet.
+    All reactions
+Comment options
+              Uh oh!
+              There was an error while loading. Please reload this page.
+        {{title}}
+            Something went wrong.
+              Uh oh!
+              There was an error while loading. Please reload this page.
+    Quote reply
+    YuchenJin
+          May 28, 2024
+        There are a few places where train_gpt2cu should be changed to train_gpt2.cu.
+        1
+        You must be logged in to vote
+    All reactions
+                    11 replies
+           -->
+    Show 6 previous replies
+Comment options
+              Uh oh!
+              There was an error while loading. Please reload this page.
+        {{title}}
+            Something went wrong.
+              Uh oh!
+              There was an error while loading. Please reload this page.
+    Quote reply
+            YuchenJin
+          May 28, 2024
+        @ngc92 that would be awesome!
+    All reactions
+Comment options
+              Uh oh!
+              There was an error while loading. Please reload this page.
+        {{title}}
+            Something went wrong.
+              Uh oh!
+              There was an error while loading. Please reload this page.
+    Quote reply
+            ngc92
+          May 28, 2024
+        @YuchenJin could you check what name the H100 gets when we print out the device name in the beginning?
+    All reactions
+Comment options
+              Uh oh!
+              There was an error while loading. Please reload this page.
+        {{title}}
+            Something went wrong.
+              Uh oh!
+              There was an error while loading. Please reload this page.
+    Quote reply
+            YuchenJin
+          May 28, 2024
+It prints "NVIDIA H100 80GB HBM3", the full screenshot is attached.
+    All reactions
+Comment options
+              Uh oh!
+              There was an error while loading. Please reload this page.
+        {{title}}
+            Something went wrong.
+              Uh oh!
+              There was an error while loading. Please reload this page.
+    Quote reply
+            Satyam7166-tech
+          May 29, 2024
+        so in theory is it possible to do in mps?
+Only slightly joking but how long do you think it will take to run on an m4 ultra 192gb ram?
+    All reactions
+Comment options
+              Uh oh!
+              There was an error while loading. Please reload this page.
+        {{title}}
+            Something went wrong.
+              Uh oh!
+              There was an error while loading. Please reload this page.
+    Quote reply
+            Chetan-svg
+          May 29, 2024
+        Yeah I got the same result.
+    All reactions
+Comment options
+              Uh oh!
+              There was an error while loading. Please reload this page.
+        {{title}}
+            Something went wrong.
+              Uh oh!
+              There was an error while loading. Please reload this page.
+    Quote reply
+    edited
+              Uh oh!
+              There was an error while loading. Please reload this page.
+        {{editor}}'s edit
+                {{actor}} deleted this content
+        .
+        {{editor}}'s edit
+            Something went wrong.
+              Uh oh!
+              There was an error while loading. Please reload this page.
+    banyan-god
+          May 28, 2024
+        Here is a model (500M) i am training it for last few days using llama2 architecture. Hoping to train it to around 200 billion tokens . This is using fineweb 2024 and 4x 4090
+https://wandb.ai/banyan-t/llamac/runs/zjaods8q
+n_heads:36
+n_kv_heads:36
+n_layers:36
+dim: 970
+        7
+        You must be logged in to vote
+                👍
+            2
+                🚀
+            1
+    All reactions
+                  👍
+                  2
+                  🚀
+                  1
+                    1 reply
+Comment options
+              Uh oh!
+              There was an error while loading. Please reload this page.
+        {{title}}
+            Something went wrong.
+              Uh oh!
+              There was an error while loading. Please reload this page.
+    Quote reply
+            banyan-god
+          May 31, 2024
+        4090 is crushing it . @karpathy  wonder if there is a way for me to use all the memory .
+GPU going brr i wish i can run batch size greater than 32 . 64 runs out of memory
+step   22/18865 | train loss 9.542500 | norm 2.1915 | lr 1.89e-05 | 902.14 ms | 40.1% A100 fp16 MFU | 581589 tok/s
+step   23/18865 | train loss 9.585844 | norm 2.0341 | lr 1.97e-05 | 902.65 ms | 40.0% A100 fp16 MFU | 581534 tok/s
+step   24/18865 | train loss 9.502515 | norm 2.0734 | lr 2.06e-05 | 901.97 ms | 40.1% A100 fp16 MFU | 581514 tok/s
+                👍
+            1
+    All reactions
+                  👍
+                  1
+Comment options
+              Uh oh!
+              There was an error while loading. Please reload this page.
+        {{title}}
+            Something went wrong.
+              Uh oh!
+              There was an error while loading. Please reload this page.
+    Quote reply
+    bprimal22
+          May 28, 2024
+        What a fucking legend. I'm starting on this tonight!!
+        4
+        You must be logged in to vote
+    All reactions
+                    0 replies
+Comment options
+              Uh oh!
+              There was an error while loading. Please reload this page.
+        {{title}}
+            Something went wrong.
+              Uh oh!
+              There was an error while loading. Please reload this page.
+    Quote reply
+    dbmanifest
+          May 28, 2024
+        "You can train the model with a single GPU too, it would just take proportionally longer (e.g. ~4-24 hours depending on the GPU)"
+Sorry to bother, but whats the oldest/cheapest/weakest GPU that will be able to train this within 24 hours?
+        3
+        You must be logged in to vote
+    All reactions
+                    5 replies
+Comment options
+              Uh oh!
+              There was an error while loading. Please reload this page.
+        {{title}}
+            Something went wrong.
+              Uh oh!
+              There was an error while loading. Please reload this page.
+    Quote reply
+    edited
+              Uh oh!
+              There was an error while loading. Please reload this page.
+        {{editor}}'s edit
+                {{actor}} deleted this content
+        .
+        {{editor}}'s edit
+            Something went wrong.
+              Uh oh!
+              There was an error while loading. Please reload this page.
+            fernand
+          May 28, 2024
+        24 hours needs 160+ theoretical BF16 Tensor Core TOPs assuming ~60% MFU, so just over one RTX 3090. 50% MFU is pretty likely for most high memory bandwidth PCIe GPUs.
+                👍
+            3
+    All reactions
+                  👍
+                  3
+Comment options
+              Uh oh!
+              There was an error while loading. Please reload this page.
+        {{title}}
+            Something went wrong.
+              Uh oh!
+              There was an error while loading. Please reload this page.
+    Quote reply
+            fernand
+          May 28, 2024
+        The Titan RTX should likely take <30 hours with FP16 training using loss scaling.
+                👍
+            1
+    All reactions
+                  👍
+                  1
+Comment options
+              Uh oh!
+              There was an error while loading. Please reload this page.
+        {{title}}
+            Something went wrong.
+              Uh oh!
+              There was an error while loading. Please reload this page.
+    Quote reply
+            ngc92
+          May 28, 2024
+        loss scaling isn't implemented (yet)
+                ❤️
+            1
+    All reactions
+                  ❤️
+                  1
+Comment options
+              Uh oh!
+              There was an error while loading. Please reload this page.
+        {{title}}
+            Something went wrong.
+              Uh oh!
+              There was an error while loading. Please reload this page.
+    Quote reply
+            anthonix
+          May 29, 2024
+        Just get one 7900 XTX, it costs less than $1k and will train it in about 24 hours. I'm about 10% of the way through training on 4x 7900 XTX and it's looking good!
+                🚀
+            7
+    All reactions
+                  🚀
+                  7
+Comment options
+              Uh oh!
+              There was an error while loading. Please reload this page.
+        {{title}}
+            Something went wrong.
+              Uh oh!
+              There was an error while loading. Please reload this page.
+    Quote reply
+    edited
+              Uh oh!
+              There was an error while loading. Please reload this page.
+        {{editor}}'s edit
+                {{actor}} deleted this content
+        .
+        {{editor}}'s edit
+            Something went wrong.
+              Uh oh!
+              There was an error while loading. Please reload this page.
+            rajhlinux
+          Dec 22, 2025
+24 hours needs 160+ theoretical BF16 Tensor Core TOPs assuming ~60% MFU, so just over one RTX 3090. 50% MFU is pretty likely for most high memory bandwidth PCIe GPUs.
+I have RTX 3080 TI 12GB, it has 320 BF16 Tensor Cores. 272.8 TFLOPS (Sparsity). 912 GB/s memory bandwidth. How long will it take? Thanks
+    All reactions
+Comment options
+              Uh oh!
+              There was an error while loading. Please reload this page.
+        {{title}}
+            Something went wrong.
+              Uh oh!
+              There was an error while loading. Please reload this page.
+    Quote reply
+    KarolDuracz
+          May 29, 2024
+        Wow. Nice work. Are you planning to make a video about llm repo and this post as a summary of this work? Regards.
+        1
+        You must be logged in to vote
+    All reactions
+                    3 replies
+Comment options
+              Uh oh!
+              There was an error while loading. Please reload this page.
+        {{title}}
+            Something went wrong.
+              Uh oh!
+              There was an error while loading. Please reload this page.
+    Quote reply
+            karpathy
+          May 29, 2024
+  Maintainer
+  Author
+        Yeah maybe I could try that, ok.
+                🎉
+            18
+                ❤️
+            11
+                👀
+            6
+    All reactions
+                  🎉
+                  18
+                  ❤️
+                  11
+                  👀
+                  6
+Comment options
+              Uh oh!
+              There was an error while loading. Please reload this page.
+        {{title}}
+            Something went wrong.
+              Uh oh!
+              There was an error while loading. Please reload this page.
+    Quote reply
+            YuchenJin
+          May 29, 2024
+        I thought making a video was always in the plan :)
+                😄
+            5
+    All reactions
+                  😄
+                  5
+Comment options
+              Uh oh!
+              There was an error while loading. Please reload this page.
+        {{title}}
+            Something went wrong.
+              Uh oh!
+              There was an error while loading. Please reload this page.
+    Quote reply
+            KarolDuracz
+          May 29, 2024
+        I know there is still a lot of work before such a video is created.  But it would be nice to see somewhere (maybe) at the end the possibilities and differences between models 124M, 350M and with more parameters like 1.5B when you reduce training cost per hour. Because you are probably trying in future to obtain more parameters, such as 175B like GPT-3. This is ~100x more parameters than the 1.5B model. But what's interesting is the gains and differences between <1.5B models and gigant models like 175B parameters. But this is only next issue in the list to do maybe. Regards.
+    All reactions
+Comment options
+              Uh oh!
+              There was an error while loading. Please reload this page.
+        {{title}}
+            Something went wrong.
+              Uh oh!
+              There was an error while loading. Please reload this page.
+    Quote reply
+    dbmanifest
+          May 29, 2024
+        I just want to confirm how much VRAM will be needed?
+…
+On Tue, May 28, 2024 at 6:57 PM Yuchen Jin ***@***.***> wrote:
+ I thought making a video was always in the plan :)
+ —
+ Reply to this email directly, view it on GitHub
+ <#481 (reply in thread)>,
+ or unsubscribe
+ <https://github.com/notifications/unsubscribe-auth/A34CCZUAROV53MQOJVGFTZDZEUYY3AVCNFSM6AAAAABINF4WSKVHI2DSMVQWIX3LMV43SRDJONRXK43TNFXW4Q3PNVWWK3TUHM4TKOBXGM2DE>
+ .
+ You are receiving this because you commented.Message ID: <karpathy/llm.
+ ***@***.***>
+        1
+        You must be logged in to vote
+    All reactions
+                    1 reply
+Comment options
+              Uh oh!
+              There was an error while loading. Please reload this page.
+        {{title}}
+            Something went wrong.
+              Uh oh!
+              There was an error while loading. Please reload this page.
+    Quote reply
+            YuchenJin
+          May 29, 2024
+        depending on your batch size, others said 1 RTX 3090 can train the model, just reduce the batch size (and probably adjust learning rate).
+    All reactions
+Comment options
+              Uh oh!
+              There was an error while loading. Please reload this page.
+        {{title}}
+            Something went wrong.
+              Uh oh!
+              There was an error while loading. Please reload this page.
+    Quote reply
+    dhbrojas
+          May 29, 2024
+        Running at 4M tokens/s on 8xH100 80GB HBM3! Insane 😱
+step 1979/18882 | train loss 1.932283 | norm 0.4582 | lr 5.93e-04 | 132.83 ms | 136.0% A100 fp16 MFU | 3913480 tok/s
+step 1980/18882 | train loss 1.985383 | norm 0.5368 | lr 5.93e-04 | 134.43 ms | 134.4% A100 fp16 MFU | 3912810 tok/s
+step 1981/18882 | train loss 1.926125 | norm 0.4854 | lr 5.93e-04 | 135.17 ms | 133.7% A100 fp16 MFU | 3911104 tok/s
+step 1982/18882 | train loss 1.870695 | norm 0.4489 | lr 5.93e-04 | 132.60 ms | 136.3% A100 fp16 MFU | 3913252 tok/s
+step 1983/18882 | train loss 1.862540 | norm 0.4103 | lr 5.93e-04 | 133.60 ms | 135.2% A100 fp16 MFU | 3913810 tok/s
+        5
+        You must be logged in to vote
+                🎉
+            8
+                🚀
+            5
+                👀
+            2
+    All reactions
+                  🎉
+                  8
+                  🚀
+                  5
+                  👀
+                  2
+                    3 replies
+Comment options
+              Uh oh!
+              There was an error while loading. Please reload this page.
+        {{title}}
+            Something went wrong.
+              Uh oh!
+              There was an error while loading. Please reload this page.
+    Quote reply
+            karpathy
+          May 29, 2024
+  Maintainer
+  Author
+        jelly!!
+                😄
+            2
+                ❤️
+            2
+    All reactions
+                  😄
+                  2
+                  ❤️
+                  2
+Comment options
+              Uh oh!
+              There was an error while loading. Please reload this page.
+        {{title}}
+            Something went wrong.
+              Uh oh!
+              There was an error while loading. Please reload this page.
+    Quote reply
+            Abdeldjalil-H
+          May 29, 2024
+        @rojas-diego How long does it take to complete the training?
+    All reactions
+Comment options
+              Uh oh!
+              There was an error while loading. Please reload this page.
+        {{title}}
+            Something went wrong.
+              Uh oh!
+              There was an error while loading. Please reload this page.
+    Quote reply
+            dhbrojas
+          May 29, 2024
+        @Abdeldjalil-H it takes ~40 minutes which corresponds to a 2.1x speedup over 8xA100 🚀 Someone on X gave more details.
+                ❤️
+            4
+    All reactions
+                  ❤️
+                  4
+Comment options
+              Uh oh!
+              There was an error while loading. Please reload this page.
+        {{title}}
+            Something went wrong.
+              Uh oh!
+              There was an error while loading. Please reload this page.
+    Quote reply
+    michaelshekasta
+          May 29, 2024
+        @karpathy
+Are you thinking about making a YouTube video to showcase this project? I'd really appreciate it if you could, as I sometimes find it difficult to understand all the details, and a summary would be incredibly helpful.
+        12
+        You must be logged in to vote
+                👀
+            5
+    All reactions
+                  👀
+                  5
+                    1 reply
+Comment options
+              Uh oh!
+              There was an error while loading. Please reload this page.
+        {{title}}
+            Something went wrong.
+              Uh oh!
+              There was an error while loading. Please reload this page.
+    Quote reply
+            michaelshekasta
+          Jun 10, 2024
+        @karpathy
+Thank you for sharing the awesome video:
+https://www.youtube.com/watch?v=l8pRSuU81PU
+Have you considered making a new one to explain the llm.c project? It could be really informative.
+                👀
+            2
+    All reactions
+                  👀
+                  2
+Comment options
+              Uh oh!
+              There was an error while loading. Please reload this page.
+        {{title}}
+            Something went wrong.
+              Uh oh!
+              There was an error while loading. Please reload this page.
+    Quote reply
+    Devadeut
+          May 29, 2024
+        What kind of controls do we have while training GPT-2 on multi-node?
+Maybe a different kind of parallelism, partition for heterogeneous configuration!
+        1
+        You must be logged in to vote
+    All reactions
+                    2 replies
+Comment options
+              Uh oh!
+              There was an error while loading. Please reload this page.
+        {{title}}
+            Something went wrong.
+              Uh oh!
+              There was an error while loading. Please reload this page.
+    Quote reply
+            Devadeut
+          May 29, 2024
+        @karpathy @YuchenJin help!!
+    All reactions
+Comment options
+              Uh oh!
+              There was an error while loading. Please reload this page.
+        {{title}}
+            Something went wrong.
+              Uh oh!
+              There was an error while loading. Please reload this page.
+    Quote reply
+    edited
+              Uh oh!
+              There was an error while loading. Please reload this page.
+        {{editor}}'s edit
+                {{actor}} deleted this content
+        .
+        {{editor}}'s edit
+            Something went wrong.
+              Uh oh!
+              There was an error while loading. Please reload this page.
+            chinthysl
+          May 29, 2024
+        If you have slurm installed in your multinode setup, git checkout to this PR and give it a try.
+Outdated with master branch now. Will be updated later.
+If you don't have slurm, try with mpirun -np 16 --host node1:8,node2:8 ./train_gptcu ...
+Before that you might need to setup ssh using shared public key between nodes.
+    All reactions
+Comment options
+              Uh oh!
+              There was an error while loading. Please reload this page.
+        {{title}}
+            Something went wrong.
+              Uh oh!
+              There was an error while loading. Please reload this page.
+    Quote reply
+    edited
+              Uh oh!
+              There was an error while loading. Please reload this page.
+        {{editor}}'s edit
+                {{actor}} deleted this content
+        .
+        {{editor}}'s edit
+            Something went wrong.
+              Uh oh!
+              There was an error while loading. Please reload this page.
+    Chetan-svg
+          May 29, 2024
+        Thank you very much @karpathy.
+You don't know how much your work is helping people like me who are curious to learn about AI and wants to make the world a better place.
+This democratization of knowledge, I thinks is the only thing which can save our world rather than the concentration of knowledge in the hands of a few greedy elites who can can go to any extent to squeeze a scent.
+        5
+        You must be logged in to vote
+    All reactions
+                    0 replies
+   -->
+          18 hidden items
+          Load more…
+Comment options
+              Uh oh!
+              There was an error while loading. Please reload this page.
+        {{title}}
+            Something went wrong.
+              Uh oh!
+              There was an error while loading. Please reload this page.
+    Quote reply
+    Devadeut
+          Jun 6, 2024
+        If the model can fit on a single GPU, why are we using ZeRO-DP? Won't it increase communication overhead? This is for future extension, correct?
+        1
+        You must be logged in to vote
+    All reactions
+                    1 reply
+Comment options
+              Uh oh!
+              There was an error while loading. Please reload this page.
+        {{title}}
+            Something went wrong.
+              Uh oh!
+              There was an error while loading. Please reload this page.
+    Quote reply
+            el-tocino
+          Jun 6, 2024
+If the model can fit on a single GPU, why are we using ZeRO-DP? Won't it increase communication overhead? This is for future extension, correct?
+In his first post he mentions...
+-z 1 turns on ZeRO-1 (i.e. optimizer state sharding) across multiple GPUs. If you're training with > 1 GPU, this setting is a no-brainer and should basically always be on. On 1 GPU this setting is a no-op.
+    All reactions
+Comment options
+              Uh oh!
+              There was an error while loading. Please reload this page.
+        {{title}}
+            Something went wrong.
+              Uh oh!
+              There was an error while loading. Please reload this page.
+    Quote reply
+    linxkon
+          Jun 14, 2024
+        great work🐂🍺
+        2
+        You must be logged in to vote
+    All reactions
+                    0 replies
+Comment options
+              Uh oh!
+              There was an error while loading. Please reload this page.
+        {{title}}
+            Something went wrong.
+              Uh oh!
+              There was an error while loading. Please reload this page.
+    Quote reply
+    virdel
+          Jul 9, 2024
+        YYDS
+        1
+        You must be logged in to vote
+    All reactions
+                    0 replies
+Comment options
+              Uh oh!
+              There was an error while loading. Please reload this page.
+        {{title}}
+            Something went wrong.
+              Uh oh!
+              There was an error while loading. Please reload this page.
+    Quote reply
+    Felix-Zhenghao
+          Jul 19, 2024
+        Awesome
+        1
+        You must be logged in to vote
+                🚀
+            1
+    All reactions
+                  🚀
+                  1
+                    0 replies
+Comment options
+              Uh oh!
+              There was an error while loading. Please reload this page.
+        {{title}}
+            Something went wrong.
+              Uh oh!
+              There was an error while loading. Please reload this page.
+    Quote reply
+    iminfine
+          Jul 25, 2024
+        I had trained a GPT-2-124M model with batch_size 32. However, I have unexpectedly observed that when the evaluation batch size is varied from the size used during training( i.e 8,16,or 64),  the evaluation loss also varies. This observation is counterintuitive. The evaluation loss should remain consistent regardless of the evaluation batch size. Does any one know the reason why?
+        1
+        You must be logged in to vote
+    All reactions
+                    0 replies
+Comment options
+              Uh oh!
+              There was an error while loading. Please reload this page.
+        {{title}}
+            Something went wrong.
+              Uh oh!
+              There was an error while loading. Please reload this page.
+    Quote reply
+    edited
+              Uh oh!
+              There was an error while loading. Please reload this page.
+        {{editor}}'s edit
+                {{actor}} deleted this content
+        .
+        {{editor}}'s edit
+            Something went wrong.
+              Uh oh!
+              There was an error while loading. Please reload this page.
+    BatchLion
+          Sep 8, 2024
+        It seems that all the bias going into the matmul_forward_cublaslt() function are ignored because of beta=0, including l_fcb and l_fcprojb, which should not be zero. Can anyone tell me whether I was wrong or not?
+        1
+        You must be logged in to vote
+    All reactions
+                    0 replies
+Comment options
+              Uh oh!
+              There was an error while loading. Please reload this page.
+        {{title}}
+            Something went wrong.
+              Uh oh!
+              There was an error while loading. Please reload this page.
+    Quote reply
+    edited
+              Uh oh!
+              There was an error while loading. Please reload this page.
+        {{editor}}'s edit
+                {{actor}} deleted this content
+        .
+        {{editor}}'s edit
+            Something went wrong.
+              Uh oh!
+              There was an error while loading. Please reload this page.
+    torotoki
+          Oct 5, 2024
+        @karpathy
+I needed to run pip install -r requirements.txt on the llm.c directory before this:
+python dev/data/fineweb.py --version 10B
+        1
+        You must be logged in to vote
+    All reactions
+                    0 replies
+Comment options
+              Uh oh!
+              There was an error while loading. Please reload this page.
+        {{title}}
+            Something went wrong.
+              Uh oh!
+              There was an error while loading. Please reload this page.
+    Quote reply
+    T4ras123
+          Oct 7, 2024
+        this is truly amazing
+        1
+        You must be logged in to vote
+    All reactions
+                    0 replies
+Comment options
+              Uh oh!
+              There was an error while loading. Please reload this page.
+        {{title}}
+            Something went wrong.
+              Uh oh!
+              There was an error while loading. Please reload this page.
+    Quote reply
+    edited
+              Uh oh!
+              There was an error while loading. Please reload this page.
+        {{editor}}'s edit
+                {{actor}} deleted this content
+        .
+        {{editor}}'s edit
+            Something went wrong.
+              Uh oh!
+              There was an error while loading. Please reload this page.
+    ChenyuanHu
+          Oct 21, 2024
+        I reproduced this training process on my personal computer, which took 44 hours. The setup includes an i7 processor, 64GB of RAM, a single RTX 4080 Super GPU, Windows 11, and Ubuntu 22.04 in WSL. Using the following training parameters, CUDNN was not used.:
+make train_gpt2cu
+./train_gpt2cu \
+    -i "dev/data/fineweb10B/fineweb_train_*.bin" \
+    -j "dev/data/fineweb10B/fineweb_val_*.bin" \
+    -o log124M \
+    -e "d12" \
+    -b 16 -t 1024 \
+    -d 524288 \
+    -r 1 \
+    -z 1 \
+    -c 0.1 \
+    -l 0.0006 \
+    -q 0.0 \
+    -u 700 \
+    -n 5000 \
+    -v 250 -s 20000 \
+    -h 1
+step 19553/19560 | loss 3.339984 (+1.07z)| norm 0.2221 (+0.08z)| lr 2.68e-10 | 7115.34 ms | 56.7% bf16 MFU | 73666 tok/s
+step 19554/19560 | loss 3.297637 (-0.09z)| norm 0.2207 (-0.04z)| lr 1.97e-10 | 7114.66 ms | 56.7% bf16 MFU | 73667 tok/s
+step 19555/19560 | loss 3.291130 (-0.28z)| norm 0.2171 (-0.33z)| lr 1.43e-10 | 7115.60 ms | 56.7% bf16 MFU | 73668 tok/s
+step 19556/19560 | loss 3.274483 (-0.74z)| norm 0.2166 (-0.37z)| lr 1.07e-10 | 7118.47 ms | 56.6% bf16 MFU | 73667 tok/s
+step 19557/19560 | loss 3.255625 (-1.25z)| norm 0.2118 (-0.75z)| lr 7.15e-11 | 7116.38 ms | 56.7% bf16 MFU | 73668 tok/s
+step 19558/19560 | loss 3.289978 (-0.30z)| norm 0.2280 (+0.56z)| lr 3.58e-11 | 7114.96 ms | 56.7% bf16 MFU | 73669 tok/s
+step 19559/19560 | loss 3.310406 (+0.25z)| norm 0.2179 (-0.25z)| lr 1.79e-11 | 7116.34 ms | 56.7% bf16 MFU | 73669 tok/s
+step 19560/19560 | loss 3.283601 (-0.48z)| norm 0.2274 (+0.51z)| lr 0.00e+00 | 7116.36 ms | 56.7% bf16 MFU | 73669 tok/s
+val loss 3.258295
+HellaSwag: 2997/10042 = 0.298447
+generating:
+---
+The camp was inaugurated on 24th July 2011 for the Duke and Duchess of Cambridge University. Today, the Duke and Duchess of Cambridge High School were rechristened the Duke and Princess of Cambridge High School in memory of the Duke and Duchess of Cambridge. As a chapel they founded the Dreyer Kings Hardenberg
+---
+Writing checkpoint at step 19560
+Writing model to log124M/model_00019560.bin
+Writing state to log124M/state_00019560_00000.bin
+total average iteration time: 7147.485949 ms
+The total power consumption of the system was 400W, and it took 44 hours, resulting in approximately 17.6 kWh.
+        5
+        You must be logged in to vote
+                👍
+            3
+    All reactions
+                  👍
+                  3
+                    0 replies
+Comment options
+              Uh oh!
+              There was an error while loading. Please reload this page.
+        {{title}}
+            Something went wrong.
+              Uh oh!
+              There was an error while loading. Please reload this page.
+    Quote reply
+    edited
+              Uh oh!
+              There was an error while loading. Please reload this page.
+        {{editor}}'s edit
+                {{actor}} deleted this content
+        .
+        {{editor}}'s edit
+            Something went wrong.
+              Uh oh!
+              There was an error while loading. Please reload this page.
+    aidando73
+          Nov 21, 2024
+        I reproduced on 3 different GPU setups, here are the training times and costs:
+1x A10G
+1x A100 40GB
+8x A100 40GB
+training time
+48h
+15h
+2h
+cost
+$163
+$27
+$45
+Most of the completions are pretty nonsensical, but here are some interesting ones:
+Prompt
+Completion
+The GitHub project llm.c is a...
+project of The Leapfrog Group, which was founded in October 2003 to develop and develop hyper-centralized, distributed software.
+In 2029, humanity's first mission to Mars began. As they landed, the crew faced unexpected challenges when...
+it was revealed by NASA that the planet was entirely consistent with Earth and S equinox.
+To make spaghetti bolognese, you must first...
+make the meatballs with the sea salt.
+The largest desert in the world is the...
+front of the Milky Way, and it's getting worse.
+System.out.println("Hello
+x> 4.")"
+Full write-up is here 👈
+Side note, did anyone run into this issue: #786 🤔?
+        4
+        You must be logged in to vote
+    All reactions
+                    0 replies
+Comment options
+              Uh oh!
+              There was an error while loading. Please reload this page.
+        {{title}}
+            Something went wrong.
+              Uh oh!
+              There was an error while loading. Please reload this page.
+    Quote reply
+    closest-git
+          Feb 21, 2025
+        With more optimization, we can run 774M model on single 3090(24G). The project is at https://github.com/gruai/koifish. The following is training curve on 1B tokens. We would do more experiments.
+        2
+        You must be logged in to vote
+                👍
+            2
+    All reactions
+                  👍
+                  2
+                    0 replies
+Comment options
+              Uh oh!
+              There was an error while loading. Please reload this page.
+        {{title}}
+            Something went wrong.
+              Uh oh!
+              There was an error while loading. Please reload this page.
+    Quote reply
+    edited
+              Uh oh!
+              There was an error while loading. Please reload this page.
+        {{editor}}'s edit
+                {{actor}} deleted this content
+        .
+        {{editor}}'s edit
+            Something went wrong.
+              Uh oh!
+              There was an error while loading. Please reload this page.
+    sppp123
+          Apr 8, 2025
+        I did several tests on TinyStories dataset (~1B) with my machines:
+PC: Ryzen 5950x, 128GB DDR4 3200 MT/s, WSL Ubuntu:
+3090 single (75% power limit, 260W):
+make train_gpt2cu NO_USE_MPI=1 NO_MULTI_GPU=1 USE_CUDNN=1
+./train_gpt2cu \
+    -i "dev/data/tinystories/TinyStories_train.bin" \
+    -j "dev/data/tinystories/TinyStories_val.bin" \
+    -o "log124M/3090_S" \
+    -v 250 -s 20000 -g 144 \
+    -h 0 \
+    -b 32 -d 262144 \
+    -t 1024 \
+    -r 1 \
+    -z 1 \
+    -c 0.1 \
+    -l 0.0006  -q 0.0 -u 700 -n 5000 \
+    -y 0  \
+    -e "d12"   
+num_parameters: 124475904 => bytes: 248951808
+allocated 237 MiB for model parameters
+batch_size B=32 * seq_len T=1024 * num_processes=1 and total_batch_size=262144
+=> setting grad_accum_steps=8
+allocating 237 MiB for parameter gradients
+allocating 10608 MiB for activations
+allocating 474 MiB for AdamW optimizer state m
+allocating 474 MiB for AdamW optimizer state v
+allocating 474 MiB for master copy of params
+device memory usage: 13819 MiB / 24575 MiB
+memory per sequence: 331 MiB
+ -> estimated maximum batch size: 64
+step 1014/3531 | loss 1.378081 (-0.88z)| norm 0.3603 (-1.15z)| lr 5.82e-04 | 4075.17 ms | 72.6% bf16 MFU | 64285 tok/s
+step 1015/3531 | loss 1.364306 (-1.42z)| norm 0.3675 (-1.00z)| lr 5.82e-04 | 4081.32 ms | 72.5% bf16 MFU | 64282 tok/s
+step 1016/3531 | loss 1.368181 (-1.24z)| norm 0.3912 (-0.54z)| lr 5.82e-04 | 4082.60 ms | 72.5% bf16 MFU | 64279 tok/s
+step 1017/3531 | loss 1.373365 (-1.02z)| norm 0.3882 (-0.58z)| lr 5.82e-04 | 4068.81 ms | 72.7% bf16 MFU | 64286 tok/s
+step 1018/3531 | loss 1.368706 (-1.19z)| norm 0.3602 (-1.10z)| lr 5.82e-04 | 4078.22 ms | 72.6% bf16 MFU | 64286 tok/s
+step 1019/3531 | loss 1.358544 (-1.58z)| norm 0.3263 (-1.71z)| lr 5.82e-04 | 4077.82 ms | 72.6% bf16 MFU | 64286 tok/s
+step 1020/3531 | loss 1.373903 (-0.94z)| norm 0.3604 (-1.06z)| lr 5.81e-04 | 4085.24 ms | 72.4% bf16 MFU | 64280 tok/s
+step 1021/3531 | loss 1.360401 (-1.48z)| norm 0.3968 (-0.37z)| lr 5.81e-04 | 4076.03 ms | 72.6% bf16 MFU | 64282 tok/s
+step 1022/3531 | loss 1.354458 (-1.70z)| norm 0.3919 (-0.45z)| lr 5.81e-04 | 4085.58 ms | 72.4% bf16 MFU | 64276 tok/s
+step 1023/3531 | loss 1.358136 (-1.53z)| norm 0.3748 (-0.76z)| lr 5.81e-04 | 4072.91 ms | 72.7% bf16 MFU | 64280 tok/s
+step 1024/3531 | loss 1.380526 (-0.58z)| norm 0.4584 (+0.83z)| lr 5.81e-04 | 4093.28 ms | 72.3% bf16 MFU | 64268 tok/s
+step 1025/3531 | loss 1.344597 (-2.07z)| norm 0.3668 (-0.93z)| lr 5.81e-04 | 4083.29 ms | 72.5% bf16 MFU | 64265 tok/s
+step 1026/3531 | loss 1.391059 (-0.09z)| norm 0.3730 (-0.79z)| lr 5.81e-04 | 4154.39 ms | 71.2% bf16 MFU | 64207 tok/s
+step 1027/3531 | loss 1.357975 (-1.49z)| norm 0.3828 (-0.59z)| lr 5.81e-04 | 4107.49 ms | 72.1% bf16 MFU | 64187 tok/s   
+With -b 64 -d 524288
+./train_gpt2cu \
+    -i "dev/data/tinystories/TinyStories_train.bin" \
+    -j "dev/data/tinystories/TinyStories_val.bin" \
+    -o "log124M/3090_S" \
+    -v 250 -s 20000 -g 144 \
+    -h 0 \
+    -b 64 -d 524288 \
+    -t 1024 \
+    -r 1 \
+    -z 1 \
+    -c 0.1 \
+    -l 0.0006  -q 0.0 -u 700 -n 5000 \
+    -y 0  \
+    -e "d12"  
+num_parameters: 124475904 => bytes: 248951808
+allocated 237 MiB for model parameters
+batch_size B=64 * seq_len T=1024 * num_processes=1 and total_batch_size=524288
+=> setting grad_accum_steps=8
+allocating 237 MiB for parameter gradients
+allocating 21216 MiB for activations
+allocating 474 MiB for AdamW optimizer state m
+allocating 474 MiB for AdamW optimizer state v
+allocating 474 MiB for master copy of params
+device memory usage: 24427 MiB / 24575 MiB
+memory per sequence: 331 MiB
+ -> estimated maximum batch size: 64
+step    1/1765 | loss 11.032373 (+nanz)| norm 22.1597 (+nanz)| lr 8.57e-07 | 12525.81 ms | 47.3% bf16 MFU | 41857 tok/s
+step    2/1765 | loss 10.959826 (+nanz)| norm 22.0841 (+nanz)| lr 1.71e-06 | 12261.50 ms | 48.3% bf16 MFU | 42759 tok/s
+step    3/1765 | loss 10.811298 (+nanz)| norm 21.1480 (+nanz)| lr 2.57e-06 | 12276.84 ms | 48.2% bf16 MFU | 42731 tok/s
+step    4/1765 | loss 10.610456 (+nanz)| norm 18.6603 (+nanz)| lr 3.43e-06 | 12306.15 ms | 48.1% bf16 MFU | 42687 tok/s
+step    5/1765 | loss 10.390884 (+nanz)| norm 15.0517 (+nanz)| lr 4.29e-06 | 12285.35 ms | 48.2% bf16 MFU | 42684 tok/s
+step    6/1765 | loss 10.186317 (+nanz)| norm 12.0970 (+nanz)| lr 5.14e-06 | 12217.83 ms | 48.4% bf16 MFU | 42734 tok/s
+step    7/1765 | loss 10.011669 (+nanz)| norm 10.1901 (+nanz)| lr 6.00e-06 | 12205.71 ms | 48.5% bf16 MFU | 42776 tok/s
+step    8/1765 | loss 9.857929 (+nanz)| norm 8.7630 (+nanz)| lr 6.86e-06 | 12225.58 ms | 48.4% bf16 MFU | 42794 tok/s
+step    9/1765 | loss 9.720482 (+nanz)| norm 7.4571 (+nanz)| lr 7.71e-06 | 12424.45 ms | 47.6% bf16 MFU | 42705 tok/s
+step   10/1765 | loss 9.585817 (+nanz)| norm 6.3188 (+nanz)| lr 8.57e-06 | 12426.86 ms | 47.6% bf16 MFU | 42636 tok/s
+PC: Ryzen 9900x, 64GB DDR5 6000 MT/s, WSL Ubuntu:
+5090 single (75% power limit, 450W):
+make train_gpt2cu NO_USE_MPI=1 NO_MULTI_GPU=1 USE_CUDNN=1
+./train_gpt2cu \
+    -i "dev/data/tinystories/TinyStories_train.bin" \
+    -j "dev/data/tinystories/TinyStories_val.bin" \
+    -o "log124M/5090_S" \
+    -v 250 -s 20000 -g 144 \
+    -h 0 \
+    -b 64 -t 1024 -d 524288 \
+    -r 0 \
+    -z 1 \
+    -c 0.1 \
+    -l 0.0006  -q 0.0 -u 700 -n 5000 \
+    -y 0  \
+    -e "d12"
+num_parameters: 124475904 => bytes: 248951808
+allocated 237 MiB for model parameters
+batch_size B=64 * seq_len T=1024 * num_processes=1 and total_batch_size=524288
+=> setting grad_accum_steps=8
+allocating 237 MiB for parameter gradients
+allocating 25440 MiB for activations
+allocating 474 MiB for AdamW optimizer state m
+allocating 474 MiB for AdamW optimizer state v
+allocating 474 MiB for master copy of params
+device memory usage: 32606 MiB / 32606 MiB
+memory per sequence: 397 MiB
+ -> estimated maximum batch size: 64
+step    1/1765 | loss 11.032000 (+nanz)| norm 22.1541 (+nanz)| lr 8.57e-07 | 3091.12 ms | -100.0% bf16 MFU | 169611 tok/s
+step    2/1765 | loss 10.958870 (+nanz)| norm 22.0987 (+nanz)| lr 1.71e-06 | 2679.79 ms | -100.0% bf16 MFU | 195645 tok/s
+step    3/1765 | loss 10.810900 (+nanz)| norm 21.1370 (+nanz)| lr 2.57e-06 | 2683.77 ms | -100.0% bf16 MFU | 195496 tok/s
+step    4/1765 | loss 10.609519 (+nanz)| norm 18.6780 (+nanz)| lr 3.43e-06 | 2681.52 ms | -100.0% bf16 MFU | 195504 tok/s
+step    5/1765 | loss 10.391521 (+nanz)| norm 15.0091 (+nanz)| lr 4.29e-06 | 2691.99 ms | -100.0% bf16 MFU | 195303 tok/s
+step    6/1765 | loss 10.186293 (+nanz)| norm 12.0850 (+nanz)| lr 5.14e-06 | 2697.40 ms | -100.0% bf16 MFU | 195097 tok/s
+step    7/1765 | loss 10.013815 (+nanz)| norm 10.1666 (+nanz)| lr 6.00e-06 | 2702.37 ms | -100.0% bf16 MFU | 194892 tok/s
+step    8/1765 | loss 9.857009 (+nanz)| norm 8.7756 (+nanz)| lr 6.86e-06 | 2687.33 ms | -100.0% bf16 MFU | 194925 tok/s
+step    9/1765 | loss 9.720744 (+nanz)| norm 7.4504 (+nanz)| lr 7.71e-06 | 2689.88 ms | -100.0% bf16 MFU | 194923 tok/s
+step   10/1765 | loss 9.585671 (+nanz)| norm 6.3224 (+nanz)| lr 8.57e-06 | 2679.70 ms | -100.0% bf16 MFU | 195022 tok/s
+step   11/1765 | loss 9.482571 (+nanz)| norm 5.3732 (+nanz)| lr 9.43e-06 | 2710.97 ms | -100.0% bf16 MFU | 194819 tok/s
+step   12/1765 | loss 9.396712 (+nanz)| norm 4.6903 (+nanz)| lr 1.03e-05 | 2686.48 ms | -100.0% bf16 MFU | 194858 tok/s
+step   13/1765 | loss 9.315740 (+nanz)| norm 4.1559 (+nanz)| lr 1.11e-05 | 2692.51 ms | -100.0% bf16 MFU | 194843 tok/s
+NCCL over TCP: 5090 + 3090 "inter-node" (WSL to WSL) with NIC to NIC 10GbE direct link (MTU 1500):
+make train_gpt2cu NO_USE_MPI=1 USE_CUDNN=1
+./train_gpt2cu \
+    -i "dev/data/tinystories/TinyStories_train.bin" \
+    -j "dev/data/tinystories/TinyStories_val.bin" \
+    -o "log124M/NCCL_TEST" \
+    -e "d12" \
+    -b 32 -t 1024 -d 524288  \
+    -r 0 -z 1 -c 0.1 \
+    -l 0.0006 -q 0.0 -u 700 \
+    -n 5000 \
+    -v 250 -s 20000 -g 144 \
+    -pn 2 -pr 0 -pg 1 -ps 10.10.10.1 -pi tcp -y 0
+allocated 237 MiB for model parameters
+batch_size B=32 * seq_len T=1024 * num_processes=2 and total_batch_size=524288
+=> setting grad_accum_steps=8
+allocating 237 MiB for parameter gradients
+allocating 12720 MiB for activations
+allocating 237 MiB for AdamW optimizer state m
+allocating 237 MiB for AdamW optimizer state v
+allocating 237 MiB for master copy of params
+device memory usage: 16059 MiB / 32606 MiB
+memory per sequence: 397 MiB
+ -> estimated maximum batch size: 73
+step    1/1765 | loss 11.033548 (+nanz)| norm 22.1267 (+nanz)| lr 8.57e-07 | 4612.63 ms | -100.0% bf16 MFU | 113664 tok/s
+step    2/1765 | loss 10.959507 (+nanz)| norm 22.0680 (+nanz)| lr 1.71e-06 | 4160.95 ms | -100.0% bf16 MFU | 126002 tok/s
+step    3/1765 | loss 10.810778 (+nanz)| norm 21.1618 (+nanz)| lr 2.57e-06 | 4149.21 ms | -100.0% bf16 MFU | 126185 tok/s
+step    4/1765 | loss 10.611443 (+nanz)| norm 18.6707 (+nanz)| lr 3.43e-06 | 4143.79 ms | -100.0% bf16 MFU | 126304 tok/s
+step    5/1765 | loss 10.390716 (+nanz)| norm 14.9945 (+nanz)| lr 4.29e-06 | 4187.18 ms | -100.0% bf16 MFU | 126010 tok/s
+step    6/1765 | loss 10.188099 (+nanz)| norm 12.0435 (+nanz)| lr 5.14e-06 | 4131.22 ms | -100.0% bf16 MFU | 126208 tok/s
+step    7/1765 | loss 10.012306 (+nanz)| norm 10.1703 (+nanz)| lr 6.00e-06 | 4169.73 ms | -100.0% bf16 MFU | 126119 tok/s
+step    8/1765 | loss 9.856972 (+nanz)| norm 8.7621 (+nanz)| lr 6.86e-06 | 4261.40 ms | -100.0% bf16 MFU | 125607 tok/s
+step    9/1765 | loss 9.716972 (+nanz)| norm 7.4875 (+nanz)| lr 7.71e-06 | 4186.58 ms | -100.0% bf16 MFU | 125552 tok/s
+step   10/1765 | loss 9.590462 (+nanz)| norm 6.3167 (+nanz)| lr 8.57e-06 | 4408.08 ms | -100.0% bf16 MFU | 124657 tok/s
+step   11/1765 | loss 9.484811 (+nanz)| norm 5.3824 (+nanz)| lr 9.43e-06 | 4192.87 ms | -100.0% bf16 MFU | 124705 tok/s
+step   12/1765 | loss 9.396084 (+nanz)| norm 4.6692 (+nanz)| lr 1.03e-05 | 4172.52 ms | -100.0% bf16 MFU | 124815 tok/s
+step   13/1765 | loss 9.313645 (+nanz)| norm 4.1545 (+nanz)| lr 1.11e-05 | 4183.85 ms | -100.0% bf16 MFU | 124869 tok/s
+step   14/1765 | loss 9.251274 (+nanz)| norm 3.7994 (+nanz)| lr 1.20e-05 | 4290.87 ms | -100.0% bf16 MFU | 124594 tok/s
+step   15/1765 | loss 9.196188 (+nanz)| norm 3.6338 (+nanz)| lr 1.29e-05 | 4334.80 ms | -100.0% bf16 MFU | 124238 tok/s
+step   16/1765 | loss 9.142914 (+nanz)| norm 3.4494 (+nanz)| lr 1.37e-05 | 4200.15 ms | -100.0% bf16 MFU | 124293 tok/s
+step   17/1765 | loss 9.094378 (+nanz)| norm 3.2766 (+nanz)| lr 1.46e-05 | 4216.32 ms | -100.0% bf16 MFU | 124298 tok/s
+        2
+        You must be logged in to vote
+                🎉
+            1
+    All reactions
+                  🎉
+                  1
+                    0 replies
+Comment options
+              Uh oh!
+              There was an error while loading. Please reload this page.
+        {{title}}
+            Something went wrong.
+              Uh oh!
+              There was an error while loading. Please reload this page.
+    Quote reply
+    edited
+              Uh oh!
+              There was an error while loading. Please reload this page.
+        {{editor}}'s edit
+                {{actor}} deleted this content
+        .
+        {{editor}}'s edit
+            Something went wrong.
+              Uh oh!
+              There was an error while loading. Please reload this page.
+    shawngiese
+          Apr 22, 2025
+        That was a blast! Thank you for all the videos and docs. For me, this took an extra hour for the data sharding.
+Is there any reason to use the 80GB VRAM vs 40GB? I saw that the defaults only used around 24-25GB.
+After the conversion to hugging face (model.safetensors) I also wanted to inference with ollama. Had to add an output.weight tensor to the gguf conversion... then it worked great with ollama.
+        2
+        You must be logged in to vote
+    All reactions
+                    0 replies
+Comment options
+              Uh oh!
+              There was an error while loading. Please reload this page.
+        {{title}}
+            Something went wrong.
+              Uh oh!
+              There was an error while loading. Please reload this page.
+    Quote reply
+    weiyuhu2016
+          Jun 3, 2025
+        (base) (main) root@C.20696127:/workspace/llm.c$ ./train_gpt2cu 
+-i "dev/data/fineweb10B/fineweb_train_.bin" 
+-j "dev/data/fineweb10B/fineweb_val_.bin" 
+-o log124M 
+-e "d12" 
+-b 64 -t 1024 
+-d 524288 
+-r 1 
+-z 1 
+-c 0.1 
+-l 0.0006 
+-q 0.0 
+-u 700 
+-n 5000 
+-v 250 -s 20000 
+-h 1
++-----------------------+----------------------------------------------------+
+| Parameter             | Value                                              |
++-----------------------+----------------------------------------------------+
+| train data pattern    | dev/data/fineweb10B/fineweb_train_.bin            |
+| val data pattern      | dev/data/fineweb10B/fineweb_val_.bin              |
+| output log dir        | log124M                                            |
+| checkpoint_every      | 5000                                               |
+| resume                | 0                                                  |
+| micro batch size B    | 64                                                 |
+| sequence length T     | 1024                                               |
+| total batch size      | 524288                                             |
+| LR scheduler          | cosine                                             |
+| learning rate (LR)    | 6.000000e-04                                       |
+| warmup iterations     | 700                                                |
+| final LR fraction     | 0.000000e+00                                       |
+| weight decay          | 1.000000e-01                                       |
+| skip update lossz     | 0.000000                                           |
+| skip update gradz     | 0.000000                                           |
+| max_steps             | -1                                                 |
+| val_loss_every        | 250                                                |
+| val_max_steps         | 20                                                 |
+| sample_every          | 20000                                              |
+| genT                  | 64                                                 |
+| overfit_single_batch  | 0                                                  |
+| use_master_weights    | enabled                                            |
+| gelu_fusion           | 0                                                  |
+| recompute             | 1                                                  |
++-----------------------+----------------------------------------------------+
+| device                | NVIDIA GeForce RTX 5090                            |
+| peak TFlops           | -1.0                                               |
+| precision             | BF16                                               |
++-----------------------+----------------------------------------------------+
+| weight init method    | d12                                                |
+| max_sequence_length T | 1024                                               |
+| vocab_size V          | 50257                                              |
+| padded_vocab_size Vp  | 50304                                              |
+| num_layers L          | 12                                                 |
+| num_heads NH          | 12                                                 |
+| channels C            | 768                                                |
+| num_parameters        | 124475904                                          |
++-----------------------+----------------------------------------------------+
+| train_num_batches     | 19552                                              |
+| val_num_batches       | 20                                                 |
++-----------------------+----------------------------------------------------+
+| run hellaswag         | no                                                 |
++-----------------------+----------------------------------------------------+
+| num_processes         | 1                                                  |
+| zero_stage            | 1                                                  |
++-----------------------+----------------------------------------------------+
+HellaSwag eval not found at dev/data/hellaswag/hellaswag_val.bin, skipping its evaluation
+You can run python dev/data/hellaswag.py to export and use it with -h 1.
+num_parameters: 124475904 => bytes: 248951808
+allocated 237 MiB for model parameters
+batch_size B=64 * seq_len T=1024 * num_processes=1 and total_batch_size=524288
+=> setting grad_accum_steps=8
+created directory: log124M
+WARNING: Failed to open the tokenizer file gpt2_tokenizer.bin
+The Tokenizer is a new feature added April 14 2024.
+Re-run python train_gpt2.py to write it
+allocating 237 MiB for parameter gradients
+allocating 21216 MiB for activations
+allocating 474 MiB for AdamW optimizer state m
+allocating 474 MiB for AdamW optimizer state v
+allocating 474 MiB for master copy of params
+device memory usage: 24278 MiB / 32120 MiB
+memory per sequence: 331 MiB
+-> estimated maximum batch size: 87
+val loss 11.007176
+step    1/19552 | loss 11.009911 (+nanz)| norm 15.5808 (+nanz)| lr 8.57e-07 | 2653.38 ms | -100.0% bf16 MFU | 197593 tok/s
+step    2/19552 | loss 10.956790 (+nanz)| norm 15.3782 (+nanz)| lr 1.71e-06 | 2458.54 ms | -100.0% bf16 MFU | 213251 tok/s
+step    3/19552 | loss 10.856874 (+nanz)| norm 14.8366 (+nanz)| lr 2.57e-06 | 2460.00 ms | -100.0% bf16 MFU | 213187 tok/s
+step    4/19552 | loss 10.718960 (+nanz)| norm 12.9350 (+nanz)| lr 3.43e-06 | 2460.71 ms | -100.0% bf16 MFU | 213144 tok/s
+step    5/19552 | loss 10.565656 (+nanz)| norm 10.6121 (+nanz)| lr 4.29e-06 | 2462.44 ms | -100.0% bf16 MFU | 213082 tok/s
+step    6/19552 | loss 10.420724 (+nanz)| norm 8.5320 (+nanz)| lr 5.14e-06 | 2464.50 ms | -100.0% bf16 MFU | 213005 tok/s
+step    7/19552 | loss 10.305752 (+nanz)| norm 7.1327 (+nanz)| lr 6.00e-06 | 2466.08 ms | -100.0% bf16 MFU | 212929 tok/s
+step    8/19552 | loss 10.176516 (+nanz)| norm 6.2856 (+nanz)| lr 6.86e-06 | 2467.97 ms | -100.0% bf16 MFU | 212847 tok/s
+step    9/19552 | loss 10.079031 (+nanz)| norm 5.3804 (+nanz)| lr 7.71e-06 | 2469.04 ms | -100.0% bf16 MFU | 212773 tok/s
+step   10/19552 | loss 9.996105 (+nanz)| norm 4.5619 (+nanz)| lr 8.57e-06 | 2470.73 ms | -100.0% bf16 MFU | 212695 tok/s
+step   11/19552 | loss 9.908822 (+nanz)| norm 3.9164 (+nanz)| lr 9.43e-06 | 2472.47 ms | -100.0% bf16 MFU | 212615 tok/s
+step   12/19552 | loss 9.866298 (+nanz)| norm 3.3889 (+nanz)| lr 1.03e-05 | 2475.39 ms | -100.0% bf16 MFU | 212520 tok/s
+step   13/19552 | loss 9.797606 (+nanz)| norm 3.0063 (+nanz)| lr 1.11e-05 | 2475.13 ms | -100.0% bf16 MFU | 212444 tok/s
+step   14/19552 | loss 9.759615 (+nanz)| norm 2.7030 (+nanz)| lr 1.20e-05 | 2476.44 ms | -100.0% bf16 MFU | 212369 tok/s
+step   15/19552 | loss 9.703771 (+nanz)| norm 2.5018 (+nanz)| lr 1.29e-05 | 2477.81 ms | -100.0% bf16 MFU | 212293 tok/s
+step   16/19552 | loss 9.691313 (+nanz)| norm 2.3514 (+nanz)| lr 1.37e-05 | 2477.58 ms | -100.0% bf16 MFU | 212230 tok/s
+step   17/19552 | loss 9.672895 (+nanz)| norm 2.1955 (+nanz)| lr 1.46e-05 | 2479.67 ms | -100.0% bf16 MFU | 212159 tok/s
+step   18/19552 | loss 9.643758 (+nanz)| norm 2.2491 (+nanz)| lr 1.54e-05 | 2480.13 ms | -100.0% bf16 MFU | 212093 tok/s
+step   19/19552 | loss 9.602039 (+nanz)| norm 2.2193 (+nanz)| lr 1.63e-05 | 2479.50 ms | -100.0% bf16 MFU | 212040 tok/s
+step   20/19552 | loss 9.596381 (+nanz)| norm 2.1602 (+nanz)| lr 1.71e-05 | 2482.16 ms | -100.0% bf16 MFU | 211974 tok/s
+step   21/19552 | loss 9.555696 (+nanz)| norm 2.1729 (+nanz)| lr 1.80e-05 | 2482.17 ms | -100.0% bf16 MFU | 211915 tok/s
+step   22/19552 | loss 9.544434 (+nanz)| norm 2.1338 (+nanz)| lr 1.89e-05 | 2481.40 ms | -100.0% bf16 MFU | 211868 tok/s
+step   23/19552 | loss 9.518122 (+nanz)| norm 2.1194 (+nanz)| lr 1.97e-05 | 2484.18 ms | -100.0% bf16 MFU | 211807 tok/s
+step   24/19552 | loss 9.494799 (+nanz)| norm 2.0560 (+nanz)| lr 2.06e-05 | 2484.27 ms | -100.0% bf16 MFU | 211752 tok/s
+step   25/19552 | loss 9.460609 (+nanz)| norm 2.0425 (+nanz)| lr 2.14e-05 | 2483.14 ms | -100.0% bf16 MFU | 211709 tok/s
+step   26/19552 | loss 9.409857 (+nanz)| norm 2.0657 (+nanz)| lr 2.23e-05 | 2484.82 ms | -100.0% bf16 MFU | 211660 tok/s
+step   27/19552 | loss 9.404003 (+nanz)| norm 2.0348 (+nanz)| lr 2.31e-05 | 2485.25 ms | -100.0% bf16 MFU | 211612 tok/s
+step   28/19552 | loss 9.359762 (+nanz)| norm 2.0401 (+nanz)| lr 2.40e-05 | 2484.03 ms | -100.0% bf16 MFU | 211576 tok/s
+step   29/19552 | loss 9.343078 (+nanz)| norm 1.9420 (+nanz)| lr 2.49e-05 | 2485.64 ms | -100.0% bf16 MFU | 211533 tok/s
+step   30/19552 | loss 9.272205 (+nanz)| norm 2.3139 (+nanz)| lr 2.57e-05 | 2486.39 ms | -100.0% bf16 MFU | 211490 tok/s
+step   31/19552 | loss 9.277029 (+nanz)| norm 1.8977 (+nanz)| lr 2.66e-05 | 2487.15 ms | -100.0% bf16 MFU | 211446 tok/s
+step   32/19552 | loss 9.230896 (+nanz)| norm 2.4579 (+nanz)| lr 2.74e-05 | 2487.00 ms | -100.0% bf16 MFU | 211406 tok/s
+step   33/19552 | loss 9.201715 (+nanz)| norm 1.9880 (+nanz)| lr 2.83e-05 | 2488.09 ms | -100.0% bf16 MFU | 211363 tok/s
+step   34/19552 | loss 9.119038 (+nanz)| norm 2.1503 (+nanz)| lr 2.91e-05 | 2488.31 ms | -100.0% bf16 MFU | 211323 tok/s
+step   35/19552 | loss 9.119504 (+nanz)| norm 1.9499 (+nanz)| lr 3.00e-05 | 2488.32 ms | -100.0% bf16 MFU | 211285 tok/s
+step   36/19552 | loss 9.092876 (+nanz)| norm 1.8653 (+nanz)| lr 3.09e-05 | 2488.82 ms | -100.0% bf16 MFU | 211247 tok/s
+step   37/19552 | loss 9.002522 (+nanz)| norm 1.9994 (+nanz)| lr 3.17e-05 | 2488.73 ms | -100.0% bf16 MFU | 211213 tok/s
+step   38/19552 | loss 9.028575 (+nanz)| norm 1.7493 (+nanz)| lr 3.26e-05 | 2490.70 ms | -100.0% bf16 MFU | 211171 tok/s
+step   39/19552 | loss 9.013748 (+nanz)| norm 1.7066 (+nanz)| lr 3.34e-05 | 2487.53 ms | -100.0% bf16 MFU | 211147 tok/s
+step   40/19552 | loss 8.925842 (+nanz)| norm 1.7786 (+nanz)| lr 3.43e-05 | 2488.72 ms | -100.0% bf16 MFU | 211119 tok/s
+step   41/19552 | loss 8.915686 (+nanz)| norm 1.8662 (+nanz)| lr 3.51e-05 | 2491.88 ms | -100.0% bf16 MFU | 211078 tok/s
+step   42/19552 | loss 8.915817 (+nanz)| norm 1.7883 (+nanz)| lr 3.60e-05 | 2489.42 ms | -100.0% bf16 MFU | 211051 tok/s
+step   43/19552 | loss 8.823389 (+nanz)| norm 1.6416 (+nanz)| lr 3.69e-05 | 2490.11 ms | -100.0% bf16 MFU | 211023 tok/s
+step   44/19552 | loss 8.801125 (+nanz)| norm 1.7492 (+nanz)| lr 3.77e-05 | 2492.99 ms | -100.0% bf16 MFU | 210982 tok/s
+step   45/19552 | loss 8.752033 (+nanz)| norm 1.8644 (+nanz)| lr 3.86e-05 | 2487.00 ms | -100.0% bf16 MFU | 210973 tok/s
+step   46/19552 | loss 8.746199 (+nanz)| norm 1.6606 (+nanz)| lr 3.94e-05 | 2491.92 ms | -100.0% bf16 MFU | 210941 tok/s
+step   47/19552 | loss 8.652533 (+nanz)| norm 1.6060 (+nanz)| lr 4.03e-05 | 2489.94 ms | -100.0% bf16 MFU | 210920 tok/s
+step   48/19552 | loss 8.631935 (+nanz)| norm 1.8368 (+nanz)| lr 4.11e-05 | 2492.12 ms | -100.0% bf16 MFU | 210890 tok/s
+step   49/19552 | loss 8.603600 (+nanz)| norm 2.0056 (+nanz)| lr 4.20e-05 | 2489.81 ms | -100.0% bf16 MFU | 210873 tok/s
+step   50/19552 | loss 8.562323 (+nanz)| norm 1.7467 (+nanz)| lr 4.29e-05 | 2489.85 ms | -100.0% bf16 MFU | 210856 tok/s
+step   51/19552 | loss 8.538863 (+nanz)| norm 1.5176 (+nanz)| lr 4.37e-05 | 2493.75 ms | -100.0% bf16 MFU | 210823 tok/s
+step   52/19552 | loss 8.481968 (+nanz)| norm 2.0055 (+nanz)| lr 4.46e-05 | 2493.28 ms | -100.0% bf16 MFU | 210794 tok/s
+step   53/19552 | loss 8.480644 (+nanz)| norm 1.8942 (+nanz)| lr 4.54e-05 | 2488.27 ms | -100.0% bf16 MFU | 210789 tok/s
+step   54/19552 | loss 8.466006 (+nanz)| norm 1.4511 (+nanz)| lr 4.63e-05 | 2495.36 ms | -100.0% bf16 MFU | 210752 tok/s
+step   55/19552 | loss 8.372399 (+nanz)| norm 1.9729 (+nanz)| lr 4.71e-05 | 2492.97 ms | -100.0% bf16 MFU | 210729 tok/s
+step   56/19552 | loss 8.375799 (+nanz)| norm 1.5004 (+nanz)| lr 4.80e-05 | 2492.04 ms | -100.0% bf16 MFU | 210710 tok/s
+        1
+        You must be logged in to vote
+    All reactions
+                    0 replies
+Comment options
+              Uh oh!
+              There was an error while loading. Please reload this page.
+        {{title}}
+            Something went wrong.
+              Uh oh!
+              There was an error while loading. Please reload this page.
+    Quote reply
+    flyingbugs2018
+          Aug 12, 2025
+        I got an convert error, when trying to compile the llm.c project source code. I use CUDA 13.0 and Cuda compilation tools, release 13.0, V13.0.4, gcc 13.3.0
+cc -Ofast -Wno-unused-result -Wno-ignored-pragmas -Wno-unknown-attributes -march=native -fopenmp -DOMP   train_gpt2.c -lm -lgomp -o train_gpt2
+cc -Ofast -Wno-unused-result -Wno-ignored-pragmas -Wno-unknown-attributes -march=native -fopenmp -DOMP   test_gpt2.c -lm -lgomp -o test_gpt2
+/usr/local/cuda-13.0/bin/nvcc --threads=0 -t=0 --use_fast_math -std=c++17 -O3 -DMULTI_GPU -DUSE_MPI -DENABLE_FP16 train_gpt2.cu -lcublas -lcublasLt -lnvidia-ml -L/usr/lib/x86_64-linux-gnu/openmpi/lib/ -I/usr/lib/x86_64-linux-gnu/openmpi/include/ -lnccl -lmpi -o train_gpt2cu
+llmc/cuda_utils.cuh(220): error: no suitable constructor exists to convert from "int" to "cudaMemLocation"
+cudaCheck_(cudaMemAdvise(*out, bytes, cudaMemAdviseSetPreferredLocation, ((int)-1)), file, line);
+^
+        2
+        You must be logged in to vote
+                👍
+            1
+    All reactions
+                  👍
+                  1
+                    1 reply
+Comment options
+              Uh oh!
+              There was an error while loading. Please reload this page.
+        {{title}}
+            Something went wrong.
+              Uh oh!
+              There was an error while loading. Please reload this page.
+    Quote reply
+    edited
+              Uh oh!
+              There was an error while loading. Please reload this page.
+        {{editor}}'s edit
+                {{actor}} deleted this content
+        .
+        {{editor}}'s edit
+            Something went wrong.
+              Uh oh!
+              There was an error while loading. Please reload this page.
+            zhouwubai
+          Sep 25, 2025
+        change to following works
+cudaMemLocation memLoc;
+memLoc.type = cudaMemLocationTypeDevice; // Specify memory location type
+memLoc.id = cudaCpuDeviceId; // Specify the device ID (e.g., device 0)
+cudaCheck_(cudaMemAdvise(*out, bytes, cudaMemAdviseSetPreferredLocation, memLoc), file, line);
+    All reactions
+   -->
+    Sign up for free
+    to join this conversation on GitHub.
+    Already have an account?
+    Sign in to comment
+      Category
+        💬
+      General
+        Labels
+            notable
+      60 participants
+      and others
+Heading
+Bold
+Italic
+Quote
+Code
+Link
+Numbered list
+Unordered list
+Task list
+Attach files
+Mention
+Reference
+Menu
+          Heading
+          Bold
+          Italic
+          Quote
+          Code
+          Link
+          Numbered list
+          Unordered list
+          Task list
+          Attach files
+          Mention
+          Reference
+        Select a reply
+      Loading
+              Uh oh!
+              There was an error while loading. Please reload this page.
+    Create a new saved reply
+        👍
+    1
+   reacted with thumbs up emoji
+        👎
+    1
+   reacted with thumbs down emoji
+        😄
+    1
+   reacted with laugh emoji
+        🎉
+    1
+   reacted with hooray emoji
+        😕
+    1
+   reacted with confused emoji
+        ❤️
+    1
+   reacted with heart emoji
+        🚀
+    1
+   reacted with rocket emoji
+        👀
+    1
+   reacted with eyes emoji
+  Footer
+        © 2026 GitHub, Inc.
+      Footer navigation
+            Terms
+            Privacy
+              Security
+              Status
+            Community
+            Docs
+            Contact
+      Manage cookies
+        Do not share my personal information
+    You can’t perform that action at this time.
