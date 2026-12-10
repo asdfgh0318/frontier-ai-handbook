@@ -697,3 +697,52 @@ pre { font-size: .84rem; line-height: 1.6; font-feature-settings: 'calt' 0; }
   .home { padding-top: 1.6rem; }
   .viz { box-shadow: 0 0 0 3px var(--track-soft); }
 }
+
+
+/* ---------- phone ---------- */
+.resume-btn { justify-content: center; font-family: var(--font-ui); font-size: .92rem; white-space: normal; text-align: center; }
+html { -webkit-tap-highlight-color: transparent; }
+body { padding-bottom: env(safe-area-inset-bottom); }
+.topbar { padding-left: max(1rem, env(safe-area-inset-left)); padding-right: max(1rem, env(safe-area-inset-right)); }
+@media (display-mode: standalone) {
+  .topbar { height: calc(var(--topbar-h) + env(safe-area-inset-top)); padding-top: env(safe-area-inset-top); }
+}
+@media (max-width: 600px), (pointer: coarse) {
+  /* fingers, not cursors: 44px targets */
+  .viz-btn, .btn, .copy, .chip { min-height: 44px; }
+  .icon-btn { width: 44px; height: 44px; }
+  .viz-btn { padding-left: 1rem; padding-right: 1rem; }
+  .viz-control select, .map-search { min-height: 44px; font-size: 16px; } /* 16px stops iOS zooming on focus */
+  input.viz-cell { font-size: 16px; min-height: 40px; }
+  .side-chapters > li > a { padding: .65rem .6rem; }
+  .side-sections a { padding: .4rem 0; }
+  .learned-list input { width: 1.4rem; height: 1.4rem; }
+  .anchor { display: none; }
+}
+@media (max-width: 600px) {
+  :root { --topbar-h: 56px; }
+  .hero h1 { font-size: clamp(2.2rem, 11vw, 3rem); }
+  .hero p { font-size: 1.06rem; }
+  .prose { font-size: 1.08rem; line-height: 1.62; }
+  .prose h1 { font-size: clamp(2rem, 9.5vw, 2.6rem); }
+  .prose h2 { font-size: 1.5rem; margin-top: 2.6rem; padding-top: 1.2rem; }
+  .prose .lede { font-size: 1.16rem; }
+  /* the stage runs edge to edge so the drawing gets every pixel */
+  .prose .viz { margin-left: -1rem; margin-right: -1rem; border-radius: 0; border-left: 0; border-right: 0; padding: .9rem 1rem 1rem; box-shadow: none; }
+  .viz-controls { gap: .7rem; }
+  .viz-control:has(input[type="range"]) { display: grid; grid-template-columns: auto 1fr auto; width: 100%; }
+  .viz-control input[type="range"] { width: 100%; height: 32px; }
+  .viz-playbar { width: 100%; }
+  .viz-playbar .viz-btn { flex: 1; }
+  .codeblock, .prose > pre, .prose section > pre { margin-left: -1rem; margin-right: -1rem; border-radius: 0; border-left: 0; border-right: 0; }
+  pre { font-size: .8rem; }
+  .lab { padding: 0 1rem 1rem; }
+  .lab-head { margin: 0 -1rem .9rem; padding: .6rem 1rem; }
+  .prevnext a { padding: 1.1rem 1.2rem; }
+  .overall { width: 100%; }
+}
+@media (max-width: 600px) {
+  .prose .viz { max-width: calc(100% + 2rem); }
+  .map-toolbar-row { min-width: 0; }
+  .map-search { flex: 1 1 100%; width: 100%; max-width: 100%; min-width: 0; }
+}

@@ -353,3 +353,72 @@
     el: el, topbar: topbar, enhance: enhance, nodeChip: nodeChip, problem: problem
   };
 })();
+
+
+/* ---- phone use: install as an app, read offline, continue where you stopped ----
+   Added after the shell was built; uses only the public HANDBOOK API. */
+(function () {
+  var H = window.HANDBOOK; if (!H) return;
+  var LAST = 'handbook.last';
+  var online = /^https?:$/.test(location.protocol);
+
+  function head(tag, attrs) {
+    var n = document.createElement(tag);
+    Object.keys(attrs).forEach(function (k) { n.setAttribute(k, attrs[k]); });
+    document.head.appendChild(n);
+  }
+  head('meta', { name: 'theme-color', content: '#090d18', media: '(prefers-color-scheme: dark)' });
+  head('meta', { name: 'theme-color', content: '#f3f5fa', media: '(prefers-color-scheme: light)' });
+  if (online) {
+    head('link', { rel: 'manifest', href: H.root + 'manifest.webmanifest' });
+    head('link', { rel: 'apple-touch-icon', href: H.root + 'assets/icon-180.png' });
+    head('meta', { name: 'apple-mobile-web-app-capable', content: 'yes' });
+    head('meta', { name: 'mobile-web-app-capable', content: 'yes' });
+    head('meta', { name: 'apple-mobile-web-app-status-bar-style', content: 'black-translucent' });
+  }
+
+  function allChapterUrls() {
+    var out = [];
+    H.TRACKS.forEach(function (t) { (H.chapters[t.id] || []).forEach(function (c) { out.push(H.url(c.path)); }); });
+    return out;
+  }
+  function readLast() { try { return JSON.parse(localStorage.getItem(LAST) || 'null'); } catch (e) { return null; } }
+
+  document.addEventListener('DOMContentLoaded', function () {
+    // offline copy of every chapter, fetched quietly once the page is up
+    if (online && 'serviceWorker' in navigator) {
+      navigator.serviceWorker.register(H.root + 'sw.js').then(function () { return navigator.serviceWorker.ready; }).then(function (reg) {
+        var urls = allChapterUrls();
+        if (reg.active && urls.length) reg.active.postMessage({ type: 'precache', urls: urls });
+      }).catch(function () {});
+    }
+
+    var here = H.currentChapter && H.currentChapter();
+    if (here) {
+      // remember the chapter and how far down the reader is
+      var last = readLast();
+      if (location.hash === '#resume' && last && last.path === here.path && last.y > 0) {
+        setTimeout(function () { window.scrollTo(0, last.y * (document.documentElement.scrollHeight - window.innerHeight)); }, 60);
+      }
+      var timer = null;
+      var store = function () {
+        timer = null;
+        var span = document.documentElement.scrollHeight - window.innerHeight;
+        try {
+          localStorage.setItem(LAST, JSON.stringify({ path: here.path, title: here.title, track: here.track, y: span > 0 ? window.scrollY / span : 0 }));
+        } catch (e) {}
+      };
+      store();
+      window.addEventListener('scroll', function () { if (!timer) timer = setTimeout(store, 400); }, { passive: true });
+    } else {
+      // landing page: offer the way back in
+      var actions = document.querySelector('.overall-actions');
+      var l = readLast();
+      if (actions && l && l.path) {
+        var a = H.el('a.btn.btn-primary.resume-btn', { href: H.url(l.path) + '#resume' }, 'Continue: ' + l.title);
+        if (l.track) a.setAttribute('data-track', l.track);
+        actions.parentNode.insertBefore(a, actions);
+      }
+    }
+  });
+})();
