@@ -375,3 +375,51 @@ All labs only need an API key and a shell; no GPU. Tier "laptop CPU" unless stat
 - Claude Code / Codex / Gemini CLI / OpenCode internals: described only through FreeHand's audit (S2), not read at source.
 - Whether FreeHand's "model edits transcript.json" approach is safe against prompt injection or cost-effective with providers that bill cache writes: the paper notes "partial cache rebuilds" but we did not find a dedicated safety analysis.
 - Exact wording of the paper's safety paragraph (lines 1709-1721 of the .txt): partially quoted; re-verify against the PDF before printing.
+
+## 6. Additional extracts read while writing chapters (2026-12-10)
+
+Verbatim, from files under research/harness-src/ and research/transcripts/.
+
+### S13 - FreeHand runtime/agent.py (read in full for the loop, tool and status line)
+> run_turn docstring: "Call the model and run its tools until the turn ends; returns (status, summary). A turn ends when the model replies without a tool call (summary = the reply; status "done" headless, "replied" interactive) or a stop condition is reached."
+> Stop conditions: `return "stopped_max_turns", f"max_turns={self.cfg.get('max_turns')} reached"` and `return "stopped_max_cost", f"max_cost_usd={self.cfg.get('max_cost_usd')} reached"`
+> Overflow recovery: `if _compaction.overflow(exc): if not overflow_compacted and self.compact_context(force=True):` and otherwise `return "context_full", ...`
+> Empty replies: `if empty_replies >= 3: return "error", ("the model returned no assistant text or tool calls in 3 consecutive responses; no final answer was received")`
+> Tool dispatch: `args = json.loads(call.get("arguments") or "{}")` ... `result = call.get("invalid") or invalid_arguments(name, args)` ... `except Exception as exc:  # noqa: BLE001  -- a tool error is the model's to see, not a crash` ... `result = f"{name}: the tool call failed ({exc.__class__.__name__}: {exc})"`; unknown tool: `result = f"unknown tool {name}"`
+> tool_bash: `if timeout < 1 or timeout > 86400: return f"bash: timeout_s must be between 1 and 86400 seconds, got {timeout}; the command was not run"`; `argv = [shell, "-lc", cmd]`; `subprocess.Popen(argv, cwd=cwd, stdout=f, stderr=subprocess.STDOUT, stdin=subprocess.DEVNULL, start_new_session=True, env=env)`; on timeout `os.killpg(p.pid, signal.SIGKILL)`; result tail `tail = f"[killed after {timeout}s timeout]" if killed else f"[exit {rc}, {dur:.1f}s]"`
+> Hook: `blocked = self.pre_bash_hook(cmd)` ... `return f"bash: blocked by hook: {blocked}"`
+> Truncation: `def truncate_middle(text, limit, full_path)`: keeps `text[:head]` and `text[-tail:]` around `"\n…[{removed} chars truncated{where}]…\n"`; default `int(self.cfg.get("tool_output_max_chars") or 40000)`
+> Status line: `[harness] turn {turn} | context {n}[ / {window}] tokens | total in {n} (cached {n}) out {n} | $cost | {m} min elapsed`; appended each turn `self.append_note(self.status_line())` when `status_line` is true.
+> Edited-transcript revert: `self.append_note(f"[harness] the API rejected your edited transcript ({reason}); the last accepted transcript was restored. Error: ...")`
+Note: the real run_turn is about 150 lines because of retries, overflow recovery, refusal handling and image/reasoning-item repair; the "one loop" is small but the surrounding robustness is not.
+
+### S14 - pi packages/agent/src/agent-loop.ts (read runLoop)
+> "// Outer loop: continues when queued follow-up messages arrive after agent would stop" ; "// Inner loop: process tool calls and steering messages" ; `while (hasMoreToolCalls || pendingMessages.length > 0)` ; hooks `config.prepareNextTurn`, `config.prepareRequest`, `config.getSteeringMessages`; `const message = await streamAssistantResponse(currentContext, config, signal, emit, streamFunction);` ; `if (message.stopReason === "error" || message.stopReason === "aborted")`. Functions present: executeToolCallsSequential, executeToolCallsParallel, prepareToolCall, `createErrorToolResult`.
+
+### S15 - pi coding-agent src/core/compaction/compaction.ts
+> `export const DEFAULT_COMPACTION_SETTINGS: CompactionSettings = { enabled: true, reserveTokens: 16384, keepRecentTokens: 20000, };`
+> `export function shouldCompact(contextTokens, contextWindow, settings) { if (!settings.enabled) return false; return contextTokens > contextWindow - settings.reserveTokens; }`
+> findCutPoint comment: "Stop when we've accumulated >= keepRecentTokens. Cut at that point. Can cut at user OR assistant messages (never tool results). When cutting at an assistant message with tool calls, its tool results come after and will be kept." and `// Walk backwards from newest, accumulating estimated message sizes`
+> `isCutPointMessage`: returns true for roles user, assistant, bashExecution, custom, branchSummary, compactionSummary; `case "toolResult": return false;`
+> SUMMARIZATION_PROMPT begins: "The messages above are a conversation to summarize. Create a structured context checkpoint summary that another LLM will use to continue the work. Use this EXACT format: ## Goal ... ## Constraints & Preferences ... ## Progress"
+
+### S16 - pi durable docs/suspendable/book.md (head) vs README
+> book.md front matter: "A design book · draft, fifth revision · pi-durable · 2026-11-09"; note: "Draft for review, not built."; preface: "pi-durable cannot do that today. A tool is one in-memory function, so the only way for `run_ci` to get the webhook is to await it inside that function."
+> README (HEAD, fetched 2026-12-10), "Tools that park": "A tool that waits for the outside world (a CI webhook, a person, a slow job) returns a park instead of a result: `{ kind: "sleep", signals?, until?, checkpoint? }` or `{ kind: "wait", on, policy, checkpoint? }` for tasks the call owns."
+> README, Tools: "Each call runs as its own durable task. Its intent is committed before `execute()` runs. If the process dies mid-call, the tool reruns on reopen only when it is declared `replay: "safe"`; otherwise the model gets an `interrupted` error result with the output committed so far."
+> README, Signals: "Results: `delivered` (durably kept), `duplicate` (the key already holds a value, as for a webhook retry), `invalid` ..., `closed` ..., `not_found`." and "Nothing checks who sends a signal: authenticate senders in your host."
+> README, Crash loops: "Once the count reaches `settings.restartLimit` (default 5; `Infinity` never ends a task for it), the task ends instead of running again"
+Status: the book (2026-11-09) says the parking tool was not built; the README at HEAD documents it. Which release first had it was not checked.
+
+### S17 - Karpathy, "[1hr Talk] Intro to Large Language Models" (transcript research/transcripts/zjkBMFhNj_g.txt)
+> [28:13]-[28:20] "...it is not to answer directly as a language model by itself but it is to use tools that help it perform the task"
+> [28:32]-[28:54] "...it has a way of emitting special words that we can sort of look at and we can um uh basically look at it trying to like perform a search ... we can give that text back to the language model and then based on that text have it generate the response"
+> [30:08]-[30:14] "chpt understands that it should use calculator for these kinds of tasks so it again emits special words that indicate to uh the program that it would like to use the calculator"
+> [42:22]-[42:43] "I don't think it's accurate to think of large language models as a chatbot or like some kind of a word generator I think it's a lot more correct to think about it as the kernel process of an emerging operating system"
+> [43:54]-[44:09] "...an equivalent of random access memory or RAM which in this case for an llm would be the context window ... this context window is your finite precious resource of your working memory of your language model"
+> [52:11]-[52:20] "prompt injection is about hijacking the large language model giving it what looks like new instructions and basically taking over the prompt"
+> [53:36]-[53:50] "...typically it's for example white text on white background you can't see it but the language model can actually can see it because it's retrieving text from this web page and it will follow that text in this attack"
+Chapter timestamps (research/karpathy-chapters.txt): Tool Use 0:27:43; LLM OS 0:42:15; Prompt Injection 0:51:30.
+
+### S18 - 3Blue1Brown, "Large Language Models explained briefly" (research/transcripts/LPZh9BOjkQs.txt)
+> [0:01]-[0:36] "Imagine you happen across a short movie script that describes a scene between a person and their AI assistant. The script has what the person asks the AI, but the AI's response has been torn off. ... You could then finish the script by feeding in what you have, seeing what it would predict to start the AI's answer, and then repeating this over and over with a growing script completing the dialogue. When you interact with a chatbot, this is exactly what's happening."

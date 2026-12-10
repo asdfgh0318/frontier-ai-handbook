@@ -1,0 +1,13 @@
+closed-form grad C vs finite differences: max abs difference 7.90e-09
+hand-written grad L vs finite differences: max abs difference 3.05e-10
+
+8 tensors, 4 types with costs [2.0, 3.0, 4.0, 6.0] bits, sizes [4, 1, 1, 1, 1, 4, 4, 3], budget 3.4 bits on average (B = 64.6)
+
+RCO-style:  final expected loss 1.51597; largest |C - B| over 300 steps = 2.84e-14
+  decoded types [0, 1, 0, 1, 1, 3, 1, 1]; spends 64 of 64.6; loss of the discrete choice 1.55315
+penalty mu=0.01 : expected loss 1.30100; |C - B| after 300 steps = 3.17e+00; decoded loss 2.07495
+penalty mu=1.0  : expected loss 2.23280; |C - B| after 300 steps = 1.40e-02; decoded loss 2.00034
+
+brute force over 65,536 assignments, exact optimum: [0, 1, 0, 1, 1, 3, 1, 1], loss 1.55315
+for reference, 'every tensor gets the same type' (type 1): spends 57, loss 3.25934
+gap of the decoded RCO-style choice to the optimum: 0.00000

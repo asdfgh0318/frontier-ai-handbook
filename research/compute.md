@@ -596,3 +596,27 @@ Decision guide (table; every row is the writer's synthesis from the extracts abo
 - **Colab background execution details** ("on higher plans, additional capabilities such as background execution", S1): no further text retrieved.
 - **NVIDIA primary documents** (H100 / Blackwell specs and FP8/FP4 support) were not fetched; hardware figures for GPUs come only from the Compute Engine docs (S20).
 - **Videos / transcripts** for JAX, TPU, XLA: none retrieved.
+
+---
+
+## 6. Extra extracts added by the chapter writer (2026-12-10)
+
+All quotes verbatim from the local copy named in brackets (line breaks in the source joined with a space).
+
+### S12b TPU architecture, "How a CPU / GPU / TPU works" ([[compute-src/tpu-system-arch.txt]], lines 270-330)
+
+> "A CPU is a general-purpose processor based on the von Neumann architecture."
+
+> "A CPU loads values from memory, performs a calculation on the values and stores the result back in memory for every calculation. Memory access is slow when compared to the calculation speed and can limit the total throughput of CPUs. This is often referred to as the Von Neumann bottleneck."
+
+> "To gain higher throughput, GPUs contain thousands of Arithmetic Logic Units (ALUs) in a single processor. A modern GPU usually contains between 2,500–5,000 ALUs."
+
+> "But, the GPU is still a general-purpose processor that has to support many different applications and software."
+
+> "Google designed Cloud TPUs as a matrix processor specialized for neural network workloads. TPUs can't run word processors, control rocket engines, or execute bank transactions, but they can handle massive matrix operations used in neural networks at fast speeds."
+
+> "TPUs contain thousands of multiply-accumulators that are directly connected to each other to form a large physical matrix. This is called a systolic array architecture."
+
+> "To perform the matrix operations, the TPU loads the parameters from HBM into the Matrix Multiplication Unit (MXU)."
+
+> "No memory access is required during the matrix multiplication process."

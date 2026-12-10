@@ -1,0 +1,227 @@
+{{short description|16-bit computer number format}}
+{{Distinguish|text = [[bfloat16 floating-point format|bfloat16]], a different 16-bit floating-point format}}
+
+'''Half precision''' (sometimes called '''FP16''' or '''float16''') is a [[binary (computing)|binary]] [[floating-point]] [[computer number format]] that occupies [[16 bit]]s (two bytes in modern computers) in [[computer memory]]. It is intended for storage of floating-point values in applications where higher precision is not essential, in particular [[image processing]] and [[Neural network (machine learning)|neural network]]s.
+
+Almost all modern uses follow the [[IEEE 754-2008]] standard, where the 16-bit [[radix|base-2]] format is referred to as '''binary16''', and the exponent uses 5 bits. This can express values in the range ±65,504, with the minimum value above 1 being 1 + 1/1024.
+
+{{Floating-point}}
+
+== History ==
+Several earlier 16-bit floating point formats have existed including that of Hitachi's HD61810 DSP of 1982 (a 4-bit exponent and a 12-bit mantissa),<ref>{{cite web|url=https://archive.org/details/bitsavers_hitachidatlSignalProcessorUsersManual_4735688 |title=hitachi :: dataBooks :: HD61810 Digital Signal Processor Users Manual |website=Archive.org |access-date=2017-07-14}}</ref> the top 16 bits of a 32-bit float (8 exponent and 7 mantissa bits) called a [[bfloat16]], and Thomas J. Scott's WIF of 1991 (5 exponent bits, 10 mantissa bits)<ref>{{cite book|last1=Scott|first1=Thomas J.|title=Proceedings of the twenty-second SIGCSE technical symposium on Computer science education - SIGCSE '91 |chapter=Mathematics and computer science at odds over real numbers |date=March 1991|volume=23|issue=1|pages=130–139|doi=10.1145/107004.107029|isbn=0897913779|s2cid=16648394|doi-access=free}}</ref> and the [[3dfx Interactive|3dfx Voodoo Graphics processor]] of 1995 (same as Hitachi).<ref>{{cite web|url=http://www.gamers.org/dEngine/xf3D/glide/glidepgm.htm |title=/home/usr/bk/glide/docs2.3.1/GLIDEPGM.DOC |website=Gamers.org |access-date=2017-07-14}}</ref>
+
+[[Industrial Light & Magic|ILM]] was searching for an image format that could handle a wide [[dynamic range]], but without the hard drive and memory cost of single or double precision floating point.<ref name="exr">{{cite web |url=http://www.openexr.com/about.html |title=OpenEXR |publisher=OpenEXR |access-date=2017-07-14 |archive-date=2013-05-08 |archive-url=https://web.archive.org/web/20130508221152/http://www.openexr.com/about.html |url-status=dead }}</ref> The hardware-accelerated programmable shading group led by John Airey at [[Silicon Graphics|SGI (Silicon Graphics)]] used the s10e5 data type in 1997 as part of the "bali" design effort. This is described in a [[SIGGRAPH]] 2000 paper<ref name="sgi">{{cite web|url=https://people.csail.mit.edu/ericchan/bib/pdf/p425-peercy.pdf |title=Interactive Multi-Pass Programmable Shading |author1=Mark S. Peercy |author2=Marc Olano |author3=John Airey |author4=P. Jeffrey Ungar |website=People.csail.mit.edu |access-date=2017-07-14}}</ref> (see section 4.3) and further documented in US patent 7518615.<ref name="patent">{{cite web|url=https://patents.google.com/patent/US7518615 |title=Patent US7518615 - Display system having floating point rasterization and floating point ... - Google Patents |website=Google.com |access-date=2017-07-14}}</ref> It was popularized by its use in the open-source [[OpenEXR]] image format.
+
+[[Nvidia]] and [[Microsoft]] defined the '''half''' [[datatype]] in the [[Cg (programming language)|Cg language]], released in early 2002, and implemented it in silicon in the [[GeForce FX]], released in late 2002.<ref>{{cite web|title=vs_2_sw|url=https://developer.download.nvidia.com/cg/vs_2_sw.html|website=Cg 3.1 Toolkit Documentation|publisher=Nvidia|access-date=17 August 2016}}</ref> However, hardware support for accelerated 16-bit floating point was later dropped by Nvidia before being reintroduced in the [[Tegra#Tegra_X1|Tegra X1]] mobile GPU in 2015.
+
+The [[F16C]] extension in 2012 allows x86 processors to convert half-precision floats to and from single-precision floats with a machine instruction.
+
+== IEEE 754 half-precision binary floating-point format: binary16 ==<!-- "significand", with a d at the end, is a technical term, please do not confuse with "significant" -->
+The IEEE 754 standard<ref name="IEEE754_2019">{{Cite book |title=IEEE Standard for Floating-Point Arithmetic |publisher=IEEE STD 754-2019 (Revision of IEEE 754-2008) |date=July 2019 |pages=1–84 |doi=10.1109/ieeestd.2019.8766229|isbn=978-1-5044-5924-2 }}</ref> specifies a '''binary16''' as having the following format:
+* [[Sign bit]]: 1 bit
+* [[Exponent]] width: 5 bits
+* [[Significand]] [[precision (arithmetic)|precision]]: 11 bits (10 explicitly stored)
+
+The format is laid out as follows:
+
+[[File:IEEE 754r Half Floating Point Format.svg]]
+
+The format is assumed to have an implicit lead bit with value 1 unless the exponent field is stored with all zeros. Thus, only 10 bits of the [[significand]] appear in the memory format but the total precision is 11 bits. In IEEE 754 parlance, there are 10 bits of significand, but there are 11 bits of significand precision (log<sub>10</sub>(2<sup>11</sup>) ≈ 3.311 decimal digits, or 4 digits ± slightly less than 5 [[unit in the last place|units in the last place]]).
+
+=== Exponent encoding ===
+The half-precision binary floating-point exponent is encoded using an [[offset-binary]] representation, with the zero offset being 15; also known as exponent bias in the IEEE 754 standard.<ref name="IEEE754_2019" />
+* E<sub>min</sub> = 00001<sub>2</sub> − 01111<sub>2</sub> = −14
+* E<sub>max</sub> = 11110<sub>2</sub> − 01111<sub>2</sub> = 15
+* [[Exponent bias]] = 01111<sub>2</sub> = 15
+
+Thus, as defined by the offset binary representation, in order to get the true exponent the offset of 15 has to be subtracted from the stored exponent.
+
+The stored exponents 00000<sub>2</sub> and 11111<sub>2</sub> are interpreted specially.
+
+{| class="wikitable" style="text-align: center;"
+|-
+! Exponent !! Significand {{=}} zero !! Significand ≠ zero !! Equation
+|-
+| 00000<sub>2</sub> || [[0 (number)|zero]], [[−0]] || [[subnormal numbers]] || (−1)<sup>signbit</sup> × 2<sup>−14</sup> × 0.significantbits<sub>2</sub>
+|-
+| 00001<sub>2</sub>, ..., 11110<sub>2</sub> ||colspan=2| normalized value || (−1)<sup>signbit</sup> × 2<sup>exponent−15</sup> × 1.significantbits<sub>2</sub>
+|-
+| 11111<sub>2</sub> || ±[[infinity]] || [[NaN]] (quiet, signaling) ||
+|}
+
+The minimum strictly positive (subnormal) value is
+2<sup>−24</sup> ≈ 5.96 × 10<sup>−8</sup>.
+The minimum positive normal value is 2<sup>−14</sup> ≈ 6.10 × 10<sup>−5</sup>.
+The maximum representable value is (2−2<sup>−10</sup>) × 2<sup>15</sup> = 65504.
+
+=== Half-precision examples ===
+These examples are given in bit representation of the floating-point value. This includes the sign bit, (biased) exponent, and significand.
+
+{| class="wikitable"
+|-
+! Binary !! Hex !! Value !! Notes
+|-
+| {{mono|0 00000 0000000000}} || {{mono|0000}} || {{nowrap|0}} ||
+|-
+| {{mono|0 00000 0000000001}} || {{mono|0001}} || {{nowrap|2<sup>−14</sup> × {{ldelim}}0 + {{sfrac|1|1024}}{{rdelim}} ≈ 0.000000059604645}} || smallest positive subnormal number
+|-
+| {{mono|0 00000 1111111111}} || {{mono|03ff}} || {{nowrap|2<sup>−14</sup> × {{ldelim}}0 + {{sfrac|1023|1024}}{{rdelim}} ≈ 0.000060975552}} || largest subnormal number
+|-
+| {{mono|0 00001 0000000000}} || {{mono|0400}} || {{nowrap|2<sup>−14</sup> × {{ldelim}}1 + {{sfrac|0|1024}}{{rdelim}} ≈ 0.00006103515625}} || smallest positive normal number
+|-
+| {{mono|0 01101 0101010101}} || {{mono|3555}} || {{nowrap|2<sup>−2</sup> × {{ldelim}}1 + {{sfrac|341|1024}}{{rdelim}} ≈ 0.33325195}} || nearest value to 1/3
+|-
+| {{mono|0 01110 1111111111}} || {{mono|3bff}} || {{nowrap|2<sup>−1</sup> × {{ldelim}}1 + {{sfrac|1023|1024}}{{rdelim}} ≈ 0.99951172}} || largest number less than one
+|-
+| {{mono|0 01111 0000000000}} || {{mono|3c00}} || {{nowrap|2<sup>0</sup> × {{ldelim}}1 + {{sfrac|0|1024}}{{rdelim}} {{=}} 1}} || one
+|-
+| {{mono|0 01111 0000000001}} || {{mono|3c01}} || {{nowrap|2<sup>0</sup> × {{ldelim}}1 + {{sfrac|1|1024}}{{rdelim}} ≈ 1.00097656}} || smallest number larger than one
+|-
+| {{mono|0 10000 1001001000}} || {{mono|4248}} || {{nowrap|2<sup>1</sup> × {{ldelim}}1 + {{sfrac|584|1024}}{{rdelim}} {{=}} 3.140625}} || closest value to [[pi|{{pi}}]]
+|-
+| {{mono|0 11001 1111111111}} || {{mono|67ff}} || {{nowrap|2<sup>10</sup> × {{ldelim}}1 + {{sfrac|1023|1024}}{{rdelim}} {{=}} 2047}} || largest odd number
+|-
+| {{mono|0 11110 1111111111}} || {{mono|7bff}} || {{nowrap|2<sup>15</sup> × {{ldelim}}1 + {{sfrac|1023|1024}}{{rdelim}} {{=}} 65504}} || largest finite number
+|-
+| {{mono|0 11111 0000000000}} || {{mono|7c00}} || {{nowrap|∞}} || infinity
+|-
+| {{mono|1 00000 0000000000}} || {{mono|8000}} || {{nowrap|−0}}
+|-
+| {{mono|1 10000 0000000000}} || {{mono|c000}} || {{nowrap|1=(−1)<sup>1</sup> × 2<sup>1</sup> × {{ldelim}}1 + {{sfrac|0|1024}}{{rdelim}} = −2}}
+|-
+| {{mono|1 11111 0000000000}} || {{mono|fc00}} || {{nowrap|−∞}} || negative infinity
+|}
+
+By default, 1/3 rounds down like for [[double precision]], because of the odd number of bits in the significand. The bits beyond the rounding point are {{mono|0101}}... which is less than 1/2 of a [[unit in the last place]].
+
+=== Precision limitations ===
+{|class="wikitable" style="text-align:right"
+! Min !! Max !! interval
+|-
+| 0 || 2<sup>−13</sup> || 2<sup>−24</sup>
+|-
+| 2<sup>−13</sup> || 2<sup>−12</sup> || 2<sup>−23</sup>
+|-
+| 2<sup>−12</sup> || 2<sup>−11</sup> || 2<sup>−22</sup>
+|-
+| 2<sup>−11</sup> || 2<sup>−10</sup> || 2<sup>−21</sup>
+|-
+| 2<sup>−10</sup> || 2<sup>−9</sup> || 2<sup>−20</sup>
+|-
+| 2<sup>−9</sup> || 2<sup>−8</sup> || 2<sup>−19</sup>
+|-
+| 2<sup>−8</sup> || 2<sup>−7</sup> || 2<sup>−18</sup>
+|-
+| 2<sup>−7</sup> || 2<sup>−6</sup> || 2<sup>−17</sup>
+|-
+| 2<sup>−6</sup> || 2<sup>−5</sup> || 2<sup>−16</sup>
+|-
+| 2<sup>−5</sup> || 2<sup>−4</sup> || 2<sup>−15</sup>
+|-
+| 2<sup>−4</sup> || {{sfrac|1|8}} || 2<sup>−14</sup>
+|-
+| {{sfrac|1|8}} || {{sfrac|1|4}} || 2<sup>−13</sup>
+|-
+| {{sfrac|1|4}} || {{sfrac|1|2}} || 2<sup>−12</sup>
+|-
+| {{sfrac|1|2}} || 1 || 2<sup>−11</sup>
+|-
+| 1 || 2 || 2<sup>−10</sup>
+|-
+| 2 || 4 || 2<sup>−9</sup>
+|-
+| 4 || 8 || 2<sup>−8</sup>
+|-
+| 8 || 16 || 2<sup>−7</sup>
+|-
+| 16 || 32 || 2<sup>−6</sup>
+|-
+| 32 || 64 || 2<sup>−5</sup>
+|-
+| 64 || 128 || 2<sup>−4</sup>
+|-
+| 128 || 256 || {{sfrac|1|8}}
+|-
+| 256 || 512 || {{sfrac|1|4}}
+|-
+| 512 || 1024 || {{sfrac|1|2}}
+|-
+| 1024 || 2048 || 1
+|-
+| 2048 || 4096 || 2
+|-
+| 4096 || 8192 || 4
+|-
+| 8192 || 16384 || 8
+|-
+| 16384 || 32768 || 16
+|-
+| 32768 || 65520 || 32
+|-
+| 65520 || ∞ || ∞
+|}
+65520 and larger numbers round to infinity. This is for round-to-even; other rounding strategies will change this cut-off.
+
+== ARM alternative half-precision ==
+ARM processors support (via a floating-point [[control register]] bit) an "alternative half-precision" format, which does away with the special case for an exponent value of 31 (11111<sub>2</sub>).<ref>{{cite book |chapter-url=http://infocenter.arm.com/help/topic/com.arm.doc.dui0205j/CIHGAECI.html |title=RealView Compilation Tools Compiler User Guide |chapter= Half-precision floating-point number support |date=10 December 2010 |access-date=2015-05-05}}</ref>  It is almost identical to the IEEE format, but there is no encoding for infinity or NaNs; instead, an exponent of 31 encodes normalized numbers in the range 65536 to 131008.
+
+== Uses of half precision ==
+Half precision is used in several [[computer graphics]] environments to store pixels, including [[MATLAB]], [[OpenEXR]], [[JPEG XR]], [[GIMP]], [[OpenGL]], [[Vulkan]],<ref>{{cite web |last1=Garrard |first1=Andrew |title=10.1. 16-bit floating-point numbers |url=https://registry.khronos.org/DataFormat/specs/1.2/dataformat.1.2.html#16bitfp |website=Khronos Data Format Specification v1.2 rev 1 |publisher=Khronos |access-date=2023-08-05}}</ref> [[Cg (programming language)|Cg]], [[Direct3D]], and [[D3DX]]. The advantage over 8-bit or 16-bit integers is that the increased [[dynamic range]] allows for more detail to be preserved in highlights and [[shadow]]s for images, and avoids gamma correction. The advantage over 32-bit [[single-precision]] floating point is that it requires half the storage and [[Bandwidth (computing)|bandwidth]] (at the expense of precision and range).<ref name="exr"/>
+
+Half precision can be useful for [[Polygon_mesh|mesh]] quantization. Mesh data is usually stored using 32-bit single-precision floats for the vertices, however in some situations it is acceptable to reduce the precision to only 16-bit half-precision, requiring only half the storage at the expense of some precision. Mesh quantization can also be done with 8-bit or 16-bit fixed precision depending on the requirements.<ref>{{cite web |title=KHR_mesh_quantization |url=https://github.com/KhronosGroup/glTF/blob/main/extensions/2.0/Khronos/KHR_mesh_quantization/README.md |website=GitHub |publisher=Khronos Group |access-date=2023-07-02}}</ref>
+
+Hardware and software for [[machine learning]] and [[Neural network (machine learning)|neural networks]] often use half-precision arithmetic to accelerate computations. In these applications, the distinct [[Bfloat16_floating-point_format|bfloat16]] format is sometimes preferred for its wider dynamic range than half-precision,<ref name="Bfloat16">{{Cite web | title = To Bfloat or not to Bfloat? That is the Question! | author = Daria Soboleva | date = 2023-01-30 | access-date = 2026-04-13 | url = https://www.cerebras.ai/blog/to-bfloat-or-not-to-bfloat-that-is-the-question | archive-url = https://web.archive.org/web/20250815121539/https://www.cerebras.ai/blog/to-bfloat-or-not-to-bfloat-that-is-the-question | url-status = live | archive-date = 2025-08-15 | quote = The bfloat16 data format can shorten the time it takes to train GPT-style deep learning models while preserving the accuracy of the model on downstream tasks. [...] bfloat16 has a greater dynamic range (number of exponent bits) than float16, which is identical to float32.}}</ref> and specialized floating point formats with only [[minifloat|8 bits or less]] are increasingly used to further accelerate certain computations.
+
+If the hardware has instructions to compute half-precision math, it is often faster than single or double precision, sometimes up to 4 times faster.{{cn|date=April 2026}} In addition if the system has [[SIMD]] instructions, often one instruction can simultaneously operate on twice as many half values than float values.<ref>{{cite web |url=https://www.comp.nus.edu.sg/~wongwf/papers/HPEC2017.pdf |title=Exploiting half precision arithmetic in Nvidia GPUs |last1=Ho |first1=Nhut-Minh  |last2=Wong |first2=Weng-Fai |date=September 1, 2017 |publisher=Department of Computer Science, National University of Singapore |access-date=July 13, 2020 |quote=Nvidia recently introduced native half precision floating point support (FP16) into their Pascal GPUs. This was mainly motivated by the possibility that this will speed up data intensive and error tolerant applications in GPUs.}}</ref>
+
+== Support by programming languages ==
+[[Zig (programming language)|Zig]], [[Odin (programming language)|Odin]], and other languages provide support for half precisions with their <code>f16</code> type.<ref>{{cite web |title=Floats |url=https://ziglang.org/documentation/master/#Floats |website=ziglang.org |access-date=7 January 2024}}</ref><ref>{{cite web |title=Basic Types |url=https://odin-lang.org/docs/overview/#basic-types |website=odin-lang.org |access-date=22 March 2026}}</ref>
+
+[[.NET]] 5 introduced half precision floating point numbers with the <code>System.Half</code> standard library type.<ref>{{Cite web |title=Half Struct (System) |url=https://learn.microsoft.com/en-us/dotnet/api/system.half |access-date=2024-02-01 |website=learn.microsoft.com |language=en-us}}</ref><ref>{{Cite web |last=Govindarajan |first=Prashanth |date=2020-08-31 |title=Introducing the Half type! |url=https://devblogs.microsoft.com/dotnet/introducing-the-half-type/ |access-date=2024-02-01 |website=.NET Blog |language=en-US}}</ref> {{As of|2025|07|16}}, no .NET language ([[C Sharp (programming language)|C#]], [[F Sharp (programming language)|F#]], [[Visual Basic (.NET)|Visual Basic]], and [[C++/CLI]] and [[C++/CX]]) has literals (e.g. in C#, <code>1.0f</code> has type <code>System.Single</code> or <code>1.0m</code> has type <code>System.Decimal</code>) or a keyword for the type.<ref>{{Cite web |date=2022-09-29 |title=Floating-point numeric types ― C# reference |url=https://learn.microsoft.com/en-us/dotnet/csharp/language-reference/builtin-types/floating-point-numeric-types |access-date=2024-02-01 |website=learn.microsoft.com |language=en-us}}</ref><ref>{{Cite web |date=2022-06-15 |title=Literals ― F# language reference |url=https://learn.microsoft.com/en-us/dotnet/fsharp/language-reference/literals |access-date=2024-02-01 |website=learn.microsoft.com |language=en-us}}</ref><ref>{{Cite web |date=2021-09-15 |title=Data Type Summary — Visual Basic language reference |url=https://learn.microsoft.com/en-us/dotnet/visual-basic/language-reference/data-types/ |access-date=2024-02-01 |website=learn.microsoft.com |language=en-us}}</ref>
+
+[[Swift (programming language)|Swift]] introduced half-precision floating point numbers in Swift 5.3 with the [https://developer.apple.com/documentation/swift/float16 <code>Float16</code>] type.<ref>{{cite web |title=swift-evolution/proposals/0277-float16.md at main · apple/swift-evolution |url=https://github.com/apple/swift-evolution/blob/main/proposals/0277-float16.md |website=github.com |access-date=13 May 2024}}</ref>
+
+[[OpenCL]] also supports half-precision floating point numbers with the half datatype on IEEE 754-2008 half-precision storage format.<ref>{{cite web|title=cl_khr_fp16 extension|url=https://registry.khronos.org/OpenCL/specs/3.0-unified/html/OpenCL_C.html#cl_khr_fp16|website=registry.khronos.org|access-date=31 May 2024}}</ref>
+
+{{As of|2026|05|31}}, [[Rust (programming language)|Rust]] is currently working on adding a new <code>f16</code> type for IEEE half-precision 16-bit floats.<ref>{{cite web |last1=Cross |first1=Travis |title=Tracking Issue for f16 and f128 float types |url=https://github.com/rust-lang/rust/issues/116909 |website=GitHub |access-date=2024-07-05}}</ref>
+
+[[Julia (programming language)|Julia]] provides support for half-precision floating point numbers with the <code>Float16</code> type.<ref>{{Cite web |title=Integers and Floating-Point Numbers · The Julia Language |url=https://docs.julialang.org/en/v1/manual/integers-and-floating-point-numbers/ |access-date=2024-07-11 |website=docs.julialang.org}}</ref>
+
+[[C++]] introduced half-precision since C++23 with the <code>std::float16_t</code> type.<ref>{{Cite web |title=P1467R9: Extended floating-point types and standard names |url=https://www.open-std.org/jtc1/sc22/wg21/docs/papers/2022/p1467r9.html |access-date=2024-10-18 |website=www.open-std.org}}</ref> [[GNU C Compiler|GCC]] already implements support for it.<ref>{{Cite web |title=106652 – [C++23] P1467 - Extended floating-point types and standard names |url=https://gcc.gnu.org/bugzilla/show_bug.cgi?id=106652 |access-date=2024-10-18 |website=gcc.gnu.org}}</ref>
+
+== Hardware support ==
+Several versions of the [[ARM architecture family|ARM architecture]] have support for half precision.<ref>{{cite web |title=Half-precision floating-point number format |url=https://developer.arm.com/documentation/100067/0607/Other-Compiler-specific-Features/Half-precision-floating-point-number-format |website=ARM Compiler armclang Reference Guide Version 6.7 |publisher=ARM Developer |access-date=13 May 2022}}</ref> Armv8.2-A introduced optional instructions for native half-precision arithmetic.<ref>{{cite web |title=Armv8-A Instruction Set Architecture |publisher=Arm |id=ARM062-948681440-3280 |version=1.1 |page=15 |url=https://developer.arm.com/-/media/Arm%20Developer%20Community/PDF/Learn%20the%20Architecture/Armv8-A%20Instruction%20Set%20Architecture.pdf?revision=ebf53406-04fd-4c67-a485-1b329febfb3e |archive-url=https://web.archive.org/web/20241115092419/https://developer.arm.com/-/media/Arm%20Developer%20Community/PDF/Learn%20the%20Architecture/Armv8-A%20Instruction%20Set%20Architecture.pdf?revision=ebf53406-04fd-4c67-a485-1b329febfb3e |archive-date=2024-11-15 |url-status=live |access-date=2026-12-01}}</ref>
+
+Support for conversions with half-precision floats in the [[x86]] [[instruction set architecture|instruction set]] is specified in the [[F16C]] instruction set extension, first introduced in 2009 by AMD and fairly broadly adopted by AMD and Intel CPUs by 2012. [[AVX-512#FP16|AVX-512 FP16]], implemented in Intel [[Sapphire Rapids (microprocessor)|Sapphire Rapids]] processors, adds native binary16 arithmetic, including addition, multiplication and [[fused multiply–add]].<ref>{{cite web |last1=Towner |first1=Daniel |title=Intel® Advanced Vector Extensions 512 - FP16 Instruction Set for Intel® Xeon® Processor Based Products |url=https://builders.intel.com/docs/networkbuilders/intel-avx-512-fp16-instruction-set-for-intel-xeon-processor-based-products-technology-guide-1651874188.pdf |website=Intel® Builders Programs |archive-url=https://web.archive.org/web/20261121185517/https://builders.intel.com/docs/networkbuilders/intel-avx-512-fp16-instruction-set-for-intel-xeon-processor-based-products-technology-guide-1651874188.pdf |archive-date=2026-11-21 |url-status=live |access-date=2026-12-01}}</ref>
+
+On [[RISC-V]], the <code>Zfh</code> and <code>Zfhmin</code> [[RISC-V#ISA_base_and_extensions|extensions]] provide hardware support for 16-bit half precision floats. The <code>Zfhmin</code> extension is a minimal alternative to <code>Zfh</code>.<ref>{{cite web |title=RISC-V Instruction Set Manual, Volume I: RISC-V User-Level ISA |url=https://five-embeddev.com/riscv-isa-manual/latest/zfh.html |website=Five EmbedDev |access-date=2023-07-02}}</ref> The <code>Zvfh</code> extension provides vector arithmetic on binary16 values, and <code>Zvfhmin</code> provides vector conversions between binary16 and binary32.<ref>{{cite web |title=The RISC-V Instruction Set Manual, Volume I: Unprivileged Architecture |publisher=RISC-V International |at=Sections 31.18.4–31.18.5 |url=https://docs.riscv.org/reference/isa/_attachments/riscv-unprivileged.pdf |access-date=2026-12-01}}</ref>
+
+On [[Power ISA]], VSX and the not-yet-approved SVP64 extension provide hardware support for 16-bit half-precision floats as of PowerISA v3.1B and later.<ref>{{cite web |title=OPF_PowerISA_v3.1B.pdf |url=https://files.openpower.foundation/s/dAYSdGzTfW4j2r2 |website=OpenPOWER Files |publisher=OpenPOWER Foundation |access-date=2023-07-02}}</ref><ref>{{cite web |title=ls005.xlen.mdwn |url=https://git.libre-soc.org/?p=libreriscv.git;a=blob;f=openpower/sv/rfc/ls005.xlen.mdwn;hb=5e573680771f7a041d93d394003d6f9f08177a98#l131 |website=libre-soc.org Git |access-date=2023-07-02}}</ref>
+
+Support for half precision on [[IBM Z]] is part of the Neural-network-processing-assist facility that IBM introduced with [[IBM Telum|Telum]]. IBM refers to half precision floating point data as NNP-Data-Type 1 (16-bit).
+
+== See also ==
+* [[bfloat16 floating-point format]]: Alternative 16-bit floating-point format with 8 bits of exponent and 7 bits of mantissa
+* [[Minifloat]]: small floating-point formats
+* [[IEEE 754]]:  IEEE standard for floating-point arithmetic (IEEE 754)
+* [[ISO/IEC 10967]], Language Independent Arithmetic
+* [[Primitive data type]]
+* [[RGBE image format]]
+* [[Power Management Bus#Linear11 Floating Point Format|Power Management Bus § Linear11 Floating Point Format]]
+
+== References ==
+{{Reflist}}
+
+== Further reading ==
+* [https://www.khronos.org/registry/DataFormat/specs/1.2/dataformat.1.2.html#16bitfp Khronos Vulkan signed 16-bit floating point format]
+
+== External links ==
+* [https://www.mrob.com/pub/math/floatformats.html#minifloat Minifloats] (in ''Survey of Floating-Point Formats'')
+* [http://www.openexr.org/ OpenEXR site]
+
+
+{{data types}}
+
+{{DEFAULTSORT:Half-Precision Floating-Point Format}}
+[[Category:Binary arithmetic]]
+[[Category:16-bit floating point types]]

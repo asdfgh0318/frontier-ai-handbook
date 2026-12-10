@@ -1,0 +1,15 @@
+text: corpus.txt, 4244 tokens, vocabulary 1136 words
+distinct bigrams: 3527  (0.83 per position)
+
+one head, the record's multipliers 36313 and 27191, growing table:
+  table =  1 x vocabulary        rows   1151  private row on some head:   4.4%  indistinguishable from another bigram:  3372
+  table =  2 x vocabulary        rows   2273  private row on some head:  20.8%  indistinguishable from another bigram:  2793
+  table =  5 x vocabulary        rows   5683  private row on some head:  54.0%  indistinguishable from another bigram:  1624
+  table = 10 x vocabulary        rows  11369  private row on some head:  75.6%  indistinguishable from another bigram:   861
+  table = 20 x vocabulary        rows  22721  private row on some head:  86.1%  indistinguishable from another bigram:   490
+  table = 50 x vocabulary        rows  56807  private row on some head:  94.2%  indistinguishable from another bigram:   204
+
+same total number of rows, split across K heads (own multipliers, prime sizes):
+  K = 1 head(s) of 5683 rows     rows   5683  private row on some head:  54.0%  indistinguishable from another bigram:  1624
+  K = 2 head(s) of 2843 rows     rows   5686  private row on some head:  49.8%  indistinguishable from another bigram:     2
+  K = 4 head(s) of 1423 rows     rows   5692  private row on some head:  28.8%  indistinguishable from another bigram:     0

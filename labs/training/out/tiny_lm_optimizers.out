@@ -1,0 +1,17 @@
+characters: 25002 train, 2778 held out, 123 distinct; uniform guess = ln(123) = 4.812 nats
+model: context 4, embedding 16, hidden 128; 1500 steps of batch 64
+
+update rule  peak lr  schedule   train loss   held-out (mean of 3 seeds +- sd)
+sgd           0.500  constant        2.278                2.414 +- 0.006
+sgd           0.500    cosine        2.404                2.431 +- 0.009
+momentum      0.050  constant        2.278                2.412 +- 0.033
+momentum      0.050    cosine        2.413                2.438 +- 0.009
+adam          0.003  constant        2.256                2.448 +- 0.012
+adam          0.003    cosine        2.360                2.471 +- 0.019
+adamw         0.003    cosine        2.405                2.487 +- 0.016
+adam          0.030  constant        2.828                2.960 +- 0.061
+adam          0.030    cosine        2.048                2.349 +- 0.010
+
+real	1m35,290s
+user	4m23,614s
+sys	0m0,952s

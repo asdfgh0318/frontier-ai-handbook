@@ -1,0 +1,26 @@
+wrote /home/adam/ŻYCIE/VIBECODING/FRONTIER/labs/compression/out/demo.gguf (1,022,528 bytes)
+demo.gguf: GGUF version 3, 3 metadata keys, 7 tensors
+  general.architecture = toy
+  general.name = gguf-inspect demo
+  general.alignment = 32
+
+type      tensors      weights        bytes  bits/weight
+Q8_0            3      589,824      626,688       8.5000
+F16             2      196,608      393,216      16.0000
+F32             2          512        2,048      32.0000
+all             7      786,944    1,021,952      10.3891   (average over the known types)
+
+bits/weight of a pure type, from its block struct (elements, bytes per block):
+  Q8_0       34 bytes per  32 weights = 8.5000 bpw
+  Q4_0       18 bytes per  32 weights = 4.5000 bpw
+  Q6_K      210 bytes per 256 weights = 6.5625 bpw
+  Q5_K      176 bytes per 256 weights = 5.5000 bpw
+  Q4_K      144 bytes per 256 weights = 4.5000 bpw
+  Q3_K      110 bytes per 256 weights = 3.4375 bpw
+  Q2_K       84 bytes per 256 weights = 2.6250 bpw
+  IQ4_XS    136 bytes per 256 weights = 4.2500 bpw
+  IQ3_S     110 bytes per 256 weights = 3.4375 bpw
+  IQ3_XXS    98 bytes per 256 weights = 3.0625 bpw
+  IQ2_S      82 bytes per 256 weights = 2.5625 bpw
+  IQ2_XXS    66 bytes per 256 weights = 2.0625 bpw
+  IQ1_S      50 bytes per 256 weights = 1.5625 bpw
