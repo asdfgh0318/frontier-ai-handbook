@@ -142,9 +142,9 @@
     <p>That last problem is a real engineering choice. Sixteen bits take half the memory of 32, and Karpathy's GPT-2 run gets faster when he switches to them. Production training, in his summary, uses "mixed precision (float16/bfloat16)".<a class="cite" href="#src-microgpt">microgpt</a> Of the two 16-bit formats, Karpathy explains why bfloat16 is the comfortable one: in it "the exponent bits and the sign bit of course remain unchanged", whereas float16 "cannot represent the full range of fp32", and "that's where you start to actually run into issues because now you need these gradient scalers".<a class="cite" href="#src-k7">k7</a></p>
     <div class="recall" data-prompt="foundations.floating-point.bfloat16"></div>
 
-    <section class="lab" data-tier="laptop-cpu" data-time="1 min" data-tested="2026-12-10 · i5-8350U, Python 3.12, numpy 2.5" data-script="labs/foundations/numbers_in_memory.py">
+    <section class="lab" data-tier="laptop-cpu" data-time="1 min" data-tested="2026-12-10 · i5-8350U, Python 3.12" data-script="labs/foundations/numbers_in_memory.py">
       <h3>Lab: the same number on three grids</h3>
-      <p>The script prints the bit patterns of a few float32 values, stores four numbers as float32, float16 and bfloat16 and prints what comes back, then squeezes 10,000 random weights into 8-bit integers and measures the error. It needs numpy.</p>
+      <p>The script prints the bit patterns of a few float32 values, stores four numbers as float32, float16 and bfloat16 and prints what comes back, then squeezes 10,000 random weights into 8-bit integers and measures the error. Pure Python.</p>
       <div class="predict" id="predict-lab-bits">
         <p class="ask">The value 70,000 is stored in float16 and in bfloat16 and read back. What does each return?</p>
         <ul class="options">
@@ -154,7 +154,7 @@
         </ul>
         <div class="reveal"><p>float16 overflows to infinity: its 5 exponent bits stop at 65,504. bfloat16 has the range but only 8 significant bits, so it lands on the nearest value it can represent, 70,144. An infinity spoils everything computed from it, while a value that is off by 0.2% is one more small error among many. That asymmetry is why range matters more than precision here.</p></div>
       </div>
-      <pre data-lang="shell"><code>.venv/bin/python labs/foundations/numbers_in_memory.py</code></pre>
+      <pre data-lang="shell"><code>python3 labs/foundations/numbers_in_memory.py</code></pre>
       <p>What I measured:</p>
       <pre data-lang="text" data-nocopy><code><span class="o">1. float32 bit pattern of some numbers  (sign | 8 exponent bits | 23 fraction bits)
           1.0  0 | 01111111 | 00000000000000000000000
@@ -348,7 +348,7 @@
   <section id="training-cost">
     <h2>What training costs: six operations per parameter per token</h2>
     <p>Two names. A <span class="term">FLOP</span> is one floating-point operation, an addition or a multiplication. The compute of a training run is counted in FLOPs.</p>
-    <p>There is a rule of thumb, from the scaling-laws paper of Kaplan and colleagues. A forward pass costs about 2 operations per parameter for every token processed (roughly one multiplication and one addition per weight). The backward pass is "approximately twice the compute as the forwards pass". Together: "C ≈ 6N floating point operators per training token", where N is the number of parameters outside the embeddings.<a class="cite" href="#src-kaplan">kaplan</a> For a whole run on D tokens:</p>
+    <p>There is a rule of thumb, from the scaling-laws paper of Kaplan and colleagues. A forward pass costs about 2 operations per parameter for every token processed (roughly one multiplication and one addition per weight). The backward pass is "approximately twice the compute as the forwards pass". Together: "C ~ 6N floating point operators per training token", where N is the number of parameters outside the embeddings.<a class="cite" href="#src-kaplan">kaplan</a> For a whole run on D tokens:</p>
     <div class="math-block">C ≈ 6 · N · D</div>
     <div class="recall" data-prompt="foundations.training-cost.rule"></div>
 
@@ -361,7 +361,7 @@
       <li><p>In the paper's unit: one petaflop/s-day is 10<sup>15</sup> operations a second for 86,400 seconds, 8.64 × 10<sup>19</sup>. So C ≈ 3,646 petaflop/s-days.</p>
         <p class="why">Converting to the unit the paper uses lets you check the estimate against it. The paper says the model "consumed several thousand petaflop/s-days of compute during pre-training".<a class="cite" href="#src-gpt3">gpt3</a> The rule lands in the right place.</p></li>
     </ol>
-    <p>The same sum for a 2024 model: Llama 3 with 405 billion parameters, trained on 15.6 trillion tokens, gives 6 × 4.05 × 10<sup>11</sup> × 1.56 × 10<sup>13</sup> = 3.79 × 10<sup>25</sup>; the paper states "3.8 × 10^25 FLOPs".<a class="cite" href="#src-llama3">llama3</a> That is 120 times GPT-3, four years later.</p>
+    <p>The same sum for a 2024 model: Llama 3 with 405 billion parameters, trained on 15.6 trillion tokens, gives 6 × 4.05 × 10<sup>11</sup> × 1.56 × 10<sup>13</sup> = 3.79 × 10<sup>25</sup>; the paper states "3.8 x 10^25 FLOPs".<a class="cite" href="#src-llama3">llama3</a> That is 120 times GPT-3, four years later.</p>
     <p>Two limits of the rule. It counts arithmetic, not time or money: those depend on how many operations a second the hardware delivers and how much of that the software uses, which are the subjects of the compute and inference tracks. And it says nothing about how good the model will be.</p>
 
     <h3>What the money buys</h3>

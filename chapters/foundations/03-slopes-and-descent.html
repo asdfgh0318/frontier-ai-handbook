@@ -56,7 +56,9 @@
       c.draw = function () {
         var t = Viz.theme(), h = Math.pow(10, s.k), x0 = s.x0, y0 = fn(x0), x1 = x0 + h, y1 = fn(x1);
         var m = (y1 - y0) / h, exact = 6 * x0 - 4;
-        p.grid().axes({ xLabel: 'x', yLabel: 'f(x)' });
+        p.grid({ step: 10 }).axes({ ticks: false, xLabel: 'x', yLabel: 'f(x)' });
+        [1, 2, 3, 4, 5].forEach(function (v) { p.text(v, 0, String(v), { size: 11, color: t.muted, align: 'center', baseline: 'top', dy: 4 }); });
+        [20, 40, 60].forEach(function (v) { p.text(0, v, String(v), { size: 11, color: t.muted, align: 'right', dx: -5 }); });
         p.fn(fn, { color: t.series[0], width: 3 });
         p.fn(function (x) { return y0 + exact * (x - x0); }, { color: t.muted, dash: [5, 5], width: 1.5 });
         p.fn(function (x) { return y0 + m * (x - x0); }, { color: t.series[1], width: 2 });

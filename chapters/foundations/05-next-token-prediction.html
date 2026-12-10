@@ -172,7 +172,9 @@ while not done:
       var p = Viz.plot(c, { x: [0, 1], y: [0, 6], pad: { l: 30, r: 10, t: 8, b: 22 } });
       c.draw = function () {
         var t = Viz.theme(), L = -Math.log(s.p);
-        p.grid({ step: 0.1 }).axes({ xLabel: 'probability given to the correct token', yLabel: 'loss' });
+        p.grid({ step: 1 }).axes({ ticks: false, xLabel: 'p of the correct token', yLabel: 'loss' });
+        [0.25, 0.5, 0.75, 1].forEach(function (v) { p.text(v, 0, String(v), { size: 11, color: t.muted, align: 'center', baseline: 'top', dy: 4 }); });
+        [1, 2, 3, 4, 5].forEach(function (v) { p.text(0, v, String(v), { size: 11, color: t.muted, align: 'right', dx: -5 }); });
         p.fn(function (x) { return x > 0.002 ? -Math.log(x) : NaN; }, { color: t.series[0], width: 3 });
         p.line([[1 / 27, 0], [1 / 27, Math.log(27)]], { color: t.series[1], width: 2, dash: [4, 3] });
         p.dot(1 / 27, Math.log(27), { r: 5, color: t.series[1], label: 'uniform over 27: 3.30' });
