@@ -1980,3 +1980,9 @@ Local: papers/arxiv-2203.15556.txt, Appendix D.2, equation 10.
 - **[HM_LASHEN-3]** (Abstract; papers/arc2026-lashen-experience.txt) "We distill an open teacher’s reasoning on these tasks into Qwen3.5 models and apply reinforcement learning."
   - Establishes: The method behind HM_LASHEN-2, in the abstract's words.
 - **[ARCREPOS-11]** (repository location) The notnitsuj write-up was fetched from https://github.com/notnitsuj/arcagi2_flashnext_dots3 (docs/writeup.md; local copy research/training/arc/notnitsuj-writeup.md).
+- **[ARCBLOG-23]** (Results & Analysis; research/raw/arc-results-analysis.txt line 25) "In versions 1 and 2, you see examples of a puzzle and predict the missing grid. In version 3, nobody tells you the rules, or even the goal."
+  - Establishes: What an ARC-AGI-2 task is, in the organizers' words.
+- **[AA-32]** (Methodology; research/raw/aa.txt lines 294 to 296, at the end of the coding benchmarks' notes, directly before the "Science" heading) "Each attempt has a wall-clock limit. If the agent reaches it, we grade the repository as the agent left it" followed by the grading update quoted in AA-27.
+  - Establishes: The November 2026 regrade of AA-27 concerns an agent benchmark graded on a repository.
+- **[CHEN-32]** (section heading; papers/arc2026-chen-frieder.txt line 2744) "12.2 Retracted conclusions"
+  - Establishes: The section CHEN-30 is quoted from.

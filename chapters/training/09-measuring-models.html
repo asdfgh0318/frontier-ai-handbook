@@ -26,7 +26,7 @@
 
   <section id="question">
     <h2>91.25 against 90.0</h2>
-    <p>Held-out loss, the number this track has used so far, says how well a model predicts text. Nobody chooses a model for that. People want to know what it can do, and for that there are benchmarks, leaderboards and prizes. In December 2026 the largest prize in the field so far was awarded: first place on ARC-AGI-2 scored 91.25%, second place 90.0%.<a class="cite" href="#src-arcblog">arcblog</a><a class="cite" href="#src-arcpage">arcpage</a></p>
+    <p>Held-out loss, the number this track has used so far, says how well a model predicts text. Nobody chooses a model for that. People want to know what it can do, and for that there are benchmarks, leaderboards and prizes. In December 2026 ARC Prize announced that its Grand Prize had been awarded for the first time: first place on ARC-AGI-2 scored 91.25%, second place 90.0%.<a class="cite" href="#src-arcblog">arcblog</a><a class="cite" href="#src-arcpage">arcpage</a></p>
     <div class="predict" id="open">
       <p class="ask">Before you would say that the first system is better than the second: what would you want to know about how those two numbers were produced? Name one thing.</p>
       <div class="reveal"><p>Keep it. The section "One submission is one draw" has the teams' own measurements of the thing most people do not think to ask about.</p></div>
@@ -36,10 +36,10 @@
   <section id="benchmark">
     <h2>What is inside one benchmark number</h2>
     <p>Two names. A <span class="term">benchmark</span> is a fixed set of tasks with a rule for scoring an answer. <span class="term">Contamination</span> is what happens when benchmark tasks, or their answers, end up in a model's training data.</p>
-    <p>"Model X scores 71 on benchmark Y" hides a list of decisions. The methodology page of Artificial Analysis, a company that runs the same evaluations on every model it lists, is useful because it writes the list down.<a class="cite" href="#src-aa">aa</a></p>
+    <p>"Model X scores 71 on benchmark Y" hides a list of decisions. The methodology page of Artificial Analysis, which publishes model comparisons, is useful because it writes the list down.<a class="cite" href="#src-aa">aa</a></p>
     <ul>
       <li><strong>How the model is sampled.</strong> Temperature 0 for non-reasoning models, 0.6 for reasoning models "unless another temperature is recommended by the model lab"; reasoning models get the maximum output length their makers disclose.</li>
-      <li><strong>How many tries.</strong> "We generally use pass@1 scoring": the model must be right on its first attempt. ARC Prize allows two answers per puzzle.</li>
+      <li><strong>How many tries.</strong> "We generally use pass@1 scoring": the model must be right on its first attempt.</li>
       <li><strong>Who grades.</strong> Where a test suite cannot decide, another language model does, in one of three roles: an answer matcher (is this response equivalent to the reference?), a rubric judge (does it meet each written criterion?), or a pairwise judge (which of two submissions is better?).</li>
       <li><strong>Which questions count.</strong> One science benchmark in the index uses "a fixed, private list of 40 of the 70" problems, chosen by removing the 30 that seven frontier models solved in all five attempts.</li>
     </ul>
@@ -47,7 +47,7 @@
     <div class="recall" data-prompt="training.benchmarks.saturation"></div>
     <p>Removing published questions is the defense against contamination. Another benchmark on the page is "privately held; the question set, reference answers, and source files are not publicly released, to limit contamination risk".<a class="cite" href="#src-aa">aa</a> The price is that nobody outside can check the questions or the grading.</p>
     <div class="recall" data-prompt="training.benchmarks.private-set"></div>
-    <p>Even the past moves. In November 2026 the page records a grading update for a coding benchmark, after which the company "regraded all models on their existing attempts".<a class="cite" href="#src-aa">aa</a> The same answers, new scores.</p>
+    <p>Even the past moves. In November 2026 the page records a grading update for one of its agent benchmarks, after which the company "regraded all models on their existing attempts".<a class="cite" href="#src-aa">aa</a> The same answers, new scores.</p>
     <aside class="callout warn">
       <strong>Common mistake</strong>
       <p>Comparing a score a lab reports for its own model with a score someone else measured for a competitor. Sampling settings, number of attempts, grader and question subset can each move a result by more than the difference being discussed. Compare numbers produced by one party under one protocol.</p>
@@ -189,8 +189,8 @@ components where Coder scores higher: 3 of 10</span></code></pre>
 
   <section id="arc">
     <h2>ARC Prize 2026: a benchmark with a clock and a hardware limit</h2>
-    <p>Two names. <span class="term">ARC-AGI-2</span> is a set of grid puzzles: a few example pairs of input and output grids show a transformation, and the solver must produce the output for a new input. In <span class="term">ARC-AGI-3</span> the tasks are small interactive games, and in the organizers' words "nobody tells you the rules, or even the goal".<a class="cite" href="#src-arcblog">arcblog</a></p>
-    <p>What makes the competition a sharper instrument than a leaderboard of self-reported scores is what it fixes. The test puzzles are private. The solution runs on the organizers' machine with no internet access: four L4 GPUs for 12 hours on ARC-AGI-2, one RTX PRO 6000 for 9 hours on ARC-AGI-3.<a class="cite" href="#src-arcblog">arcblog</a><a class="cite" href="#src-chen">chen</a> So the score measures a whole system under a budget, and no closed model behind an API can take part.</p>
+    <p>Two names. <span class="term">ARC-AGI-2</span> is a set of grid puzzles; in the organizers' words, "you see examples of a puzzle and predict the missing grid". In <span class="term">ARC-AGI-3</span> the tasks are interactive games, and "nobody tells you the rules, or even the goal".<a class="cite" href="#src-arcblog">arcblog</a></p>
+    <p>What makes the competition a sharper instrument than a leaderboard of self-reported scores is what it fixes. The test puzzles are private. The solution runs on Kaggle's machines with no internet access: four L4 GPUs for 12 hours on ARC-AGI-2, one RTX PRO 6000 for 9 hours on ARC-AGI-3.<a class="cite" href="#src-arcblog">arcblog</a><a class="cite" href="#src-chen">chen</a> So the score measures a whole system under a budget, and no closed model behind an API can take part.</p>
     <div class="table-wrap">
       <table>
         <thead><tr><th>Track</th><th>1st</th><th>2nd</th><th>3rd</th></tr></thead>
@@ -204,7 +204,7 @@ components where Coder scores higher: 3 of 10</span></code></pre>
     <div class="recall" data-prompt="training.arc-prize-2026.same-model"></div>
     <p>The solver programs share a design. The model works in a coding environment and writes a program for each puzzle. Before any answer is trusted, in the third-placed team's words, "we check the validity (backtest) by running every <code>transform</code> or <code>solve</code> function in the code on every training pair".<a class="cite" href="#src-arc3rd">arc3rd</a> The winners measured the pieces: executing the model's program was more accurate than taking the answer it stated (+5.4 points); a second, independent solver added 6.11 points over one solver, and a refiner comparing the two workspaces added 2.92 more.<a class="cite" href="#src-chen">chen</a> The check has a known hole: one paper-track entry found that programs which fit every example and still fail the test accounted for 60 of its 71 lost test inputs.<a class="cite" href="#src-hans">hans</a></p>
     <div class="recall" data-prompt="training.arc-prize-2026.backtest"></div>
-    <p>And the model itself? Tufa Labs won an earlier milestone of the same competition in June with a score of 1.2% by their own account in interview, and finished near 70%: "at least half of the improvement is just the base model".<a class="cite" href="#src-t-arc2">t-arc2</a> Training the model further contributed little. By both top teams' measurements, shown in the chapter "From base model to assistant", reinforcement-learning fine-tuning gave a gain of about 4 points in one setting and nothing that could be established in the others.<a class="cite" href="#src-chen">chen</a><a class="cite" href="#src-tufa">tufa</a> The winners titled their report "No Silver Bullets" and conclude that the result "comes from many complementary design, inference and training choices, not from any single component".<a class="cite" href="#src-chen">chen</a></p>
+    <p>And the model itself? Tufa Labs won an earlier milestone of the same competition with a score of 1.2%, by their own account in interview, and finished near 70%: "at least half of the improvement is just the base model".<a class="cite" href="#src-t-arc2">t-arc2</a> Training the model further contributed little. By both top teams' measurements, shown in the chapter "From base model to assistant", reinforcement-learning fine-tuning gave a gain of about 4 points in one setting and nothing that could be established in the others.<a class="cite" href="#src-chen">chen</a><a class="cite" href="#src-tufa">tufa</a> The winners titled their report "No Silver Bullets" and conclude that the result "comes from many complementary design, inference and training choices, not from any single component".<a class="cite" href="#src-chen">chen</a></p>
     <div class="recall" data-prompt="training.arc-prize-2026.rl"></div>
     <div class="explain" id="explain-protocol">
       <p class="ask">The competition fixes the hardware, the time limit and a private test set. Explain what kinds of doubt about a score each of the three removes, and name one doubt that remains.</p>
@@ -271,7 +271,7 @@ components where Coder scores higher: 3 of 10</span></code></pre>
     })();
     </script>
     <p>Back to the opening question. You wanted to know: <span class="echo" data-from="open"></span>. The thing the teams' own data adds is the run-to-run spread. None of this takes anything from the winners. It says that the order of the first two places, on this evidence, is not something a careful reader should build on, and that the 67-point jump over the previous year is.</p>
-    <p>The winners' report ends with a section on conclusions they had to retract during the competition. Its summary is a sentence worth keeping: "In every case the first number was real and its attribution was wrong."<a class="cite" href="#src-chen">chen</a></p>
+    <p>The winners' report has a section titled "Retracted conclusions". Its summary is a sentence worth keeping: "In every case the first number was real and its attribution was wrong."<a class="cite" href="#src-chen">chen</a></p>
     <aside class="callout key">
       <strong>Key idea</strong>
       <p>A score is a sample. Before reading a difference between two scores, find the spread of repeated runs of one system. If nobody measured it, the difference is not yet evidence.</p>
@@ -283,12 +283,12 @@ components where Coder scores higher: 3 of 10</span></code></pre>
     <p>On 10 December 2026 the results page of the Intelligence Index named a top score of 65 out of 100, with the next two models at 62.<a class="cite" href="#src-aaidx">aaidx</a> That is a snapshot of version 5.0.2 and will not be comparable with the next version. The index's authors state its limits themselves: it is "a primarily text-based, English-language evaluation suite", and like all metrics "may not apply directly to every use case".<a class="cite" href="#src-aa">aa</a></p>
     <aside class="callout frontier">
       <strong>Frontier, as of 2026-12</strong>
-      <p>ARC Prize's analysis reports that closed frontier models, evaluated by the organizers outside the competition's hardware limits, now score far higher on ARC-AGI-3 than the competition entries, and that for one of them an adapter that let it carry reasoning state between moves raised its score from 56% to 100%.<a class="cite" href="#src-arcblog">arcblog</a> These figures are ARC Prize's statements; no leaderboard page or lab document confirming them was retrieved for this handbook. If they hold, they make the chapter's point once more: the same weights, a different program around them, a different number. The ARC-AGI-3 Grand Prize was not claimed, and the organizers aim to launch ARC-AGI-4 in the first quarter of 2027.<a class="cite" href="#src-arcblog">arcblog</a><a class="cite" href="#src-arcpage">arcpage</a></p>
+      <p>ARC Prize's analysis reports that one closed frontier model scored 56% on ARC-AGI-3 as a base model and 100% with a provider adapter that let it carry reasoning state between moves.<a class="cite" href="#src-arcblog">arcblog</a> These figures are ARC Prize's statements; no leaderboard page or lab document confirming them was retrieved for this handbook. If they hold, they make the chapter's point once more: the same weights, a different program around them, a different number. The ARC-AGI-3 Grand Prize was not claimed, and the organizers aim to launch ARC-AGI-4 in the first quarter of 2027.<a class="cite" href="#src-arcblog">arcblog</a><a class="cite" href="#src-arcpage">arcpage</a></p>
     </aside>
     <p>The program around the model, which this chapter kept running into, is the subject of the harness track. How the same model was pruned and quantized to fit four small GPUs is in the compression track, and how it was served at about 1,000 tokens per second on them is in the inference track.</p>
     <aside class="callout">
       <strong>Watch</strong>
-      <p>ARC Prize's winner interviews: "ARC Prize 2026 (ARC-AGI-2) Grand Prize Yi-Chia Chen @ Fields Model" (33 minutes; from 19:42 on why two independent solvers beat one solver with a checker, and at 21:21 the verdict on reinforcement learning) and "ARC Prize 2026 (ARC-AGI-3) 1st Place Tufa Labs" (43 minutes; at 10:24 how much of the gain was the base model).<a class="cite" href="#src-t-arc1">t-arc1</a><a class="cite" href="#src-t-arc2">t-arc2</a> Andrej Karpathy, "Deep Dive into LLMs like ChatGPT", 3:15:15 to 3:18:34, is his short section on keeping track of models and leaderboards.<a class="cite" href="#src-t-deep">t-deep</a></p>
+      <p>ARC Prize's winner interviews: "ARC Prize 2026 (ARC-AGI-2) Grand Prize Yi-Chia Chen @ Fields Model" (33 minutes; from 19:42 on why two independent solvers beat one solver with a checker, and at 21:21 the verdict on reinforcement learning) and "ARC Prize 2026 (ARC-AGI-3) 1st Place Tufa Labs" (43 minutes; at 10:24 how much of the gain was the base model).<a class="cite" href="#src-t-arc1">t-arc1</a><a class="cite" href="#src-t-arc2">t-arc2</a> Andrej Karpathy, "Deep Dive into LLMs like ChatGPT", 3:15:15 to 3:18:34, is the section titled "keeping track of LLMs".<a class="cite" href="#src-t-deep">t-deep</a></p>
     </aside>
     <aside class="callout">
       <strong>Read the source</strong>
@@ -300,15 +300,15 @@ components where Coder scores higher: 3 of 10</span></code></pre>
     <h2>Sources</h2>
     <ol>
       <li id="src-aa"><a href="https://artificialanalysis.ai/methodology/intelligence-benchmarking">Artificial Analysis, "Intelligence Benchmarking" methodology (Intelligence Index v5.0.2)</a>. <span class="where">Sections "Intelligence Index", "General Testing Parameters", "LLM Grading", the per-benchmark notes and "Version History". Retrieved 2026-12-10.</span>
-        <span class="extract">research/training.md § AA (AA-1 to 31)</span></li>
+        <span class="extract">research/training.md § AA (AA-1 to 31) and § 6 (AA-32)</span></li>
       <li id="src-aaidx"><a href="https://artificialanalysis.ai/evaluations/artificial-analysis-intelligence-index">Artificial Analysis, Intelligence Index results page</a>. <span class="where">Summary sentence (the table itself is rendered by script and was not extracted). Retrieved 2026-12-10.</span>
         <span class="extract">research/training.md § AAIDX (AAIDX-1, 2)</span></li>
       <li id="src-arcpage"><a href="https://arcprize.org/competitions/2026">ARC Prize 2026 competition page</a>. <span class="where">Result tables and closing note. Retrieved 2026-12-10.</span>
         <span class="extract">research/training.md § ARCPAGE (ARCPAGE-1 to 6, 10)</span></li>
       <li id="src-arcblog"><a href="https://arcprize.org/blog/arc-prize-2026-results-analysis">Mike Knoop, "ARC Prize 2026 Results &amp; Analysis"</a>. <span class="where">Whole post. Retrieved 2026-12-10.</span>
-        <span class="extract">research/training.md § ARCBLOG (ARCBLOG-2, 4, 5, 7, 13 to 19)</span></li>
+        <span class="extract">research/training.md § ARCBLOG (ARCBLOG-2, 4, 5, 7, 13 to 19) and § 6 (ARCBLOG-23)</span></li>
       <li id="src-chen"><a href="https://github.com/ycchen-tw/ARC-Forge-2026">Chen and Frieder, "No Silver Bullets for Top-Ranked ARC-AGI-2 &amp; 3 Agents"</a>. <span class="where">Abstract, Table 1, sections 2.2, 3.2, 3.3, 11 and 12.2. Retrieved 2026-12-10.</span>
-        <span class="extract">research/training.md § CHEN (CHEN-1, 4 to 9, 13, 15, 20, 28, 29, 30)</span></li>
+        <span class="extract">research/training.md § CHEN (CHEN-1, 4 to 9, 13, 15, 20, 28, 29, 30) and § 6 (CHEN-32)</span></li>
       <li id="src-tufa"><a href="https://tufalabs.github.io/arc-writeups/supplementary/overview.html">Tufa Labs, ARC Prize 2026 supplementary material and repositories</a>. <span class="where">Pages "ARC2 ablations", "RL training", "Throughput and serving"; README of github.com/Tufalabs/duck-harness. The supplementary site states that it was written by AI agents and reviewed by people. Retrieved 2026-12-10.</span>
         <span class="extract">research/training.md § TUFA (TUFA-1, 6, 12, 14, 15, 21)</span></li>
       <li id="src-arc3rd"><a href="https://arcprize.org/competitions/2026">"I have an overfitting problem" (itsuitsuki), 3rd place ARC-AGI-2 write-up</a>. <span class="where">Summary, "Model" and "Harness" sections, read from the team's GitHub mirror of the write-up linked on the competition page. Retrieved 2026-12-10.</span>
