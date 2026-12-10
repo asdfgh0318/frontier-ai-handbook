@@ -1,0 +1,375 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Inside a GGUF file: the label and the truth · Frontier AI Handbook</title>
+<link rel="stylesheet" href="../../assets/style.css">
+<script src="../../assets/core.js"></script>
+<script src="../../data/map-foundations.js"></script>
+<script src="../../data/map-training.js"></script>
+<script src="../../data/map-compression.js"></script>
+<script src="../../data/map-inference.js"></script>
+<script src="../../data/map-harness.js"></script>
+<script src="../../data/map-compute.js"></script>
+<script src="../../assets/viz.js"></script>
+<script src="../../assets/lesson.js"></script>
+<script src="../../assets/chapter.js"></script>
+</head>
+<body>
+<article class="chapter">
+
+  <header>
+    <h1>Inside a GGUF file: the label and the truth</h1>
+    <p class="lede">After this chapter you can read the first bytes of a GGUF file by hand, find the storage type of any tensor in it, decode a name such as "Q4_K_M", and check what a quantized file really contains instead of trusting its name.</p>
+  </header>
+
+  <section id="question">
+    <h2>What does the name on the file promise?</h2>
+    <p>One of the files this track follows is called <code>Qwen4-35B-A3B-GSQ-RCO-Q2_K_XL-00001-of-00002.gguf</code>. Q2_K is the name of a storage type you have met: 2-bit codes in super-blocks, 2.625 bits per weight (<a class="node" data-node="compression.k-quants"></a>). The file holds 911 tensors.</p>
+
+    <div class="predict" id="open">
+      <p class="ask">What do you expect "Q2_K" in the file name to tell you about how those 911 tensors are stored?</p>
+      <div class="reveal">
+        <p>Keep that answer. The section "One type per tensor" opens the file and counts.</p>
+      </div>
+    </div>
+  </section>
+
+  <section id="layout">
+    <h2>A file you can read with a hex viewer</h2>
+
+    <p>One name. <span class="term">GGUF</span> is the file format llama.cpp loads. Its specification calls it "a binary format that is designed for fast loading and saving of models, and for ease of reading", in one file, laid out so that it can be mapped straight into memory.<a class="cite" href="#src-gguf-spec">gguf-spec</a> The whole format is four parts in a row:</p>
+
+    <div class="table-wrap">
+      <table>
+        <thead><tr><th>Part</th><th>Contents</th></tr></thead>
+        <tbody>
+          <tr><td>Header</td><td>4 bytes <code>GGUF</code>; version (32-bit integer, currently 3); number of tensors (64-bit); number of metadata entries (64-bit)</td></tr>
+          <tr><td>Metadata</td><td>Key and value pairs: each key is a string, each value has a type number followed by the value. Strings are a 64-bit length followed by that many bytes</td></tr>
+          <tr><td>Tensor table</td><td>One record per tensor: name, number of dimensions, the dimensions, a storage type number, and the offset of its data</td></tr>
+          <tr><td>Tensor data</td><td>The bytes of every tensor, each starting at a multiple of the alignment (32 unless the metadata says otherwise)</td></tr>
+        </tbody>
+      </table>
+    </div>
+    <p>All of it is from the specification.<a class="cite" href="#src-gguf-spec">gguf-spec</a> Multi-byte numbers are stored lowest byte first ("little-endian"): the bytes <code>07 00 00 00</code> are the number 7.</p>
+
+    <div class="predict" id="predict-hex" data-for="fig-hex"
+         data-answer="24" data-tolerance="0" data-min="0" data-max="64" data-step="4" data-unit="bytes">
+      <p class="ask">The header is 4 bytes of magic, a 4-byte version and two 8-byte counts. At which byte offset does the first metadata key begin?</p>
+      <div class="reveal">
+        <p>At byte 24 = 4 + 4 + 8 + 8. The figure shows the real first 67 bytes of a small file written by this chapter's lab. Press "Next field" and read them one at a time; after the first key and value, switch to "First tensor record" to see where a tensor's storage type lives.</p>
+      </div>
+    </div>
+
+    <figure id="fig-hex" data-caption="Real bytes of labs/compression/out/demo.gguf, in hexadecimal. The highlighted bytes are the current field; the readout says what they mean. Tap any byte to jump to its field."></figure>
+    <script>
+    (function () {
+      var PARTS = {
+        start: { base: 0, hex: '474755460300000007000000000000000400000000000000140000000000000067656e6572616c2e617263686974656374757265080000000300000000000000746f79',
+          fields: [[0, 4, 'str', 'magic: the file identifies itself'], [4, 4, 'u32', 'version of the format'], [8, 8, 'u64', 'number of tensors in the file'], [16, 8, 'u64', 'number of metadata entries'],
+            [24, 8, 'u64', 'length of the first key, in bytes'], [32, 20, 'str', 'the first key'], [52, 4, 'u32', 'type of its value (8 means string)'], [56, 8, 'u64', 'length of the value'], [64, 3, 'str', 'the value']] },
+        tensor: { base: 182, hex: '1100000000000000746f6b656e5f656d62642e7765696768740200000000020000000000000001000000000000010000000000000000000000',
+          fields: [[0, 8, 'u64', 'length of the tensor name'], [8, 17, 'str', 'tensor name'], [25, 4, 'u32', 'number of dimensions'], [29, 8, 'u64', 'first dimension'], [37, 8, 'u64', 'second dimension'],
+            [45, 4, 'u32', 'STORAGE TYPE of this tensor (ggml_type; 1 means F16)'], [49, 8, 'u64', 'offset of its data inside the data section']] }
+      };
+      var s = Viz.state({ part: 'start', i: 0 });
+      var f = Viz.figure('#fig-hex', { title: 'The first bytes of a GGUF file' });
+      var c = Viz.canvas(f.stage, { height: 250, label: 'Hex dump of a GGUF header with one field highlighted' });
+      function bytes(hex) { var b = []; for (var k = 0; k < hex.length; k += 2) b.push(parseInt(hex.substr(k, 2), 16)); return b; }
+      function decode(b, fd) {
+        var seg = b.slice(fd[0], fd[0] + fd[1]);
+        if (fd[2] === 'str') return '"' + seg.map(function (x) { return String.fromCharCode(x); }).join('') + '"';
+        var v = 0; for (var k = seg.length - 1; k >= 0; k--) v = v * 256 + seg[k];
+        return String(v);
+      }
+      var cell = { cols: 12, w: 0, h: 26, x0: 0, y0: 8 };
+      c.draw = function () {
+        var t = Viz.theme(), ctx = c.ctx, P = PARTS[s.part], b = bytes(P.hex), fd = P.fields[Math.min(s.i, P.fields.length - 1)];
+        cell.cols = c.w < 430 ? 12 : 16; cell.w = Math.floor((c.w - 16) / cell.cols); cell.x0 = (c.w - cell.w * cell.cols) / 2;
+        ctx.font = '13px ' + t.mono; ctx.textAlign = 'center'; ctx.textBaseline = 'middle';
+        b.forEach(function (v, k) {
+          var x = cell.x0 + (k % cell.cols) * cell.w, y = cell.y0 + Math.floor(k / cell.cols) * cell.h, on = k >= fd[0] && k < fd[0] + fd[1];
+          if (on) { ctx.fillStyle = t.series[1]; ctx.fillRect(x + 1, y + 1, cell.w - 2, cell.h - 2); }
+          ctx.fillStyle = on ? Viz.inkOn(t.series[1]) : t.ink;
+          ctx.fillText((v < 16 ? '0' : '') + v.toString(16), x + cell.w / 2, y + cell.h / 2);
+        });
+        f.readout.textContent = 'bytes ' + (P.base + fd[0]) + ' to ' + (P.base + fd[0] + fd[1] - 1) + ' of the file: ' + fd[3] + '\n' +
+          (fd[2] === 'str' ? 'read as text: ' : 'read as a ' + (fd[1] * 8) + '-bit little-endian integer: ') + decode(b, fd) + '\nfield ' + (Math.min(s.i, P.fields.length - 1) + 1) + ' of ' + P.fields.length;
+      };
+      s.$on(c.redraw);
+      Viz.pointer(c, { click: function (x, y) {
+        var col = Math.floor((x - cell.x0) / cell.w), row = Math.floor((y - cell.y0) / cell.h), k = row * cell.cols + col, P = PARTS[s.part];
+        if (col < 0 || col >= cell.cols || row < 0) return;
+        P.fields.forEach(function (fd, j) { if (k >= fd[0] && k < fd[0] + fd[1]) s.i = j; });
+      } });
+      Viz.button(f.controls, 'Next field', function () { s.i = (Math.min(s.i, PARTS[s.part].fields.length - 1) + 1) % PARTS[s.part].fields.length; }).classList.add('viz-btn-primary');
+      Viz.select(f.controls, { label: 'Part of the file', options: [{ value: 'start', label: 'Start of the file (byte 0)' }, { value: 'tensor', label: 'First tensor record (byte 182)' }], state: s, key: 'part' });
+      s.$on(function () { if (s.i >= PARTS[s.part].fields.length) s.i = 0; });
+    })();
+    </script>
+
+    <p>Because every tensor's data sits at a recorded offset, a tool can replace part of a model without touching the rest. The release this track follows ships a small script that overwrites the 30 tensors of one module inside an already downloaded file, in place, and checks a hash before and after.<a class="cite" href="#src-mtp-patch">mtp-patch</a></p>
+
+    <div class="recall" data-prompt="compression.gguf-container.parts"></div>
+  </section>
+
+  <section id="per-tensor">
+    <h2>One type per tensor</h2>
+
+    <p>Look again at the tensor record in the figure. The storage type is a field of the <em>tensor</em>, a number from a list called <code>ggml_type</code>: 0 is F32, 1 is F16, 8 is Q8_0, 12 is Q4_K, 18 is IQ3_XXS, 30 is BF16, and so on.<a class="cite" href="#src-gguf-spec">gguf-spec</a> Nothing in the format requires two tensors to have the same type. A GGUF file is a bag of tensors, each stored in whatever format its producer chose.</p>
+
+    <p>The name on the file comes from somewhere else: one metadata entry, <code>general.file_type</code>, a number from a different list called <code>llama_ftype</code>, whose entries have names such as <code>LLAMA_FTYPE_MOSTLY_Q2_K</code>.<a class="cite" href="#src-gguf-header">gguf-header</a> One name: I will call that number the file's <span class="term">label</span>. The word "mostly" in it is a promise that the format does not enforce.</p>
+
+    <div class="predict" id="predict-types" data-for="fig-types"
+         data-answer="10" data-tolerance="40" data-min="0" data-max="911" data-step="1" data-unit="tensors">
+      <p class="ask">The file labeled <code>MOSTLY_IQ3_XXS</code> has 911 tensors. How many of them are stored with the type IQ3_XXS?</p>
+      <div class="reveal">
+        <p>Ten. They hold 7.5% of the file's weights. Thirteen different storage types coexist in that file, and the most common one by weight is IQ3_S. Choose the "Q2_K_XL" build in the figure for the answer to the question this chapter opened with.</p>
+      </div>
+    </div>
+
+    <figure id="fig-types" data-caption="Bars: the share of the file's weights stored in each type, for the four released builds of Qwen4-35B-A3B-GSQ-RCO, read from their tensor tables. The outlined bar is the type the file's label names. Switch between weights and tensor counts."></figure>
+    <script>
+    (function () {
+      // [type, tensors, weights] from the tensor table of each file (output of labs/compression/gguf-inspect.py --qwen4 BUILD)
+      var B = {
+        'IQ2_S': { label: 'IQ2_S', card: '2.75', rows: [['IQ1_S', 6, 1610612736], ['IQ1_M', 6, 1610612736], ['IQ2_XXS', 33, 8858370048], ['IQ2_XS', 28, 7516192768], ['IQ2_S', 15, 4026531840], ['IQ3_XXS', 2, 536870912], ['IQ3_S', 30, 8053063680], ['IQ4_XS', 36, 654311424], ['Q4_K', 36, 1116798976], ['Q5_K', 24, 835715072], ['Q6_K', 2, 16777216], ['Q8_0', 280, 463994880], ['BF16', 78, 573079552], ['F32', 335, 23299968]] },
+        'Q2_K_XL': { label: 'Q2_K', card: '3.00', rows: [['IQ1_S', 3, 805306368], ['IQ2_XXS', 21, 5637144576], ['IQ2_XS', 19, 5100273664], ['IQ2_S', 28, 7516192768], ['IQ3_XXS', 5, 1342177280], ['IQ3_S', 44, 11811160064], ['IQ4_XS', 34, 645922816], ['Q2_K', 0, 0], ['Q4_K', 32, 1074855936], ['Q5_K', 29, 377487360], ['Q6_K', 3, 525336576], ['Q8_0', 280, 463994880], ['BF16', 78, 573079552], ['F32', 335, 23299968]] },
+        'IQ3_XXS': { label: 'IQ3_XXS', card: '3.25', rows: [['IQ1_M', 2, 536870912], ['IQ2_XXS', 11, 2952790016], ['IQ2_XS', 9, 2415919104], ['IQ2_S', 22, 5905580032], ['IQ3_XXS', 10, 2684354560], ['IQ3_S', 66, 17716740096], ['IQ4_XS', 20, 385875968], ['Q4_K', 31, 1083244544], ['Q5_K', 37, 570425344], ['Q6_K', 10, 584056832], ['Q8_0', 280, 463994880], ['BF16', 78, 573079552], ['F32', 335, 23299968]] },
+        'IQ3_S': { label: 'IQ3_S', card: '3.50', rows: [['IQ1_M', 2, 536870912], ['IQ2_XXS', 4, 1073741824], ['IQ2_XS', 2, 536870912], ['IQ2_S', 5, 1342177280], ['IQ3_XXS', 16, 4294967296], ['IQ3_S', 91, 24427626496], ['IQ4_XS', 10, 201326592], ['Q4_K', 29, 1041301504], ['Q5_K', 39, 654311424], ['Q6_K', 14, 676331520], ['Q8_0', 286, 514326528], ['BF16', 78, 573079552], ['F32', 335, 23299968]] }
+      };
+      var s = Viz.state({ build: 'IQ3_XXS', by: 'weights', guess: null });
+      var f = Viz.figure('#fig-types', { title: 'What is in a file labeled …' });
+      var c = Viz.canvas(f.stage, { height: 380, label: 'Horizontal bars of storage types in a released GGUF file' });
+      c.draw = function () {
+        var t = Viz.theme(), ctx = c.ctx, b = B[s.build], col = s.by === 'weights' ? 2 : 1, total = 0, max = 0;
+        b.rows.forEach(function (r) { total += r[col]; max = Math.max(max, r[col]); });
+        var L = 70, R = c.w - 58, rowH = Math.min(25, (c.h - 8) / b.rows.length);
+        ctx.font = '12px ' + t.mono; ctx.textBaseline = 'middle';
+        b.rows.forEach(function (r, k) {
+          var y = 4 + k * rowH, w = r[col] / max * (R - L), isLabel = r[0] === b.label;
+          ctx.fillStyle = t.ink; ctx.textAlign = 'right'; ctx.fillText(r[0], L - 8, y + rowH / 2);
+          ctx.fillStyle = isLabel ? t.series[1] : t.series[0]; ctx.fillRect(L, y + 3, Math.max(r[col] ? 2 : 0, w), rowH - 6);
+          if (isLabel) { ctx.strokeStyle = t.ink; ctx.lineWidth = 2; ctx.strokeRect(L - 1, y + 2, Math.max(4, w) + 2, rowH - 4); }
+          ctx.fillStyle = t.muted; ctx.textAlign = 'left';
+          ctx.fillText(s.by === 'weights' ? (r[2] / total * 100).toFixed(1) + '%' : String(r[1]), L + Math.max(4, w) + 6, y + rowH / 2);
+        });
+        var lab = b.rows.filter(function (r) { return r[0] === b.label; })[0];
+        var tw = 0, tt = 0; b.rows.forEach(function (r) { tw += r[2]; tt += r[1]; });
+        f.readout.textContent = 'file name says ' + s.build + ' (' + b.card + ' bits per weight on its card); label in the file: MOSTLY_' + b.label + '\n' +
+          'tensors of type ' + b.label + ': ' + lab[1] + ' of ' + tt + ', holding ' + (lab[2] / tw * 100).toFixed(1) + '% of the weights\n' +
+          'different storage types in the file: ' + b.rows.filter(function (r) { return r[1] > 0; }).length +
+          (s.guess != null && s.build === 'IQ3_XXS' ? '\nyour prediction: ' + s.guess + ' tensors' : '');
+      };
+      s.$on(c.redraw);
+      Viz.select(f.controls, { label: 'Build', options: ['IQ2_S', 'Q2_K_XL', 'IQ3_XXS', 'IQ3_S'], state: s, key: 'build' });
+      Viz.select(f.controls, { label: 'Measure', options: [{ value: 'weights', label: 'share of weights' }, { value: 'tensors', label: 'number of tensors' }], state: s, key: 'by' });
+      document.getElementById('predict-types').addEventListener('handbook:predict', function (e) { if (!e.detail.skipped) s.guess = e.detail.value; });
+    })();
+    </script>
+
+    <p>So, the opening question. Your expectation was: <span class="echo" data-from="open"></span>. The file named Q2_K_XL carries the label <code>MOSTLY_Q2_K</code> and contains <strong>no tensor of type Q2_K at all</strong>. Its 911 tensors use thirteen other types, mostly codebook types between 2 and 3.4 bits per weight.<a class="cite" href="#src-gguf-header">gguf-header</a> This is not a mistake in the file. Its card says so in its first paragraph: "each model here assigns a separate quantization type to every tensor", and the name is the identifier of a size, 3.00 bits per weight on average.<a class="cite" href="#src-gguf-card">gguf-card</a> What the "_XL" part of that identifier stands for is not defined in any source I could retrieve.</p>
+
+    <aside class="callout key">
+      <strong>Key idea</strong>
+      <p>The name and the label describe a file roughly. The tensor table describes it exactly. When it matters how a model is stored, read the table: it is in the first megabytes of the file, and reading it does not require downloading the rest.</p>
+    </aside>
+
+    <div class="explain" id="explain-label">
+      <p class="ask">A colleague says: "This file is IQ3_XXS, so every weight in it costs 3.0625 bits." Explain what is wrong, and what you would check.</p>
+      <div class="model">
+        <p>IQ3_XXS in a file name or in <code>general.file_type</code> is a file-level label. Storage types are assigned per tensor, in the tensor table, and a file can mix many. In the released file with that label only 10 of 911 tensors are IQ3_XXS; others range from 1.75 to 32 bits per weight. The file's real average is total bytes over total weights, which depends on the mix and on which tensors you count. To check, parse the header: list each tensor's type and size, and sum.</p>
+      </div>
+    </div>
+
+    <div class="recall" data-prompt="compression.per-tensor-types.where"></div>
+    <div class="recall" data-prompt="compression.per-tensor-types.label"></div>
+  </section>
+
+  <section id="names">
+    <h2>Decoding the names</h2>
+
+    <p>The names still carry information once you know the conventions. llama.cpp has had three generations of types, and a video that reconstructs their history gives the rule of thumb: legacy types usually end in 0 or 1, while K-quants and I-quants carry their letter in the name.<a class="cite" href="#src-turc">turc</a></p>
+
+    <div class="table-wrap">
+      <table>
+        <thead><tr><th>Generation</th><th>Example types</th><th>What they are</th><th>Covered in</th></tr></thead>
+        <tbody>
+          <tr><td>Legacy</td><td>Q4_0, Q8_0</td><td>Blocks of 32 with one scale</td><td><a class="node" data-node="compression.outliers-and-groups"></a></td></tr>
+          <tr><td>K-quants</td><td>Q2_K … Q6_K</td><td>Super-blocks of 256 with quantized scales</td><td><a class="node" data-node="compression.k-quants"></a></td></tr>
+          <tr><td>I-quants</td><td>IQ1_S … IQ4_XS</td><td>Codebooks over groups of 4 or 8 weights</td><td><a class="node" data-node="compression.iq-quants"></a></td></tr>
+        </tbody>
+      </table>
+    </div>
+
+    <p>The letters after a k-quant name (S, M, L) do not name a storage type. They name a <em>recipe</em>: which tensors get which type. The pull request that introduced them defines, for example, <code>Q4_K_M</code> as a file that "uses <code>GGML_TYPE_Q6_K</code> for half of the <code>attention.wv</code> and <code>feed_forward.w2</code> tensors, else <code>GGML_TYPE_Q4_K</code>", and adds that every variant stores the output layer at 6 bits.<a class="cite" href="#src-kquants-pr">kquants-pr</a> An ordinary Q4_K_M file was already a mixed-precision file, mixed by a hand-written rule.</p>
+
+    <p>That is why measured sizes differ from the names. On one 8-billion-parameter model the documentation measures:<a class="cite" href="#src-quantize-readme">quantize-readme</a></p>
+    <div class="table-wrap">
+      <table>
+        <thead><tr><th>Name of the file type</th><th class="num">Pure storage type costs</th><th class="num">Measured for the whole file</th></tr></thead>
+        <tbody>
+          <tr><td>Q2_K</td><td class="num">2.625</td><td class="num">3.16</td></tr>
+          <tr><td>IQ3_XXS</td><td class="num">3.0625</td><td class="num">3.25</td></tr>
+          <tr><td>Q4_K_M</td><td class="num">4.5 (Q4_K)</td><td class="num">4.89</td></tr>
+          <tr><td>Q6_K</td><td class="num">6.5625</td><td class="num">6.56</td></tr>
+          <tr><td>Q8_0</td><td class="num">8.5</td><td class="num">8.50</td></tr>
+        </tbody>
+      </table>
+    </div>
+    <p>And the same recipe gives different averages on different models, because their tensors have different sizes: a recent llama.cpp pull request notes that "two different models quantized at the same Q4_K_M level can end up with very different bpw (e.g. 4.75 and 4.30)".<a class="cite" href="#src-target-bpw">target-bpw</a></p>
+
+    <h3>Worked example: reading a file name</h3>
+    <p>The specification gives the pattern <code>&lt;BaseName&gt;&lt;SizeLabel&gt;&lt;FineTune&gt;&lt;Version&gt;&lt;Encoding&gt;&lt;Type&gt;&lt;Shard&gt;.gguf</code> and the example <code>Grok-100B-v1.0-Q4_0-00003-of-00009.gguf</code>.<a class="cite" href="#src-gguf-spec">gguf-spec</a> Decode it.</p>
+    <ol class="worked">
+      <li><p><code>Grok</code>: the base name of the model.</p>
+        <p class="why">Fields are separated by dashes and come in a fixed order, so the first is the model family.</p></li>
+      <li><p><code>100B</code>: the size label, 100 billion parameters.</p>
+        <p class="why">A number followed by a size letter. For a mixture-of-experts model the specification's own example writes it as a count times a size: <code>8x7B</code>.</p></li>
+      <li><p><code>v1.0</code>: the version.</p>
+        <p class="why">Starts with "v". There is no fine-tune field in this name; optional fields are simply absent.</p></li>
+      <li><p><code>Q4_0</code>: the weight encoding scheme.</p>
+        <p class="why">This is the file-level label discussed above, not a per-tensor fact.</p></li>
+      <li><p><code>00003-of-00009</code>: shard 3 of 9.</p>
+        <p class="why">A large model can be split over several files; all nine are needed.</p></li>
+    </ol>
+
+    <div class="practice" id="practice-names">
+      <div class="problem">
+        <p>A file is named <code>Qwen4-35B-A3B-GSQ-RCO-IQ3_XXS-00001-of-00002.gguf</code>. Which part is the shard field, and what does it tell you?</p>
+        <ol class="steps">
+          <li>The fields in order: base name, size label, optional tags, encoding, shard.</li>
+          <li><code>IQ3_XXS</code> is the encoding (the label).</li>
+          <li class="blank">The last field before <code>.gguf</code> is the shard: file 1 of 2.</li>
+        </ol>
+        <ul class="options">
+          <li data-why="35B-A3B is the size label: total and active parameters.">35B-A3B: the model is split into 35 parts</li>
+          <li data-correct>00001-of-00002: this is the first of two files, and both are needed</li>
+          <li data-why="That is the weight encoding field, the file-level label.">IQ3_XXS: the third of several quantization passes</li>
+        </ul>
+        <div class="solution"><p><strong>00001-of-00002</strong>: one more file belongs to this model. For this release the card explains that the second file is the 41 GB n-gram table, which is shared by all four builds and has to be linked or copied under the matching <code>-00002-of-00002</code> name.<a class="cite" href="#src-gguf-card">gguf-card</a></p></div>
+      </div>
+      <div class="problem" data-answer="10.39" data-tolerance="0.02" data-unit="bits">
+        <p>A small file holds three groups of tensors: 589,824 weights as Q8_0 (8.5 bits each), 196,608 weights as F16 (16 bits) and 512 weights as F32 (32 bits). What is its average bits per weight?</p>
+        <ol class="steps">
+          <li>Total bits: 589,824 × 8.5 + 196,608 × 16 + 512 × 32 = 8,175,616.</li>
+          <li class="blank">Total weights: 786,944. Average: 8,175,616 / 786,944 = 10.39.</li>
+        </ol>
+        <div class="solution"><p><strong>10.39</strong> bits per weight, in a file whose label says "mostly Q8_0". A quarter of the weights at 16 bits pulls the average up by almost 2 bits. This is the demo file of the lab at the end of the chapter.</p></div>
+      </div>
+      <div class="problem">
+        <p>You need to know how the tensor <code>blk.7.ffn_down_exps.weight</code> is stored in a GGUF file. Where is that recorded?</p>
+        <ul class="options">
+          <li data-why="The file name carries one encoding field for the whole file.">In the file name</li>
+          <li data-why="general.file_type is one number for the whole file, a label of the form MOSTLY_…">In the metadata entry general.file_type</li>
+          <li data-correct>In that tensor's record in the tensor table</li>
+        </ul>
+        <div class="solution"><p>In its <strong>tensor record</strong>: name, dimensions, <code>ggml_type</code>, offset. It is the only place where a per-tensor storage type exists.</p></div>
+      </div>
+    </div>
+
+    <div class="recall" data-prompt="compression.quant-names.suffix"></div>
+    <div class="recall" data-prompt="compression.quant-names.generations"></div>
+  </section>
+
+  <section id="practice-today">
+    <h2>Mixed files in current practice</h2>
+
+    <p>Per-tensor types started as a convenience and are now the main tool. llama.cpp's quantizer has a <code>--tensor-type</code> option to set the type of chosen tensors by name pattern, and since November 2026 a <code>--target-bpw</code> option that chooses a type for every tensor to hit a requested average.<a class="cite" href="#src-quantize-readme">quantize-readme</a><a class="cite" href="#src-target-bpw">target-bpw</a> Even the official quantized files of Qwen4-35B-A3B follow a hand-written mix: in its Q2_K file "the routed gate/up experts are at Q2_K, the routed down experts stay at Q4_K" and the small tensors are kept at Q8_0.<a class="cite" href="#src-ggml-org-card">ggml-org-card</a> Choosing the mix by search rather than by rule is the subject of <a class="node" data-node="compression.rco"></a>.</p>
+
+    <aside class="callout frontier">
+      <strong>Frontier, as of 2026-12</strong>
+      <p>The four GSQ-RCO builds of Qwen4-35B-A3B are "standard GGUF": no new storage type, only an unusual mix.<a class="cite" href="#src-gguf-card">gguf-card</a> The card says they need a llama.cpp build with Qwen4 support and names the pull request,<a class="cite" href="#src-gguf-card">gguf-card</a> which was merged on 2026-12-03.<a class="cite" href="#src-qwen4-pr">qwen4-pr</a> One limit of the format shows in that release: the card notes that the search assigns types per layer and "not per expert, which GGUF cannot express", since all 256 experts of a layer sit in one tensor.<a class="cite" href="#src-gguf-card">gguf-card</a></p>
+    </aside>
+
+    <section class="lab" data-tier="laptop-cpu" data-time="5 min" data-tested="2026-12-10 · i5-8350U, Python 3.12" data-script="labs/compression/gguf-inspect.py">
+      <h3>Lab: parse a GGUF header yourself</h3>
+      <p>The script is a GGUF reader in plain Python, with no dependencies. Run without arguments it writes a 1 MB demo file, reads it back and prints its label, its tensor table and its true bits per weight. With <code>--qwen4</code> it downloads only the first 16 MiB of one released file (the header; the file itself is 13 to 17 GB) and prints the same report. The layout is checked by writing and re-reading its own file; it is not validated against llama.cpp.</p>
+      <div class="predict" id="predict-lab-gguf">
+        <p class="ask">Before you run it: the demo file is labeled MOSTLY_Q8_0 and has 7 tensors, 3 of them Q8_0. Those three are the largest. What share of the weights do you expect to be Q8_0?</p>
+        <ul class="options">
+          <li>43%, three sevenths</li>
+          <li data-correct>75%</li>
+          <li>100%: that is what the label means</li>
+        </ul>
+        <div class="reveal"><p>75%. Counting tensors and counting weights give different answers, and only weights matter for size.</p></div>
+      </div>
+      <pre data-lang="shell"><code>python3 labs/compression/gguf-inspect.py
+python3 labs/compression/gguf-inspect.py --qwen4 Q2_K_XL      <span class="c"># fetches 16 MiB</span></code></pre>
+      <pre data-lang="text" data-nocopy><code><span class="o">demo.gguf: GGUF version 3, 4 metadata keys, 7 tensors, header ends at byte 587
+  general.file_type = 7  (llama_ftype MOSTLY_Q8_0: the file-level LABEL)
+
+type      tensors          weights            bytes  bits/weight
+Q8_0            3          589,824          626,688       8.5000
+F16             2          196,608          393,216      16.0000
+F32             2              512            2,048      32.0000
+all             7          786,944        1,021,952      10.3891
+
+the label says MOSTLY_Q8_0: 3 of 7 tensors, 75.0% of the weights, have exactly that type
+...
+Qwen4-35B-A3B-GSQ-RCO-Q2_K_XL-00001-of-00002.gguf.header.bin: GGUF version 3, 68 metadata keys, 911 tensors, header ends at byte 11,006,722
+  general.file_type = 10  (llama_ftype MOSTLY_Q2_K: the file-level LABEL)
+...
+type      tensors          weights            bytes  bits/weight
+IQ3_S          44   11,811,160,064    5,075,107,840       3.4375
+IQ2_S          28    7,516,192,768    2,407,530,496       2.5625
+...
+all           911   35,896,231,808   14,451,920,384       3.2208
+
+the label says MOSTLY_Q2_K: NO tensor in the file has storage type Q2_K</span></code></pre>
+      <div class="practice" id="practice-lab-gguf">
+        <div class="problem">
+          <p>After you ran it: the report for the Q2_K_XL build ends with a whole-file average of 3.2208 bits per weight, but its card says 3.00. Which explanation fits?</p>
+          <ul class="options">
+            <li data-why="The script sums the byte size of every tensor from its type and shape; the same arithmetic reproduces 8.5 and 3.4375 for the pure types.">The script miscounts the codebook types</li>
+            <li data-correct>The two averages are taken over different sets of tensors</li>
+            <li data-why="The card's figure and the file's own allocation record agree with each other to four digits.">The card rounds 3.22 down to 3.00</li>
+          </ul>
+          <div class="solution"><p><strong>Different denominators.</strong> The script averages over all 911 tensors, including the token embedding (509 million weights at 16 bits) and the speculative-decoding block. The card's 3.00 leaves both out, and the release's own allocation file reports the measured value under that definition as 2.9999.<a class="cite" href="#src-allocation">allocation</a> A bits-per-weight figure always comes with a list of what was counted (<a class="node" data-node="compression.size-accounting"></a>).</p></div>
+        </div>
+      </div>
+    </section>
+
+    <aside class="callout">
+      <strong>Watch</strong>
+      <p>Julia Turc, <a href="https://www.youtube.com/watch?v=vW30o4U9BFE&amp;t=328s">"Reverse-engineering GGUF | Post-Training Quantization"</a>: from 5:28 for the three generations of names, and 23:35 to 24:40 for the S, M and L suffixes, shown on a real file whose tensors turn out to have several precisions.<a class="cite" href="#src-turc">turc</a></p>
+    </aside>
+
+    <aside class="callout">
+      <strong>Read the source</strong>
+      <p><a href="https://github.com/ggml-org/ggml/blob/master/docs/gguf.md">The GGUF specification</a>, section "File Structure": the header and the tensor record are two C structs of a few lines each. Then the function <code>read_header</code> in <code>labs/compression/gguf-inspect.py</code>, which implements them in twenty lines of Python, and the enum <code>llama_ftype</code> in <a href="https://github.com/ggml-org/llama.cpp/blob/master/include/llama.h">llama.cpp's <code>include/llama.h</code></a> for the list of labels.</p>
+    </aside>
+  </section>
+
+  <section class="sources" id="sources">
+    <h2>Sources</h2>
+    <ol>
+      <li id="src-gguf-spec"><a href="https://github.com/ggml-org/ggml/blob/master/docs/gguf.md">GGUF specification (ggml, docs/gguf.md)</a>. <span class="where">Introduction; "File Structure"; "GGUF Naming Convention"; the ggml_type enum. Retrieved 2026-12-10.</span>
+        <span class="extract">research/compression.md § S10-a, S10-b, S10-c, S10-e</span></li>
+      <li id="src-gguf-header"><a href="https://huggingface.co/ISTA-DASLab/Qwen4-35B-A3B-GSQ-RCO-GGUF/tree/main">Headers of the four Qwen4-35B-A3B-GSQ-RCO GGUF files</a>. <span class="where">Metadata and tensor tables, read by HTTP Range request and parsed; label names from llama.cpp include/llama.h. Retrieved 2026-12-10.</span>
+        <span class="extract">research/compression.md § S36-a, S36-b, S36-c, S57</span></li>
+      <li id="src-gguf-card"><a href="https://huggingface.co/ISTA-DASLab/Qwen4-35B-A3B-GSQ-RCO-GGUF">ISTA-DASLab, "Qwen4-35B-A3B-GSQ-RCO-GGUF" model card</a>. <span class="where">Sections "Overview" and "Usage". Retrieved 2026-12-10.</span>
+        <span class="extract">research/compression.md § S2-a, S2-b, S2-i</span></li>
+      <li id="src-allocation"><a href="https://huggingface.co/ISTA-DASLab/Qwen4-35B-A3B-GSQ-RCO-GGUF/tree/main/tensor-allocation">Qwen4-35B-A3B-GSQ-RCO, tensor-allocation/*.rco-allocation.txt</a>. <span class="where">Header lines of the four files. Retrieved 2026-12-10.</span>
+        <span class="extract">research/compression.md § S37-a</span></li>
+      <li id="src-mtp-patch"><a href="https://huggingface.co/ISTA-DASLab/Qwen4-35B-A3B-GSQ-RCO-GGUF/tree/main/mtp-patch">Qwen4-35B-A3B-GSQ-RCO, mtp-patch/patch_mtp.py</a>. <span class="where">Whole script (read, not run). Retrieved 2026-12-10.</span>
+        <span class="extract">research/compression.md § S38</span></li>
+      <li id="src-kquants-pr"><a href="https://github.com/ggml-org/llama.cpp/pull/1684">llama.cpp pull request #1684, "k-quants"</a>. <span class="where">Pull request body, list of quantization mixes. Retrieved 2026-12-10.</span>
+        <span class="extract">research/compression.md § S25-b</span></li>
+      <li id="src-quantize-readme"><a href="https://github.com/ggml-org/llama.cpp/blob/master/tools/quantize/README.md">llama.cpp, tools/quantize/README.md</a>. <span class="where">Options; table of quantization types measured on Llama-3.1-8B. Retrieved 2026-12-10.</span>
+        <span class="extract">research/compression.md § S9-b, S9-e</span></li>
+      <li id="src-target-bpw"><a href="https://github.com/ggml-org/llama.cpp/pull/15550">llama.cpp pull request #15550, "--target-bpw"</a>. <span class="where">Pull request body. Retrieved 2026-12-10.</span>
+        <span class="extract">research/compression.md § S33-a</span></li>
+      <li id="src-ggml-org-card"><a href="https://huggingface.co/ggml-org/Qwen4-35B-A3B-GGUF">ggml-org, "Qwen4-35B-A3B-GGUF" model card</a>. <span class="where">Section "Notes". Retrieved 2026-12-10.</span>
+        <span class="extract">research/compression.md § S42</span></li>
+      <li id="src-qwen4-pr"><a href="https://github.com/ggml-org/llama.cpp/pull/33626">llama.cpp pull request #33626, "model: qwen4"</a>. <span class="where">Metadata (merge date) only; the diff was not read. Retrieved 2026-12-10.</span>
+        <span class="extract">research/compression.md § S8</span></li>
+      <li id="src-turc"><a href="https://www.youtube.com/watch?v=vW30o4U9BFE">Julia Turc, "Reverse-engineering GGUF | Post-Training Quantization"</a>. <span class="where">Video, 5:28 and 23:35 to 24:40 (auto captions). Retrieved 2026-12-10.</span>
+        <span class="extract">research/compression.md § S19-a, S19-g</span></li>
+    </ol>
+  </section>
+
+</article>
+</body>
+</html>

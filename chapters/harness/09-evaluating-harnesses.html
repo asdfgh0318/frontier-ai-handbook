@@ -1,0 +1,319 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Evaluating harnesses, and the minimal-harness debate · Frontier AI Handbook</title>
+<link rel="stylesheet" href="../../assets/style.css">
+<script src="../../assets/core.js"></script>
+<script src="../../data/map-foundations.js"></script>
+<script src="../../data/map-training.js"></script>
+<script src="../../data/map-compression.js"></script>
+<script src="../../data/map-inference.js"></script>
+<script src="../../data/map-harness.js"></script>
+<script src="../../data/map-compute.js"></script>
+<script src="../../assets/viz.js"></script>
+<script src="../../assets/lesson.js"></script>
+<script src="../../assets/chapter.js"></script>
+</head>
+<body>
+<article class="chapter">
+
+  <header>
+    <h1>Evaluating harnesses, and the minimal-harness debate</h1>
+    <p class="lede">After this chapter you can say what an agent benchmark score is a property of, judge whether a gap between two harnesses is larger than chance, read a confidence interval in a results table, and state what the evidence of December 2026 does and does not show about minimal harnesses.</p>
+  </header>
+
+  <section id="question">
+    <h2>57.1% against 54.6%. Is the new harness better?</h2>
+    <p>A paper reports that a new harness scores 57.1% on a benchmark of 63 terminal tasks, and that the vendor's own harness scores 54.6% with the same model. Each task was attempted five times by each harness.<a class="cite" href="#src-freehand-paper">freehand-paper</a></p>
+
+    <div class="predict" id="open">
+      <p class="ask">Would you switch harnesses on the strength of these two numbers? Say yes or no, and name the one further thing you would most want to know.</p>
+      <div class="reveal"><p>Keep your answer. The section "How large a gap does chance produce?" measures the one thing most people leave out, and returns to it.</p></div>
+    </div>
+  </section>
+
+  <section id="pair">
+    <h2>A score belongs to a model and a harness together</h2>
+    <p>Two names. An <span class="term">agent benchmark</span> is a set of tasks with automatic checks, attempted by an agent. A <span class="term">configuration</span> is one model paired with one harness.</p>
+    <p>A model alone cannot attempt a task; it needs the loop, the prompt and the tools of <a class="node" data-node="harness.harness-definition"></a>. So every score on an agent benchmark is the score of a configuration. Change either half and the number changes. How much the harness half matters has been measured several times:</p>
+    <ul>
+      <li>A position paper collects cases from other work: the same model reaching 45.9% under one scaffold and 55.4% under another on one benchmark, and argues that performance variance "is governed more by harness configuration than by model choice". These are its citations of others' numbers, not its own experiments.<a class="cite" href="#src-zhang">zhang</a></li>
+      <li>From public leaderboard data, another group reads a gap of 19.4 percentage points between the best and worst harness around one model, "close to the 22.8-point gap between Claude models under a fixed harness".<a class="cite" href="#src-hu">hu</a></li>
+      <li>A study of 66 configurations reports: "Model rankings reverse across harnesses." On one benchmark, "Claude leads GPT by 7.94 points in OpenHands but trails it by 30.16 points in PI". Its authors state the limit: one run per task, so run-to-run variance was not measured.<a class="cite" href="#src-li">li</a></li>
+    </ul>
+    <p>The consequence for reading any leaderboard is the rule the position paper proposes: a valid comparison needs "either a locked-harness protocol, where a single specified harness is applied to all models, or a factorial protocol, where harness choice is varied as a controlled factor".<a class="cite" href="#src-zhang">zhang</a> "Model X beats model Y" with each in a different harness compares two configurations and says little about the models.</p>
+
+    <div class="recall" data-prompt="harness.harness-evaluation.pair"></div>
+    <div class="recall" data-prompt="harness.harness-evaluation.protocols"></div>
+  </section>
+
+  <section id="noise">
+    <h2>How large a gap does chance produce?</h2>
+    <p>Two names. <span class="term">Run-to-run variance</span> is the spread of scores you get when the same configuration attempts the same benchmark again. A <span class="term">paired comparison</span> looks at the difference between two configurations task by task, on the same tasks.</p>
+    <p>A model samples its output (<a class="node" data-node="foundations.language-model"></a>), so a task it can solve sometimes is solved in some attempts and not in others. A benchmark score is therefore a measurement with noise, and the noise is larger than intuition suggests when the benchmark is small.</p>
+
+    <div class="predict" id="predict-chance" data-for="fig-chance"
+         data-answer="7" data-tolerance="1.5" data-min="0" data-max="20" data-step="0.5" data-unit="percentage points">
+      <p class="ask">Two harnesses that are <em>exactly equally good</em> each attempt 63 tasks, 5 rounds each. You repeat this whole experiment many times. In the unluckiest 1 repeat out of 20, the measured gap between them is at least how many percentage points?</p>
+      <div class="reveal"><p>About 7 percentage points, in the lab's simulation of this situation. Two identical harnesses, and one time in twenty a table would show one of them "ahead by 7". Drag the marker to the gap you observed and read off how often chance alone produces one at least as large; then change the benchmark size.</p></div>
+    </div>
+
+    <figure id="fig-chance" data-caption="A simulation run in this page: 400 repeated benchmarks of two identical harnesses. Each task has its own difficulty; each attempt passes or fails at random. The bars count the measured gaps. Drag the marker to an observed gap. Same model of chance as the lab script, with a different random generator, so values differ slightly from the lab's."></figure>
+    <script>
+    (function () {
+      var s = Viz.state({ size: '63x5', obs: 2.5 });
+      var f = Viz.figure('#fig-chance', { title: 'Gaps between two identical harnesses' });
+      var c = Viz.canvas(f.stage, { height: 270, label: 'Histogram of simulated score gaps between two identical harnesses, with a draggable marker for an observed gap' });
+      var p = Viz.plot(c, { x: [-16, 16], y: [0, 1], pad: { l: 12, r: 12, t: 12, b: 30 } });
+      var cache = {};
+      function show(parts) { f.readout.textContent = ''; parts.forEach(function (x) { var e = document.createElement('span'); e.textContent = x; f.readout.appendChild(e); }); }
+      function rng(seed) { return function () { seed |= 0; seed = seed + 0x6D2B79F5 | 0; var t = Math.imul(seed ^ seed >>> 15, 1 | seed); t = t + Math.imul(t ^ t >>> 7, 61 | t) ^ t; return ((t ^ t >>> 14) >>> 0) / 4294967296; }; }
+      function sims(key) {
+        if (cache[key]) return cache[key];
+        var q = key.split('x'), N = +q[0], R = +q[1], r = rng(20261210), out = [], k, i, j;
+        for (k = 0; k < 400; k++) {
+          var sum = 0;
+          for (i = 0; i < N; i++) {
+            var a = r(), b = r(), d = r();
+            var pr = Math.max(Math.min(a, b), Math.min(Math.max(a, b), d));     // median of three uniforms: a Beta(2,2) difficulty
+            pr = Math.min(0.95, Math.max(0.05, pr));
+            for (j = 0; j < R; j++) { if (r() < pr) sum += 1; if (r() < pr) sum -= 1; }
+          }
+          out.push(100 * sum / (N * R));
+        }
+        out.sort(function (x, y) { return Math.abs(x) - Math.abs(y); });
+        return (cache[key] = out);
+      }
+      c.draw = function () {
+        var t = Viz.theme(), g = sims(s.size), bins = [], i, mx = 0;
+        for (i = 0; i < 32; i++) bins.push(0);
+        g.forEach(function (v) { var b = Math.floor(v + 16); if (b >= 0 && b < 32) bins[b]++; });
+        bins.forEach(function (v) { if (v > mx) mx = v; });
+        p.y[1] = mx * 1.15;
+        bins.forEach(function (v, b) {
+          if (!v) return;
+          var x0 = b - 16, far = Math.min(Math.abs(x0), Math.abs(x0 + 1)) >= s.obs;
+          p.poly([[x0 + 0.06, 0], [x0 + 0.94, 0], [x0 + 0.94, v], [x0 + 0.06, v]], { fill: far ? t.series[1] : t.series[0], fillAlpha: 1 });
+        });
+        p.line([[-16, 0], [16, 0]], { color: t.axis, width: 1 });
+        [-15, -10, -5, 0, 5, 10, 15].forEach(function (v) { p.text(v, 0, (v > 0 ? '+' : '') + v, { dy: 14, size: 11, align: 'center', color: t.muted }); });
+        p.text(16, 0, 'gap, pp', { dy: 27, size: 11, align: 'right', color: t.muted });
+        p.line([[s.obs, 0], [s.obs, mx * 1.05]], { color: t.ink, width: 2 });
+        p.line([[-s.obs, 0], [-s.obs, mx * 1.05]], { color: t.ink, width: 1, dash: [4, 3] });
+        p.dot(s.obs, mx * 1.05, { r: 10, color: t.ink });
+        var atLeast = g.filter(function (v) { return Math.abs(v) >= s.obs - 1e-9; }).length;
+        var q = s.size.split('x');
+        show([q[0] + ' tasks × ' + q[1] + ' rounds, true gap 0',
+              'typical gap (median): ' + Viz.fmt(Math.abs(g[200]), 1) + ' pp',
+              '1 repeat in 20 exceeds: ' + Viz.fmt(Math.abs(g[380]), 1) + ' pp',
+              'a gap of ' + Viz.fmt(s.obs, 1) + ' pp or more: ' + atLeast + ' of 400 repeats (' + Math.round(atLeast / 4) + '%)']);
+      };
+      s.$on(c.redraw);
+      Viz.pointer(c, { plot: p,
+        hit: function (x, y, px, py) { return Viz.nearest(p, [{ id: 'obs', x: s.obs, y: p.y[1] / 1.15 * 1.05 }], px, py, 36); },
+        drag: function (id, x) { s.obs = Viz.clamp(Math.round(Math.abs(x) * 10) / 10, 0, 15); } });
+      Viz.select(f.controls, { label: 'Benchmark', state: s, key: 'size', options: [
+        { value: '63x1', label: '63 tasks × 1 round' }, { value: '63x5', label: '63 tasks × 5 rounds' },
+        { value: '105x3', label: '105 tasks × 3 rounds' }, { value: '600x2', label: '600 tasks × 2 rounds' }] });
+      Viz.slider(f.controls, { label: 'Observed gap', min: 0, max: 15, step: 0.1, state: s, key: 'obs', format: function (v) { return Viz.fmt(v, 1) + ' pp'; } });
+    })();
+    </script>
+
+    <p>Your answer at the start was: <span class="echo" data-from="open"></span>. The thing to want is the spread. The opening gap is 57.1 − 54.6 = 2.5 points on 63 tasks and 5 rounds, and in the simulation two identical harnesses differ by that much or more about half the time. The paper that reports the two numbers says so itself, in the form you should learn to read.</p>
+
+    <h3>Worked example: reading one row of a results table</h3>
+    <p>From the paper's table of paired tests. The row compares FreeHand with another harness's prompt and tools put back in against plain FreeHand, on the 63-task benchmark: <code>−2.5 [−8.9, +3.5]</code>, <span class="math">p = 0.428</span>.<a class="cite" href="#src-freehand-paper">freehand-paper</a></p>
+    <ol class="worked">
+      <li><p>The first number is the measured difference: −2.5 percentage points.</p>
+        <p class="why">This is what the experiment observed; by itself it says nothing about chance.</p></li>
+      <li><p>The bracket is the 95% confidence interval: from −8.9 to +3.5.</p>
+        <p class="why">It is the range of true differences that fit the data reasonably well, given the noise.</p></li>
+      <li><p>Check whether the interval contains 0. It does: −8.9 is below zero and +3.5 is above.</p>
+        <p class="why">If "no difference at all" is inside the range, the data cannot rule it out.</p></li>
+      <li><p>Read <span class="math">p</span>: 0.428. If there were no true difference, a gap at least this large would turn up in about 43% of such experiments.</p>
+        <p class="why">The usual threshold for calling a result significant is 5%. This is far from it.</p></li>
+      <li><p>Conclusion: on this benchmark the experiment does not show that the change lowers the score.</p>
+        <p class="why">"Not shown" is not "shown to be equal": the interval also includes a loss of 8.9 points.</p></li>
+    </ol>
+
+    <div class="practice" id="practice-ci">
+      <div class="problem">
+        <p>Same comparison on a benchmark of 105 tasks: <code>−3.8 [−7.6, −0.5]</code>, p = 0.016. What does this row show?</p>
+        <ol class="steps">
+          <li>Measured difference: −3.8 points.</li>
+          <li class="blank">Interval: −7.6 to −0.5. Both ends are below zero, so 0 is outside.</li>
+          <li class="blank">p = 0.016 is below 0.05.</li>
+        </ol>
+        <ul class="options">
+          <li data-correct>The change lowers the score on this benchmark, by an amount between about half a point and seven and a half points</li>
+          <li data-why="The interval excludes zero and p is 0.016; that is exactly the case in which a difference has been shown.">No difference has been shown</li>
+          <li data-why="3.8 is only the middle of the range; the data fit anything from 0.5 to 7.6.">The change lowers the score by exactly 3.8 points</li>
+        </ul>
+        <div class="solution"><p>Zero is outside the interval: <strong>a real loss, of uncertain size</strong>. Together with the worked example: the same change costs significantly more on both benchmarks, and scores significantly lower on one of the two.</p></div>
+      </div>
+      <div class="problem">
+        <p>The paper's central claim is a reversal: scaffolded harnesses lead with weaker models and trail with stronger ones. For one model family the reversal is reported as <code>+8.3 pp [−1.6, +18.1]</code>, p = 0.053. For another: <code>+13.7 pp [+4.1, +23.5]</code>, p &lt; 0.001. Which statement is supported?</p>
+        <ul class="options">
+          <li data-why="The first interval contains zero and its p is just above 0.05, so for that family the reversal is not established at the usual threshold.">The reversal is established for both families</li>
+          <li data-correct>The reversal is established for the second family and borderline for the first</li>
+          <li data-why="The second interval lies entirely above zero with p below 0.001; that one is established.">The reversal is established for neither</li>
+        </ul>
+        <div class="solution"><p>One interval excludes zero, the other just includes it: <strong>established for one family, borderline for the other</strong>. The paper itself describes the first as "right at the 5% boundary on 63 binary tasks".<a class="cite" href="#src-freehand-paper">freehand-paper</a></p></div>
+      </div>
+    </div>
+
+    <div class="recall" data-prompt="harness.paired-testing.chance-gap"></div>
+    <div class="recall" data-prompt="harness.paired-testing.interval-zero"></div>
+
+    <section class="lab" data-tier="laptop-cpu" data-time="2 min" data-tested="2026-12-10 · i5-8350U, Python 3.12.3" data-script="labs/harness/paired_eval.py">
+      <h3>Lab: chance gaps, and how often a real gap is detected</h3>
+      <p>The script is a simulation; no model or harness is measured. Part 1 gives two identical imaginary harnesses the benchmark sizes used in the FreeHand paper and reports the gaps that chance produces. Part 2 gives one of them a real advantage and counts how often a paired sign-flip test, a standard analysis for such data, reports p &lt; 0.05. It uses only the standard library and takes about a minute.</p>
+      <div class="predict" id="predict-lab">
+        <p class="ask">Before you run it: harness B is truly 3 percentage points better than A. On 63 tasks with 5 rounds each, in what share of experiments will the test report a significant difference?</p>
+        <ul class="options">
+          <li data-correct>About 1 in 8</li>
+          <li>About half</li>
+          <li>Nearly always</li>
+        </ul>
+        <div class="reveal"><p>About 1 in 8 (0.12 in the run recorded here). A real improvement of 3 points is invisible to this benchmark seven times out of eight. Small agent benchmarks can confirm large effects and say almost nothing about small ones.</p></div>
+      </div>
+      <pre data-lang="shell"><code>python3 labs/harness/paired_eval.py</code></pre>
+      <p>Output on the reference laptop (I ran the script above; about 70 seconds):</p>
+      <pre data-lang="text" data-nocopy><code><span class="o">Part 1. Two IDENTICAL harnesses. Measured gap in percentage points over 1000 simulated benchmarks.
+tasks   rounds     typical gap    1 run in 20 exceeds
+63      1               4.8 pp                14.3 pp
+63      5               2.5 pp                 7.0 pp
+105     3               2.5 pp                 6.7 pp
+600     2               1.2 pp                 3.3 pp
+
+Part 2. Share of 120 simulated benchmarks in which a paired sign-flip test reports p &lt; 0.05.
+tasks   rounds      true gap 0  true gap 3 pp  true gap 5 pp
+63      1                 0.05           0.04           0.07
+63      5                 0.04           0.12           0.28
+105     3                 0.03           0.12           0.27
+600     2                 0.04           0.36           0.78</span></code></pre>
+      <p>One check against real data: the simulation's "1 in 20" gap for 63 tasks and 5 rounds, 7.0 points, is close to the half-width of the paper's interval for that benchmark, [−8.9, +3.5], which is 6.2 points. The simulation's assumptions about task difficulty are invented; that the two agree roughly is reassuring, not proof.</p>
+      <div class="practice" id="practice-lab">
+        <div class="problem" data-answer="0.78" data-tolerance="0.02" data-unit="share">
+          <p>After you ran it: with 600 tasks and 2 rounds, what share of experiments detects a true gap of 5 points?</p>
+          <div class="solution"><p><strong>0.78</strong>. With ten times the tasks, a 5-point gap is found about four times in five; with 63 tasks and 5 rounds it was 0.28.</p></div>
+        </div>
+      </div>
+    </section>
+
+    <p>Two habits from projects that test their own harness changes. Hermes Agent's A/B evaluation states its rule as "<strong>Two arms, one variable.</strong>", builds its tasks as traps for one specific failure each, and scores "from traces, not self-report".<a class="cite" href="#src-hermes-ab">hermes-ab</a> pi's evaluation package refuses to print a headline when data is missing: if either arm of a pair lacks a score, the pair is blocked, and "if any pair in an eval set is blocked, headline pass rates are withheld". It adds: "One repetition cannot establish stability."<a class="cite" href="#src-pi-evals">pi-evals</a></p>
+
+    <div class="recall" data-prompt="harness.paired-testing.one-variable"></div>
+  </section>
+
+  <section id="debate">
+    <h2>Minimal harness or scaffold: what the evidence says</h2>
+    <p>Two names. <span class="term">Scaffold</span> is everything a harness decides on the model's behalf: workflow rules in the prompt, specialised tools, fixed timeouts, automatic compaction, reminders. A <span class="term">minimal harness</span> decides as little of that as it can.</p>
+    <p>The whole track has been circling one claim, and you now have the tools to weigh it. The FreeHand paper takes its title from a 2019 essay by Richard Sutton, whose thesis is that "general methods that leverage computation are ultimately the most effective, and by a large margin", and that building human knowledge into AI systems "always helps in the short term" and loses in the long run.<a class="cite" href="#src-sutton">sutton</a> Sutton wrote about search and learning in AI methods; applying it to harnesses is the paper's analogy. In the paper's words: "For weaker models these presets are a crutch; for frontier models they become a cage."<a class="cite" href="#src-freehand-paper">freehand-paper</a></p>
+    <p>What the paper reports, on one 63-task benchmark, by model tier (positive means FreeHand ahead of the vendor's or scaffolded harness):<a class="cite" href="#src-freehand-paper">freehand-paper</a></p>
+    <div class="table-wrap">
+      <table>
+        <thead><tr><th>Model</th><th>Tier</th><th class="num">Scaffolded</th><th class="num">FreeHand</th><th class="num">Gap</th></tr></thead>
+        <tbody>
+          <tr><td>GPT-6 Sol</td><td>lower</td><td class="num">34.9%</td><td class="num">29.2%</td><td class="num">−5.7</td></tr>
+          <tr><td>Claude Sonnet 5.5</td><td>lower</td><td class="num">41.6%</td><td class="num">34.9%</td><td class="num">−6.7</td></tr>
+          <tr><td>DeepSeek V4.1 Flash</td><td>lower</td><td class="num">28.9%</td><td class="num">23.8%</td><td class="num">−5.1</td></tr>
+          <tr><td>GPT-6-astra</td><td>frontier</td><td class="num">54.6%</td><td class="num">57.1%</td><td class="num">+2.5</td></tr>
+          <tr><td>Claude Opus 5.5</td><td>frontier</td><td class="num">54.9%</td><td class="num">61.9%</td><td class="num">+7.0</td></tr>
+        </tbody>
+      </table>
+    </div>
+    <p>Apply the previous section. None of the single gaps in this table clearly exceeds what chance produces one time in twenty between identical harnesses on 63 tasks and five rounds (7.0 points in the lab). The claim rests on the pattern, which the paper tests as a reversal: established for the Claude family, borderline for the GPT-6 family, as you worked out in the practice set. Across ten frontier settings on five benchmarks the paper reports an average of 63.2% for FreeHand against 58.4% for the vendors' harnesses, at $3.23 against $6.70 per task, and calls the aggregate differences significant at p &lt; 0.001.<a class="cite" href="#src-freehand-paper">freehand-paper</a></p>
+
+    <div class="recall" data-prompt="harness.minimal-vs-scaffold.by-tier"></div>
+
+    <aside class="callout warn">
+      <strong>Read with care</strong>
+      <p>These are the harness authors' own measurements, published on 1 December 2026; no independent reproduction was found among the sources read for this track. The paper states an average cost saving of 49%; the repository's README, for the same scores, states 45% and lists different costs for several rows. No retrieved source explains the difference. Costs in this track are quoted from the paper.<a class="cite" href="#src-freehand-readme">freehand-readme</a></p>
+    </aside>
+
+    <p>Now the other evidence, sorted by what it supports.</p>
+    <ul>
+      <li><strong>Less scaffold, for strong models.</strong> An independent group studying machine-learning engineering tasks found that elaborate open-source harnesses "provide no advantages over a single session of a minimal-harness coding agent baseline" under equal time and the same model, and concluded: "Giving the model a shell and a filesystem instead of a chat interface is the single largest effect we measure."<a class="cite" href="#src-brilliantov">brilliantov</a></li>
+      <li><strong>More scaffold, for a given model.</strong> LangChain raised its agent's score on a terminal benchmark "13.7 points from 52.8 to 66.5" with the model fixed, by changing prompt, tools and hooks, for example a check that stops the agent from finishing before it has verified its work. The gain was found by iterating on failures of the same benchmark, and the post itself expects that "as models improve, these guardrails will likely be unnecessary".<a class="cite" href="#src-langchain">langchain</a></li>
+      <li><strong>It depends on model and task.</strong> A study on open-weight models: "Complex harnesses provide diminishing marginal gains on SWE-style issue repair as model capability improves, but can benefit stronger models on more complex and open-ended repository-level tasks".<a class="cite" href="#src-hu">hu</a> The 66-configuration study concludes that a model's own vendor harness "is not reliably its best".<a class="cite" href="#src-li">li</a></li>
+      <li><strong>The vendors' argument.</strong> In a 2025 talk, two OpenAI engineers explain why they build model and harness together: a model acquires habits from the harness it was trained with, so prompts and tools written for one family do not transfer cleanly to another.<a class="cite" href="#src-openai-talk">openai-talk</a></li>
+    </ul>
+
+    <div class="explain" id="explain-not-opposed">
+      <p class="ask">FreeHand's paper says scaffold becomes a cage; LangChain's post shows scaffold adding 13.7 points. Explain how both results can be correct, using what each one held fixed.</p>
+      <div class="model">
+        <p>They answer different questions. LangChain held one model fixed, a model of early 2026, and tuned the harness against the failures of one benchmark; scaffold that compensates for that model's particular weaknesses on those tasks raises its score there. FreeHand compared harnesses across model tiers and found the sign of the effect changing with capability: the same presets that help a weaker model get in the way of a stronger one that would have chosen better itself. LangChain's own remark that its guardrails will become unnecessary as models improve is the same prediction from the other side. Both are also measurements by the authors of the harness concerned, on small benchmarks, so the size of either effect is less certain than its direction.</p>
+      </div>
+    </div>
+
+    <div class="recall" data-prompt="harness.minimal-vs-scaffold.bitter-lesson"></div>
+  </section>
+
+  <section id="practice-today">
+    <h2>Current practice: what to do with an unsettled question</h2>
+    <p>Nobody among the sources disputes two things: evaluate model and harness together and say which harness you used, and put the security boundary in the operating system (<a class="node" data-node="harness.sandboxing"></a>). Everything else in the debate is conditional on the model you run. A working rule that follows from the evidence: with a frontier model, start from a minimal harness and add a piece of scaffold only when you have seen the failure it prevents, and measured that it does; with a small local model, expect to need tool-specific help (<a class="node" data-node="harness.tool-surface"></a>). Then check again when you change models, because scaffold fitted to one model is the part that ages.</p>
+
+    <aside class="callout frontier">
+      <strong>Frontier, as of 2026-12</strong>
+      <p>A third position is to let an agent write the harness. Meta-Harness searches over harness code with an agent that reads the code, scores and traces of earlier candidates, and reports that the harnesses it finds beat hand-built ones on a terminal benchmark.<a class="cite" href="#src-meta">meta</a> A later study warns about what such tuning learns: a harness evolved to 94.0% on one benchmark fell to 32.0% on it after being evolved further on a second one.<a class="cite" href="#src-zhao">zhao</a> A harness optimised against a benchmark can be fitted to that benchmark, which is the same caution LangChain's post gives about its own changes. Only the abstracts and headline passages of these two papers were read for this track.</p>
+    </aside>
+
+    <p>If you want to run a real comparison yourself, the path is documented but not cheap: FreeHand's benchmark page describes running its tasks through the Harbor runner, which needs Python 3.12 or newer and a paid API for a frontier model.<a class="cite" href="#src-freehand-bench">freehand-bench</a> This was not run for this handbook. The lab on this page costs nothing and teaches the part that does not depend on the model: how many tasks and rounds a comparison needs before its result means anything.</p>
+
+    <aside class="callout">
+      <strong>Watch</strong>
+      <p>Bill Chen and Brian Fioca (OpenAI), "Future-Proof Coding Agents", 2:16 to 8:30: what a harness is, and the case for training model and harness together.<a class="cite" href="#src-openai-talk">openai-talk</a><br>
+      Mario Zechner, "Building pi in a World of Slop", 1:39 to 6:15: the case against harnesses that alter the context behind the user's back.<a class="cite" href="#src-zechner-talk">zechner-talk</a> Watch the two in that order; they disagree. No 3Blue1Brown or Karpathy video covers harness evaluation.</p>
+    </aside>
+
+    <aside class="callout">
+      <strong>Read the source</strong>
+      <p><a href="https://github.com/NousResearch/hermes-agent/tree/main/evals/toolperf_abeval">Hermes Agent, <code>evals/toolperf_abeval/README.md</code></a>: a small A/B evaluation with nine trap tasks; the design rules fit on one screen.<br>
+      <a href="https://github.com/earendil-works/pi/blob/main/packages/evals/README.md">pi, <code>packages/evals/README.md</code></a>: paired with/without evaluations and the rule that withholds a headline when a pair is incomplete.<br>
+      <a href="https://github.com/microsoft/FreeHand/blob/main/docs/benchmarks.md">FreeHand, <code>docs/benchmarks.md</code></a>: how the paper's runs are launched.<br>
+      <a href="https://arxiv.org/abs/2612.02442">The FreeHand paper</a>, Appendix G: the statistical methods and the full table of paired comparisons that the worked example reads from.</p>
+    </aside>
+  </section>
+
+  <section class="sources" id="sources">
+    <h2>Sources</h2>
+    <ol>
+      <li id="src-freehand-paper"><a href="https://arxiv.org/abs/2612.02442">"Freehand: The Bitter Lesson Comes to Agent Harnesses", arXiv 2612.02442 v1</a>. <span class="where">Abstract; Section 4.2 and Table 2 (main results); Section 5.2 (ablations and tier comparison); Appendix G.4, Table 12 (paired tests, reversal statistics). Retrieved 2026-12-10.</span>
+        <span class="extract">research/harness.md § S2 "Main results", "Crutch-to-cage reversal" and § S27</span></li>
+      <li id="src-freehand-readme"><a href="https://github.com/microsoft/FreeHand">microsoft/FreeHand, README</a>. <span class="where">"Results" table. Retrieved 2026-12-10.</span>
+        <span class="extract">research/harness.md § S27 "README and project page disagree with the paper on costs"</span></li>
+      <li id="src-freehand-bench"><a href="https://github.com/microsoft/FreeHand/blob/main/docs/benchmarks.md">FreeHand, <code>docs/benchmarks.md</code></a>. <span class="where">Whole file. Retrieved 2026-12-10.</span>
+        <span class="extract">research/harness.md § S1 "Benchmarks" and § S27 "Operational facts for labs"</span></li>
+      <li id="src-zhang"><a href="https://arxiv.org/abs/2605.23950">Zhang et al., "Stop Comparing LLM Agents Without Disclosing the Harness"</a>. <span class="where">Abstract; Sections 1 and 2.1; the protocol recommendation. Position paper. Retrieved 2026-12-10.</span>
+        <span class="extract">research/harness.md § S23 (f)</span></li>
+      <li id="src-hu"><a href="https://arxiv.org/abs/2609.32459">Hu et al., "Beyond the Model: Demystifying Harness Effects in Software Engineering Agents"</a>. <span class="where">Abstract and introduction. Retrieved 2026-12-10.</span>
+        <span class="extract">research/harness.md § S23 (g)</span></li>
+      <li id="src-li"><a href="https://arxiv.org/abs/2610.00917">Li et al., "Finding the Right Fit: Model–Harness Interactions across Agent Tasks"</a>. <span class="where">Abstract; limitations. Retrieved 2026-12-10.</span>
+        <span class="extract">research/harness.md § S23 (j)</span></li>
+      <li id="src-brilliantov"><a href="https://arxiv.org/abs/2609.40303">Brilliantov, Hernández-Cano and Abbé, "How Much of a Harness Does a Strong Agent Need for Autonomous ML Engineering?"</a>. <span class="where">Abstract and conclusion. Retrieved 2026-12-10.</span>
+        <span class="extract">research/harness.md § S23 (i)</span></li>
+      <li id="src-langchain"><a href="https://www.langchain.com/blog/improving-deep-agents-with-harness-engineering">LangChain, "Improving Deep Agents with harness engineering"</a>. <span class="where">Blog post of 2026-02-17. Retrieved 2026-12-10.</span>
+        <span class="extract">research/harness.md § S23 (e)</span></li>
+      <li id="src-sutton"><a href="http://www.incompleteideas.net/IncIdeas/BitterLesson.html">Richard Sutton, "The Bitter Lesson"</a>. <span class="where">Essay, 2019; first and second paragraphs. Retrieved 2026-12-10.</span>
+        <span class="extract">research/harness.md § S23 (a)</span></li>
+      <li id="src-meta"><a href="https://arxiv.org/abs/2603.28052">Lee et al., "Meta-Harness: End-to-End Optimization of Model Harnesses"</a>. <span class="where">Abstract only. Retrieved 2026-12-10.</span>
+        <span class="extract">research/harness.md § S23 (l)</span></li>
+      <li id="src-zhao"><a href="https://arxiv.org/abs/2611.03219">Zhao et al., "Can Coding Agents Sustain Continual Evolution without Forgetting?"</a>. <span class="where">Abstract only. Retrieved 2026-12-10.</span>
+        <span class="extract">research/harness.md § S23 (l)</span></li>
+      <li id="src-hermes-ab"><a href="https://github.com/NousResearch/hermes-agent/tree/main/evals/toolperf_abeval">Hermes Agent, <code>evals/toolperf_abeval/README.md</code></a>. <span class="where">Design section. Retrieved 2026-12-10.</span>
+        <span class="extract">research/harness.md § S20 (d)</span></li>
+      <li id="src-pi-evals"><a href="https://github.com/earendil-works/pi/blob/main/packages/evals/README.md">pi, <code>packages/evals/README.md</code></a>. <span class="where">Pairing rules. Retrieved 2026-12-10.</span>
+        <span class="extract">research/harness.md § S3/S4 "Evals"</span></li>
+      <li id="src-openai-talk"><a href="https://www.youtube.com/watch?v=wVl6ZjELpBk">Bill Chen and Brian Fioca (OpenAI), "Future-Proof Coding Agents"</a>. <span class="where">Talk, 2:16, 4:24, 5:55 and 6:57 (auto-captions; paraphrased). Retrieved 2026-12-10.</span>
+        <span class="extract">research/harness.md § S26 (b)</span></li>
+      <li id="src-zechner-talk"><a href="https://www.youtube.com/watch?v=RjfbvDXpFls">Mario Zechner, "Building pi in a World of Slop"</a>. <span class="where">Talk, 1:39 to 5:45 (auto-captions). Retrieved 2026-12-10.</span>
+        <span class="extract">research/harness.md § S26 (a)</span></li>
+    </ol>
+  </section>
+
+</article>
+</body>
+</html>

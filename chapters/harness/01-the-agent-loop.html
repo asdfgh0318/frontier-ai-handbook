@@ -13,6 +13,7 @@
 <script src="../../data/map-harness.js"></script>
 <script src="../../data/map-compute.js"></script>
 <script src="../../assets/viz.js"></script>
+<script src="../../assets/lesson.js"></script>
 <script src="../../assets/chapter.js"></script>
 </head>
 <body>
@@ -20,164 +21,335 @@
 
   <header>
     <h1>The agent loop</h1>
-    <p class="lede">A language model only continues text. A harness is the program that turns that into something that can fix a bug or run a build. By the end of this chapter you can write the loop yourself, say what ends it, and say why every turn costs more than the last.</p>
+    <p class="lede">After this chapter you can write the loop that turns a text-predicting model into something that runs commands, say exactly what the model knows at each step, and work out what a run costs before you start it.</p>
   </header>
 
   <section id="question">
-    <h2>What does a model need around it before it can do anything?</h2>
-    <p>Ask a chatbot to "fix the failing test in my repository" and it can only answer with text. It cannot open the repository, run the test, or see what happened. Something has to do those things on its behalf and tell the model what came back. That something is the <span class="term">harness</span>.</p>
-    <p>The core of the idea is small enough to fit in a paragraph, and the rest of this track is about the decisions that paragraph leaves open: which tools, what to remember, what to forbid, what to do when the process dies. We start with the paragraph.</p>
+    <h2>A model only writes text. So who ran the test?</h2>
+    <p>You type "the test in test_calc.py fails, fix the bug" into a coding agent. A minute later the bug is fixed: something listed the directory, ran the test, read the source file, edited it and ran the test again. The language model behind the agent did none of that. A language model is a function from text to text (<a class="node" data-node="foundations.language-model"></a>): it cannot open a file or start a process.</p>
+    <p>The program around the model did the work, and it talked to the model seven times while doing it. That program is called a <span class="term">harness</span>, and this chapter builds its core from nothing.</p>
+
+    <div class="predict" id="open">
+      <p class="ask">The harness sent seven requests to the model during that run. What do you think the seventh request contained that the first did not? Answer in a few words.</p>
+      <div class="reveal"><p>Keep that answer. The section "The loop: call, run, append, repeat" shows all seven requests, and comes back to what you wrote.</p></div>
+    </div>
   </section>
 
-  <section id="text-completion">
-    <h2>A chat is a script that the model keeps writing</h2>
-    <p>The <a class="node" data-node="harness.message-list"></a> is the starting point. A language model (see <a class="node" data-node="foundations.language-model"></a>) takes text and predicts what comes next. 3Blue1Brown describes how a chatbot is built from that: lay out a script of a conversation between a user and an AI assistant, add what the user typed, and have the model keep predicting what the assistant would say.<a class="cite" href="#src-3b1b">3b1b</a></p>
+  <section id="messages">
+    <h2>A conversation is a list that is sent whole, every time</h2>
+    <p>Two names. A <span class="term">message</span> is one piece of text with a label saying who it is from. That label is the <span class="term">role</span>: <code>system</code> (instructions from whoever built the program), <code>user</code> (the person), <code>assistant</code> (the model's own earlier output), and <code>tool</code> (a result the program fetched, which the next section explains).</p>
+    <p>Here is the start of the run from the opening question, as data:</p>
+    <pre data-lang="python"><code>messages = [
+    {"role": "system", "content": "You are a coding agent. You have one tool, bash(command, timeout_s). ..."},
+    {"role": "user",   "content": "The test in test_calc.py fails. Fix the bug."},
+]</code></pre>
+    <p>To get a reply, the program glues this list into one long text and asks the model to continue it. 3Blue1Brown's picture of a chatbot is exactly this: a script of a dialogue with the assistant's next line torn off, which the model completes word by word; you then append what it wrote and, for the next turn, hand over the whole, longer script again.<a class="cite" href="#src-3b1b">3b1b</a></p>
+    <p>The consequence is the most important fact in this track: <strong>the model keeps nothing between requests</strong>. It has no session, no variables, no memory of the previous call. Whatever it should know when it writes its next reply has to be in the list you send, every single time. A request that leaves a message out is a request to a model that never saw that message.</p>
+
+    <aside class="callout key">
+      <strong>Key idea</strong>
+      <p>The message list is the model's entire knowledge of the task. The program owns the list; the model only ever sees a copy of it.</p>
+    </aside>
+
+    <div class="recall" data-prompt="harness.message-list.stateless"></div>
+
+    <p>A real file makes this concrete. The coding agent pi stores each session as a text file with one JSON object per line, and the messages of the conversation are among those lines.<a class="cite" href="#src-pi-session">pi-session</a> You can open such a file with a text editor and read everything the model was ever told.</p>
+  </section>
+
+  <section id="tool-calling">
+    <h2>A tool call is text that the program agrees to act on</h2>
+    <p>Two more names. A <span class="term">tool</span> is a function in your program that you are willing to run on the model's behalf, described to the model by a name, a sentence and a list of parameters. A <span class="term">tool call</span> is a reply in which the model, instead of answering in prose, names a tool and gives its arguments.</p>
+    <p>A concrete case. The harness sends the two messages above together with the description of one tool, <code>bash</code>. The model replies with this, and nothing else:</p>
+    <pre data-lang="python"><code>{"role": "assistant", "content": "",
+ "tool_call": {"name": "bash", "arguments": {"command": "ls"}}}</code></pre>
+    <p>Nothing has run yet. The reply is a structured piece of text that says "I would like <code>ls</code> to be run". The harness reads it, runs <code>ls</code> in a real shell, and appends what came out as a new message with the role <code>tool</code>:</p>
+    <pre data-lang="python"><code>{"role": "tool", "content": "calc.py\ntest_calc.py\n[exit 0]"}</code></pre>
+    <p>Andrej Karpathy describes the same mechanism for a search tool: the model emits special words, the surrounding program notices them, performs the search, and gives the resulting text back to the model, which then writes its answer from it.<a class="cite" href="#src-karpathy">karpathy</a> The model was trained to produce such requests when they help; the execution always belongs to the program.</p>
+
+    <div class="recall" data-prompt="harness.tool-calling.who-executes"></div>
+
+    <p>What does a tool description look like in a real harness? FreeHand, a harness published in Microsoft's GitHub organisation with a paper dated 1 December 2026, gives the model exactly one tool. This is its whole description, with two parameters, <code>command</code> and <code>timeout_s</code>:<a class="cite" href="#src-freehand-agent">freehand-agent</a></p>
     <blockquote>
-      <p>You could then finish the script by feeding in what you have, seeing what it would predict to start the AI's answer, and then repeating this over and over with a growing script completing the dialogue. When you interact with a chatbot, this is exactly what's happening.</p>
-      <footer>Grant Sanderson, "Large Language Models explained briefly", 0:13 to 0:36 <a class="cite" href="#src-3b1b">3b1b</a></footer>
+      <p>Run a bash command (bash -lc) as {user} in the workdir from config.json. Returns combined stdout+stderr and the exit code; the process group is killed after timeout_s seconds (default from config.json). For a job that should keep running, start it detached and log to a file: nohup CMD &gt; LOG 2&gt;&amp;1 &amp;  then read LOG later.</p>
+      <footer>FreeHand, <code>src/freehand/runtime/agent.py</code>, <code>_tool_specs</code> <a class="cite" href="#src-freehand-agent">freehand-agent</a></footer>
     </blockquote>
-    <p>In practice the script is stored as a list of <span class="term">messages</span>, each with a role: the <code>system</code> message sets the scene, <code>user</code> messages are from the person, <code>assistant</code> messages are from the model, and <code>tool</code> messages carry results back (next section). Everything the model will ever "know" about the conversation is in that list. It is sent in full on every request. The model remembers nothing between requests.</p>
-    <p>The text the model can take in at once is its <span class="term">context window</span>, measured in <span class="term">tokens</span> (chunks of text, roughly three-quarters of a word each; see <a class="node" data-node="foundations.tokenization"></a>). Chapter 3 is about what to do when the list outgrows it.</p>
+    <p>That description is the only thing the model knows about the tool. It is part of the request, so it is sent, and paid for, on every call.</p>
+
+    <div class="recall" data-prompt="harness.tool-calling.result-role"></div>
+
+    <details class="deeper">
+      <summary>Going deeper: where the pattern comes from</summary>
+      <p>The 2022 paper that named this pattern, ReAct, had models write "reasoning traces and task-specific actions in an interleaved manner", so that each run "consists of multiple thought-action-observation steps".<a class="cite" href="#src-react">react</a> The harnesses read for this track still use the name: FreeHand's runtime describes itself as "one ReAct loop"<a class="cite" href="#src-freehand-agent">freehand-agent</a> and DeepSeek Harness calls its driver <code>ReactLoopAgent</code>.<a class="cite" href="#src-dsh-loop">dsh-loop</a> The thought is the model's text, the action is the tool call, the observation is the tool message.</p>
+    </details>
   </section>
 
   <section id="loop">
-    <h2>The loop: send, run, append, repeat</h2>
-    <p>Now let the model ask for things. Alongside the messages you send a description of some <span class="term">tools</span>: named functions with typed arguments, such as <code>bash(command)</code>. If the model's reply contains a <span class="term">tool call</span> ("run <code>pytest -x</code>"), the harness runs it, appends the output as a <code>tool</code> message, and calls the model again. When a reply contains no tool call, the work is over. Karpathy gives the same picture in his intro talk: the model has "a way of emitting special words that we can sort of look at", the program performs the search or calculation, and "we can give that text back to the language model" to continue.<a class="cite" href="#src-karpathy">karpathy</a></p>
-    <p>The FreeHand paper defines a harness in the same terms: "the loop that sends context to the model, executes its actions, and returns what it observes", and says that single-agent harnesses share "the same ReAct-style observe–reason–act loop".<a class="cite" href="#src-freehand-paper">freehand-paper</a> pi's documentation describes one turn like this: the provider streams a response that can contain text and tool calls; pi records it, executes each tool call and records the results; if tool results or queued messages require another request, pi starts another turn, "Otherwise, the run ends."<a class="cite" href="#src-pi-how">pi-how</a> Here is the whole idea as a sketch (my code, not from any repository):</p>
-<pre data-lang="python"><code>def run(model, tools, messages, max_turns=100):
-    for turn in range(max_turns):
-        reply = model(messages, tools)              <span class="c"># one request: the WHOLE list goes out</span>
+    <h2>The loop: call, run, append, repeat</h2>
+    <p>One name. An <span class="term">agent loop</span> is the few lines that repeat the exchange from the previous section until the model stops asking for tools. Each pass sends the list, gets a reply, appends it, runs the tool call if there is one, and appends the result.</p>
+
+    <div class="predict" id="predict-requests" data-for="fig-loop"
+         data-answer="7" data-min="0" data-max="20" data-step="1">
+      <p class="ask">Fixing the bug took six tool calls. The harness sends one request, gets one reply, and each reply holds at most one tool call. How many requests did it send to the model in total?</p>
+      <div class="reveal"><p>Seven. Each of the first six replies asked for a tool; the harness needed a seventh request to hear the model say, without a tool call, that it was done. The figure shows the run at that seventh request. Drag the slider back to request 1 and step forward.</p></div>
+    </div>
+
+    <figure id="fig-loop" data-caption="Each row is one message; bar length is its size in tokens. Solid rows are sent in the selected request, the outlined rows are what that request adds. Drag the slider, or tap a row to read the message. Data: the real run of the lab in this chapter."></figure>
+    <script>
+    (function () {
+      // The message list of run A of labs/harness/agent_loop.py, with the token estimates it printed.
+      var M = [
+        ['system', 38, 'You are a coding agent. You have one tool, bash(command, timeout_s). When the task is done, reply without calling a tool.'],
+        ['user', 18, 'The test in test_calc.py fails. Fix the bug.'],
+        ['assistant', 24, 'tool call: bash("ls")'],
+        ['tool', 15, 'calc.py  test_calc.py  [exit 0]'],
+        ['assistant', 30, 'tool call: bash("python3 -B test_calc.py")'],
+        ['tool', 20, 'FAIL: add(2, 3) returned -1, expected 5  [exit 1]'],
+        ['assistant', 27, 'tool call: bash("cat calc.py")'],
+        ['tool', 18, 'def add(a, b): return a - b  [exit 0]'],
+        ['assistant', 33, 'tool call: edit(path="calc.py", old="a - b", new="a + b")'],
+        ['tool', 12, 'unknown tool edit'],
+        ['assistant', 32, 'tool call: bash("sed -i \'s/a - b/a + b/\' calc.py")'],
+        ['tool', 9, '[exit 0]'],
+        ['assistant', 30, 'tool call: bash("python3 -B test_calc.py")'],
+        ['tool', 11, 'PASS  [exit 0]'],
+        ['assistant', 24, 'Fixed: add() subtracted instead of adding. test_calc.py passes. (no tool call)']
+      ];
+      var s = Viz.state({ req: 7, pick: -1 });
+      var f = Viz.figure('#fig-loop', { title: 'Seven requests, one growing list' });
+      var c = Viz.canvas(f.stage, { height: 372, label: 'The message list of an agent run, one row per message, showing which messages are sent in each request' });
+      var ROW = 24, TOP = 6, LEFT = 74;
+      function sentCount(req) { return 2 * req; }             // request k sends messages 0 .. 2k-1
+      function ctx(req) { var t = 0; for (var i = 0; i < sentCount(req); i++) t += M[i][1]; return t; }
+      c.draw = function () {
+        var t = Viz.theme(), g = c.ctx, n = sentCount(s.req), i;
+        var col = { system: t.muted, user: t.series[0], assistant: t.series[1], tool: t.series[2] };
+        var scale = (c.w - LEFT - 62) / 38;
+        g.font = '12px ' + t.font; g.textBaseline = 'middle';
+        for (i = 0; i < M.length; i++) {
+          var y = TOP + i * ROW, w = M[i][1] * scale, added = i >= n && i < n + 2;
+          if (i >= n + 2) continue;                              // does not exist yet
+          g.fillStyle = t.muted; g.textAlign = 'right';
+          g.fillText(M[i][0], LEFT - 8, y + ROW / 2 - 1);
+          if (added) {
+            g.strokeStyle = col[M[i][0]]; g.lineWidth = 2; g.setLineDash([4, 3]);
+            g.strokeRect(LEFT + 1, y + 3, w - 2, ROW - 8); g.setLineDash([]);
+          } else {
+            g.fillStyle = col[M[i][0]]; g.fillRect(LEFT, y + 2, w, ROW - 6);
+          }
+          if (i === s.pick) { g.strokeStyle = t.ink; g.lineWidth = 2; g.strokeRect(LEFT - 2, y, w + 4, ROW - 2); }
+          g.fillStyle = t.ink; g.textAlign = 'left';
+          g.fillText(M[i][1] + ' tok', LEFT + w + 6, y + ROW / 2 - 1);
+        }
+        var total = 0; for (i = 1; i <= s.req; i++) total += ctx(i);
+        var parts = ['request ' + s.req + ' of 7: ' + n + ' messages, ' + ctx(s.req) + ' tokens', 'all requests so far: ' + total + ' tokens'];
+        if (s.pick >= 0 && s.pick < n + 2) parts.push(M[s.pick][0] + ': ' + M[s.pick][2]);
+        else parts.push(s.req < 7 ? 'The reply asks for a tool; the two outlined rows are appended.' : 'The reply has no tool call: the loop ends.');
+        f.readout.textContent = '';
+        parts.forEach(function (txt) { var sp = document.createElement('span'); sp.textContent = txt; f.readout.appendChild(sp); });
+      };
+      s.$on(c.redraw);
+      Viz.pointer(c, { click: function (x, y) {
+        var i = Math.floor((y - TOP) / ROW);
+        s.pick = (i >= 0 && i < M.length && i < sentCount(s.req) + 2) ? i : -1;
+      } });
+      Viz.slider(f.controls, { label: 'Request', min: 1, max: 7, step: 1, state: s, key: 'req', format: function (v) { return String(v); } });
+    })();
+    </script>
+
+    <p>Look at the left edge of the figure while you move the slider: nothing already sent ever changes or disappears. Request 4 is request 3 plus two messages. The whole program that produces this is short enough to read in one go:</p>
+    <pre data-lang="python"><code>def run(model, messages, tools):
+    while True:
+        reply = model(messages)            <span class="c"># one request: the whole list goes in</span>
         messages.append(reply)
-        if not reply.tool_calls:                    <span class="c"># no tool call: the model is done</span>
-            return reply.text
-        for call in reply.tool_calls:
-            result = tools[call.name](**call.arguments)
-            messages.append({"role": "tool", "id": call.id, "content": result})
-    return "stopped: max_turns"</code></pre>
-    <p>FreeHand's version of "no tool call ends the run" is explicit in its system prompt: "When the task is done, reply without calling a tool: that reply ends the task, so say what was produced and where."<a class="cite" href="#src-freehand-prompt">freehand-prompt</a> The model decides when it is finished; the harness does not guess.</p>
-    <aside class="callout key">
-      <strong>Key idea</strong>
-      <p>An agent is a language model called in a loop, with its tool results appended to the same growing message list, until it replies without asking for a tool. Every other feature of a harness exists to make that loop cheaper, safer or longer-lived.</p>
-    </aside>
-    <h3>Each turn is three decisions</h3>
-    <p>The FreeHand authors split what happens in a turn into three questions: what to do next ("strategy"), how to act on the environment and how long to wait ("execution"), and which evidence to carry into the next turn ("memory").<a class="cite" href="#src-freehand-paper">freehand-paper</a> They add that permissions, sandboxing and total budgets are different: those "limit what an agent may do, not how it should solve the task", and they stay with the host.<a class="cite" href="#src-freehand-paper">freehand-paper</a> That split is a useful map for the rest of the track: chapters 2 to 4 are about the three decisions, chapter 5 is about the boundary.</p>
+        call = reply.get("tool_call")
+        if call is None:                   <span class="c"># no tool call: the model says it is done</span>
+            return reply["content"]
+        result = tools[call["name"]](call["arguments"])
+        messages.append({"role": "tool", "content": result})</code></pre>
+
+    <p>The stop condition deserves a second look, because it is a design choice. Here the run ends when a reply has no tool call. FreeHand tells the model so in its prompt: "When the task is done, reply without calling a tool: that reply ends the task".<a class="cite" href="#src-freehand-prompt">freehand-prompt</a> The author of pi describes his loop the same way, "repeating until the model produces a response without tool calls".<a class="cite" href="#src-zechner-blog">zechner-blog</a> mini-swe-agent, a deliberately tiny agent, does it differently: its prompt tells the model to finish by running a command that prints <code>COMPLETE_TASK_AND_SUBMIT_FINAL_OUTPUT</code>.<a class="cite" href="#src-mini-swe">mini-swe</a></p>
+
+    <div class="recall" data-prompt="harness.agent-loop.stop-condition"></div>
+
+    <p>Now the opening question. You wrote: <span class="echo" data-from="open"></span>. The seventh request contained every earlier message: the task, all six tool calls and all six results, including the failed attempt to use a tool that does not exist. It did not contain "what the model had learned", because the model has no place to keep that. What looks like an agent remembering is a program re-sending a list.</p>
+
+    <div class="explain" id="explain-append">
+      <p class="ask">The harness could show each tool result to the user and send the model only the newest result. Why must it append every result to the list and send the whole list again instead?</p>
+      <div class="model">
+        <p>The model keeps nothing between requests, so a request with only the newest result would reach a model that does not know what the task is, which commands it already ran, or what they printed. It could not tell that the test passing means the work is finished, because it would not know there was a test. The list is the only channel by which earlier steps reach later ones. Sending it whole is not an inefficiency of this particular program; it is what gives the run a memory at all.</p>
+      </div>
+    </div>
   </section>
 
   <section id="cost">
-    <h2>Why every turn costs more than the last</h2>
-    <p>Look at the sketch again: <code>model(messages, tools)</code> sends the <em>whole</em> list. Turn 1 sends the system prompt and the task. Turn 2 sends all of that plus the model's first call and the tool result. So the context grows by one call and one result per turn, and the tokens you send in total grow with the square of the number of turns. The <span class="term">token meter</span> (<a class="node" data-node="harness.token-meter"></a>) is the habit of watching both numbers: how big the context is now, and how much has been sent so far.</p>
-    <p>FreeHand builds the meter into the loop. After every turn it appends a one-line status to the context; the format in its source is <code>[harness] turn {turn} | context {n} / {window} tokens | total in {n} (cached {n}) out {n} | $cost | {m} min elapsed</code>.<a class="cite" href="#src-freehand-agent">freehand-agent</a> The model sees its own meter.</p>
-    <p>Try the figure. The curves are arithmetic, not a measurement: you choose how big a tool result is and how many turns the run has. The starting sizes of the system prompt come from the FreeHand paper's audit of eight harnesses, which reports static prefixes of about 0.35K tokens for FreeHand, 1.2K for Pi, 8.5K for Claude Code and 15.1K for Codex CLI.<a class="cite" href="#src-freehand-paper">freehand-paper</a> The "cached" line assumes the provider bills the unchanged start of the request at a lower rate (a prompt cache, covered in chapter 3); the price ratio is yours to set.</p>
+    <h2>Every request is longer than the last, so cost grows with the square of the turns</h2>
+    <p>One name. The <span class="term">context</span> of a request is everything sent in it: system prompt, tool descriptions and the whole message list. Providers bill input by the token (<a class="node" data-node="foundations.tokenization"></a>), per request, so a message sent in ten requests is paid for ten times.</p>
+    <p>In the lab run the first request had 56 tokens and each turn added about 45. Request 7 carried 317 tokens, but the seven requests together carried 1,314. The total is a sum of a growing series, and you can compute it before running anything.</p>
 
-    <figure id="fig-context-growth" data-caption="Tokens sent to the model, summed over all requests, as the run gets longer. The straight dotted line is what you would pay if only new tokens counted. Drag the dot sideways to change the number of turns. Illustrative: the per-turn sizes are your choice; the four system-prompt sizes are the static prefixes reported in the FreeHand paper's audit."></figure>
-    <script>
-    (function () {
-      var PRESETS = { '350': 'FreeHand (~0.35K)', '1200': 'Pi (~1.2K)', '8500': 'Claude Code (~8.5K)', '15100': 'Codex CLI (~15.1K)' };
-      var s = Viz.state({ turns: 30, tool: 800, call: 120, sys: '350', price: 0.1 });
-      var f = Viz.figure('#fig-context-growth', { title: 'Context re-sent on every turn (illustrative sizes)' });
-      var c = Viz.canvas(f.stage, { height: 300, label: 'Cumulative tokens sent to the model against number of turns, with and without a prompt cache' });
-      var p = Viz.plot(c, { x: [0, 60], y: [0, 1], pad: { l: 64, r: 14, t: 14, b: 34 } });
-      var TASK = 200;
+    <h3>Worked example: input tokens of a whole run</h3>
+    <p>A run starts with a context of 56 tokens. Every turn appends 50 tokens (one tool call and its result). It makes 12 requests.</p>
+    <ol class="worked">
+      <li><p>Write down the size of each request: 56, 106, 156, … Request <span class="math">k</span> has <span class="math">56 + 50 · (k − 1)</span> tokens.</p>
+        <p class="why">Each request is the previous one plus one turn; nothing is ever dropped.</p></li>
+      <li><p>Split the sum in two parts. The starting context is sent 12 times: <span class="math">12 × 56 = 672</span>.</p>
+        <p class="why">The first messages are in every request, so they are the most re-sent text of the run.</p></li>
+      <li><p>The added turns: the first is re-sent 11 times, the second 10 times, … the last 0 times. That is <span class="math">50 × (0 + 1 + … + 11) = 50 × 66 = 3,300</span>.</p>
+        <p class="why">0 + 1 + … + (n − 1) is n(n − 1)/2; for n = 12 that is 66.</p></li>
+      <li><p>Add: <span class="math">672 + 3,300 = 3,972</span> tokens of input.</p>
+        <p class="why">The largest single request was only 606 tokens. The bill is for the sum, and the sum is dominated by the term that grows with n².</p></li>
+    </ol>
+    <p>As a formula, with <span class="math">P</span> the starting context, <span class="math">d</span> the tokens added per turn and <span class="math">n</span> the number of requests, and as code:</p>
+    <p class="math-block">total input = n · P + d · <span class="frac"><span>n (n − 1)</span><span>2</span></span></p>
+    <pre data-lang="python"><code>def total_input(P, d, n):
+    return n * P + d * n * (n - 1) // 2
 
-      function model() {                                  // pure arithmetic, no drawing
-        var S = parseInt(s.sys, 10), ctx = [], sent = [0], cost = [0], fresh = [0], k;
-        for (k = 1; k <= 60; k++) {
-          var size = S + TASK + (k - 1) * (s.call + s.tool);
-          var prev = k === 1 ? 0 : ctx[k - 2];
-          ctx.push(size);
-          sent.push(sent[k - 1] + size);
-          cost.push(cost[k - 1] + s.price * prev + (size - prev));
-          fresh.push(fresh[k - 1] + (size - prev));
-        }
-        return { ctx: ctx, sent: sent, cost: cost, fresh: fresh };
-      }
-      function nice(v) { var m = Math.pow(10, Math.floor(Math.log10(v))), n = v / m; return (n <= 1 ? 1 : n <= 2 ? 2 : n <= 5 ? 5 : 10) * m; }
-      function fmtK(v) { return v >= 1e6 ? Viz.fmt(v / 1e6, 1) + 'M' : v >= 1e3 ? Viz.fmt(v / 1e3, 0) + 'k' : String(Math.round(v)); }
+print(total_input(56, 50, 12))
+<span class="o">3972</span></code></pre>
 
-      c.draw = function () {
-        var t = Viz.theme(), m = model(), top = m.sent[60] * 1.05;
-        p.x = [0, 60]; p.y = [0, top];
-        var b = p.box(), ctx = c.ctx, step = nice(top / 4), v, i;
-        ctx.save(); ctx.strokeStyle = t.grid; ctx.fillStyle = t.muted; ctx.font = '11px ' + t.font; ctx.lineWidth = 1;
-        ctx.textAlign = 'right'; ctx.textBaseline = 'middle';
-        for (v = 0; v <= top; v += step) { var y = Math.round(p.Y(v)) + 0.5; ctx.beginPath(); ctx.moveTo(b.l, y); ctx.lineTo(b.l + b.w, y); ctx.stroke(); ctx.fillText(fmtK(v), b.l - 6, y); }
-        ctx.textAlign = 'center'; ctx.textBaseline = 'top';
-        for (v = 0; v <= 60; v += 10) { var x = Math.round(p.X(v)) + 0.5; ctx.beginPath(); ctx.moveTo(x, b.t); ctx.lineTo(x, b.t + b.h); ctx.stroke(); ctx.fillText(String(v), x, b.t + b.h + 6); }
-        ctx.restore();
-        p.axes({ ticks: false, xLabel: 'turns', yLabel: 'tokens sent in total' });
-        var a = [], q = [], r = [];
-        for (i = 0; i <= 60; i++) { a.push([i, m.sent[i]]); q.push([i, m.cost[i]]); r.push([i, m.fresh[i]]); }
-        p.line(r, { color: t.muted, width: 1.5, dash: [3, 4] });
-        p.line(a, { color: t.series[0], width: 2.5 });
-        p.line(q, { color: t.series[1], width: 2.5 });
-        p.dot(s.turns, m.sent[s.turns], { r: 7, color: t.series[0] });
-        p.text(60, m.sent[60], 'no cache', { align: 'right', dy: -10, color: t.series[0], bold: true });
-        p.text(60, m.cost[60], 'with cache', { align: 'right', dy: 12, color: t.series[1], bold: true });
-        p.text(60, m.fresh[60], 'new tokens only', { align: 'right', dy: 12, color: t.muted });
-        var n = s.turns;
-        f.readout.textContent = 'turn ' + n + ': context ' + m.ctx[n - 1].toLocaleString('en-US') + ' tokens;  sent in total ' +
-          m.sent[n].toLocaleString('en-US') + ';  with cache ' + Math.round(m.cost[n]).toLocaleString('en-US') + ' token-equivalents;  ratio no-cache / new-only = ' + Viz.fmt(m.sent[n] / m.fresh[n], 1) + 'x';
-      };
-      s.$on(c.redraw);
-      Viz.pointer(c, {
-        plot: p,
-        hit: function (x, y, px, py) { var m = model(); return Viz.nearest(p, [{ id: 'turns', x: s.turns, y: m.sent[s.turns] }], px, py, 26); },
-        drag: function (id, x) { s.turns = Math.round(Viz.clamp(x, 1, 60)); }
-      });
-      Viz.select(f.controls, { label: 'System prompt', state: s, key: 'sys', options: Object.keys(PRESETS).map(function (k) { return { value: k, label: PRESETS[k] }; }) });
-      Viz.slider(f.controls, { label: 'Tool result (tokens)', min: 50, max: 4000, step: 50, state: s, key: 'tool', format: function (v) { return String(Math.round(v)); } });
-      Viz.slider(f.controls, { label: 'Cached price', min: 0.05, max: 1, step: 0.05, state: s, key: 'price', format: function (v) { return 'x' + Viz.fmt(v, 2); } });
-      Viz.slider(f.controls, { label: 'Turns', min: 1, max: 60, step: 1, state: s, key: 'turns', format: function (v) { return String(Math.round(v)); } });
-    })();
-    </script>
-    <p>Two things to see. The system prompt barely matters once the run is long: the tool results dominate. And the gap between the solid line and the dotted one grows with the run, which is why prompt caching and context management (chapter 3) are the first real engineering problems of a harness.</p>
+    <div class="practice" id="practice-cost">
+      <div class="problem" data-answer="700" data-tolerance="0.5" data-unit="tokens">
+        <p>Starting context 100 tokens, 20 tokens added per turn, 5 requests. How many input tokens in total?</p>
+        <ol class="steps">
+          <li>Starting context, sent 5 times: 5 × 100 = 500.</li>
+          <li>Added turns: 20 × (0 + 1 + 2 + 3 + 4) = 20 × 10 = 200.</li>
+          <li class="blank">Add: 500 + 200 = 700.</li>
+        </ol>
+        <div class="solution"><p>5 × 100 = 500 for the start, 20 × 10 = 200 for the turns, together <strong>700</strong> tokens.</p></div>
+      </div>
+      <div class="problem" data-answer="32500" data-tolerance="1" data-unit="tokens">
+        <p>Starting context 1,000 tokens, 500 tokens added per turn, 10 requests. Total input tokens?</p>
+        <ol class="steps">
+          <li>Starting context, sent 10 times: 10 × 1,000 = 10,000.</li>
+          <li class="blank">Added turns: 500 × 10 × 9 / 2 = 500 × 45 = 22,500.</li>
+          <li class="blank">Add: 10,000 + 22,500 = 32,500.</li>
+        </ol>
+        <div class="solution"><p>10,000 for the start, 500 × 45 = 22,500 for the turns, together <strong>32,500</strong> tokens. The largest request was 5,500 tokens.</p></div>
+      </div>
+      <div class="problem">
+        <p>The same agent (1,000 to start, 500 per turn) needs 20 requests instead of 10 for a harder task. Roughly how does the total input change?</p>
+        <ul class="options">
+          <li data-why="That would be true if each request cost the same. Request 20 is far longer than request 10.">It doubles</li>
+          <li data-correct>It grows about 3.5 times</li>
+          <li data-why="Exactly four times would need the starting context to be zero; the 1,000 starting tokens grow only linearly.">It grows exactly 4 times</li>
+        </ul>
+        <div class="solution"><p>20 × 1,000 + 500 × 20 × 19 / 2 = 20,000 + 95,000 = 115,000 tokens, against 32,500 for ten requests: a factor of <strong>about 3.5</strong>. Twice the turns costs much more than twice the tokens, and the longer the run, the closer the factor gets to four.</p></div>
+      </div>
+    </div>
+
+    <div class="recall" data-prompt="harness.loop-cost.why-quadratic"></div>
+
+    <p>This is why the rest of the track exists. Chapters 3 and 4 are about the two standard answers to the growing sum: make the repeated part cheap (<a class="node" data-node="harness.prompt-caching"></a>) and make the list shorter (<a class="node" data-node="harness.compaction-trigger"></a>).</p>
   </section>
 
-  <section id="stopping">
-    <h2>What ends a run besides the model's own reply</h2>
-    <p>"Reply without a tool call" is the happy ending. A real loop needs more exits, because the model can keep going forever, the bill can pass what you meant to spend, and the context can stop fitting. FreeHand's <code>run_turn</code> returns a status for each: <code>stopped_max_turns</code> when <code>max_turns</code> is reached, <code>stopped_max_cost</code> when <code>max_cost_usd</code> is reached, and <code>context_full</code> when the request no longer fits the window and compaction cannot rescue it; three empty replies in a row return an error.<a class="cite" href="#src-freehand-agent">freehand-agent</a> Hermes Agent documents a default of 500 iterations, and says that at 100% the agent stops and returns a summary of work done.<a class="cite" href="#src-hermes-loop">hermes-loop</a></p>
-    <p>Reading the code shows how much of a "simple" loop is robustness. FreeHand's whole README pitch is one tool and about 200 words of prompt, yet <code>run_turn</code> in <code>runtime/agent.py</code> is roughly 150 lines, most of them handling overflow, retries, rejected requests and refusals.<a class="cite" href="#src-freehand-agent">freehand-agent</a> The minimal part is what the model is told and given, not the code around the loop.</p>
+  <section id="errors">
+    <h2>Errors are messages, and a budget ends what the model will not</h2>
+    <p>One name. A <span class="term">budget</span> is a limit the harness enforces from outside the model: a maximum number of requests, a maximum cost, a maximum time.</p>
+    <p>In the lab run, the fourth reply asked for a tool called <code>edit</code>, which that harness does not have. Nothing crashed. The harness appended the text <code>unknown tool edit</code> as the tool result, and the next reply used <code>sed</code> instead. FreeHand's source does the same and says why in a comment: "a tool error is the model's to see, not a crash"; an unknown tool produces the result <code>unknown tool {name}</code>, and an out-of-range timeout produces a sentence ending "the command was not run".<a class="cite" href="#src-freehand-agent">freehand-agent</a> The model is usually the best-placed party to recover from an error, provided it gets to read it.</p>
+
     <aside class="callout warn">
       <strong>Common mistake</strong>
-      <p>Treating a tool failure as a crash. In FreeHand's loop a tool exception becomes a text result ("the tool call failed (...)") that the model reads and can react to; the comment in the source says "a tool error is the model's to see, not a crash".<a class="cite" href="#src-freehand-agent">freehand-agent</a> Chapter 2 builds on this.</p>
+      <p>Raising an exception when the model's tool call is malformed. The run dies and the model never learns what was wrong. Return the error as the tool result, in plain words, and let the next request deal with it.</p>
     </aside>
+
+    <div class="recall" data-prompt="harness.loop-budgets.error-as-message"></div>
+
+    <p>The loop above has one flaw: <code>while True</code>. A model that keeps issuing the same failing call never stops, and each lap costs more than the one before. So real loops carry budgets. FreeHand's loop can return <code>stopped_max_turns</code> or <code>stopped_max_cost</code>.<a class="cite" href="#src-freehand-agent">freehand-agent</a> mini-swe-agent ships with <code>cost_limit: 3.0</code> dollars and no step limit.<a class="cite" href="#src-mini-swe">mini-swe</a></p>
+    <p>How tight a budget should be is contested. pi's author left step limits out of his loop: "The loop just loops until the agent says it's done."<a class="cite" href="#src-zechner-blog">zechner-blog</a> Hermes Agent used to stop sub-agents after 50 and later 250 turns and removed the default, because it "cut long delegated work off mid-task".<a class="cite" href="#src-hermes-delegation">hermes-delegation</a> DeepSeek Harness takes a softer route: after 3, 5 and 8 identical tool calls in a row it adds a reminder message, and the reminder "never blocks or delays a legitimate repeated call".<a class="cite" href="#src-dsh-guard">dsh-guard</a></p>
+
+    <section class="lab" data-tier="laptop-cpu" data-time="1 min" data-tested="2026-12-10 · i5-8350U, Python 3.12.3" data-script="labs/harness/agent_loop.py">
+      <h3>Lab: the loop, a real bash tool and a scripted model</h3>
+      <p>The script contains the loop from this chapter, a real <code>bash</code> tool (a subprocess that is killed on timeout) and a deterministic stand-in for the model, so it needs no API key, downloads nothing and costs nothing. Run A is the bug fix shown in the figure. Run B uses a "model" that repeats one failing command for ever; the only thing that ends it is <code>MAX_TURNS = 12</code>. Token counts are estimated as characters divided by four. All files are made in a temporary directory.</p>
+      <div class="predict" id="predict-lab"
+           data-answer="3972" data-tolerance="60" data-min="500" data-max="8000" data-step="10" data-unit="tokens">
+        <p class="ask">Before you run it: run B starts with a context of 56 tokens, adds 50 per turn and is stopped after 12 requests. What will it print as the sum of input tokens over all requests?</p>
+        <div class="reveal"><p>12 × 56 + 50 × 66 = 3,972: the worked example in the previous section was this run. A stuck model costs a predictable, growing amount per lap, which is the argument for having a budget at all.</p></div>
+      </div>
+      <pre data-lang="shell"><code>python3 labs/harness/agent_loop.py</code></pre>
+      <p>Measured output of run A on the reference laptop (I measured this with the script above):</p>
+      <pre data-lang="text" data-nocopy><code><span class="o">request   context  cumulative  action -&gt; last line of the result
+      1        56          56  bash(ls) -&gt; [exit 0]
+      2        95         151  bash(python3 -B test_calc.py) -&gt; [exit 1]
+      3       145         296  bash(cat calc.py) -&gt; [exit 0]
+      4       190         486  edit({"path": "calc.py", "old": "a - b") -&gt; unknown tool edit
+      5       235         721  bash(sed -i 's/a - b/a + b/' calc.py) -&gt; [exit 0]
+      6       276         997  bash(python3 -B test_calc.py) -&gt; [exit 0]
+      7       317        1314  (final reply, no tool call)
+status: done
+model requests: 7   tool results: 6   messages in the list at the end: 15</span></code></pre>
+      <div class="practice" id="practice-lab">
+        <div class="problem" data-answer="606" data-tolerance="0.5" data-unit="tokens">
+          <p>After you ran it: what does run B print as its largest single request?</p>
+          <div class="solution"><p>The twelfth request: 56 + 50 × 11 = <strong>606</strong> tokens. Compare it with the 3,972 tokens that the twelve requests cost together.</p></div>
+        </div>
+      </div>
+      <p>The file ends with an exercise: add a second tool, <code>read</code>, without touching the loop.</p>
+    </section>
+
+    <div class="recall" data-prompt="harness.loop-budgets.why-budget"></div>
   </section>
 
-  <section id="frontier">
-    <h2>Where this stands now</h2>
+  <section id="practice-today">
+    <h2>What "harness" means in 2026, and how small the loop really is</h2>
+    <p>You now have the definition the FreeHand paper uses: an agent "pairs a model with a harness: the loop that sends context to the model, executes its actions, and returns what it observes".<a class="cite" href="#src-freehand-paper">freehand-paper</a> Sebastian Raschka's primer widens it to everything the loop needs around it: "the software scaffold around an agent that manages context, tool use, prompts, state, and control flow".<a class="cite" href="#src-raschka">raschka</a> Two OpenAI engineers describe a coding agent as three parts, a user interface, a model and a harness, the harness being "a collection of prompts and tools combined in a core agent loop".<a class="cite" href="#src-openai-talk">openai-talk</a></p>
+
+    <div class="recall" data-prompt="harness.harness-definition.three-parts"></div>
+
+    <p>The loop itself stays small in every harness read for this track. mini-swe-agent's README promises "just some 100 lines of python for the agent class", and its <code>step</code> method is one line: <code>return self.execute_actions(self.query())</code>.<a class="cite" href="#src-mini-swe">mini-swe</a> DeepSeek Harness, the largest of the four, still describes its standard agent as "call model, run tools, repeat".<a class="cite" href="#src-dsh-loop">dsh-loop</a> What grows is everything around the loop. pi wraps it in a second loop so that a person can queue a message while the agent works: a "steering" message is delivered after the current turn, a "follow-up" after the agent would otherwise stop.<a class="cite" href="#src-pi-how">pi-how</a></p>
+
     <aside class="callout frontier">
       <strong>Frontier, as of 2026-12</strong>
-      <p>Harnesses differ most in how much they put around the loop, not in the loop. The FreeHand paper audited eight widely used harnesses and reports static prefixes from about 0.35K tokens (FreeHand, one tool) up to about 15.1K tokens (Codex CLI, 23 tools), with Claude Code at about 8.5K and 22 tools, and DeepSeek Harness at about 6.5K and 34 tools. This is the authors' audit of a competing field, not an independent one.<a class="cite" href="#src-freehand-paper">freehand-paper</a> Chapter 8 returns to whether that extra scaffolding helps.</p>
+      <p>FreeHand's authors argue that the loop is all a strong model needs: its paper says the harness "adds no new component to the agent loop; what it changes is who makes the decisions inside it".<a class="cite" href="#src-freehand-paper">freehand-paper</a> Whether that is right is the subject of the last chapter of this track (<a class="node" data-node="harness.minimal-vs-scaffold"></a>); the claim is the authors' own and nine days old at the time of writing.</p>
     </aside>
+
     <aside class="callout">
       <strong>Watch</strong>
-      <p>3Blue1Brown, <a href="https://www.youtube.com/watch?v=LPZh9BOjkQs">Large Language Models explained briefly</a> (8 min), 0:01 to 0:40: why a chatbot is text completion over a growing script. Then Andrej Karpathy, <a href="https://www.youtube.com/watch?v=zjkBMFhNj_g">[1hr Talk] Intro to Large Language Models</a>, 27:43 to 31:00 (the "Tool Use" chapter): the model emits special words, the program runs the search, calculator or code, and the text goes back in.<a class="cite" href="#src-karpathy">karpathy</a></p>
+      <p>3Blue1Brown, "Large Language Models explained briefly", 0:01 to 0:36: the chatbot as a script that is completed and re-fed.<a class="cite" href="#src-3b1b">3b1b</a><br>
+      Andrej Karpathy, "[1hr Talk] Intro to Large Language Models", 27:43 to 31:00 (the chapter "Tool Use"): how a model asks for a search or a calculator and gets the result back as text.<a class="cite" href="#src-karpathy">karpathy</a></p>
     </aside>
+
     <aside class="callout">
       <strong>Read the source</strong>
-      <p><code>run_turn</code> and <code>status_line</code> in <a href="https://github.com/microsoft/FreeHand/blob/HEAD/src/freehand/runtime/agent.py">FreeHand <code>src/freehand/runtime/agent.py</code></a> (Python standard library only), and <code>runLoop</code> in <a href="https://github.com/earendil-works/pi/blob/HEAD/packages/agent/src/agent-loop.ts">pi <code>packages/agent/src/agent-loop.ts</code></a>. pi's loop has an outer loop that continues when queued follow-up messages arrive after the agent would stop, and an inner loop that "process[es] tool calls and steering messages".<a class="cite" href="#src-pi-loop">pi-loop</a> The next chapter has a lab that runs a small loop of your own.</p>
+      <p><a href="https://github.com/SWE-agent/mini-swe-agent/blob/main/src/minisweagent/agents/default.py">mini-swe-agent, <code>src/minisweagent/agents/default.py</code></a>: find <code>run</code>, <code>step</code>, <code>query</code> and <code>execute_actions</code>; the whole loop is these four methods.<br>
+      <a href="https://github.com/microsoft/FreeHand/blob/main/src/freehand/runtime/agent.py">FreeHand, <code>src/freehand/runtime/agent.py</code></a>: <code>_tool_specs</code> (the one tool), <code>tool_bash</code> (process group, timeout, kill) and <code>run_turn</code> (the loop with its stop conditions).<br>
+      <a href="https://github.com/earendil-works/pi/blob/main/packages/agent/src/agent-loop.ts">pi, <code>packages/agent/src/agent-loop.ts</code></a>: <code>runLoop</code>, with the comments "Outer loop" and "Inner loop".<a class="cite" href="#src-pi-loop">pi-loop</a></p>
     </aside>
   </section>
 
   <section class="sources" id="sources">
     <h2>Sources</h2>
     <ol>
-      <li id="src-3b1b"><a href="https://www.youtube.com/watch?v=LPZh9BOjkQs">3Blue1Brown, "Large Language Models explained briefly"</a>. <span class="where">Transcript, 0:01 to 0:36. Retrieved 2026-12-10.</span>
+      <li id="src-3b1b"><a href="https://www.youtube.com/watch?v=LPZh9BOjkQs">3Blue1Brown, "Large Language Models explained briefly"</a>. <span class="where">Video, 0:01 to 0:36 (transcript). Retrieved 2026-12-10.</span>
         <span class="extract">research/harness.md § S18</span></li>
-      <li id="src-karpathy"><a href="https://www.youtube.com/watch?v=zjkBMFhNj_g">Andrej Karpathy, "[1hr Talk] Intro to Large Language Models"</a>. <span class="where">Transcript, 28:13 to 28:54 and 30:08 to 30:14; chapter list "Tool Use" at 0:27:43. Retrieved 2026-12-10.</span>
+      <li id="src-karpathy"><a href="https://www.youtube.com/watch?v=zjkBMFhNj_g">Andrej Karpathy, "[1hr Talk] Intro to Large Language Models"</a>. <span class="where">Video, 28:13 to 30:14, chapter "Tool Use" from 27:43 (auto-captions). Retrieved 2026-12-10.</span>
         <span class="extract">research/harness.md § S17</span></li>
-      <li id="src-freehand-paper"><a href="https://arxiv.org/abs/2612.02442">"Freehand: The Bitter Lesson Comes to Agent Harnesses"</a>. <span class="where">Sec. 1, Sec. 2 and Table 1. Retrieved 2026-12-10 (PDF in papers/freehand-2612.02442.pdf).</span>
+      <li id="src-pi-session"><a href="https://github.com/earendil-works/pi/blob/main/packages/coding-agent/docs/session-format.md">pi, <code>packages/coding-agent/docs/session-format.md</code></a>. <span class="where">Opening paragraph. Retrieved 2026-12-10.</span>
+        <span class="extract">research/harness.md § S22, "Session file format"</span></li>
+      <li id="src-freehand-agent"><a href="https://github.com/microsoft/FreeHand/blob/main/src/freehand/runtime/agent.py">FreeHand, <code>src/freehand/runtime/agent.py</code></a>. <span class="where">Module docstring, <code>_tool_specs</code>, <code>tool_bash</code>, <code>run_turn</code>; commit ee2e106. Retrieved 2026-12-10.</span>
+        <span class="extract">research/harness.md § S1 "Tool spec", "Loop and meter" and § S13</span></li>
+      <li id="src-freehand-prompt"><a href="https://github.com/microsoft/FreeHand/blob/main/src/freehand/prompt.md">FreeHand, <code>src/freehand/prompt.md</code></a>. <span class="where">Last paragraph. Retrieved 2026-12-10.</span>
+        <span class="extract">research/harness.md § S1 "The system prompt, full text"</span></li>
+      <li id="src-freehand-paper"><a href="https://arxiv.org/abs/2612.02442">"Freehand: The Bitter Lesson Comes to Agent Harnesses", arXiv 2612.02442 v1</a>. <span class="where">Sections 1 and 3. Retrieved 2026-12-10.</span>
         <span class="extract">research/harness.md § S2</span></li>
-      <li id="src-freehand-prompt"><a href="https://github.com/microsoft/FreeHand/blob/HEAD/src/freehand/prompt.md">microsoft/FreeHand, src/freehand/prompt.md</a>. <span class="where">Full file. Retrieved 2026-12-10.</span>
-        <span class="extract">research/harness.md § S1</span></li>
-      <li id="src-freehand-agent"><a href="https://github.com/microsoft/FreeHand/blob/HEAD/src/freehand/runtime/agent.py">microsoft/FreeHand, src/freehand/runtime/agent.py</a>. <span class="where"><code>run_turn</code>, <code>status_line</code>, <code>tool_bash</code>. Retrieved 2026-12-10.</span>
-        <span class="extract">research/harness.md § S13</span></li>
-      <li id="src-pi-how"><a href="https://github.com/earendil-works/pi/blob/HEAD/packages/coding-agent/docs/how-pi-works.md">earendil-works/pi, packages/coding-agent/docs/how-pi-works.md</a>. <span class="where">Section on the agent loop. Retrieved 2026-12-10.</span>
-        <span class="extract">research/harness.md § S3/S4</span></li>
-      <li id="src-pi-loop"><a href="https://github.com/earendil-works/pi/blob/HEAD/packages/agent/src/agent-loop.ts">earendil-works/pi, packages/agent/src/agent-loop.ts</a>. <span class="where"><code>runLoop</code>, lines 172 to 260. Retrieved 2026-12-10.</span>
+      <li id="src-react"><a href="https://arxiv.org/abs/2210.03629">Yao et al., "ReAct: Synergizing Reasoning and Acting in Language Models"</a>. <span class="where">Abstract and Section 3. Retrieved 2026-12-10.</span>
+        <span class="extract">research/harness.md § S23 (b)</span></li>
+      <li id="src-dsh-loop"><a href="https://github.com/deepseek-ai/deepseek-harness/blob/main/packages/core/agent-loop/README.md">DeepSeek Harness, <code>packages/core/agent-loop/README.md</code></a>. <span class="where">Introduction and source map; commit da0d984. Retrieved 2026-12-10.</span>
+        <span class="extract">research/harness.md § S19 "The loop"</span></li>
+      <li id="src-dsh-guard"><a href="https://github.com/deepseek-ai/deepseek-harness/blob/main/packages/guard/repeat-tool-reminder/README.md">DeepSeek Harness, <code>packages/guard/repeat-tool-reminder/README.md</code></a>. <span class="where">Whole file. Retrieved 2026-12-10.</span>
+        <span class="extract">research/harness.md § S19 "Loop guards"</span></li>
+      <li id="src-zechner-blog"><a href="https://mariozechner.at/posts/2025-11-30-pi-coding-agent/">Mario Zechner, "What I learned building an opinionated and minimal coding agent"</a>. <span class="where">Blog post of 2025-11-30, section on the agent loop. Retrieved 2026-12-10.</span>
+        <span class="extract">research/harness.md § S21 "The loop, in one sentence"</span></li>
+      <li id="src-mini-swe"><a href="https://github.com/SWE-agent/mini-swe-agent">SWE-agent/mini-swe-agent</a>. <span class="where">README; <code>src/minisweagent/agents/default.py</code>; <code>config/mini.yaml</code>. Retrieved 2026-12-10.</span>
+        <span class="extract">research/harness.md § S23 (d)</span></li>
+      <li id="src-hermes-delegation"><a href="https://github.com/NousResearch/hermes-agent/blob/main/agent/iteration_budget.py">Hermes Agent, <code>agent/iteration_budget.py</code> and the delegation guide</a>. <span class="where">Module docstring; delegation guide, "Max Iterations". Retrieved 2026-12-10.</span>
+        <span class="extract">research/harness.md § S20 "Iteration budget"</span></li>
+      <li id="src-pi-how"><a href="https://github.com/earendil-works/pi/blob/main/packages/coding-agent/docs/how-pi-works.md">pi, <code>packages/coding-agent/docs/how-pi-works.md</code></a>. <span class="where">Sections on the turn and on steering and follow-up messages. Retrieved 2026-12-10.</span>
+        <span class="extract">research/harness.md § S3/S4 "Loop"</span></li>
+      <li id="src-pi-loop"><a href="https://github.com/earendil-works/pi/blob/main/packages/agent/src/agent-loop.ts">pi, <code>packages/agent/src/agent-loop.ts</code></a>. <span class="where"><code>runLoop</code>; commit 31fa709. Retrieved 2026-12-10.</span>
         <span class="extract">research/harness.md § S14</span></li>
-      <li id="src-hermes-loop"><a href="https://github.com/NousResearch/hermes-agent/blob/HEAD/apps/docs/content/en/developer-guide/agent-loop.md">NousResearch/hermes-agent, developer-guide/agent-loop.md</a>. <span class="where">Iteration budget section. Retrieved 2026-12-10.</span>
-        <span class="extract">research/harness.md § S8/S9</span></li>
+      <li id="src-raschka"><a href="https://magazine.sebastianraschka.com/p/components-of-a-coding-agent">Sebastian Raschka, "Components of A Coding Agent"</a>. <span class="where">Article of 2026-04-04, definitions near the top. Retrieved 2026-12-10.</span>
+        <span class="extract">research/harness.md § S26 (c)</span></li>
+      <li id="src-openai-talk"><a href="https://www.youtube.com/watch?v=wVl6ZjELpBk">Bill Chen and Brian Fioca (OpenAI), "Future-Proof Coding Agents"</a>. <span class="where">Talk, 2:16 to 3:52 (auto-captions). Retrieved 2026-12-10.</span>
+        <span class="extract">research/harness.md § S26 (b)</span></li>
     </ol>
   </section>
 

@@ -53,7 +53,6 @@ def one_round():
 
 
 R = 200_000
-counts = Counter()
 emitted = 0
 accepted_total = 0
 first = Counter()
@@ -62,7 +61,6 @@ for _ in range(R):
     emitted += len(toks)
     accepted_total += acc
     first[toks[0]] += 1
-    counts.update(toks[:1])
 
 alpha = sum(min(pi, qi) for pi, qi in zip(p, q))        # expected acceptance rate: sum of min(p, q)
 print(f"alpha = sum of min(p, q) = {alpha:.3f}   (probability that one draft token is accepted)")

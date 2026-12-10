@@ -1,0 +1,379 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Many customers, many replicas · Frontier AI Handbook</title>
+<link rel="stylesheet" href="../../assets/style.css">
+<script src="../../assets/core.js"></script>
+<script src="../../data/map-foundations.js"></script>
+<script src="../../data/map-training.js"></script>
+<script src="../../data/map-compression.js"></script>
+<script src="../../data/map-inference.js"></script>
+<script src="../../data/map-harness.js"></script>
+<script src="../../data/map-compute.js"></script>
+<script src="../../assets/viz.js"></script>
+<script src="../../assets/lesson.js"></script>
+<script src="../../assets/chapter.js"></script>
+</head>
+<body>
+<article class="chapter">
+
+  <header>
+    <h1>Many customers, many replicas</h1>
+    <p class="lede">After this chapter you can sketch what stands between the internet and an inference engine, explain how a shared cache leaks one customer's prompt to another and what stops it, choose a signal to add servers on, and decide which server a follow-up message should go to.</p>
+  </header>
+
+  <section id="question">
+    <h2>The dashboard says 100%, at three in the morning and at noon</h2>
+    <p>You run a service on four GPU servers, each a copy of the same engine and model. You want a rule that adds a fifth server before users notice slowness, and removes one when it is not needed. The classic rule from web services is "add a server when utilisation passes 80%". Your GPUs show close to 100% utilisation whenever any requests are in flight at all.</p>
+    <div class="predict" id="open">
+      <p class="ask">GPU utilisation cannot tell a quiet night from the lunchtime peak. What would you measure instead to decide when to add a server? One line.</p>
+      <div class="reveal">
+        <p>Keep that answer. The section "When to add a server" compares the usual candidates, and one of them fails in an instructive way.</p>
+      </div>
+    </div>
+  </section>
+
+  <section id="stack">
+    <h2>What stands around an engine</h2>
+    <p>Three names. A <span class="term">replica</span> is one running copy of an engine with the model loaded. A <span class="term">tenant</span> is one customer of a shared service. A <span class="term">gateway</span> (or router) is the program in front of the replicas that every request passes through.</p>
+    <p>Start inside one replica. vLLM, by its own architecture notes, is three kinds of process:<a class="cite" href="#src-vllm-arch">vllm-arch</a></p>
+    <div class="table-wrap">
+      <table>
+        <thead><tr><th>Process</th><th>What it does</th></tr></thead>
+        <tbody>
+          <tr><td>API server</td><td>"handles HTTP requests (e.g., the OpenAI-compatible API), performs input processing (tokenization, multi-modal data loading), and streams results back to clients"</td></tr>
+          <tr><td>Engine core</td><td>"runs the scheduler, manages KV cache, and coordinates model execution across GPU workers", in "a busy loop"</td></tr>
+          <tr><td>GPU worker, one per GPU</td><td>"loads model weights, executes forward passes, and manages GPU memory"</td></tr>
+        </tbody>
+      </table>
+    </div>
+    <p>The API it speaks is the de facto standard: the server "implements the OpenAI API protocol", so that it can be "a drop-in replacement for applications using OpenAI API", and one server "hosts one model at a time".<a class="cite" href="#src-vllm-quickstart">vllm-quickstart</a> llama.cpp's server offers the same protocol.<a class="cite" href="#src-llama-server">llama-server</a></p>
+    <p>When the model is larger than one GPU, the replica spans several. vLLM's guidance: if the model fits on one node with several GPUs, use <span class="term">tensor parallelism</span>, which splits each layer's work across the GPUs; if those GPUs lack a fast link between them, use pipeline parallelism, which gives each GPU a run of layers, instead.<a class="cite" href="#src-vllm-parallel">vllm-parallel</a> The eight-GPU Llama of the cost example in the previous chapter was a tensor-parallel replica.<a class="cite" href="#src-hazy-tp">hazy-tp</a></p>
+
+    <div class="recall" data-prompt="inference.serving-stack.engine-core"></div>
+
+    <p>Now outside the replica. vLLM's security guide is direct about what the engine does not do: its API key option covers only some of its endpoints, and "Do not rely exclusively on <code>--api-key</code> for securing access to vLLM."<a class="cite" href="#src-vllm-security">vllm-security</a> Authentication, rate limits, the choice of replica and the decision of how many replicas to run all belong to the gateway and the platform around it. This chapter uses llm-d, an open-source serving stack for Kubernetes that puts such a gateway in front of vLLM or SGLang replicas, as its worked example, because its documentation states its reasoning.<a class="cite" href="#src-llmd-autoscaling">llmd-autoscaling</a></p>
+
+    <div class="recall" data-prompt="inference.serving-stack.too-big"></div>
+  </section>
+
+  <section id="tenants">
+    <h2>Two customers on one engine</h2>
+    <p>Putting two customers on one replica is what makes a service cheap: their requests share forward passes. vLLM's documentation states what else they share: "vLLM does not provide isolation between tenants that share the same server process. Requests from different callers are scheduled together and share the same caches."<a class="cite" href="#src-vllm-security">vllm-security</a></p>
+    <p>The shared cache that matters is the prefix cache. It makes a prompt start faster when its beginning has been seen before, by anyone.</p>
+
+    <div class="predict" id="predict-salt" data-for="fig-salt">
+      <p class="ask">Customer A's requests all begin with A's confidential instructions, so those blocks are in the prefix cache. Customer B, on the same replica, sends a prompt that begins with B's guess at A's instructions. What can B learn?</p>
+      <ul class="options">
+        <li>Nothing: B only ever receives B's own answers</li>
+        <li data-correct>Whether the guess was right, from how quickly the answer starts</li>
+        <li>A's instructions, word for word, in the response</li>
+      </ul>
+      <div class="reveal">
+        <p>The content never leaks; the timing does. A right guess finds its blocks in the cache, so its prefill is skipped and the first token comes sooner. B can guess block by block and watch the clock. In the figure, drag the dot: each correctly guessed block shortens the wait. Then switch on per-tenant salts and the line goes flat.</p>
+      </div>
+    </div>
+
+    <figure id="fig-salt" data-caption="Time to first token for customer B's probe, against how many leading blocks of customer A's cached prompt it guesses correctly. Toy numbers: a 96-token prompt in six blocks of 16, 20 ms fixed cost, 0.5 ms of prefill per token not found in the cache. Drag the dot."></figure>
+    <script>
+    (function () {
+      var NB = 6, BS = 16;
+      var s = Viz.state({ k: 3, salt: false });
+      var f = Viz.figure('#fig-salt', { title: 'A shared prefix cache answers a question nobody asked' });
+      var c = Viz.canvas(f.stage, { height: 280, label: 'Time to first token of a probe request falling with each correctly guessed block when the cache is shared, and constant when caches are salted per tenant' });
+      var p = Viz.plot(c, { x: [0, NB], y: [0, 88], pad: { l: 40, r: 14, t: 12, b: 40 } });
+      function nice(hi, n) { var raw = hi / n, mag = Math.pow(10, Math.floor(Math.log(raw) / Math.LN10)), k = raw / mag, st = (k < 1.5 ? 1 : k < 3.5 ? 2 : k < 7.5 ? 5 : 10) * mag, out = [], v; for (v = 0; v <= hi + 1e-9; v += st) out.push(Math.round(v * 1e6) / 1e6); return out; }
+      function frame(p, t, xt, yt, xl, yl, xf, yf) {
+        var r = p.range();
+        yt.forEach(function (v) { p.line([[r.x[0], v], [r.x[1], v]], { color: t.grid, width: 1 }); p.text(r.x[0], v, (yf || String)(v), { dx: -6, align: 'right', color: t.muted, size: 11, halo: false }); });
+        xt.forEach(function (v) { p.line([[v, r.y[0]], [v, r.y[1]]], { color: t.grid, width: 1 }); p.text(v, r.y[0], (xf || String)(v), { dy: 12, align: 'center', color: t.muted, size: 11, halo: false }); });
+        p.text(r.x[0], r.y[1], yl, { dx: 6, dy: 8, italic: true });
+        p.text(r.x[1], r.y[0], xl, { dx: -4, dy: -10, align: 'right', italic: true });
+      }
+      function ttft(k, salt) { return 20 + 0.5 * BS * (NB - (salt ? 0 : k)); }
+      c.draw = function () {
+        var t = Viz.theme(), k, a = [], b = [];
+        frame(p, t, [0, 1, 2, 3, 4, 5, 6], [0, 20, 40, 60, 80], 'leading blocks guessed correctly', 'TTFT, ms');
+        for (k = 0; k <= NB; k++) { a.push([k, ttft(k, false)]); b.push([k, ttft(k, true)]); }
+        p.line(a, { color: s.salt ? t.muted : t.series[0], width: s.salt ? 1.5 : 3, dash: s.salt ? [5, 5] : null });
+        p.line(b, { color: s.salt ? t.series[0] : t.muted, width: s.salt ? 3 : 1.5, dash: s.salt ? null : [5, 5] });
+        for (k = 0; k <= NB; k++) p.dot(k, ttft(k, s.salt), { r: 3, color: t.series[0] });
+        p.dot(s.k, ttft(s.k, s.salt), { r: 8, color: t.series[1] });
+        p.text(NB, ttft(NB, true), 'salted per tenant', { align: 'right', dy: -8, color: t.muted, size: 11 });
+        p.text(NB, ttft(NB, false), 'shared cache', { align: 'right', dy: 14, color: t.muted, size: 11 });
+        var leak = ttft(0, s.salt) - ttft(s.k, s.salt);
+        f.readout.textContent = s.k + ' of ' + NB + ' blocks guessed   cache ' + (s.salt ? 'salted per tenant' : 'shared') + '   TTFT ' + ttft(s.k, s.salt) + ' ms   ' + (leak > 0 ? leak + ' ms faster than a wrong guess: the guess is confirmed' : 'same as a wrong guess: nothing learned');
+      };
+      s.$on(c.redraw);
+      Viz.pointer(c, {
+        plot: p,
+        hit: function (x) { s.k = Math.round(Viz.clamp(x, 0, NB)); return 'd'; },
+        drag: function (id, x) { s.k = Math.round(Viz.clamp(x, 0, NB)); }
+      });
+      Viz.stepper(f.controls, { label: 'Blocks guessed correctly', min: 0, max: NB, step: 1, state: s, key: 'k' });
+      Viz.toggle(f.controls, { label: 'Per-tenant cache salt', state: s, key: 'salt' });
+    })();
+    </script>
+
+    <p>This is a published vulnerability, CVE-2025-46570. vLLM's guide describes it: an attacker sharing the backend "can measure differences in Time to First Token (TTFT) to infer whether a guessed prompt prefix matches another user's cached prompt", and it cites research finding the signal "nearly perfectly distinguishable" at prefix lengths of 8 tokens.<a class="cite" href="#src-vllm-security">vllm-security</a> (That research paper was not read for this handbook; the claim is vLLM's summary of it.)</p>
+    <p>The countermeasure is a <span class="term">cache salt</span>: a secret string sent with each request and "mixed into the hash of the first KV cache block, so only requests carrying the same salt can share cached prefix blocks".<a class="cite" href="#src-vllm-security">vllm-security</a> Recall from the chapter on the KV cache that every block's hash covers everything before it: changing the first hash changes them all. Each tenant keeps the speed-up for its own repeated prompts and loses the ability to probe anyone else's. Two conditions: "Treat the salt as a secret", and let the gateway attach it, because a client that chooses its own salt can choose its neighbour's. The guide is clear that options such as the salt "reduce specific cross-tenant risks, but they are not an isolation boundary"; the strong option is "a dedicated vLLM instance per tenant".<a class="cite" href="#src-vllm-security">vllm-security</a></p>
+
+    <div class="recall" data-prompt="inference.multi-tenancy.what-leaks"></div>
+
+    <h3>Fairness when the replicas are full</h3>
+    <p>The second multi-tenant problem is the queue. One tenant sending a flood should not starve the rest. llm-d's gateway reads a tenant identity and a priority for each request, "maintains separate in-memory queues for each flow", and serves the queues by priority band.<a class="cite" href="#src-llmd-flow">llmd-flow</a> Three points from its documentation carry over to any design:</p>
+    <ul>
+      <li>Identity must come from the gateway's own authentication: letting users "self-assert their tenant ID or traffic priority" is "an abuse vector".<a class="cite" href="#src-llmd-flow">llmd-flow</a></li>
+      <li>Fairness is not free. Strict turn-taking during saturation "constrains the scheduler's ability to pick the globally optimal request for batching or cache reuse".<a class="cite" href="#src-llmd-flow">llmd-flow</a></li>
+      <li>Holding beats dropping: requests of low priority are buffered while the replicas are full, where an older mode dropped them at once.<a class="cite" href="#src-llmd-flow">llmd-flow</a></li>
+    </ul>
+
+    <div class="recall" data-prompt="inference.multi-tenancy.salt"></div>
+  </section>
+
+  <section id="scaling">
+    <h2>When to add a server</h2>
+    <p>One name. <span class="term">Autoscaling</span> is changing the number of replicas automatically as load changes. It needs a signal: a number that rises before users suffer.</p>
+    <p>Back to the opening question. Your answer was: <span class="echo" data-from="open"></span>. Utilisation fails for the reason the first chapters give: an engine that batches keeps the GPU occupied whether it carries four requests or four hundred. llm-d's documentation says GPU utilisation is "often pegged near 100% during active batching regardless of actual load, making it an entirely unreliable signal".<a class="cite" href="#src-llmd-autoscaling">llmd-autoscaling</a></p>
+    <p>The next candidate is what general-purpose autoscalers count: requests. Ray Serve's, for example, aims at a target "average number of ongoing requests per replica".<a class="cite" href="#src-ray">ray</a> For LLM traffic, requests are a poor unit of work, because prompts differ in length by orders of magnitude.</p>
+
+    <div class="predict" id="predict-signal" data-for="fig-signal"
+         data-answer="1.46" data-tolerance="0.2" data-min="0" data-max="5" data-step="0.05" data-unit="replicas">
+      <p class="ask">One replica can prefill 20,000 prompt tokens per second. Twelve requests arrive per second, each with a 512-token prompt: 0.31 replicas' worth of prefill work. Then a quarter of the requests start carrying an 8,192-token document. The request rate is still twelve per second. How many replicas' worth of prefill work is that?</p>
+      <div class="reveal">
+        <p>1.46. Each long prompt is 16 times the work of a short one, so the average prompt went from 512 to 2,432 tokens. One replica is now 46% short of keeping up, and a counter of requests per second reads exactly what it read before. Drag the dot to change the share of long prompts; the dashed line is what a request counter sees.</p>
+      </div>
+    </div>
+
+    <figure id="fig-signal" data-caption="Prefill work arriving, in replicas, against the share of requests that carry a long prompt (8,192 tokens instead of 512). The dashed line is the same traffic as a request counter sees it. The replica's prefill speed and the arrival rate are free parameters of this toy. Drag the dot."></figure>
+    <script>
+    (function () {
+      var SHORT = 512, LONG = 8192;
+      var s = Viz.state({ share: 0.25, rate: 12, peak: 20000, guess: null });
+      var f = Viz.figure('#fig-signal', { title: 'The same request rate, very different work' });
+      var c = Viz.canvas(f.stage, { height: 300, label: 'Replicas of prefill work rising with the share of long prompts while the request-count signal stays flat' });
+      var p = Viz.plot(c, { x: [0, 1], y: [0, 5.5], pad: { l: 34, r: 14, t: 12, b: 40 } });
+      function nice(hi, n) { var raw = hi / n, mag = Math.pow(10, Math.floor(Math.log(raw) / Math.LN10)), k = raw / mag, st = (k < 1.5 ? 1 : k < 3.5 ? 2 : k < 7.5 ? 5 : 10) * mag, out = [], v; for (v = 0; v <= hi + 1e-9; v += st) out.push(Math.round(v * 1e6) / 1e6); return out; }
+      function frame(p, t, xt, yt, xl, yl, xf, yf) {
+        var r = p.range();
+        yt.forEach(function (v) { p.line([[r.x[0], v], [r.x[1], v]], { color: t.grid, width: 1 }); p.text(r.x[0], v, (yf || String)(v), { dx: -6, align: 'right', color: t.muted, size: 11, halo: false }); });
+        xt.forEach(function (v) { p.line([[v, r.y[0]], [v, r.y[1]]], { color: t.grid, width: 1 }); p.text(v, r.y[0], (xf || String)(v), { dy: 12, align: 'center', color: t.muted, size: 11, halo: false }); });
+        p.text(r.x[0], r.y[1], yl, { dx: 6, dy: 8, italic: true });
+        p.text(r.x[1], r.y[0], xl, { dx: -4, dy: -10, align: 'right', italic: true });
+      }
+      function work(sh) { return s.rate * (sh * LONG + (1 - sh) * SHORT) / s.peak; }
+      c.draw = function () {
+        var t = Viz.theme();
+        p.y[1] = Math.max(2, Math.ceil(work(1) * 1.1));
+        frame(p, t, [0, 0.25, 0.5, 0.75, 1], nice(p.y[1], 5), 'share of requests with a long prompt', 'replicas of work', function (v) { return Math.round(v * 100) + '%'; });
+        p.line([[0, 1], [1, 1]], { color: t.grid, width: 2 });
+        p.text(1, 1, 'one replica', { align: 'right', dy: -8, color: t.muted, size: 11 });
+        p.line([[0, work(0)], [1, work(0)]], { color: t.muted, width: 2, dash: [6, 5] });
+        p.text(1, work(0), 'what a request counter sees', { align: 'right', dy: 14, color: t.muted, size: 11 });
+        p.fn(work, { color: t.series[0], width: 3 });
+        if (s.guess != null) p.dot(0.25, Math.min(s.guess, p.y[1]), { r: 7, hollow: true, label: 'your prediction' });
+        p.dot(s.share, work(s.share), { r: 8, color: t.series[1] });
+        var w = work(s.share), tok = s.rate * (s.share * LONG + (1 - s.share) * SHORT);
+        f.readout.textContent = s.rate + ' requests/s   ' + Math.round(s.share * 100) + '% long   ' + Viz.fmt(tok, 0) + ' prompt tokens/s   ' + w.toFixed(2) + ' replicas of prefill work   ' + (w > 1 ? 'queue grows by ' + ((w - 1)).toFixed(2) + ' s of work every second on one replica' : 'one replica keeps up');
+      };
+      s.$on(c.redraw);
+      Viz.pointer(c, {
+        plot: p,
+        hit: function (x, y, px, py) { return Viz.nearest(p, [{ id: 'd', x: s.share, y: work(s.share) }], px, py, 32); },
+        drag: function (id, x) { s.share = Math.round(Viz.clamp(x, 0, 1) * 100) / 100; }
+      });
+      Viz.slider(f.controls, { label: 'Share of long prompts', min: 0, max: 1, step: 0.01, state: s, key: 'share', format: function (v) { return Math.round(v * 100) + '%'; } });
+      Viz.slider(f.controls, { label: 'Requests per second', min: 1, max: 40, step: 1, state: s, key: 'rate', format: function (v) { return String(Math.round(v)); } });
+      Viz.slider(f.controls, { label: 'One replica prefills (tokens/s)', min: 5000, max: 60000, step: 1000, state: s, key: 'peak', format: function (v) { return Viz.fmt(v, 0); } });
+      document.getElementById('predict-signal').addEventListener('handbook:predict', function (e) {
+        if (!e.detail.skipped && e.detail.value != null) s.guess = e.detail.value;
+      });
+    })();
+    </script>
+
+    <p>llm-d states the same thing with the same two prompt sizes: "An 8192-token prompt is 16x the prefill work of a 512-token one, and a request or queue-depth counter rates them the same, so the same request rate can mean a third of a replica or three replicas of prefill work."<a class="cite" href="#src-llmd-autoscaling">llmd-autoscaling</a> Its better signal counts in the unit of work: tokens waiting, divided by a measured prefill speed, "to get seconds of queue wait, comparable directly against a share of your TTFT SLO"; for the decode side it reads how full each replica's KV cache is.<a class="cite" href="#src-llmd-autoscaling">llmd-autoscaling</a> One signal per phase, each tied to the resource that phase runs out of.</p>
+
+    <div class="practice" id="practice-signal">
+      <div class="problem" data-answer="3" data-tolerance="0.05" data-unit="s">
+        <p>A replica prefills 20,000 tokens per second. 60,000 prompt tokens are waiting in its queue. How many seconds of queue is that?</p>
+        <ol class="steps">
+          <li>The rule: seconds of queue = tokens waiting ÷ prefill speed.</li>
+          <li class="blank">60,000 ÷ 20,000 = 3 seconds.</li>
+        </ol>
+        <div class="solution"><p>Tokens waiting ÷ prefill speed = <strong>3 s</strong>. A request arriving now waits about that long before its own prompt is even started, so against a TTFT promise of 2 s this replica is already late.</p></div>
+      </div>
+      <div class="problem" data-answer="2" data-tolerance="0.05" data-unit="replicas">
+        <p>Each replica prefills 25,000 tokens per second. Ten requests arrive per second; half have 1,000-token prompts and half 9,000-token prompts. How many replicas' worth of prefill work arrives?</p>
+        <ol class="steps">
+          <li>Average prompt: (1,000 + 9,000) ÷ 2 = 5,000 tokens.</li>
+          <li class="blank">Tokens per second: 10 × 5,000 = 50,000.</li>
+          <li class="blank">Replicas: 50,000 ÷ 25,000 = 2.</li>
+        </ol>
+        <div class="solution"><p>50,000 prompt tokens per second against 25,000 per replica: <strong>2 replicas</strong> for prefill alone, with no headroom.</p></div>
+      </div>
+      <div class="problem">
+        <p>A service's users mostly hold long conversations with short messages: prompts are tiny after the first turn (the prefix cache covers the history), answers are long. Which signal will warn first that the replicas are running out of room?</p>
+        <ul class="options">
+          <li data-why="It reads near 100% at any load while the engine is batching.">GPU utilisation</li>
+          <li data-why="There is little prefill work in this traffic; the token queue stays short while memory fills up.">Seconds of prefill queue</li>
+          <li data-correct>KV cache occupancy</li>
+        </ul>
+        <div class="solution"><p>This traffic is decode-heavy. What it exhausts is the memory that holds every live conversation, so <strong>KV cache occupancy</strong> rises first; when it reaches the top the engine starts preempting requests. vLLM exports it as <code>vllm:kv_cache_usage_perc</code>, one of the metrics llm-d's guide tells operators to watch.<a class="cite" href="#src-llmd-autoscaling">llmd-autoscaling</a></p></div>
+      </div>
+    </div>
+
+    <div class="recall" data-prompt="inference.autoscaling.bad-signal"></div>
+
+    <h3>The price of a new replica: cold start</h3>
+    <p>A web server starts in a second. A new LLM replica must fetch tens of gigabytes of weights, load them onto GPUs, compile or capture its GPU programs, and only then serve. So signals must lead, and platforms attack each part of the start-up. llm-d's list: caches of downloaded files and of compiled artifacts; weight transfer from a running replica to a new one, GPU to GPU; snapshots of an initialised server; and "warm instances" that sleep and wake.<a class="cite" href="#src-llmd-startup">llmd-startup</a> vLLM's sleep mode is the last of these at the engine level: it releases "most GPU memory used by a model, including model weights and KV cache, without stopping the server".<a class="cite" href="#src-vllm-sleep">vllm-sleep</a> None of these pages gives start-up times, and they depend on model size and storage, so this handbook quotes none.</p>
+    <p>The same trade governs scaling to zero replicas at night. Ray Serve's guide puts the condition in one line: set the minimum to 0 "if there are long periods of no traffic and some extra tail latency during upscale is acceptable".<a class="cite" href="#src-ray">ray</a> The first user of the morning pays the cold start.</p>
+
+    <section class="lab" data-tier="laptop-cpu" data-time="1 min" data-tested="2026-12-10 · i5-8350U, Python 3.12" data-script="labs/inference/autoscale_toy.py">
+      <h3>Lab: two signals, one burst of long prompts</h3>
+      <p>Standard library only. Twelve requests per second for three minutes; during the middle minute a quarter of them are long. One replica, no scaling, so you can watch the queue. The replica's speed, the rate and the 2-second budget are free parameters of the toy; the 16-to-1 ratio of the prompts is the real part.</p>
+      <div class="predict" id="predict-scalelab" data-answer="40" data-tolerance="10" data-min="0" data-max="120" data-step="5" data-unit="s">
+        <p class="ask">Before you run it: the long prompts stop at second 120, with 551,040 tokens waiting. From then on 6,144 tokens arrive per second and the replica reads 20,000 per second. About how many seconds until the queue is empty?</p>
+        <div class="reveal"><p>The queue drains at 20,000 − 6,144 = 13,856 tokens per second, so 551,040 ÷ 13,856 ≈ 40 seconds. A one-minute burst hurt users for nearly two minutes.</p></div>
+      </div>
+      <pre data-lang="shell"><code>python3 labs/inference/autoscale_toy.py</code></pre>
+      <pre data-lang="text" data-nocopy><code><span class="o">one replica prefills 20,000 tokens/s; 12 requests/s arrive throughout
+work per request: short 512 tokens, long 8192 tokens (16x)
+
+      all short: 12 requests/s =  6,144 prompt tokens/s = 0.31 replicas of prefill work
+ a quarter long: 12 requests/s = 29,184 prompt tokens/s = 1.46 replicas of prefill work
+
+One replica, no scaling. Queue at the end of every 10th second:
+ second  requests/s (A)  tokens waiting  queue seconds (B)  note
+     60              12               0                0.0
+     70              12          91,840                4.6  over the TTFT budget
+     80              12         183,680                9.2  over the TTFT budget
+     90              12         275,520               13.8  over the TTFT budget
+    100              12         367,360               18.4  over the TTFT budget
+    110              12         459,200               23.0  over the TTFT budget
+    120              12         551,040               27.6  over the TTFT budget
+    130              12         412,480               20.6  over the TTFT budget
+    140              12         273,920               13.7  over the TTFT budget
+    150              12         135,360                6.8  over the TTFT budget
+    160              12               0                0.0
+
+Signal A never moved. Signal B crossed 2 s of queue at second 65.</span></code></pre>
+      <p>(Rows for seconds 10 to 50 and 170 to 180, all zero, are left out here.)</p>
+      <div class="practice" id="practice-scalelab">
+        <div class="problem" data-answer="65" data-tolerance="0">
+          <p>After you ran it: at which second did the token-backlog signal first exceed its 2-second budget?</p>
+          <div class="solution"><p>Second <strong>65</strong>, five seconds into the burst. A request counter would never have fired: it read 12 from start to finish.</p></div>
+        </div>
+      </div>
+    </section>
+
+    <div class="recall" data-prompt="inference.autoscaling.token-backlog"></div>
+  </section>
+
+  <section id="routing">
+    <h2>Which replica gets the next message</h2>
+    <p>One name. <span class="term">Cache-aware routing</span> is sending a request to the replica whose prefix cache already holds the beginning of its prompt.</p>
+    <p>With one replica the prefix cache works by itself. With several, each has its own, and a gateway that spreads requests evenly sends the third message of a conversation to a replica that has never seen the first two. The cache is there and the request misses it.</p>
+
+    <h3>Worked example: warm and busy, or cold and idle?</h3>
+    <p>A conversation has 6,000 tokens of history and a new message of 200 tokens. Replicas prefill 20,000 tokens per second (a toy figure). Replica A holds the conversation's blocks and has 0.2 seconds of queue. Replica B has never seen it and is idle.</p>
+    <ol class="worked">
+      <li><p>On A: wait 0.2 s, then prefill only the new 200 tokens: 200 ÷ 20,000 = 0.01 s. First token after about 0.21 s.</p>
+        <p class="why">The 6,000 tokens of history are found in A's cache by their block hashes.</p></li>
+      <li><p>On B: no wait, but prefill all 6,200 tokens: 6,200 ÷ 20,000 = 0.31 s.</p>
+        <p class="why">B must compute every block, and afterwards holds a second copy of the conversation's cache, taking room from others.</p></li>
+      <li><p>A wins, 0.21 s against 0.31 s, even though it is the busier replica.</p>
+        <p class="why">"Least loaded" is the wrong rule when a request's cost depends on where it lands.</p></li>
+      <li><p>The break-even: A stops winning when its queue exceeds 0.31 − 0.01 = 0.30 s.</p>
+        <p class="why">Affinity must give way to load at some point, or one popular replica drowns while others idle.</p></li>
+    </ol>
+    <p>llm-d's "precise" variant does both halves. Each replica "publishes KV-cache events", and the routers subscribe "to build an index of resident KV blocks": they know which blocks live where. Then a filter "keeps each prefix group on its cache-warm endpoints" and a scorer "picks the least token-loaded endpoint among them".<a class="cite" href="#src-llmd-routing">llmd-routing</a></p>
+
+    <div class="practice" id="practice-routing">
+      <div class="problem" data-answer="0.5" data-tolerance="0.02" data-unit="s">
+        <p>Same replicas (20,000 tokens per second). A conversation has 10,000 tokens of history and a 400-token message. The warm replica has 0.5 s of queue; a cold one is idle. How long until prefill finishes on the cold replica?</p>
+        <ol class="steps">
+          <li>Tokens to prefill on the cold replica: 10,000 + 400 = 10,400.</li>
+          <li class="blank">Time: 10,400 ÷ 20,000 = 0.52 s.</li>
+        </ol>
+        <div class="solution"><p>10,400 ÷ 20,000 = <strong>0.52 s</strong>. On the warm replica: 0.5 s of queue plus 400 ÷ 20,000 = 0.02 s, also 0.52 s. This is the break-even: with any longer queue on the warm replica, the cold one is faster.</p></div>
+      </div>
+      <div class="problem">
+        <p>A gateway routes by cache affinity only, with no regard to load. What goes wrong first?</p>
+        <ul class="options">
+          <li data-correct>Replicas that hold popular prefixes build long queues while others sit idle</li>
+          <li data-why="Affinity raises the hit rate; that is its purpose.">The cache hit rate falls</li>
+          <li data-why="Routing does not change what a tenant can observe on a replica; salts do.">Tenants can read each other's prompts</li>
+        </ul>
+        <div class="solution"><p>Everything that shares a common system prompt is sent to the same place. Its queue grows until the wait exceeds what the cache saves. <strong>Hot replicas drown.</strong> That is why the scorer for load sits behind the filter for affinity.</p></div>
+      </div>
+    </div>
+
+    <div class="recall" data-prompt="inference.cache-aware-routing.why"></div>
+
+    <div class="explain" id="explain-affinity">
+      <p class="ask">Cache-aware routing and per-tenant cache salts both touch the prefix cache. Explain why adding salts does not make cache-aware routing useless.</p>
+      <div class="model">
+        <p>A salt changes which requests may share blocks: only those with the same salt. It does not change where the blocks are. A tenant's own conversations still have their blocks on particular replicas, and a follow-up message still starts much sooner on the replica that holds them. So routing by affinity keeps working within each tenant. What is lost is sharing across tenants, for instance one public system prompt used by all customers, which now exists once per salt.</p>
+      </div>
+    </div>
+
+    <div class="recall" data-prompt="inference.cache-aware-routing.tradeoff"></div>
+  </section>
+
+  <section id="today">
+    <h2>The layers, and where to read them</h2>
+    <p>A hosted model, as of December 2026, is a stack in which each layer solves a problem from one chapter of this track:</p>
+    <div class="table-wrap">
+      <table>
+        <thead><tr><th>Layer</th><th>Decides</th><th>Chapter</th></tr></thead>
+        <tbody>
+          <tr><td>Gateway</td><td>Who you are, your queue and priority, your cache salt, which replica</td><td>This one</td></tr>
+          <tr><td>Autoscaler</td><td>How many replicas, from token backlog and KV occupancy</td><td>This one</td></tr>
+          <tr><td>Engine scheduler</td><td>Who gets a token in each step, within the token budget</td><td>Continuous batching</td></tr>
+          <tr><td>KV cache manager</td><td>Which blocks hold which conversation, what is shared</td><td>The KV cache</td></tr>
+          <tr><td>GPU worker</td><td>How one forward pass runs on the hardware</td><td>The next two</td></tr>
+        </tbody>
+      </table>
+    </div>
+    <aside class="callout">
+      <strong>Read the source</strong>
+      <p>In <code>vllm-project/vllm</code>: <code>docs/usage/security.md</code>, sections "Multi-Tenant Deployments" and on cache salting (short, and written to be acted on); <code>docs/serving/parallelism_scaling.md</code>. On <code>llm-d.ai/docs</code>: "Autoscaling" (the argument about signals), "Flow control" (queues and fairness) and "Precise prefix-cache routing". The salt experiment is the fourth part of the notebook <code>labs/inference/vllm_concurrency_sweep.ipynb</code> from the previous chapter.</p>
+    </aside>
+    <p>The remaining two chapters go down instead of up: into the GPU worker, to see what a forward pass looks like to the hardware, and why some groups rewrite it as a single program.</p>
+  </section>
+
+  <section class="sources" id="sources">
+    <h2>Sources</h2>
+    <ol>
+      <li id="src-vllm-arch"><a href="https://github.com/vllm-project/vllm/blob/main/docs/design/arch_overview.md">vLLM, docs/design/arch_overview.md</a>. <span class="where">The three process descriptions. Retrieved 2026-12-10.</span>
+        <span class="extract">research/inference.md § 7.4, S54b</span></li>
+      <li id="src-vllm-quickstart"><a href="https://github.com/vllm-project/vllm/blob/main/docs/getting_started/quickstart.md">vLLM, docs/getting_started/quickstart.md</a>. <span class="where">"Online Serving". Retrieved 2026-12-10.</span>
+        <span class="extract">research/inference.md § S15</span></li>
+      <li id="src-vllm-parallel"><a href="https://github.com/vllm-project/vllm/blob/main/docs/serving/parallelism_scaling.md">vLLM, docs/serving/parallelism_scaling.md</a>. <span class="where">The list of deployment cases. Retrieved 2026-12-10.</span>
+        <span class="extract">research/inference.md § 7.4, S54f</span></li>
+      <li id="src-vllm-security"><a href="https://github.com/vllm-project/vllm/blob/main/docs/usage/security.md">vLLM, docs/usage/security.md</a>. <span class="where">"Multi-Tenant Deployments"; the prefix-caching side channel and cache salting; the notes on <code>--api-key</code>. Retrieved 2026-12-10.</span>
+        <span class="extract">research/inference.md § 7.5, S54i</span></li>
+      <li id="src-vllm-sleep"><a href="https://github.com/vllm-project/vllm/blob/main/docs/features/sleep_mode.md">vLLM, docs/features/sleep_mode.md</a>. <span class="where">Introduction. Retrieved 2026-12-10.</span>
+        <span class="extract">research/inference.md § 7.4, S54h</span></li>
+      <li id="src-llama-server"><a href="https://github.com/ggml-org/llama.cpp/blob/master/tools/server/README.md">llama.cpp, tools/server/README.md</a>. <span class="where">Feature list. Retrieved 2026-12-10.</span>
+        <span class="extract">research/inference.md § S2</span></li>
+      <li id="src-llmd-autoscaling"><a href="https://llm-d.ai/docs/operations/autoscaling">llm-d documentation, "Autoscaling"</a>. <span class="where">The paragraphs on signals; the table of metrics to watch. Retrieved 2026-12-10.</span>
+        <span class="extract">research/inference.md § 7.5, S56</span></li>
+      <li id="src-llmd-flow"><a href="https://llm-d.ai/docs/operations/traffic/flow-control">llm-d documentation, "Flow control"</a>. <span class="where">Flow keys and priority bands; the trust-boundary note; the fairness paragraph. Retrieved 2026-12-10.</span>
+        <span class="extract">research/inference.md § 7.5, S56</span></li>
+      <li id="src-llmd-startup"><a href="https://llm-d.ai/docs/operations/startup/model-loading-and-startup">llm-d documentation, "Model loading and startup"</a>. <span class="where">Caches; the table of start-up accelerators. Retrieved 2026-12-10.</span>
+        <span class="extract">research/inference.md § 7.5, S56</span></li>
+      <li id="src-llmd-routing"><a href="https://llm-d.ai/docs/well-lit-paths/foundations/precise-prefix-cache-routing">llm-d documentation, "Precise prefix-cache routing"</a>. <span class="where">The description of KV-cache events and of the filter and scorer. Retrieved 2026-12-10.</span>
+        <span class="extract">research/inference.md § 7.5, S56</span></li>
+      <li id="src-ray"><a href="https://docs.ray.io/en/latest/serve/autoscaling-guide.html">Ray Serve, autoscaling guide</a>. <span class="where">Definitions of <code>target_ongoing_requests</code> and <code>min_replicas</code>. Retrieved 2026-12-10.</span>
+        <span class="extract">research/inference.md § S41</span></li>
+      <li id="src-hazy-tp"><a href="https://hazyresearch.stanford.edu/blog/2025-09-28-tp-llama-main">Hazy Research (Stanford), "We Bought the Whole GPU, So We're Damn Well Going to Use the Whole GPU"</a>. <span class="where">Opening summary (8-GPU tensor parallel). 2025-09-28. Retrieved 2026-12-10.</span>
+        <span class="extract">research/inference.md § 7.3, S48/S49</span></li>
+    </ol>
+  </section>
+
+</article>
+</body>
+</html>

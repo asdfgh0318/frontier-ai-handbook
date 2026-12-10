@@ -1313,3 +1313,101 @@ Establishes: the vocabulary "sparse parameters" (all loaded) vs "active paramete
 > `--load-mode mmap --lazy-mode on -ot per_layer_token_embd=CPU` reads the engram from SSD on demand.
 
 Establishes: a vendor claim that a 3-bit build fits "18 GB total memory" with the table on SSD, and that a CPU-only build is supported; no CPU-only speed is given. Applies to Unsloth's files; it makes a CPU-only attempt on a 23 GB laptop plausible but still unmeasured (section 5a item 6).
+
+---------------------------------------------------------------------------
+## 8. Third-pass extracts (added while writing the chapters, 2026-12-10)
+
+Everything here was read from a file on disk in this pass. S57 is this repository's own lab output, not a quotation.
+
+### S56. 3Blue1Brown, "Cross-entropy: Compression ratios as loss functions | Compression is Intelligence, part 2" (https://www.youtube.com/watch?v=GlYgs6v2YfU, 33:51; captions in research/transcripts/GlYgs6v2YfU.cues.txt; title from research/foundations/yt-description-GlYgs6v2YfU.txt). The foundations track read 0:00-8:26 and 14:55-26:13; the two passages below (26:13-28:10 and 31:35-33:23) were read in this pass.
+
+**S56-a [26:30-27:28], distillation**
+> It's something called distillation. The setup here is that you might want to train a relatively small model where its goal is to approximate the performance of some larger, presumably much smarter, model.
+> But now, instead of just comparing it to the true next token in the data, you compare it to the larger model's prediction, its full distribution across all the tokens at that same point. You define the loss at this token to be the cross entropy of the small model's distribution relative to the big model's.
+
+**S56-b [27:38-27:48]**
+> As an analogy, it's the difference between trying to learn chess just by watching a game versus having someone better than you talk through all the possible good moves and how heavily they would weight them at each new turn.
+
+**S56-c [31:35-32:41], KL divergence**
+> Remember that key property of cross entropy that I want you to come away remembering, the fact that it takes on a minimal value when P and Q are the same, and that that minimum is equal to the entropy of P. This makes it very natural to want to give a name to describe the difference between these two values. And indeed, this difference has the special name, it is the Kullback-Leibler divergence, commonly abbreviated to KL divergence. In the language of compression, you would think of it as describing how many bits per symbol are you wasting by using a poorly optimized code.
+> In the machine learning setting, KL divergence acts as a kind of distance measure between distributions. It's zero when both of them are the same, but it grows as they differ. It's not exactly a difference though, because it's asymmetric. The KL divergence of Q relative to P is not the same as that of P relative to Q.
+
+Establishes: KL divergence = cross-entropy minus entropy; zero when the two distributions are equal; asymmetric. Distillation = train the small model on the large model's full next-token distribution.
+
+### S3 additions (GSQ paper, `papers/arxiv-2604.18556.txt`)
+**S3-q, Section 3 (l. 229-236), why noise, and what is differentiated**
+> For deployment, we remove the perturbations and select the candidate with the largest learned logit. The perturbations allow alternative assignments to be sampled throughout optimization. In contrast, a deterministic relaxation can concentrate around early choices and provide weak gradients for reconsidering them. At finite temperature, GSQ uses soft weights in the forward pass and differentiates through the relaxation
+
+**S3-r, Section 3.2 "Initialization" (l. 360-368) and Appendix A (l. 929-937)**
+> GPTQ supplies the initial assignments and scales. We initialize the assignment logits with a Gaussian-like prior over candidate distance, centered on the selected grid value for 2-bit quantization and on zero shift for higher bit-widths (Appendix A). This prior favors the initial assignment while assigning greater probability to nearby alternatives than to distant ones.
+> Thus, GSQ needs a meaningful initial assignment, though not GPTQ specifically, and benefits from a distance-aware logit initialization.
+> Equivalently, candidates closer to µi receive larger initial logits.
+
+**S3-s, Section 3.3 (l. 383-388), joint optimization**
+> In GSQ, the discrete assignments and their associated continuous parameters are optimized jointly.
+
+**S3-t, Table 8 (l. 1144-1147), Llama hyperparameters [table]**
+> 2/3-bit     1e-4        5e-5           1.0        (0.9, 0.95)     20     4096     4096       64        128       linear: 2 → 0.05 linear: 100 → 500 6 0.01
+
+(columns: Bit-width, Logits lr, Group scales lr, Weight decay, Betas, Epochs, # Seqs., Seq. len., Batch size, Group size, τ schedule, κ schedule, α, std.) Establishes: temperature is annealed linearly from 2 to 0.05 and the logit scale from 100 to 500; 20 epochs over 4096 sequences of 4096 tokens.
+
+**S3-u, Table 17 and Appendix L.2 (l. 1390-1407)**
+> Random           22.95     28.91        26.37    52.01    51.22   36.29
+> RTN              44.71     72.18        65.73    75.30    68.67   65.32
+> GPTQ             44.20     72.18        66.70    76.44    68.19   65.54
+> Random initialization substantially degrades performance, indicating that a meaningful initial assignment is important for effective optimization. In contrast, RTN and GPTQ achieve comparable downstream accuracy
+
+(columns: Initialization, ARC-C, ARC-E, HellaSwag, PIQA, Winogrande, Avg.; 2-bit GSQ on Llama-3.1-8B-Instruct, before end-to-end fine-tuning.)
+
+### S5 additions (GSQ repository; README plus three small files read, NOT run)
+Files fetched 2026-12-10 from https://raw.githubusercontent.com/IST-DASLab/GSQ/main/: `scripts/run.sh`, `scripts/_common.sh`, `configs/local/verify_qwen3_06b_humming.yaml` (stored as research/compression-raw/gsq-scripts_run.sh.txt, gsq-scripts__common.sh.txt, gsq-configs_local_verify_qwen3_06b_humming.yaml.txt).
+
+**S5-e, README "Installation" and "Run GSQ on Your Model"**
+> GSQ uses **[uv](https://docs.astral.sh/uv/getting-started/installation/)** for environment management.
+> Each run is assigned a unique ID (e.g. `20260306-143025_a1b2c3`) and checkpoints are stored under `training.checkpoint_dir/<run_id>/`.
+> Set `CONFIG_FILE=<path>` (relative to the repo root or absolute), `NPROC=<n>` to override GPU count, `RESUME=latest|<run_id>` to resume, or `SMOKE_TEST=1` for a 2-layer dry run.
+> | `GSQ_CHECKPOINT_DIR` | Overrides `training.checkpoint_dir`. |
+
+**S5-f, README default config (`configs/local/config.yaml`)**
+> name: "moonshotai/Kimi-K2.5"   # HuggingFace model ID or local path
+> temperature: [2, 0.05]          # annealed 2.0 -> 0.05 over training
+> scale: [100, 500]               # logit scale annealed 100 -> 500
+
+Establishes: the default config targets Kimi-K2.5 (the README's table calls it "~260 GB"), so a lab must pass its own `CONFIG_FILE`.
+
+**S5-g, `scripts/run.sh`**
+> CONFIG_FILE="${CONFIG_FILE:-configs/local/config.yaml}"
+> [[ "${SMOKE_TEST}" = "1" ]] && EXTRA_ARGS+=(--max-layers 2)
+
+Establishes: `SMOKE_TEST=1` passes `--max-layers 2` to `main.py`; it swaps in a smoke config only if `configs/config_smoke.yaml` exists, and that path is not in the repository tree fetched on 2026-12-10 (S45), so the config stays whatever `CONFIG_FILE` names.
+
+**S5-h, `configs/local/verify_qwen3_06b_humming.yaml`**
+> name: "Qwen/Qwen3-0.6B"
+> dataset_name: "c4" ... num_samples: 32 ... max_length: 512
+> gsq_bits: 2 ... init_method: "gptq" ... temperature: [2, 0.5] ... scale: [10, 50] ... groupsize: 128
+> num_epochs: 1 ... checkpoint_dir: "runtime/checkpoints/verify-qwen3-06b-humming"
+
+Establishes: the repository ships a small-model config (a 0.6B model, 32 calibration samples of 512 tokens, one epoch). README line 480 mentions "a Qwen3-0.6B 2-bit smoke run". This is the config the Colab lab uses. Not run by anyone in this project.
+
+### S11-g. GPTQ, Section 3 "Layer-Wise Quantization" (`papers/arxiv-2210.17323.txt` l. 183-192)
+> performing quantization layer-by-layer, solving a corresponding reconstruction problem for each layer. Concretely, let Wℓ be the weights corresponding to a linear layer ℓ and let Xℓ denote the layer input corresponding to a small set of m data points running through the network. Then, the objective is to find a matrix of quantized weights Ŵ which minimizes the squared error, relative to the full precision layer output. Formally, this can be restated as argmin_Ŵ ||WX − ŴX||²₂. (1)
+
+(pdftotext scrambles the equation; it is Eq. 1 of the paper.)
+
+### S12-f. AWQ, Section 3.2 (page 4 of the PDF, reading-order text)
+> Now consider a weight element w ∈ w, if we multiply w with s > 1 and the inversely scale x, we will have Q(w · s)(x/s)
+> To verify the idea, we multiply the 1% salient channels with s > 1 for the OPT-6.7B model ... the perplexity improves from 23.54 for s = 1 (simply RTN) to 11.92 for s = 2.
+> if we use a very large s, it will increase the relative error for the nonsalient channels when ∆ increases
+
+### S6-d. RCO README, "The budget manifold" and "The optimizer"
+> Because L does not factor across groups, dynamic programming alone can only optimize per-group proxies of the true objective, and penalty / Lagrangian relaxations satisfy the budget only approximately.
+> M = { alpha in R^(NK)  :  C(alpha) = B }, a smooth (NK - 1)-dimensional Riemannian submanifold of full unconstrained logit space (paper Sec. 2, Prop. 1).
+> **Tangent projection.** Subtract the gradient's component along the closed-form budget normal ... Every Adam step is then budget-preserving by construction.
+> **Retraction.** Curvature and Adam's per-coordinate scaling produce residual drift off M. RCO corrects it by shifting all logits along the cost vector, alpha' = alpha + t * c, and binary-searching the scalar t so that C(alpha') = B.
+> **Vector transport.** After retraction, Adam's first moment is re-projected onto the new tangent plane via the same inner product, so momentum stays tangent across iterations.
+
+### S57. Measurements made by this repository's labs (2026-12-10, i5-8350U, Python 3.12, numpy 2.5.5)
+Not quotations: output of scripts in `labs/compression/`, each run end to end on the reference laptop. The chapters print the same numbers and say "I measured".
+- `gguf-inspect.py --qwen4 IQ3_XXS` (header fetched by HTTP Range, 16 MiB): GGUF version 3, 68 metadata keys, 911 tensors, header ends at byte 11,006,722; `general.file_type = 23`; IQ3_XXS tensors 10 of 911 (7.5% of the weights in the file); whole-file average 3.4604 bpw over 35,896,231,808 weights (this count includes `token_embd` and the MTP block, which the card's 3.25 excludes); tensors named `*_exps` are 92.0% of the weights in the file. `--qwen4 Q2_K_XL`: `general.file_type = 10` (MOSTLY_Q2_K) and no tensor of type Q2_K. Agrees with S36.
+- `bits-and-bytes.py`: 56,823,261,808 x 16 bit = 113.65 GB; 34,529,047,680 x 16 bit = 69.06 GB; x 2.75 / 3.00 / 3.25 / 3.50 bit = 11.87 / 12.95 / 14.03 / 15.11 GB; routed-expert weights on one token's path 8 x 3,145,728 x 40 = 1.01B, other counted weights 2.32B, together about 3.3B (my arithmetic from the card's shapes; neither the card's "3B" nor the blog's "~3.8B" is explained by a source).
+- `grid-and-clip.py`, `rtn-groups.py`, `codebook-vs-grid.py`, `gptq-vs-rtn.py`, `kl-and-perplexity.py`, `benchmark-noise.py`, `toy-gsq.py`, `toy-rco.py`: synthetic data, fixed seeds; outputs are reproduced in the chapters that carry their lab cards.

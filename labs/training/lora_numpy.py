@@ -1,6 +1,6 @@
 """LoRA on a toy problem: adapt a frozen weight matrix with a low-rank update.
 
-Tier: laptop CPU. Runs in a few seconds. Downloads nothing.
+Tier: laptop CPU. Runs in about a second. Downloads nothing.
 Needs numpy:  pip install numpy   (use a virtual environment)
 
     python3 labs/training/lora_numpy.py
@@ -32,12 +32,17 @@ def mse(W, X, Y):
     return float(np.mean((W @ X - Y) ** 2))
 
 
+def grad_full(W, XX, YX, n):
+    """Gradient of the summed squared error with respect to every entry of W, divided by the number of samples.
+    R @ X.T with R = W X - Y equals W (X X^T) - Y X^T, and the two 64 x 64 products are computed once."""
+    return (2 / n) * (W @ XX - YX)
+
+
 def train_full(W0, X, Y, steps=3000, lr=0.05):
     W = W0.copy()
-    n = X.shape[1]
+    XX, YX, n = X @ X.T, Y @ X.T, X.shape[1]
     for _ in range(steps):
-        R = W @ X - Y
-        W -= lr * (2 / n) * R @ X.T                       # gradient of the squared error, averaged over samples
+        W -= lr * grad_full(W, XX, YX, n)
     return W
 
 
@@ -45,10 +50,9 @@ def train_lora(W0, X, Y, r, steps=3000, lr=0.05, seed=1):
     rng = np.random.default_rng(seed)
     A = rng.standard_normal((r, D_IN)) * 0.1
     B = np.zeros((D_IN, r))
-    n = X.shape[1]
+    XX, YX, n = X @ X.T, Y @ X.T, X.shape[1]
     for _ in range(steps):
-        R = (W0 + B @ A) @ X - Y
-        G = (2 / n) * R @ X.T                              # gradient with respect to the full matrix W
+        G = grad_full(W0 + B @ A, XX, YX, n)               # gradient with respect to the full matrix W
         gB, gA = G @ A.T, B.T @ G                          # chain rule through W = W0 + B A
         B -= lr * gB
         A -= lr * gA
@@ -63,7 +67,7 @@ if __name__ == "__main__":
     print(f"{'method':18s} {'trainable numbers':>18s} {'share of full':>14s} {'error after training':>22s}")
     Wf = train_full(W0, X, Y)
     print(f"{'full fine-tuning':18s} {D_IN * D_IN:18d} {1.0:14.3f} {mse(Wf, X, Y):22.8f}")
-    for r in (1, 2, 4, 8, 16):
+    for r in (1, 2, 3, 4, 8, 16):
         Wl = train_lora(W0, X, Y, r)
         n_tr = 2 * D_IN * r
         print(f"{'LoRA, rank ' + str(r):18s} {n_tr:18d} {n_tr / (D_IN * D_IN):14.3f} {mse(Wl, X, Y):22.8f}")

@@ -1,0 +1,344 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Bent grids and codebooks · Frontier AI Handbook</title>
+<link rel="stylesheet" href="../../assets/style.css">
+<script src="../../assets/core.js"></script>
+<script src="../../data/map-foundations.js"></script>
+<script src="../../data/map-training.js"></script>
+<script src="../../data/map-compression.js"></script>
+<script src="../../data/map-inference.js"></script>
+<script src="../../data/map-harness.js"></script>
+<script src="../../data/map-compute.js"></script>
+<script src="../../assets/viz.js"></script>
+<script src="../../assets/lesson.js"></script>
+<script src="../../assets/chapter.js"></script>
+</head>
+<body>
+<article class="chapter">
+
+  <header>
+    <h1>Bent grids and codebooks</h1>
+    <p class="lede">After this chapter you can say what a non-uniform grid and a codebook are, compute the bits per weight of llama.cpp's 2-bit "IQ" format from its description, and explain why the formats that round best are not the ones that run fastest.</p>
+  </header>
+
+  <section id="question">
+    <h2>The same two bits, spent better</h2>
+    <p>Two bits per weight means four values. On bell-shaped weights the best evenly spaced grid of four values leaves an error power of 0.119: an eighth of the signal is noise. The number of bits is fixed. The even spacing is not a law.</p>
+
+    <div class="predict" id="open">
+      <p class="ask">Without spending more bits per weight, how could you store these weights with less error? Name any idea, even a vague one.</p>
+      <div class="reveal">
+        <p>Keep that answer. This chapter tries two ideas, measures both, and comes back to yours in the section "Why the best rounding is not the fastest".</p>
+      </div>
+    </div>
+  </section>
+
+  <section id="bent">
+    <h2>Bending the grid</h2>
+
+    <p>One name. A <span class="term">non-uniform grid</span> is a set of grid values that are not evenly spaced. The code is no longer multiplied by a scale; it is looked up in a small table of values. With 2 bits the table has four entries.</p>
+
+    <p>The idea: weights crowd near zero, so put the grid values closer together there and further apart in the tails. The best-known example is the 4-bit type NF4 from the QLoRA paper, which its authors call "information theoretically optimal for normally distributed weights".<a class="cite" href="#src-qlora">qlora</a> A video walkthrough describes it as a lookup table whose 16 values sit at the quantiles of a bell curve.<a class="cite" href="#src-tales">tales</a> llama.cpp has its own 16-entry table of non-linear levels, <code>kvalues_iq4nl</code>, behind its IQ4_NL type.<a class="cite" href="#src-ggml-common">ggml-common</a></p>
+
+    <div class="predict" id="predict-bent" data-for="fig-levels">
+      <p class="ask">The best evenly spaced 2-bit grid on bell-shaped weights has error power 0.1196. You may now move the four values anywhere (keeping them symmetric). How much lower can the error go?</p>
+      <ul class="options">
+        <li data-correct>About 1% lower</li>
+        <li>About 25% lower</li>
+        <li>About half</li>
+      </ul>
+      <div class="reveal">
+        <p>About 1%: from 0.1196 to 0.1181. For a bell curve the evenly spaced grid is already close to the best four values. Drag the two dots to check, then switch to "heavy tails": there the gain is nearer 6%, because the outer value has to move out to cover the tail.</p>
+      </div>
+    </div>
+
+    <figure id="fig-levels" data-caption="Bars: 20,000 weights. Vertical lines: the four grid values (mirror images, so you drag two). The readout gives the error power of rounding every weight to its nearest grid value."></figure>
+    <script>
+    (function () {
+      var seed = 4242;
+      function rnd() { seed = (seed * 1664525 + 1013904223) >>> 0; return (seed + 0.5) / 4294967296; }
+      function gauss() { return Math.sqrt(-2 * Math.log(rnd())) * Math.cos(6.283185307 * rnd()); }
+      var G = [], T = [], i, k;
+      for (i = 0; i < 20000; i++) G.push(gauss());
+      for (i = 0; i < 20000; i++) { var z = gauss(), c2 = 0; for (k = 0; k < 4; k++) { var g = gauss(); c2 += g * g; } T.push(z / Math.sqrt(c2 / 4) / Math.SQRT2); }
+      var s = Viz.state({ a: 0.5, b: 1.5, heavy: false });
+      var f = Viz.figure('#fig-levels', { title: 'Four grid values, placed by hand' });
+      var c = Viz.canvas(f.stage, { height: 230, label: 'Histogram of weights with four movable grid values' });
+      var p = Viz.plot(c, { x: [-4, 4], y: [0, 1], pad: { l: 8, r: 8, t: 14, b: 22 } });
+      function data() { return s.heavy ? T : G; }
+      function mse(d, a, b) { var e = 0, m = (a + b) / 2; d.forEach(function (w) { var x = Math.abs(w), q = x < m ? a : b; e += (x - q) * (x - q); }); return e / d.length; }
+      function bestUniform(d) { var best = [9, 1]; for (var st = 0.5; st < 2; st += 0.005) { var e = mse(d, st / 2, 1.5 * st); if (e < best[0]) best = [e, st]; } return best; }
+      function lloyd(d, a, b) {
+        for (var it = 0; it < 60; it++) { var m = (a + b) / 2, sa = 0, na = 0, sb = 0, nb = 0; d.forEach(function (w) { var x = Math.abs(w); if (x < m) { sa += x; na++; } else { sb += x; nb++; } }); a = sa / na; b = sb / nb; }
+        return [a, b];
+      }
+      var cache = {};
+      c.draw = function () {
+        var t = Viz.theme(), d = data(), key = s.heavy ? 'T' : 'G';
+        if (!cache[key]) { var bins = [], NB = 64; for (i = 0; i < NB; i++) bins.push(0); d.forEach(function (w) { var j = Math.floor((w + 4) / 8 * NB); if (j >= 0 && j < NB) bins[j]++; }); cache[key] = { bins: bins, peak: Math.max.apply(null, bins), uni: bestUniform(d) }; }
+        var h = cache[key];
+        h.bins.forEach(function (n, j) { var x = -4 + j / 8; p.poly([[x, 0], [x, n / h.peak * 0.95], [x + 0.125, n / h.peak * 0.95], [x + 0.125, 0]], { fill: t.series[0], fillAlpha: 0.45 }); });
+        p.line([[-4, 0], [4, 0]], { color: t.axis, width: 1 });
+        [-s.b, -s.a, s.a, s.b].forEach(function (v) { p.line([[v, 0], [v, 1]], { color: t.ink, width: 1.5 }); });
+        p.dot(s.a, 0.5, { r: 9, color: t.series[1] }); p.dot(s.b, 0.5, { r: 9, color: t.series[1] });
+        [-3, -2, -1, 0, 1, 2, 3].forEach(function (v) { p.text(v, 0, String(v), { align: 'center', dy: 12, size: 11, color: t.muted }); });
+        var e = mse(d, s.a, s.b);
+        f.readout.textContent = 'grid values: ±' + s.a.toFixed(2) + ', ±' + s.b.toFixed(2) + '\nerror power ' + e.toFixed(4) + '\nbest evenly spaced grid on these weights: ' + h.uni[0].toFixed(4) + '   yours is ' + ((1 - e / h.uni[0]) * 100).toFixed(1) + '% lower';
+      };
+      s.$on(c.redraw);
+      Viz.pointer(c, { plot: p,
+        hit: function (x, y, px, py) { return Viz.nearest(p, [{ id: 'a', x: s.a, y: 0.5 }, { id: 'b', x: s.b, y: 0.5 }], px, py, 30); },
+        drag: function (id, x) { if (id === 'a') s.a = Viz.clamp(x, 0.02, s.b - 0.05); else s.b = Viz.clamp(x, s.a + 0.05, 3.9); } });
+      Viz.toggle(f.controls, { label: 'Heavy tails (a few large weights)', state: s, key: 'heavy' });
+      Viz.button(f.controls, 'Evenly spaced', function () { var u = bestUniform(data()); s.a = u[1] / 2; s.b = 1.5 * u[1]; });
+      Viz.button(f.controls, 'Best four values', function () { var r = lloyd(data(), s.a, s.b); s.a = r[0]; s.b = r[1]; });
+    })();
+    </script>
+
+    <p>So bending the grid is real and small at 2 bits. The lab at the end of the chapter measures the same thing on a held-out sample: 0.1190 evenly spaced against 0.1176 bent on bell-shaped weights, and 0.2197 against 0.2075 on heavy-tailed ones.</p>
+
+    <div class="recall" data-prompt="compression.nonuniform-grids.what"></div>
+  </section>
+
+  <section id="codebooks">
+    <h2>Rounding several weights at once</h2>
+
+    <p>Three names. <span class="term">Scalar quantization</span> rounds each weight by itself; everything so far was scalar. <span class="term">Vector quantization</span> takes a short run of weights, say 2 or 8, treats it as one point in space, and replaces it with the nearest entry of a table of allowed points. The table is the <span class="term">codebook</span>; what is stored is the index of the entry.</p>
+
+    <p>A concrete case: weights in pairs, and a codebook of 16 points in the plane. An index into 16 entries is 4 bits, and it covers 2 weights, so the cost is still 2 bits per weight. The scalar 2-bit grid is one particular such codebook: the 16 points of a 4 × 4 square lattice. The question is whether 16 points placed freely do better than the square.</p>
+
+    <div class="predict" id="predict-codebook" data-for="fig-codebook">
+      <p class="ask">The 6,000 pairs in the figure are independent bell-shaped weights. You let an algorithm move the 16 codebook points to wherever they reduce the error most. How does the error compare with the square 4 × 4 grid?</p>
+      <ul class="options">
+        <li>The same: the two weights of a pair are independent, so nothing can be gained by treating them together</li>
+        <li data-correct>About a tenth lower</li>
+        <li>About half</li>
+      </ul>
+      <div class="reveal">
+        <p>About a tenth lower: on these points, 0.122 for the square against 0.108 after fitting. Press "Improve ×20" and watch what the points do: they leave the corners, where there is almost no data, and arrange themselves in rings. Independence does not protect the square, because a cloud of independent bell-shaped pairs is round, and a square lattice wastes its corner points on a round cloud.</p>
+      </div>
+    </div>
+
+    <figure id="fig-codebook" data-caption="Small dots: 6,000 pairs of weights. Large dots: the 16 codebook entries. Every pair is rounded to its nearest entry. Drag an entry, or let the algorithm move each entry to the middle of the pairs it currently serves."></figure>
+    <script>
+    (function () {
+      var seed = 99;
+      function rnd() { seed = (seed * 1664525 + 1013904223) >>> 0; return (seed + 0.5) / 4294967296; }
+      function gauss() { return Math.sqrt(-2 * Math.log(rnd())) * Math.cos(6.283185307 * rnd()); }
+      var P = [], i;
+      for (i = 0; i < 6000; i++) P.push([gauss(), gauss()]);
+      function square() { var cb = [], l = [-1.49, -0.5, 0.5, 1.49]; l.forEach(function (x) { l.forEach(function (y) { cb.push([x, y]); }); }); return cb; }
+      var cb = square(), base = null, s = Viz.state({ steps: 0 });
+      function assign() {
+        var e = 0, sums = cb.map(function () { return [0, 0, 0]; });
+        P.forEach(function (q) {
+          var bd = 1e9, bi = 0;
+          for (var j = 0; j < 16; j++) { var dx = q[0] - cb[j][0], dy = q[1] - cb[j][1], d = dx * dx + dy * dy; if (d < bd) { bd = d; bi = j; } }
+          e += bd; sums[bi][0] += q[0]; sums[bi][1] += q[1]; sums[bi][2]++;
+        });
+        return { err: e / P.length / 2, sums: sums };
+      }
+      function improve(n) { for (var k = 0; k < n; k++) { var a = assign(); cb = cb.map(function (q, j) { return a.sums[j][2] ? [a.sums[j][0] / a.sums[j][2], a.sums[j][1] / a.sums[j][2]] : q; }); } s.steps += n; }
+      var f = Viz.figure('#fig-codebook', { title: 'Sixteen points for pairs of weights' });
+      var c = Viz.canvas(f.stage, { aspect: 1, maxHeight: 380, label: 'Scatter of weight pairs with sixteen codebook entries' });
+      var p = Viz.plot(c, { x: [-3.2, 3.2], y: [-3.2, 3.2], equal: true, pad: 6 });
+      c.draw = function () {
+        var t = Viz.theme(), ctx = c.ctx, a = assign();
+        if (base == null) base = a.err;
+        ctx.fillStyle = t.series[0]; ctx.globalAlpha = 0.35;
+        for (var k = 0; k < P.length; k += 2) { ctx.fillRect(p.X(P[k][0]) - 1, p.Y(P[k][1]) - 1, 2, 2); }
+        ctx.globalAlpha = 1;
+        cb.forEach(function (q) { p.dot(q[0], q[1], { r: 7, color: t.series[1] }); });
+        f.readout.textContent = '16 entries for 2 weights = 4 bits per pair = 2 bits per weight\nerror power per weight ' + a.err.toFixed(4) + '   square grid ' + base.toFixed(4) + '\n' + ((1 - a.err / base) * 100).toFixed(1) + '% lower than the square grid';
+      };
+      s.$on(c.redraw);
+      Viz.pointer(c, { plot: p,
+        hit: function (x, y, px, py) { return Viz.nearest(p, cb.map(function (q, j) { return { id: j, x: q[0], y: q[1] }; }), px, py, 26); },
+        drag: function (id, x, y) { cb[id] = [Viz.clamp(x, -3.1, 3.1), Viz.clamp(y, -3.1, 3.1)]; s.$touch(); } });
+      Viz.button(f.controls, 'Improve once', function () { improve(1); });
+      Viz.button(f.controls, 'Improve ×20', function () { improve(20); });
+      Viz.button(f.controls, 'Square grid', function () { cb = square(); s.steps = 0; s.$touch(); });
+    })();
+    </script>
+
+    <p>The gain grows with the number of weights handled together, and so does the table. I measured it on held-out data, always at 2 bits per weight:</p>
+
+    <div class="table-wrap">
+      <table>
+        <thead><tr><th>Quantizer (2 bits per weight)</th><th class="num">Table entries</th><th class="num">Error power, bell-shaped</th><th class="num">Error power, heavy tails</th></tr></thead>
+        <tbody>
+          <tr><td>Evenly spaced grid</td><td class="num">4</td><td class="num">0.1190</td><td class="num">0.2197</td></tr>
+          <tr><td>Bent grid</td><td class="num">4</td><td class="num">0.1176</td><td class="num">0.2075</td></tr>
+          <tr><td>Codebook over 2 weights</td><td class="num">16</td><td class="num">0.1092</td><td class="num">0.1468</td></tr>
+          <tr><td>Codebook over 4 weights</td><td class="num">256</td><td class="num">0.0986</td><td class="num">0.1049</td></tr>
+          <tr><td>Codebook over 6 weights</td><td class="num">4,096</td><td class="num">0.0952</td><td class="num">0.0947</td></tr>
+        </tbody>
+      </table>
+    </div>
+
+    <p>Two readings. On heavy-tailed weights, which are closer to real ones (<a class="node" data-node="compression.outliers-and-groups"></a>), a codebook over 6 weights has less than half the error of the scalar grid. And the table grows as 2<sup>bits × dimension</sup>: at 2 bits per weight, 8 weights at a time would need 65,536 freely fitted entries and 16 at a time more than four billion. The QTIP paper states the limit in one line: vector quantization "requires a codebook with size exponential in the dimension".<a class="cite" href="#src-qtip">qtip</a></p>
+
+    <div class="explain" id="explain-codebook">
+      <p class="ask">The two weights of a pair are independent. Explain why a codebook over pairs can still beat the best grid applied to each weight separately.</p>
+      <div class="model">
+        <p>Rounding each weight separately is the same as using a codebook whose points form a square lattice: every combination of a grid value for the first weight and one for the second. That shape is forced, and it is a poor fit. Independent bell-shaped pairs form a round cloud, dense in the middle, so the four corner points of the square serve almost no data, and the cells around the other points are squares, which have a larger average distance to their center than a rounder cell of the same area. A free codebook can drop the corners, put points where the data is, and use rounder cells. Nothing about the weights being related is needed; the gain comes from the shape of the set of allowed points.</p>
+      </div>
+    </div>
+
+    <div class="recall" data-prompt="compression.codebook-quantization.what-is-stored"></div>
+    <div class="recall" data-prompt="compression.codebook-quantization.table-size"></div>
+  </section>
+
+  <section id="iq">
+    <h2>A codebook that fits in a file format: llama.cpp's IQ types</h2>
+
+    <p>A table of 65,536 entries per tensor is not practical, so real formats use a fixed table with structure. llama.cpp's third generation of types, whose names begin with IQ, "use 'codebooks' to encode groups of 4 or 8 weights".<a class="cite" href="#src-iq3s-pr">iq3s-pr</a> The first of them, IQ2_XXS, takes its allowed points from a regular arrangement of points in 8 dimensions called the E8 lattice.<a class="cite" href="#src-iq2-pr">iq2-pr</a> Codebooks built on that lattice were introduced for language models by the QuIP# paper;<a class="cite" href="#src-quip">quip</a> the llama.cpp author reports perplexities similar to that method and says he used none of its other machinery.<a class="cite" href="#src-iq2-pr">iq2-pr</a></p>
+
+    <h3>Worked example: the bit budget of IQ2_XXS</h3>
+    <p>Every step follows the description in the pull request that introduced the type.<a class="cite" href="#src-iq2-pr">iq2-pr</a></p>
+    <ol class="worked">
+      <li><p>Magnitudes: each group of 8 weights is replaced by one of 256 chosen lattice points, whose coordinates take the values 1/2, 3/2 or 5/2. The index costs 8 bits.</p>
+        <p class="why">Three magnitudes in 8 positions give 3<sup>8</sup> = 6,561 patterns, of which 3,281 lie on the lattice. The format keeps 256 of those, so that the index is exactly one byte.</p></li>
+      <li><p>Signs: 7 bits for 8 weights.</p>
+        <p class="why">The format forces an even number of negative signs in each group, so the eighth sign follows from the other seven.</p></li>
+      <li><p>That is 15 bits per group of 8. The spare bit of four groups (32 weights) is pooled into one 4-bit scale: 64 bits per 32 weights, exactly 2 bits per weight.</p>
+        <p class="why">A block of 32 still needs its own scale (<a class="node" data-node="compression.k-quants"></a>); it is paid for with the bits the sign trick saved.</p></li>
+      <li><p>One 16-bit float per super-block of 256 weights: 16 / 256 = 0.0625.</p>
+        <p class="why">The 4-bit scales are integers; the float says what they mean, as in the k-quants.</p></li>
+      <li><p>Total: 2 + 0.0625 = 2.0625 bits per weight.</p>
+        <p class="why">The header file states the same number: "it ends up using 2.0625 bpw because of the 16-bit scale for each block of 256".<a class="cite" href="#src-ggml-common">ggml-common</a></p></li>
+    </ol>
+
+    <div class="practice" id="practice-iq">
+      <div class="problem" data-answer="16" data-tolerance="0.01" data-unit="bits">
+        <p>In IQ2_XXS, how many bits does one group of 8 weights use, counting its share of the 4-bit block scale?</p>
+        <ol class="steps">
+          <li>Index into the 256-entry table: 8 bits.</li>
+          <li>Signs: 7 bits.</li>
+          <li class="blank">Share of the 4-bit scale of 4 groups: 1 bit. Total 8 + 7 + 1 = 16.</li>
+        </ol>
+        <div class="solution"><p><strong>16</strong> bits for 8 weights: 2 bits per weight before the super-block float.</p></div>
+      </div>
+      <div class="problem" data-answer="3.4375" data-tolerance="0.005" data-unit="bits">
+        <p>IQ3_XXS costs 3.0625 bits per weight. IQ3_S changes two things: its codebook has 512 entries instead of 256, which adds 1 bit per 4 weights; and it stores every sign, which adds 1 bit per 8 weights. What does IQ3_S cost?</p>
+        <ol class="steps">
+          <li class="blank">Bigger codebook: 1 / 4 = 0.25 bits per weight.</li>
+          <li class="blank">All signs: 1 / 8 = 0.125 bits per weight.</li>
+          <li class="blank">3.0625 + 0.25 + 0.125 = 3.4375.</li>
+        </ol>
+        <div class="solution"><p><strong>3.4375</strong>, which the pull request points out is "the exact same size as Q3_K".<a class="cite" href="#src-iq3s-pr">iq3s-pr</a></p></div>
+      </div>
+      <div class="problem">
+        <p>A freely fitted codebook for 8 weights at 2 bits per weight needs 65,536 entries. IQ2_XXS covers 8 weights with a 256-entry table. Where do the other bits of the 16 go?</p>
+        <ul class="options">
+          <li data-why="There is no second table; the description lists one index, the signs and a scale.">Into a second 256-entry table</li>
+          <li data-correct>Into 7 sign bits and a share of a scale: the table stores magnitudes only</li>
+          <li data-why="The 16 bits are all accounted for: 8 + 7 + 1.">They are unused padding</li>
+        </ul>
+        <div class="solution"><p>The table holds only <strong>magnitude</strong> patterns. Signs are stored separately (7 bits), so one table entry stands for 128 different points, and the last bit goes to the block scale. Splitting a point into "pattern", "signs" and "scale" is what makes an 8-dimensional codebook small enough to use.</p></div>
+      </div>
+    </div>
+
+    <div class="recall" data-prompt="compression.iq-quants.budget"></div>
+    <div class="recall" data-prompt="compression.iq-quants.what-are-they"></div>
+  </section>
+
+  <section id="practice-today">
+    <h2>Why the best rounding is not the fastest</h2>
+
+    <p>Back to the opening question. Your idea was: <span class="echo" data-from="open"></span>. The two ideas measured in this chapter were to bend the grid (a small gain at 2 bits) and to round several weights together against a codebook (a large one). llama.cpp's IQ types, from about 1.6 to 3.4 bits per weight, are codebook formats.</p>
+
+    <p>They are not free at run time. A scalar code is turned back into a weight by one multiplication, which processors do on many weights at once. A codebook index has to be looked up. The IQ3_S pull request counts "4 memory loads from a lookup table of 2048 bytes to setup one 128-bit SIMD register" and reports that on an Apple M2 Max processor the type ran at "about 10 t/s for a 7B model compared to 22.5 t/s for Q3_K_S", a scalar type of the same size.<a class="cite" href="#src-iq3s-pr">iq3s-pr</a> The research literature describes the same tension from the other side. The GSQ paper says scalar methods "benefit from highly optimized unpacking kernels" but have "hit an 'error wall' around 3–4 bits per parameter", while vector and trellis methods are more accurate and, citing other authors, "lead to only small decoding speedups vs BF16 due to format complexity".<a class="cite" href="#src-gsq">gsq</a></p>
+
+    <aside class="callout key">
+      <strong>Key idea</strong>
+      <p>There are two separate questions about a low-bit format: how small an error its set of allowed values permits, and how well a given method chooses among those values. This chapter was about the first. The next two chapters and <a class="node" data-node="compression.gsq"></a> are about the second: getting more out of a simple format by choosing the codes better.</p>
+    </aside>
+
+    <aside class="callout frontier">
+      <strong>Frontier, as of 2026-12</strong>
+      <p>In the Qwen4-35B-A3B release this track follows, the routed experts (93% of the counted weights) are stored in codebook types: the search chooses for each of them among Q1_0, IQ1_S, IQ1_M, IQ2_XXS, IQ2_XS, IQ2_S, IQ3_XXS and IQ3_S.<a class="cite" href="#src-gguf-card">gguf-card</a> Measured from the tensor table of one released file, those types cost 1.75 (IQ1_M), 2.0625, 2.3125, 2.5625, 3.0625 and 3.4375 bits per weight.<a class="cite" href="#src-gguf-header">gguf-header</a> The card says each tensor was quantized at every candidate type "with GSQ". The GSQ paper describes its method for scalar grids and for llama.cpp's k-quant types;<a class="cite" href="#src-gsq">gsq</a> no source I could retrieve explains how it is applied to a codebook type, so this handbook does not say.</p>
+    </aside>
+
+    <section class="lab" data-tier="laptop-cpu" data-time="2 min" data-tested="2026-12-10 · i5-8350U, Python 3.12, numpy 2.5" data-script="labs/compression/codebook-vs-grid.py">
+      <h3>Lab: grid against codebook at 2 bits per weight</h3>
+      <p>The script fits five quantizers, all at exactly 2 bits per weight, on 100,000 training weights and scores them on 300,000 held-out ones: an evenly spaced grid, a bent grid, and codebooks over 2, 4 and 6 weights. It does so for bell-shaped and for heavy-tailed weights. It needs numpy and about a minute and a half.</p>
+      <div class="predict" id="predict-lab-codebook">
+        <p class="ask">Before you run it: on bell-shaped weights a codebook over 4 weights has 17% less error than the evenly spaced grid. What will the same comparison give on heavy-tailed weights?</p>
+        <ul class="options">
+          <li>About the same, 17%</li>
+          <li data-correct>About 52%</li>
+          <li>Less: heavy tails are harder for every quantizer</li>
+        </ul>
+        <div class="reveal"><p>52%. Heavy tails are harder for every quantizer, and much harder for the grid, which must either clip the tail or widen every step. A codebook can spend a few entries on "one weight of the four is large" and keep the rest fine.</p></div>
+      </div>
+      <pre data-lang="shell"><code>.venv/bin/python labs/compression/codebook-vs-grid.py</code></pre>
+      <pre data-lang="text" data-nocopy><code><span class="o">A. Gaussian weights (variance 1)
+  quantizer               error power   SNR dB   note
+  uniform scalar               0.1190     9.24   levels [-1.49, -0.5, 0.5, 1.49]
+  non-uniform scalar           0.1176     9.30   levels [-1.51, -0.45, 0.45, 1.51]
+  codebook, dim 2              0.1092     9.62   16 entries x 2 numbers = table of 32 values; 8.2% less error than uniform
+  codebook, dim 4              0.0986    10.06   256 entries x 4 numbers = table of 1024 values; 17.1% less error than uniform
+  codebook, dim 6              0.0952    10.21   4096 entries x 6 numbers = table of 24576 values; 20.0% less error than uniform
+  floor for any 2-bit quantizer of independent Gaussian values: 0.0625 (12.04 dB)
+
+B. Heavy-tailed weights (Student-t, 4 degrees of freedom, variance 1)
+  quantizer               error power   SNR dB   note
+  uniform scalar               0.2197     6.58   levels [-1.64, -0.55, 0.55, 1.64]
+  non-uniform scalar           0.2075     6.83   levels [-1.81, -0.45, 0.46, 1.85]
+  codebook, dim 2              0.1468     8.33   16 entries x 2 numbers = table of 32 values; 33.2% less error than uniform
+  codebook, dim 4              0.1049     9.79   256 entries x 4 numbers = table of 1024 values; 52.2% less error than uniform
+  codebook, dim 6              0.0947    10.24   4096 entries x 6 numbers = table of 24576 values; 56.9% less error than uniform</span></code></pre>
+      <div class="practice" id="practice-lab-codebook">
+        <div class="problem" data-answer="4096" data-tolerance="0.5" data-unit="entries">
+          <p>After you ran it: how many entries does the codebook over 6 weights have, and why that number?</p>
+          <div class="solution"><p><strong>4,096</strong> = 2<sup>2 × 6</sup>: 2 bits per weight times 6 weights is a 12-bit index. The line "floor" in the output is the smallest error any 2-bit quantizer of independent bell-shaped values can reach, however large its table: 2<sup>−2 × 2</sup> = 0.0625. The 6-weight codebook, at 0.0952, has closed under half of the gap between the grid and that floor.</p></div>
+        </div>
+      </div>
+    </section>
+
+    <aside class="callout">
+      <strong>Watch</strong>
+      <p>Julia Turc, <a href="https://www.youtube.com/watch?v=vW30o4U9BFE&amp;t=840s">"Reverse-engineering GGUF | Post-Training Quantization"</a>, 14:00 to 15:00: groups of weights as vectors, reference vectors in a codebook.<a class="cite" href="#src-turc">turc</a> Tales Of Tensors, <a href="https://www.youtube.com/watch?v=WmvZwR4rKJg&amp;t=566s">"LLM Quantization Explained"</a>, 9:26 to 10:00: NF4 as a lookup table.<a class="cite" href="#src-tales">tales</a></p>
+    </aside>
+
+    <aside class="callout">
+      <strong>Read the source</strong>
+      <p>The body of <a href="https://github.com/ggml-org/llama.cpp/pull/4773">llama.cpp pull request #4773</a>: the author derives the 2.0625 bits step by step in plain prose. Then, in <a href="https://github.com/ggml-org/llama.cpp/blob/master/ggml/src/ggml-common.h"><code>ggml/src/ggml-common.h</code></a>, find <code>block_iq2_xxs</code> (two fields) and the table <code>iq2xxs_grid</code> with its 256 entries.</p>
+    </aside>
+  </section>
+
+  <section class="sources" id="sources">
+    <h2>Sources</h2>
+    <ol>
+      <li id="src-qlora"><a href="https://arxiv.org/abs/2305.14314">Dettmers et al., "QLoRA: Efficient Finetuning of Quantized LLMs"</a>. <span class="where">Abstract. Retrieved 2026-12-10.</span>
+        <span class="extract">research/compression.md § S14</span></li>
+      <li id="src-tales"><a href="https://www.youtube.com/watch?v=WmvZwR4rKJg">Tales Of Tensors, "LLM Quantization Explained: GPTQ, AWQ, QLoRA, GGUF and More"</a>. <span class="where">Video, 9:26 to 10:00 (auto captions). Retrieved 2026-12-10.</span>
+        <span class="extract">research/compression.md § S28-h</span></li>
+      <li id="src-ggml-common"><a href="https://github.com/ggml-org/llama.cpp/blob/master/ggml/src/ggml-common.h">llama.cpp, ggml/src/ggml-common.h</a>. <span class="where">Struct block_iq2_xxs and its comment; declarations of the codebook tables. Retrieved 2026-12-10.</span>
+        <span class="extract">research/compression.md § S23-d, S23 additions</span></li>
+      <li id="src-qtip"><a href="https://arxiv.org/abs/2406.11235">Tseng et al., "QTIP: Quantization with Trellises and Incoherence Processing"</a>. <span class="where">Abstract. Retrieved 2026-12-10.</span>
+        <span class="extract">research/compression.md § S52-a</span></li>
+      <li id="src-quip"><a href="https://arxiv.org/abs/2402.04396">Tseng et al., "QuIP#: Even Better LLM Quantization with Hadamard Incoherence and Lattice Codebooks"</a>. <span class="where">Abstract. Retrieved 2026-12-10.</span>
+        <span class="extract">research/compression.md § S51-a</span></li>
+      <li id="src-iq2-pr"><a href="https://github.com/ggml-org/llama.cpp/pull/4773">llama.cpp pull request #4773, "SOTA 2-bit quants"</a>. <span class="where">Pull request body. Retrieved 2026-12-10.</span>
+        <span class="extract">research/compression.md § S29-a</span></li>
+      <li id="src-iq3s-pr"><a href="https://github.com/ggml-org/llama.cpp/pull/5676">llama.cpp pull request #5676, "IQ3_S"</a>. <span class="where">Pull request body. Retrieved 2026-12-10.</span>
+        <span class="extract">research/compression.md § S31-a</span></li>
+      <li id="src-gsq"><a href="https://arxiv.org/abs/2604.18556">Dadgarnia et al., "GSQ: Highly-Accurate Low-Precision Scalar Quantization for LLMs via Gumbel-Softmax Sampling"</a>. <span class="where">Abstract and Section 1. Retrieved 2026-12-10.</span>
+        <span class="extract">research/compression.md § S3-a, S3-b, S3-o</span></li>
+      <li id="src-gguf-card"><a href="https://huggingface.co/ISTA-DASLab/Qwen4-35B-A3B-GSQ-RCO-GGUF">ISTA-DASLab, "Qwen4-35B-A3B-GSQ-RCO-GGUF" model card</a>. <span class="where">Section "Quantization procedure". Retrieved 2026-12-10.</span>
+        <span class="extract">research/compression.md § S2-b, S2-k</span></li>
+      <li id="src-gguf-header"><a href="https://huggingface.co/ISTA-DASLab/Qwen4-35B-A3B-GSQ-RCO-GGUF/tree/main">Header of Qwen4-35B-A3B-GSQ-RCO-IQ3_XXS-00001-of-00002.gguf</a>. <span class="where">Tensor table, read by HTTP Range request and parsed. Retrieved 2026-12-10.</span>
+        <span class="extract">research/compression.md § S36-d</span></li>
+      <li id="src-turc"><a href="https://www.youtube.com/watch?v=vW30o4U9BFE">Julia Turc, "Reverse-engineering GGUF | Post-Training Quantization"</a>. <span class="where">Video, 14:00 to 15:00 (auto captions). Retrieved 2026-12-10.</span>
+        <span class="extract">research/compression.md § S19-e</span></li>
+    </ol>
+  </section>
+
+</article>
+</body>
+</html>

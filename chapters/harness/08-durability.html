@@ -1,0 +1,295 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Durability: surviving a crash · Frontier AI Handbook</title>
+<link rel="stylesheet" href="../../assets/style.css">
+<script src="../../assets/core.js"></script>
+<script src="../../data/map-foundations.js"></script>
+<script src="../../data/map-training.js"></script>
+<script src="../../data/map-compression.js"></script>
+<script src="../../data/map-inference.js"></script>
+<script src="../../data/map-harness.js"></script>
+<script src="../../data/map-compute.js"></script>
+<script src="../../assets/viz.js"></script>
+<script src="../../assets/lesson.js"></script>
+<script src="../../assets/chapter.js"></script>
+</head>
+<body>
+<article class="chapter">
+
+  <header>
+    <h1>Durability: surviving a crash</h1>
+    <p class="lede">After this chapter you can say what a harness must write down, and when, so that a killed process can continue; trace a crash at any point of a tool call and count the effects that happen twice or never; and explain how a task can wait twenty minutes without a process.</p>
+  </header>
+
+  <section id="question">
+    <h2>The process dies eight minutes into a twenty-minute build</h2>
+    <p>This is the story that the design document of pi's durable harness opens with. An agent fixes a flaky test and calls a tool, <code>run_ci</code>, which starts a build on a CI server. The build takes twenty minutes and reports its result by calling a webhook. The tool function waits for that call. The agent runs on a host that may stop any process at any moment, and after eight minutes it does.<a class="cite" href="#src-pi-book">pi-book</a></p>
+    <p>The host starts the agent again. The harness sees an unfinished tool call and, being helpful, runs it again.</p>
+
+    <div class="predict" id="open">
+      <p class="ask">The restarted harness runs <code>run_ci</code> a second time. Name two things that are now wrong, one on the CI server and one about the webhook of the first build.</p>
+      <div class="reveal"><p>Keep your two answers. The section "Parked tasks: waiting without a process" gives the design document's own list.</p></div>
+    </div>
+  </section>
+
+  <section id="log">
+    <h2>Write it down before you act on it</h2>
+    <p>Two names. A harness is <span class="term">durable</span> if a run survives the death of its process: a new process, given the same storage, continues it. A <span class="term">commit</span> is a write to storage that happens completely or not at all.</p>
+    <p>The agent loop of <a class="node" data-node="harness.agent-loop"></a> keeps its message list in memory. Kill the process and the list is gone, together with any knowledge of which tool calls had been made. The first step to durability is therefore plain: the message list lives in storage, and storage is written first. pi's durable package states the order in its first sentences:</p>
+    <blockquote>
+      <p>Conversations, model turns, tool calls, and your own state are committed to storage before anything is shown. If the process dies mid-turn, reopening the storage picks the work up where it stopped; a model request it died during counts as a failed attempt and is retried</p>
+      <footer>pi, <code>packages/durable/README.md</code> <a class="cite" href="#src-pi-durable">pi-durable</a></footer>
+    </blockquote>
+    <p>The package is marked "Experimental" by its authors, with an API that "changes without notice between releases".<a class="cite" href="#src-pi-durable">pi-durable</a> It is used here because it documents its reasoning, not because it is settled.</p>
+
+    <div class="recall" data-prompt="harness.durable-log.commit-first"></div>
+
+    <p>A model request is the easy case. It has no effect on the world: if the process died while waiting for the reply, ask again. The sessions of <a class="node" data-node="harness.sessions"></a> already give this much. DeepSeek Harness, for instance, keeps "an append-only logical JSONL log per session" and repairs a log that stops mid-turn when the session is resumed.<a class="cite" href="#src-dsh-persistence">dsh-persistence</a> Tool calls are the hard case, because a tool call changes something outside the harness.</p>
+
+    <div class="recall" data-prompt="harness.durable-log.model-request"></div>
+  </section>
+
+  <section id="effects">
+    <h2>The effect and the record are two writes</h2>
+    <p>Three names. A <span class="term">side effect</span> is a change a tool makes outside the harness: a build started, an email sent, a card charged. <span class="term">Intent</span> is a commit that records a tool call before its code runs. An <span class="term">idempotency key</span> is an identifier sent with a request so that the receiving system can recognise a repetition and not act twice.</p>
+    <p>The difficulty is that "do the effect" and "record that it was done" are two separate writes to two separate systems, and a process can die between them. Whatever order you pick, one crash point gives a wrong answer.</p>
+
+    <h3>Worked example: a crash after the effect, under three designs</h3>
+    <p>A task has six steps, each with one side effect. The process is killed during step 3, just after the effect happened and before anything else could be written. Then it is restarted.</p>
+    <ol class="worked">
+      <li><p>Design "result-only": the harness commits "step done" after each step. In storage: steps 1 and 2 done. Step 3 has no record.</p>
+        <p class="why">The record of step 3 was the write that the crash prevented.</p></li>
+      <li><p>On restart it continues at the first step without a record, step 3, and runs its effect: the effect of step 3 has now happened twice.</p>
+        <p class="why">From storage alone, "step 3 never started" and "step 3 happened but was not recorded" look identical.</p></li>
+      <li><p>Design "intent, then effect, with a key": before the effect, the harness commits "about to do step 3, key K3". On restart it sees an intent without a result and repeats the request with the same key K3. The outside system has seen K3 and does nothing new: once.</p>
+        <p class="why">The intent tells the harness that something may have happened; the key lets the other side decide whether it did.</p></li>
+      <li><p>Design "intent, then effect, no key": the intent is there, the result is not, and repeating is not safe. The harness does not run step 3 again; it records the call as interrupted and reports that to the model.</p>
+        <p class="why">Without a key, the only honest statement is "this may or may not have happened". Here it did happen, once, and the model is told to check.</p></li>
+    </ol>
+    <p>pi's durable package is built on the second and third designs, and lets the tool's author choose: "Its intent is committed before <code>execute()</code> runs. If the process dies mid-call, the tool reruns on reopen only when it is declared <code>replay: "safe"</code>; otherwise the model gets an <code>interrupted</code> error result with the output committed so far."<a class="cite" href="#src-pi-durable">pi-durable</a></p>
+
+    <div class="predict" id="predict-crash" data-for="fig-crash">
+      <p class="ask">Same task, design "intent, then effect, no key". This time the process is killed during step 3 just <em>before</em> the effect, after the intent was committed. After the restart, how often has the effect of step 3 happened?</p>
+      <ul class="options">
+        <li data-correct>Never</li>
+        <li>Once</li>
+        <li>Twice</li>
+      </ul>
+      <div class="reveal"><p>Never. The intent says a call was about to run; the harness cannot tell whether it did, will not risk a repetition, and marks it interrupted. This design never does anything twice and pays for that with effects that may be missing, which the model must then notice and redo. Drag the crash marker through all twelve positions under each design.</p></div>
+    </div>
+
+    <figure id="fig-crash" data-caption="Six steps of one task. In each step the large dot is the effect in the outside world; the small dots are the commits around it (intent before, result after) where the design has them. Drag the marker to the moment the process is killed; the readout counts, after a restart, the effects that happened twice or never. The rules are the ones implemented in the lab script and give the same counts."></figure>
+    <script>
+    (function () {
+      var NAMES = { none: 'nothing stored', result: 'result-only', key: 'intent + key (replay-safe)', intent: 'intent, no key (replay-unsafe)' };
+      var s = Viz.state({ design: 'result', pos: 5 });          // pos 0..11: step = floor(pos/2)+1, odd = after the effect
+      var f = Viz.figure('#fig-crash', { title: 'Where the process dies, and what the restart does' });
+      var c = Viz.canvas(f.stage, { height: 230, label: 'Timeline of six steps with a draggable crash marker' });
+      var p = Viz.plot(c, { x: [0, 6], y: [0, 5], pad: { l: 10, r: 10, t: 8, b: 8 } });
+      function show(parts) { f.readout.textContent = ''; parts.forEach(function (x) { var e = document.createElement('span'); e.textContent = x; f.readout.appendChild(e); }); }
+      function crashX(pos) { var st = Math.floor(pos / 2); return st + (pos % 2 ? 0.66 : 0.34); }
+      function outcome(design, pos) {
+        var step = Math.floor(pos / 2) + 1, after = pos % 2 === 1;
+        if (design === 'none') return { twice: after ? step : step - 1, never: 0, interrupted: 0, restart: 1 };
+        if (design === 'result') return { twice: after ? 1 : 0, never: 0, interrupted: 0, restart: step };
+        if (design === 'key') return { twice: 0, never: 0, interrupted: 0, restart: step };
+        return { twice: 0, never: after ? 0 : 1, interrupted: 1, restart: step + 1 };
+      }
+      c.draw = function () {
+        var t = Viz.theme(), o = outcome(s.design, s.pos), step = Math.floor(s.pos / 2) + 1, after = s.pos % 2 === 1, i;
+        var hasIntent = s.design === 'key' || s.design === 'intent', hasResult = s.design !== 'none';
+        for (i = 0; i < 6; i++) {
+          var done = i + 1 < step, cur = i + 1 === step;
+          p.poly([[i + 0.04, 2.2], [i + 0.96, 2.2], [i + 0.96, 3.6], [i + 0.04, 3.6]], { color: t.axis, width: 1 });
+          if (hasIntent) p.dot(i + 0.2, 2.9, { r: 5, color: (done || cur) ? t.series[0] : t.grid });
+          p.dot(i + 0.5, 2.9, { r: 8, color: (done || (cur && after)) ? t.series[1] : t.grid });
+          if (hasResult) p.dot(i + 0.8, 2.9, { r: 5, color: done ? t.series[0] : t.grid });
+          p.text(i + 0.5, 3.6, 'step ' + (i + 1), { dy: -10, size: 11, align: 'center', color: t.muted });
+          var again = s.design === 'none' ? true : (i + 1 >= o.restart) || (s.design === 'result' && cur) || (s.design === 'key' && cur);
+          if (s.design === 'intent' && cur) again = false;
+          p.text(i + 0.5, 2.2, again ? 'runs' : (s.design === 'intent' && cur ? 'interrupted' : 'skipped'), { dy: 14, size: 10, align: 'center', color: t.muted });
+        }
+        p.text(0, 1.2, 'labels under the steps: what the restarted process does', { size: 11, color: t.muted });
+        p.line([[crashX(s.pos), 1.9], [crashX(s.pos), 4.3]], { color: t.ink, width: 2 });
+        p.dot(crashX(s.pos), 4.3, { r: 10, color: t.ink });
+        p.text(crashX(s.pos), 4.3, 'killed here', { dy: -16, size: 11, align: crashX(s.pos) > 4.5 ? 'right' : 'left', dx: crashX(s.pos) > 4.5 ? -12 : 12 });
+        show([NAMES[s.design] + ': killed in step ' + step + (after ? ', after the effect' : ', before the effect'),
+              'effects that happened twice: ' + o.twice,
+              'effects that never happened: ' + o.never,
+              o.interrupted ? 'reported to the model as interrupted: 1' : (o.twice || o.never ? 'nobody is told' : 'every effect exactly once')]);
+      };
+      s.$on(c.redraw);
+      Viz.pointer(c, { plot: p,
+        hit: function (x, y, px, py) { return Viz.nearest(p, [{ id: 'crash', x: crashX(s.pos), y: 4.3 }], px, py, 36); },
+        drag: function (id, x) {
+          var best = 0, bd = 99;
+          for (var i = 0; i < 12; i++) { var d = Math.abs(crashX(i) - x); if (d < bd) { bd = d; best = i; } }
+          s.pos = best;
+        } });
+      Viz.select(f.controls, { label: 'Design', state: s, key: 'design', options: [
+        { value: 'none', label: 'nothing stored' }, { value: 'result', label: 'result-only' },
+        { value: 'key', label: 'intent + key' }, { value: 'intent', label: 'intent, no key' }] });
+      Viz.slider(f.controls, { label: 'Crash point', min: 0, max: 11, step: 1, state: s, key: 'pos',
+        format: function (v) { return 'step ' + (Math.floor(v / 2) + 1) + (v % 2 ? ', after' : ', before'); } });
+    })();
+    </script>
+
+    <div class="practice" id="practice-crash">
+      <div class="problem" data-answer="5" data-tolerance="0" data-unit="effects">
+        <p>Design "nothing stored": a restart begins again at step 1. The process is killed in step 5, after its effect. After the restart has run to the end, how many effects have happened twice?</p>
+        <ol class="steps">
+          <li>Before the crash, the effects of steps 1, 2, 3, 4 and 5 all happened.</li>
+          <li class="blank">The restart runs steps 1 to 6 again, repeating those five.</li>
+        </ol>
+        <div class="solution"><p>Steps 1 to 5 each happened before the crash and again after it: <strong>5</strong> effects twice.</p></div>
+      </div>
+      <div class="problem" data-answer="0" data-tolerance="0" data-unit="effects">
+        <p>Design "result-only". The process is killed in step 4, just before its effect. How many effects have happened twice after the restart?</p>
+        <ol class="steps">
+          <li class="blank">In storage: steps 1 to 3 done. The effect of step 4 had not happened.</li>
+          <li class="blank">The restart continues at step 4 and runs it for the first time.</li>
+        </ol>
+        <div class="solution"><p>Nothing is repeated: <strong>0</strong>. Result-only goes wrong only in the window between an effect and its record.</p></div>
+      </div>
+      <div class="problem">
+        <p>A tool sends an email through a service that accepts no idempotency key. Which declaration is right for it in pi's durable harness, and what follows after a crash mid-call?</p>
+        <ul class="options">
+          <li data-why="Replay-safe means the harness may run it again; without a key the service would send the email a second time.">Replay-safe; the harness sends it again to be sure</li>
+          <li data-correct>Not replay-safe; the model receives an interrupted result and must find out whether the email went</li>
+          <li data-why="Committing the result first would record as done an email that a crash then prevents from ever being sent, with nobody told.">Neither; record the result before sending</li>
+        </ul>
+        <div class="solution"><p>An effect that cannot be recognised as a repetition must not be repeated blindly: <strong>not replay-safe, and the model gets an interrupted result</strong>.</p></div>
+      </div>
+    </div>
+
+    <div class="recall" data-prompt="harness.idempotency.window"></div>
+    <div class="recall" data-prompt="harness.idempotency.key"></div>
+
+    <section class="lab" data-tier="laptop-cpu" data-time="1 min" data-tested="2026-12-10 · i5-8350U, Python 3.12.3" data-script="labs/harness/durable_resume.py">
+      <h3>Lab: kill it, restart it, count the effects</h3>
+      <p>The script runs a six-step task in a real child process, kills that process with <code>os._exit</code> at a chosen point, starts a second process on the same SQLite file, and counts lines in a ledger file that stands for the outside world. It implements the four designs of the figure from scratch (a toy: one process, one table, no concurrency), writes only to a temporary directory, and needs no network.</p>
+      <div class="predict" id="predict-lab">
+        <p class="ask">Before you run it: over all twelve crash points, which design is the only one that can leave an effect that never happens?</p>
+        <ul class="options">
+          <li>nothing stored</li>
+          <li>result-only</li>
+          <li data-correct>intent, no key</li>
+        </ul>
+        <div class="reveal"><p>Intent without a key. The other three always get every effect done at least once; this one alone prefers a missing effect, reported as interrupted, to a doubled one.</p></div>
+      </div>
+      <pre data-lang="shell"><code>python3 labs/harness/durable_resume.py</code></pre>
+      <p>Output on the reference laptop (I ran the script above):</p>
+      <pre data-lang="text" data-nocopy><code><span class="o">Crash at step 3 of 6, then restart.  twice = effects that happened twice, never = effects that never happened
+design       crash point             twice  never  interrupted
+none         before the effect           2      0            0
+none         after the effect            3      0            0
+result-only  before the effect           0      0            0
+result-only  after the effect            1      0            0
+intent+key   before the effect           0      0            0
+intent+key   after the effect            0      0            0
+intent-only  before the effect           0      1            1
+intent-only  after the effect            0      0            1
+
+All 12 crash points (6 steps x before/after), worst case per design:
+design          max twice    max never
+none                    6            0
+result-only             1            0
+intent+key              0            0
+intent-only             0            1</span></code></pre>
+      <div class="practice" id="practice-lab">
+        <div class="problem" data-answer="6" data-tolerance="0" data-unit="effects">
+          <p>After you ran it: in the worst case, how many effects does the design "none" carry out twice?</p>
+          <div class="solution"><p><strong>6</strong>: killed after the effect of the last step, the restart repeats all six.</p></div>
+        </div>
+      </div>
+    </section>
+
+    <div class="explain" id="explain-exactly-once">
+      <p class="ask">People say they want a tool call to run "exactly once". Explain why a harness cannot guarantee that by itself, and what the outside system has to contribute.</p>
+      <div class="model">
+        <p>The harness controls only its own storage. The effect happens in another system, and no single write covers both, so a crash can always fall between the effect and the harness's record of it. After such a crash the harness knows only that a call was intended. If it repeats the call, the effect may happen twice; if it does not, the effect may be missing. The gap closes only when the other system can recognise a repeated request, which is what an idempotency key provides: the harness may then repeat freely, and the other side makes the repetition harmless. Where no key exists, the best a harness can do is refuse to repeat and say clearly that the outcome is unknown.</p>
+      </div>
+    </div>
+  </section>
+
+  <section id="park">
+    <h2>Parked tasks: waiting without a process</h2>
+    <p>Two names. A task is <span class="term">parked</span> when it has stored where it is and what it waits for, and no code of it is running. A <span class="term">signal</span> is a value delivered to a parked task from outside, such as a webhook's result or a person's answer.</p>
+    <p>Back to the build. Your two answers were: <span class="echo" data-from="open"></span>. The design document lists what goes wrong when a tool simply waits in memory: the process cannot sleep for the twenty minutes; "a crash loses the wait: a replay-safe tool starts a second build, a replay-unsafe one returns <code>interrupted</code> to the model"; and the webhook of the first build "needs something in memory to receive it, which is exactly what a sleeping process does not have."<a class="cite" href="#src-pi-book">pi-book</a> A second build on the server, and a result that arrives with nobody listening.</p>
+    <p>The remedy is that the tool does not wait. It starts the build, stores a checkpoint and the key it will be woken by, and returns a "park" instead of a result. In the words of the design: "A parked task holds no invocation. Its state is in the record, and the scheduler starts a new invocation at the stored checkpoint once the tasks end or the time comes. That is what makes waiting cheap".<a class="cite" href="#src-pi-book">pi-book</a> When the webhook arrives, the host delivers it as a signal under that key, and the tool's code runs again from the checkpoint with the result in hand. Two details show how much care the edges need. A signal that arrives before the task has gone to sleep is kept, and "the sleep wakes at once". And a repeated webhook is answered with <code>duplicate</code>, because the key already holds a value.<a class="cite" href="#src-pi-durable">pi-durable</a></p>
+
+    <div class="recall" data-prompt="harness.parked-tasks.holds-nothing"></div>
+
+    <p>The same construction covers every wait on the outside world, the document notes: "an approval before a tool runs, a question to a person, a subagent that itself waits for a person."<a class="cite" href="#src-pi-book">pi-book</a> So the approval gate of <a class="node" data-node="harness.approvals"></a> and the delegation of <a class="node" data-node="harness.sub-agents"></a> become, in a durable harness, parked tasks. A status note is due: the design document is dated 9 November 2026 and headed "Draft for review, not built."; the package's README at the time of reading documents tools that park. Which release first contained the feature was not checked.<a class="cite" href="#src-pi-book">pi-book</a></p>
+    <p>One more safeguard, against a task that kills its own process every time it runs: a restart counter. Once it reaches the limit, by default 5, "the task ends instead of running again".<a class="cite" href="#src-pi-durable">pi-durable</a></p>
+
+    <div class="recall" data-prompt="harness.parked-tasks.crash-loop"></div>
+  </section>
+
+  <section id="practice-today">
+    <h2>Current practice: three designs, and what durability costs</h2>
+    <p>The harnesses of this track sit at three different points.</p>
+    <div class="table-wrap">
+      <table>
+        <thead><tr><th>Harness</th><th>After a crash in the middle of a tool call</th></tr></thead>
+        <tbody>
+          <tr><td>pi, durable package<a class="cite" href="#src-pi-durable">pi-durable</a></td><td>Intent was committed first. A replay-safe tool runs again; any other returns <code>interrupted</code> to the model.</td></tr>
+          <tr><td>DeepSeek Harness<a class="cite" href="#src-dsh-persistence">dsh-persistence</a></td><td>On resume, the open turn is closed by appending the missing tool errors and a synthetic turn end with reason <code>interrupted</code>. Nothing is run again.</td></tr>
+          <tr><td>Hermes Agent, sub-agents<a class="cite" href="#src-hermes-delegation">hermes-delegation</a></td><td>A running child is not resumed by default; its attempt becomes <code>unknown</code> "because Hermes cannot prove which side effects happened".</td></tr>
+        </tbody>
+      </table>
+    </div>
+    <p>Hermes' clause is the whole problem of this chapter in one line. The application layer has its own version. DeepSeek's multi-agent prototype posts messages and launches workers through a queue it calls Effects: a command enqueues the effect "inside its transaction; execution begins only after commit", each kind and key has one row, and the receipt of each sent message is kept "so an id is never queued twice".<a class="cite" href="#src-superagent-arch">superagent-arch</a> That is intent-before-effect with a key, built on one SQLite file.</p>
+
+    <div class="recall" data-prompt="harness.idempotency.replay-unsafe"></div>
+
+    <aside class="callout frontier">
+      <strong>Frontier, as of 2026-12</strong>
+      <p>Durability is paid for in storage round trips. A design note in pi's repository counts them: "a run that calls one tool stores 12 commits", and because commits of one session are serialised, throughput is set by storage latency. On the authors' test machine, with a fake model and a simulated 4 ms round trip, 32 concurrent conversations completed 26.8 runs per second. The note proposes batching commits and <em>models</em> about 250 runs per second for that; this figure is a model, not a measurement, and the document's status is "design".<a class="cite" href="#src-pi-group">pi-group</a> Also open, per the design book's epilogue: "a model request cannot sleep yet".<a class="cite" href="#src-pi-book">pi-book</a></p>
+    </aside>
+
+    <aside class="callout warn">
+      <strong>Common mistake</strong>
+      <p>Trusting anyone who can reach the wake-up address. pi's README on signals: "Nothing checks who sends a signal: authenticate senders in your host."<a class="cite" href="#src-pi-durable">pi-durable</a> A webhook endpoint that wakes an agent with a "build passed" value is an input like any other untrusted text.</p>
+    </aside>
+
+    <aside class="callout">
+      <strong>Watch</strong>
+      <p>None of the videos retrieved for this track covers durable execution, and no 3Blue1Brown or Karpathy video does. The nearest background is Karpathy's operating-system picture of an agent in "[1hr Talk] Intro to Large Language Models", 42:15 to 45:40;<a class="cite" href="#src-karpathy">karpathy</a> for this chapter the design book named under "Read the source" does the job of a lecture.</p>
+    </aside>
+
+    <aside class="callout">
+      <strong>Read the source</strong>
+      <p><a href="https://github.com/earendil-works/pi/blob/main/packages/durable/docs/suspendable/book.md">pi, <code>packages/durable/docs/suspendable/book.md</code></a>: read the preface (the <code>run_ci</code> story) and the section on crash points, which walks five places where the process can die.<br>
+      <a href="https://github.com/earendil-works/pi/blob/main/packages/durable/README.md">pi, <code>packages/durable/README.md</code></a>: the sections "Tools", "Tools that park" and "Signals".<br>
+      <a href="https://github.com/deepseek-ai/deepseek-harness/blob/main/docs/subsystems/persistence.md">DeepSeek Harness, <code>docs/subsystems/persistence.md</code></a>: how a log that ends mid-turn is closed on resume.<br>
+      <a href="https://github.com/deepseek-ai/dsh-superagent-prototype/blob/main/docs/007-architecture.md">dsh-superagent-prototype, <code>docs/007-architecture.md</code></a>, section "Effects": the queue and its retry table.</p>
+    </aside>
+  </section>
+
+  <section class="sources" id="sources">
+    <h2>Sources</h2>
+    <ol>
+      <li id="src-pi-durable"><a href="https://github.com/earendil-works/pi/blob/main/packages/durable/README.md">pi, <code>packages/durable/README.md</code></a>. <span class="where">Introduction; "Tools"; "Tools that park"; "Signals"; "Crash loops". Retrieved 2026-12-10.</span>
+        <span class="extract">research/harness.md § S5 and § S16</span></li>
+      <li id="src-pi-book"><a href="https://github.com/earendil-works/pi/blob/main/packages/durable/docs/suspendable/book.md">pi, <code>packages/durable/docs/suspendable/book.md</code>, "A design book · draft, fifth revision"</a>. <span class="where">Preface; vocabulary; "Eight things to know"; crash points; epilogue. Dated 2026-11-09, marked "Draft for review, not built." Retrieved 2026-12-10.</span>
+        <span class="extract">research/harness.md § S16 and § S22 "pi-durable design book"</span></li>
+      <li id="src-pi-group"><a href="https://github.com/earendil-works/pi/blob/main/packages/durable/docs/group-commit.md">pi, <code>packages/durable/docs/group-commit.md</code></a>. <span class="where">"Status: design, revision 2"; problem statement and measurements. Retrieved 2026-12-10.</span>
+        <span class="extract">research/harness.md § S22 "Group commit"</span></li>
+      <li id="src-dsh-persistence"><a href="https://github.com/deepseek-ai/deepseek-harness/blob/main/docs/subsystems/persistence.md">DeepSeek Harness, <code>docs/subsystems/persistence.md</code></a>. <span class="where">JSONL backend; crashed-turn repair. Retrieved 2026-12-10.</span>
+        <span class="extract">research/harness.md § S19 "Durability"</span></li>
+      <li id="src-hermes-delegation"><a href="https://github.com/NousResearch/hermes-agent/blob/main/apps/docs/content/en/user-guide/features/delegation.md">Hermes Agent, user guide, "Delegation"</a>. <span class="where">Warning "Background completion durability is not durable execution". Retrieved 2026-12-10.</span>
+        <span class="extract">research/harness.md § S20 "Sub-agents in detail"</span></li>
+      <li id="src-superagent-arch"><a href="https://github.com/deepseek-ai/dsh-superagent-prototype/blob/main/docs/007-architecture.md">deepseek-ai/dsh-superagent-prototype, <code>docs/007-architecture.md</code></a>. <span class="where">Section "Effects" and the outbox table. Retrieved 2026-12-10.</span>
+        <span class="extract">research/harness.md § S24 "A durable side-effect queue"</span></li>
+      <li id="src-karpathy"><a href="https://www.youtube.com/watch?v=zjkBMFhNj_g">Andrej Karpathy, "[1hr Talk] Intro to Large Language Models"</a>. <span class="where">Video, chapter "LLM OS" from 42:15 (auto-captions). Retrieved 2026-12-10.</span>
+        <span class="extract">research/harness.md § S17</span></li>
+    </ol>
+  </section>
+
+</article>
+</body>
+</html>

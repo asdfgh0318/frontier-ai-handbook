@@ -1,0 +1,272 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>CPU, GPU, TPU: three machines for one operation · Frontier AI Handbook</title>
+<link rel="stylesheet" href="../../assets/style.css">
+<script src="../../assets/core.js"></script>
+<script src="../../data/map-foundations.js"></script>
+<script src="../../data/map-training.js"></script>
+<script src="../../data/map-compression.js"></script>
+<script src="../../data/map-inference.js"></script>
+<script src="../../data/map-harness.js"></script>
+<script src="../../data/map-compute.js"></script>
+<script src="../../assets/viz.js"></script>
+<script src="../../assets/lesson.js"></script>
+<script src="../../assets/chapter.js"></script>
+</head>
+<body>
+<article class="chapter">
+
+  <header>
+    <h1>CPU, GPU, TPU: three machines for one operation</h1>
+    <p class="lede">After this chapter you can count the arithmetic in a matrix product, say why a laptop CPU, a GPU and a TPU do that arithmetic at speeds thousands of times apart, and say which memory a model has to fit into before any of it starts.</p>
+  </header>
+
+  <section id="question">
+    <h2>Your laptop already multiplies matrices in milliseconds</h2>
+    <p>On the reference laptop of this handbook (an Intel i5-8350U, no GPU), numpy multiplies two 1024 × 1024 matrices in about 9 milliseconds. I measured that with the lab in this chapter. A neural network is mostly matrix products, and 9 ms sounds fast. Yet the whole field rents chips that do nothing else, by the hour.</p>
+    <div class="predict" id="open">
+      <p class="ask">Guess two things. How many times faster than this laptop could a chip built only for matrix products be: ten times, a thousand, a million? And what would such a chip have to give up to get there?</p>
+      <div class="reveal"><p>Keep both guesses. The section "What the gap looks like" puts a number on the first, and "Three ways to build the machine" answers the second.</p></div>
+    </div>
+  </section>
+
+  <section id="flops">
+    <h2>Counting the arithmetic in a matrix product</h2>
+    <p>One name first. A <span class="term">FLOP</span> is one floating-point operation: one multiply or one add of two numbers with a decimal point. Counting FLOPs is how you size a computation before you run it, the way you count bytes to size a file.</p>
+    <p>Take a concrete product. A batch of 256 token vectors, each 4096 numbers wide, goes through one layer whose weight matrix is 4096 × 4096 (see <a class="node" data-node="foundations.matrix-multiplication"></a>). Each of the 256 × 4096 output numbers is a sum of 4096 products. That is 256 × 4096 × 4096 multiplications and about as many additions.</p>
+    <ol class="worked">
+      <li><p>Write the shapes: (256 × 4096) @ (4096 × 4096). Call them <span class="math">m × k</span> and <span class="math">k × n</span>.</p>
+        <p class="why">The inner sizes must match; that shared size <span class="math">k</span> is the length of every sum.</p></li>
+      <li><p>Count the multiplications: <span class="math">m · k · n</span> = 256 × 4096 × 4096 = 4,294,967,296.</p>
+        <p class="why">There are <span class="math">m · n</span> outputs and each one needs <span class="math">k</span> products.</p></li>
+      <li><p>Double it for the additions: 8,589,934,592 FLOPs, about 8.6 billion.</p>
+        <p class="why">Adding up <span class="math">k</span> products takes <span class="math">k − 1</span> additions, which is close enough to <span class="math">k</span>.</p></li>
+    </ol>
+    <p>The general rule, and the same thing as code:</p>
+    <p class="math-block"><span class="rm">FLOPs</span>(<span class="rm">matmul</span>) ≈ 2 · m · k · n</p>
+<pre data-lang="python"><code>def matmul_flops(m, k, n):
+    return 2 * m * k * n
+
+print(f"{matmul_flops(256, 4096, 4096):,}")
+<span class="o">8,589,934,592</span></code></pre>
+    <div class="recall" data-prompt="compute.flops.matmul-count"></div>
+    <div class="practice" id="practice-flops">
+      <div class="problem" data-answer="262144" data-tolerance="0.5">
+        <p>How many FLOPs is (8 × 1024) @ (1024 × 16)?</p>
+        <ol class="steps">
+          <li>Shapes: m = 8, k = 1024, n = 16.</li>
+          <li>Multiplications: 8 × 1024 × 16 = 131,072.</li>
+          <li class="blank">Double for the additions: 262,144.</li>
+        </ol>
+        <div class="solution"><p>8 × 1024 × 16 = 131,072 multiplications, doubled: <strong>262,144</strong> FLOPs.</p></div>
+      </div>
+      <div class="problem" data-answer="524288" data-tolerance="0.5">
+        <p>How many FLOPs is a 64 × 64 matrix times a 64 × 64 matrix?</p>
+        <ol class="steps">
+          <li>Shapes: m = k = n = 64.</li>
+          <li class="blank">Multiplications: 64 × 64 × 64 = 262,144.</li>
+          <li class="blank">Double for the additions: 524,288.</li>
+        </ol>
+        <div class="solution"><p>64<sup>3</sup> = 262,144 multiplications, doubled: <strong>524,288</strong> FLOPs. For square matrices the cost grows with the cube of the size: twice as wide is eight times the work.</p></div>
+      </div>
+      <div class="problem">
+        <p>A model has 8 billion weights, nearly all of them in matrices like the ones above. Processing one token uses each weight in one multiply and one add. About how many FLOPs does a 1,000-token prompt cost?</p>
+        <ul class="options">
+          <li data-why="That is one FLOP per weight for a single token. Count both operations, and all the tokens.">8 × 10<sup>9</sup></li>
+          <li data-why="That is the cost of one token. The prompt has a thousand.">1.6 × 10<sup>10</sup></li>
+          <li data-correct>1.6 × 10<sup>13</sup></li>
+          <li data-why="Each weight is used once per token, not once per other weight.">6.4 × 10<sup>22</sup></li>
+        </ul>
+        <div class="solution"><p>2 FLOPs per weight per token: 2 × 8 × 10<sup>9</sup> = 1.6 × 10<sup>10</sup> for one token, times 1,000 tokens = <strong>1.6 × 10<sup>13</sup></strong>. This "2 FLOPs per weight per token" rule is the matmul count applied to every layer at once, and it is all you need to size a forward pass.</p></div>
+      </div>
+    </div>
+    <p>A chip's speed is quoted the same way, as FLOPs per second. That figure is a <span class="term">peak</span>: the rate the chip reaches when its multipliers never wait for anything. Google's page for the TPU v6e lists "Peak compute per chip (bf16)" as 918 TFLOPs, that is 918 × 10<sup>12</sup> per second.<a class="cite" href="#src-tpu-v6e">tpu-v6e</a> Chapter 2 is about how far below its peak a chip usually runs, and why.</p>
+    <div class="recall" data-prompt="compute.flops.peak-meaning"></div>
+  </section>
+
+  <section id="machines">
+    <h2>Three ways to build the machine</h2>
+    <p>The same 8.6 billion FLOPs can be done by three kinds of processor. They differ in what happens <em>between</em> two arithmetic operations.</p>
+    <h3>CPU: a round trip to memory for every operation</h3>
+    <p>Google's TPU documentation describes the general-purpose processor in your laptop like this: "A CPU loads values from memory, performs a calculation on the values and stores the result back in memory for every calculation. Memory access is slow when compared to the calculation speed and can limit the total throughput of CPUs."<a class="cite" href="#src-tpu-arch">tpu-arch</a> The name for this limit is the von Neumann bottleneck. A CPU can run any program, and pays for that with a fetch and a store around every step.</p>
+    <div class="recall" data-prompt="compute.cpu-gpu-tpu.von-neumann"></div>
+    <h3>GPU: thousands of small workers</h3>
+    <p>A <span class="term">GPU</span> (graphics processing unit) attacks the problem with numbers: "GPUs contain thousands of Arithmetic Logic Units (ALUs) in a single processor."<a class="cite" href="#src-tpu-arch">tpu-arch</a> The work is split into many small pieces that run at once. It remains general: "the GPU is still a general-purpose processor that has to support many different applications and software", and for every calculation "a GPU must access registers or shared memory to read operands and store the intermediate calculation results."<a class="cite" href="#src-tpu-arch">tpu-arch</a> You program it by writing small procedures, called kernels, that every worker runs on its own slice of the data.<a class="cite" href="#src-torchtpu-memory">torchtpu-memory</a></p>
+    <h3>TPU: a grid that is the multiplication</h3>
+    <p>A <span class="term">TPU</span> (tensor processing unit) is Google's chip for this one job. Its makers say what it gave up: "TPUs can't run word processors, control rocket engines, or execute bank transactions, but they can handle massive matrix operations used in neural networks at fast speeds."<a class="cite" href="#src-tpu-arch">tpu-arch</a> Inside, "thousands of multiply-accumulators ... are directly connected to each other to form a large physical matrix." As each multiplication finishes, "the result is passed to the next multiply-accumulator", and "No memory access is required during the matrix multiplication process."<a class="cite" href="#src-tpu-arch">tpu-arch</a> Chapter 7 opens this grid up and lets you step through it.</p>
+    <div class="recall" data-prompt="compute.cpu-gpu-tpu.which-design"></div>
+    <div class="explain" id="explain-specialise">
+      <p class="ask">A chip that can only multiply matrices sounds like a bad trade. Using the FLOP count from the previous section, explain why it costs a neural network almost nothing.</p>
+      <div class="model">
+        <p>A forward pass costs about 2 FLOPs per weight per token, and nearly all weights sit in matrices that are used in matrix products. So nearly all of the arithmetic is matrix products. A machine that is bad at everything else slows down only the small remainder (element-wise functions, bookkeeping), while removing the memory round trip from the part that dominates. The general-purpose abilities a CPU keeps are abilities this workload hardly uses.</p>
+      </div>
+    </div>
+    <aside class="callout">
+      <strong>Read the source</strong>
+      <p>The page quoted here is short and worth reading whole: Cloud TPU, "TPU architecture", the three paragraphs headed "How a CPU works", "How a GPU works", "How a TPU works".<a class="cite" href="#src-tpu-arch">tpu-arch</a> For the GPU side in the same vocabulary, read the first section of Part 12 of "How to Scale Your Model".<a class="cite" href="#src-scaling-gpus">scaling-gpus</a></p>
+    </aside>
+  </section>
+
+  <section id="gap">
+    <h2>What the gap looks like</h2>
+    <p>Three rates, two of them measured on the reference laptop with the lab in this chapter and one taken from a specification sheet. A triple loop in pure Python: 29 million FLOPs per second. numpy, which hands the same product to compiled code that uses every core and the CPU's vector instructions: 235 billion per second in float32. One TPU v6e chip at its peak: 918 trillion per second.<a class="cite" href="#src-tpu-v6e">tpu-v6e</a></p>
+    <div class="predict" id="predict-gap" data-for="fig-gap"
+         data-answer="1.1" data-tolerance="0.25" data-min="0" data-max="10" data-step="0.1" data-unit="hours">
+      <p class="ask">numpy on the laptop does 235 billion FLOPs per second. One v6e chip at peak does 918 trillion. How many hours does the laptop need for the arithmetic the chip could do in one second?</p>
+      <div class="reveal"><p>918 × 10<sup>12</sup> / 235 × 10<sup>9</sup> ≈ 3,900 seconds, about 1.1 hours. The pure-Python loop would need a year. In the figure, the default is the forward pass from the last practice problem. Drag the two sliders and watch which rows cross from "interactive" to "go and have lunch" to "never".</p></div>
+    </div>
+    <figure id="fig-gap" data-caption="Time to do the arithmetic of one forward pass (2 FLOPs per weight per token) at three rates. The time axis is logarithmic: each gridline is 1,000 times the one before. The two laptop rates are measurements; the chip's rate is its published peak, a ceiling it reaches only when fully fed."></figure>
+    <script>
+    (function () {
+      var RATES = [
+        { name: 'Python loop, laptop (measured)', r: 29.1e6 },
+        { name: 'numpy float32, laptop (measured)', r: 235.3e9 },
+        { name: 'one TPU v6e chip at peak (specification)', r: 918e12 }
+      ];
+      var MARKS = [[-6, '1 µs'], [-3, '1 ms'], [0, '1 s'], [3, '17 min'], [6, '12 days'], [9, '32 years']];
+      var s = Viz.state({ logP: 9.9, logT: 3 });
+      var f = Viz.figure('#fig-gap', { title: 'One forward pass, three machines' });
+      var c = Viz.canvas(f.stage, { height: 250, label: 'Three markers on a logarithmic time axis: how long a pure Python loop, numpy on a laptop and a TPU v6e chip at peak need for the arithmetic of one forward pass' });
+      var p = Viz.plot(c, { x: [-7, 10], y: [0, 3.5], pad: { l: 10, r: 10, t: 6, b: 22 } });
+      function count(v) {
+        var u = [[1e12, ' trillion'], [1e9, ' billion'], [1e6, ' million'], [1e3, ' thousand']];
+        for (var i = 0; i < u.length; i++) if (v >= u[i][0]) return Viz.fmt(v / u[i][0], v / u[i][0] < 10 ? 1 : 0) + u[i][1];
+        return String(Math.round(v));
+      }
+      function human(sec) {
+        var u = [[3.156e7, ' years'], [86400, ' days'], [3600, ' h'], [60, ' min'], [1, ' s'], [1e-3, ' ms'], [1e-6, ' µs']];
+        for (var i = 0; i < u.length; i++) if (sec >= u[i][0]) return Viz.fmt(sec / u[i][0], sec / u[i][0] < 10 ? 1 : 0) + u[i][1];
+        return Viz.fmt(sec * 1e9, 0) + ' ns';
+      }
+      c.draw = function () {
+        var t = Viz.theme();
+        var flops = 2 * Math.pow(10, s.logP) * Math.pow(10, s.logT);
+        MARKS.forEach(function (m) {
+          p.line([[m[0], 0.15], [m[0], 3.45]], { color: t.grid, width: 1 });
+          p.text(m[0], 0.15, m[1], { dy: 12, align: 'center', color: t.muted, size: 11, halo: false });
+        });
+        RATES.forEach(function (R, i) {
+          var sec = flops / R.r, x = Viz.clamp(Math.log10(sec), -7, 10), y = 2.75 - i * 1.05;
+          p.line([[-7, y], [x, y]], { color: t.series[i], width: 3, alpha: 0.55 });
+          p.dot(x, y, { r: 7, color: t.series[i] });
+          p.text(-7, y, R.name, { dx: 2, dy: -15, size: 12 });
+          var right = x < 4;
+          p.text(x, y, human(sec), { dx: right ? 12 : -12, dy: 14, align: right ? 'left' : 'right', bold: true, size: 13 });
+        });
+        f.readout.textContent = count(Math.pow(10, s.logP)) + ' weights × ' + count(Math.pow(10, s.logT)) + ' tokens = ' + flops.toExponential(1).replace('e+', ' × 10^') + ' FLOPs';
+      };
+      s.$on(c.redraw);
+      Viz.slider(f.controls, { label: 'Weights in the model', min: 6, max: 11, step: 0.1, state: s, key: 'logP', format: function (v) { return count(Math.pow(10, v)); } });
+      Viz.slider(f.controls, { label: 'Tokens processed', min: 0, max: 6, step: 0.1, state: s, key: 'logT', format: function (v) { return count(Math.pow(10, v)); } });
+    })();
+    </script>
+    <p>That settles the opening question. Your guess was: <span class="echo" data-from="open"></span>. Against compiled code on this laptop the answer is "a few thousand times at peak", and what the chip gave up is generality: it cannot run a word processor, and as chapter 6 shows, it cannot even run a Python <code>if</code>. Against naive Python the gap is a factor of thirty million, which is why nobody writes the inner loop of a model in Python.</p>
+    <aside class="callout warn">
+      <strong>Common mistake</strong>
+      <p>Reading the bottom row as "what I will get". It is a ceiling. The chip reaches it only while its multipliers are kept busy, and chapter 2 shows a common case (generating text for one user) where it runs several hundred times slower than its peak.</p>
+    </aside>
+  </section>
+
+  <section id="memory">
+    <h2>The model has to live on the chip</h2>
+    <p>Two names. <span class="term">Device memory</span> is the memory built onto the accelerator itself: it is called VRAM on a GPU and HBM (high-bandwidth memory) on a TPU. <span class="term">Host memory</span> is the ordinary RAM of the computer the accelerator is plugged into.</p>
+    <p>The accelerator computes only on what is in its device memory. On a TPU the path is explicit in the documentation: "The TPU host streams data into an infeed queue. The TPU loads data from the infeed queue and stores them in High Bandwidth Memory (HBM)", and for a matrix product "the TPU loads the parameters from HBM into the Matrix Multiplication Unit".<a class="cite" href="#src-tpu-arch">tpu-arch</a> The link from host to device is narrow compared with the device's own memory: the Scaling Book notes that "the CPU ↔ HBM PCIe connection has a specific bandwidth that limits how quickly you can load from host memory to HBM or vice-versa".<a class="cite" href="#src-scaling-tpus">scaling-tpus</a> So weights are copied to the device once, and stay there.</p>
+    <p>A concrete case. A model whose weights take 70 GB (the model in the conversation that started this handbook) needs 70 GB of <em>device</em> memory before it can produce one token. It does not matter how much host RAM the machine has. The memory sizes you will meet in this track:</p>
+    <div class="table-wrap">
+      <table>
+        <thead><tr><th>Where</th><th class="num">Memory the model must fit in</th><th>Source</th></tr></thead>
+        <tbody>
+          <tr><td>Reference laptop (CPU only: host RAM is the device memory)</td><td class="num">23 GB</td><td>this handbook's hardware brief</td></tr>
+          <tr><td>Colab TPU v6e, one chip</td><td class="num">31.25 GiB usable of 32 GB</td><td><a class="cite" href="#src-tpu-v6e">tpu-v6e</a></td></tr>
+          <tr><td>NVIDIA H100</td><td class="num">80 GB</td><td><a class="cite" href="#src-nvidia-h100">nvidia-h100</a></td></tr>
+          <tr><td>Colab G4 GPU</td><td class="num">96 GB</td><td><a class="cite" href="#src-colab-relnotes">colab-relnotes</a></td></tr>
+        </tbody>
+      </table>
+    </div>
+    <p>Below host RAM there are two more tiers, each slower and larger: the VM's local disk, and remote storage such as Google Drive. Chapter 8 deals with those. The tier that decides whether a model runs at all is the first one, covered by <a class="node" data-node="foundations.parameters-and-memory"></a>: parameters times bytes per parameter against device memory.</p>
+    <aside class="callout key">
+      <strong>Key idea</strong>
+      <p>An accelerator is a fast arithmetic unit attached to its own memory. The model must fit in that memory, and everything the chip computes has to be read out of it first.</p>
+    </aside>
+    <div class="recall" data-prompt="compute.device-memory.what-limits"></div>
+  </section>
+
+  <section id="lab">
+    <h2>Measure your own machine</h2>
+    <p>The two laptop rates in the figure came from this script. Run it to get the rates of your machine; the FLOP counts it prints are the same everywhere.</p>
+    <section class="lab" data-tier="laptop-cpu" data-time="1 min" data-tested="2026-12-10 · reference laptop (8 threads), Python 3.12.3, numpy 2.5.5" data-script="labs/compute/matmul_flops.py">
+      <h3>Lab: FLOPs per second, three ways</h3>
+      <p>The script counts the FLOPs of four matrix products, then times a 64 × 64 product in a pure-Python triple loop and a 1024 × 1024 product in numpy, in float32 and in float64. It needs numpy and downloads nothing.</p>
+      <div class="predict" id="predict-lab-flops">
+        <p class="ask">Before you run it: the float32 and the float64 product do exactly the same number of FLOPs. Which will numpy finish sooner?</p>
+        <ul class="options">
+          <li>They take the same time: same FLOPs, same chip</li>
+          <li data-correct>float32, by roughly a factor of two</li>
+          <li>float64, because the CPU works natively in 64 bits</li>
+        </ul>
+        <div class="reveal"><p>On the reference laptop float32 took 9.1 ms and float64 took 23.6 ms. A float32 is half as many bytes, so twice as many of them fit in one vector instruction and in every cache line. Same FLOPs, fewer bytes moved, less time: this is the first sign that bytes are a budget of their own, which is the subject of chapter 2.</p></div>
+      </div>
+<pre data-lang="shell"><code>python3 -m venv .venv &amp;&amp; .venv/bin/pip install numpy    <span class="c"># once</span>
+.venv/bin/python labs/compute/matmul_flops.py</code></pre>
+<pre data-lang="text" data-nocopy><code><span class="o">2. Pure Python, 64 x 64 (one core, one number at a time)
+       18.0 ms   ->        29.1 million FLOPs/s
+
+3. numpy float32, 1024 x 1024 (compiled, vectorised, all cores)
+        9.1 ms   ->       235.3 billion FLOPs/s
+
+4. numpy float64, 1024 x 1024 (same work, numbers twice as wide)
+       23.6 ms   ->        91.0 billion FLOPs/s
+
+5. Against one TPU v6e chip at its peak (918e12 bf16 FLOPs/s, a specification)
+   numpy float32 is 8,089x faster than the Python loop
+   one second of v6e peak = 3,901 s of this machine's numpy (1.1 hours)
+                          = 1.0 years of the Python loop</span></code></pre>
+      <p>That output is from the reference laptop on 2026-12-10; timings move by tens of percent between runs.<a class="cite" href="#src-lab-record">lab-record</a></p>
+      <div class="practice" id="practice-lab-flops">
+        <div class="problem" data-answer="33554432" data-tolerance="0.5">
+          <p>After you ran it: section 1 of the output counts a product of one token vector with a 4096 × 4096 matrix, (1 × 4096) @ (4096 × 4096). How many FLOPs did it print?</p>
+          <div class="solution"><p>2 × 1 × 4096 × 4096 = <strong>33,554,432</strong>. The line after it, with 256 tokens against the same matrix, is exactly 256 times that: the weight matrix is the same size, only the arithmetic grew.</p></div>
+        </div>
+      </div>
+    </section>
+  </section>
+
+  <section id="today">
+    <h2>Where the three designs stand today</h2>
+    <p>The clean split between "general GPU" and "matrix-only TPU" has narrowed from the GPU side. The Scaling Book describes a current machine-learning GPU as "basically a bunch of compute cores that specialize in matrix multiplication ... connected to a stick of fast memory", and says its Tensor Core is "a dedicated matrix multiplication unit like a TPU MXU" that provides "the vast majority of the GPU's FLOPs/s (e.g. on an H100, we have 990 bf16 TC TFLOP/s compared to just 66 TFLOPs/s from the CUDA cores)".<a class="cite" href="#src-scaling-gpus">scaling-gpus</a> The same source names what still differs: "GPUs are more modular. TPUs have 1-2 big Tensor Cores, while GPUs have hundreds of small SMs."<a class="cite" href="#src-scaling-gpus">scaling-gpus</a> And the programming model differs completely: a GPU runs imperative kernels over byte buffers, a TPU runs a program that a compiler derives from a description of the result.<a class="cite" href="#src-torchtpu-memory">torchtpu-memory</a> Chapters 5 to 7 are about that second model.</p>
+    <aside class="callout frontier">
+      <strong>Frontier, as of 2026-12</strong>
+      <p>The configuration that Colab's web app serves to every visitor on 2026-12-10 lists these accelerators: T4, A100, G4, H100 and L4 (GPUs), V5E1 and V6E1 (TPUs).<a class="cite" href="#src-colab-config">colab-config</a> This track is about the three newest: <a class="node" data-node="compute.g4"></a>, <a class="node" data-node="compute.h100"></a> and <a class="node" data-node="compute.v6e-1"></a>. Chapter 3 says what each one is.</p>
+    </aside>
+  </section>
+
+  <section class="sources" id="sources">
+    <h2>Sources</h2>
+    <ol>
+      <li id="src-tpu-arch"><a href="https://docs.cloud.google.com/tpu/docs/system-architecture-tpu-vm">Google Cloud, "TPU architecture"</a>. <span class="where">Sections "How a CPU works", "How a GPU works", "How a TPU works". Page last updated 2026-12-03. Retrieved 2026-12-10.</span>
+        <span class="extract">research/compute.md § S12, S12b, S12c</span></li>
+      <li id="src-tpu-v6e"><a href="https://docs.cloud.google.com/tpu/docs/v6e">Google Cloud, "TPU v6e"</a>. <span class="where">Specification table and the note on usable HBM. Page last updated 2026-12-03. Retrieved 2026-12-10.</span>
+        <span class="extract">research/compute.md § S10</span></li>
+      <li id="src-torchtpu-memory"><a href="https://torchtpu.readthedocs.io/en/latest/torchtpu_memory_model/">TorchTPU user guide, "TorchTPU memory model"</a>. <span class="where">Opening sections comparing CPU, GPU and TPU programming models. Retrieved 2026-12-10.</span>
+        <span class="extract">research/compute.md § S55, "Why TPU and GPU code differ"</span></li>
+      <li id="src-scaling-gpus"><a href="https://jax-ml.github.io/scaling-book/gpus/">Google DeepMind, "How to Scale Your Model", Part 12, "How to Think About GPUs"</a>. <span class="where">Section "What Is a GPU?" and the GPU-to-TPU summary. Retrieved 2026-12-10.</span>
+        <span class="extract">research/compute.md § S56</span></li>
+      <li id="src-scaling-tpus"><a href="https://jax-ml.github.io/scaling-book/tpus/">Google DeepMind, "How to Scale Your Model", Part 2, "All About TPUs"</a>. <span class="where">Section on TPU networking, the PCIe paragraph. Retrieved 2026-12-10.</span>
+        <span class="extract">research/compute.md § S30</span></li>
+      <li id="src-nvidia-h100"><a href="https://www.nvidia.com/en-us/data-center/h100/">NVIDIA, "H100" product page</a>. <span class="where">Specification table, column H100 SXM, row "GPU Memory". Retrieved 2026-12-10.</span>
+        <span class="extract">research/compute.md § S50</span></li>
+      <li id="src-colab-relnotes"><a href="https://colab.research.google.com/notebooks/relnotes.ipynb">Google Colab, release notes notebook</a>. <span class="where">Entry 2026-03-25 (G4). Retrieved 2026-12-10.</span>
+        <span class="extract">research/compute.md § S35</span></li>
+      <li id="src-colab-config"><a href="https://colab.research.google.com/notebooks/relnotes.ipynb">Google Colab web app, configuration embedded in every notebook page</a>. <span class="where">Field "user_visible_accelerator_models". Retrieved 2026-12-10.</span>
+        <span class="extract">research/compute.md § S38</span></li>
+      <li id="src-lab-record"><a href="https://github.com/asdfgh0318/frontier-ai-handbook/blob/main/labs/compute/matmul_flops.py">This handbook, labs/compute/matmul_flops.py</a>. <span class="where">Output of a run on the reference laptop, 2026-12-10.</span>
+        <span class="extract">research/compute.md § L1</span></li>
+    </ol>
+  </section>
+
+</article>
+</body>
+</html>

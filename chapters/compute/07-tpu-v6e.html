@@ -1,0 +1,465 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Inside one TPU v6e chip · Frontier AI Handbook</title>
+<link rel="stylesheet" href="../../assets/style.css">
+<script src="../../assets/core.js"></script>
+<script src="../../data/map-foundations.js"></script>
+<script src="../../data/map-training.js"></script>
+<script src="../../data/map-compression.js"></script>
+<script src="../../data/map-inference.js"></script>
+<script src="../../data/map-harness.js"></script>
+<script src="../../data/map-compute.js"></script>
+<script src="../../assets/viz.js"></script>
+<script src="../../assets/lesson.js"></script>
+<script src="../../assets/chapter.js"></script>
+</head>
+<body>
+<article class="chapter">
+
+  <header>
+    <h1>Inside one TPU v6e chip</h1>
+    <p class="lede">After this chapter you can explain how a TPU multiplies matrices without touching memory, say what its number format does to your results, tell which programs suit it and which starve it, and run PyTorch or JAX on Colab's v6e-1 runtime knowing what to check.</p>
+  </header>
+
+  <section id="question">
+    <h2>A fast chip, a slow demo</h2>
+    <p>Colab's v6e-1 runtime is one TPU v6e chip, rated at 918 trillion FLOPs per second (chapter 3: <a class="node" data-node="compute.v6e-1"></a>). Colab publishes an example notebook for it: a small text classifier in JAX whose layers are 32 numbers wide. The outputs saved in that notebook show each pass over the data, 195 steps, taking 35 to 36 seconds.<a class="cite" href="#src-colab-v6e-nb">colab-v6e-nb</a> That is about 0.18 seconds per step, for a very small model.</p>
+    <div class="predict" id="open">
+      <p class="ask">The chip can do 918 trillion FLOPs per second and one step of this model needs a vanishing fraction of that. Write down two things that could make a step take 0.18 s anyway. Think about what you know from chapters 2, 5 and 6: bytes, compilation, shapes.</p>
+      <div class="reveal"><p>Keep your two candidates. The section "What suits the chip and what starves it" lists the ways a small model wastes a TPU, and says honestly which of them this handbook could and could not confirm for that notebook.</p></div>
+    </div>
+  </section>
+
+  <section id="chip">
+    <h2>What is on the chip</h2>
+    <p>Three names. A <span class="term">TensorCore</span> is the processor on a TPU chip. Its <span class="term">matrix-multiply unit (MXU)</span> does matrix products and nothing else. Its <span class="term">vector processing unit (VPU)</span> does everything that works element by element.</p>
+    <p>Google's page for the chip gives the inventory in one sentence: "Each v6e chip contains one TensorCore and connects to the host through a PCIe Gen5 interface. Each TensorCore contains two 256x256 matrix-multiply units (MXU), a 128x8 vector processing unit (VPU) with 128 lanes x 8 sublanes, two cross-lane units (XLUs), and a scalar processing unit (SPU)."<a class="cite" href="#src-tpu-v6e">tpu-v6e</a> The division of labour, from the architecture page: "The vector unit is used for general computation such as activations and softmax. The scalar unit is used for control flow, calculating memory addresses, and other maintenance operations."<a class="cite" href="#src-tpu-arch">tpu-arch</a></p>
+    <p>Around the TensorCore sits the memory from chapter 2: 32 GB of high-bandwidth memory (HBM), 31.25 GiB of it usable, read at 1,638 GB/s.<a class="cite" href="#src-tpu-v6e">tpu-v6e</a> And around the chip sits an ordinary computer, the <span class="term">host</span>, which runs Python, loads data and feeds the chip: "The TPU host streams data into an infeed queue. The TPU loads data from the infeed queue and stores them in High Bandwidth Memory (HBM)."<a class="cite" href="#src-tpu-arch">tpu-arch</a></p>
+    <p>So a training step on a TPU has three actors. The host prepares a batch and sends it over PCIe. The MXUs do the matrix products. The VPU does the activations, normalisations and softmax in between. The peak figure is a matrix-product figure: the performance guide's condition for it is that "dimensions of matrix multiplication should be larger than the MXU size".<a class="cite" href="#src-tpu-perf">tpu-perf</a> A program that spends its time anywhere else does not see it.</p>
+    <aside class="callout">
+      <strong>Watch</strong>
+      <p>"Trillium TPU, built to power the future of AI" (Google Cloud, 2024, 2 minutes), <a href="https://www.youtube.com/watch?v=RjRQ1DYnuJA&amp;t=30s">from 00:30</a>. This is a launch video, so treat it as Google's claim and not as a measurement: "delivering over 4x increase in training performance and almost 2x perf per dollar improvement over TPU v5e for compute-bound AI workloads."<a class="cite" href="#src-video-trillium">video-trillium</a> Listen for the qualifier at the end: <em>compute-bound</em> is chapter 2's word, and it is doing real work in that sentence.</p>
+    </aside>
+    <div class="recall" data-prompt="compute.tpu-v6e.units"></div>
+  </section>
+
+  <section id="mxu">
+    <h2>How the matrix unit multiplies</h2>
+    <p>Two names. A <span class="term">multiply-accumulator</span> is a small circuit that computes one product and adds it to a running sum. A <span class="term">systolic array</span> is a grid of them, each wired only to its neighbours, through which data moves one cell per clock tick. (The name comes from the heartbeat: data is pumped through in pulses.)</p>
+    <p>Chapter 1 described a CPU as a machine that fetches two numbers from memory, combines them and stores the result, for every single operation. The TPU's answer is to take memory out of the inner loop. "TPUs contain thousands of multiply-accumulators that are directly connected to each other to form a large physical matrix." The weights are loaded into the grid once. Then "As each multiplication is executed, the result is passed to the next multiply-accumulator. The output is the summation of all multiplication results between the data and parameters. No memory access is required during the matrix multiplication process."<a class="cite" href="#src-tpu-arch">tpu-arch</a></p>
+    <p>The figure is a 4 × 4 array instead of the real 256 × 256, following the simplified description in the Scaling Book: "we multiply all the overlapped green and blue units, sum the result with any residual passed in from above, and then pass the result in turn down one unit."<a class="cite" href="#src-scaling-tpus">scaling-tpus</a> Each cell holds one weight. An input vector's four numbers enter from the left, one per row, each row one tick later than the row before. Each number travels right, one cell per tick. Partial sums travel down. What drops out of the bottom of column <span class="math">j</span> is output number <span class="math">j</span>: the dot product of the input vector with that column of weights.</p>
+    <div class="predict" id="predict-mxu" data-for="fig-mxu">
+      <p class="ask">In this 4 × 4 array one input vector needs 7 ticks from the moment its first number enters until its last output drops out. How many ticks do three vectors need, if each follows the one before as closely as it can?</p>
+      <ul class="options">
+        <li>21: three times as long</li>
+        <li>14: the second and third overlap by half</li>
+        <li data-correct>9: two more than one vector</li>
+      </ul>
+      <div class="reveal"><p>9. The second vector enters one tick behind the first and the third one tick behind the second. While the first vector's numbers are in the lower right of the grid, the third's are in the upper left: every cell is busy with a different vector. Step through the figure and watch the three colours cross the array as diagonal bands. Tap any cell to see the multiplication it is doing at that tick.</p></div>
+    </div>
+    <figure id="fig-mxu" data-caption="A 4 × 4 systolic array computing y = x · W for up to three input vectors. Small numbers in the corners are the weights held in the cells; a coloured cell is busy, and its large number is the partial sum it passes down. The table underneath fills in as finished outputs drop out of the columns. A simplified model: the real unit is 256 × 256 and differs in detail."></figure>
+    <script>
+    (function () {
+      var N = 4;
+      var W = [[1, 2, 0, -1], [0, 1, 3, 2], [2, -1, 1, 0], [1, 0, 2, 1]];
+      var X = [[1, 2, 0, 1], [2, 0, 1, 3], [0, 1, 2, 1]];
+      var s = Viz.state({ t: 0, B: 3, sel: '' });
+      function T() { return s.B + 2 * N - 2; }
+      function partial(b, i, j) { var a = 0; for (var k = 0; k <= i; k++) a += X[b][k] * W[k][j]; return a; }
+      var f = Viz.figure('#fig-mxu', { title: 'A systolic array, one tick at a time' });
+      var c = Viz.canvas(f.stage, { height: 440, label: 'A four by four grid of multiply-accumulate cells; input numbers move right, partial sums move down, and outputs collect in a table under the grid' });
+      var p = Viz.plot(c, { x: [-2.45, 4.1], y: [-3.6, 4.35], equal: true, pad: 4 });
+      function boxAt(x, y, w, h, fill, alpha, stroke) {
+        p.poly([[x, y], [x + w, y], [x + w, y + h], [x, y + h]], { fill: fill, fillAlpha: alpha, color: stroke, width: 1 });
+      }
+      c.draw = function () {
+        var t = Viz.theme(), done = s.t >= T(), busy = 0, finished = 0;
+        p.text(-0.55, 4.18, 'in', { align: 'center', size: 11, color: t.muted, halo: false });
+        p.text(2, 4.18, 'weights W, one per cell', { align: 'center', size: 11, color: t.muted, halo: false });
+        for (var i = 0; i < N; i++) {
+          var y = N - 1 - i;
+          for (var k = 0; k < 3; k++) {
+            var bq = s.t - i + k;
+            if (bq >= 0 && bq < s.B && !done) {
+              var qx = -0.95 - k * 0.72;
+              boxAt(qx, y + 0.22, 0.6, 0.56, t.series[bq], k === 0 ? 0.55 : 0.2, k === 0 ? t.series[bq] : null);
+              p.text(qx + 0.3, y + 0.5, String(X[bq][i]), { align: 'center', size: 13, bold: k === 0, halo: false });
+            }
+          }
+          for (var j = 0; j < N; j++) {
+            var b = s.t - i - j, active = b >= 0 && b < s.B && !done;
+            boxAt(j, y, 1, 1, active ? t.series[b] : t.surface, active ? 0.4 : 1, s.sel === i + ',' + j ? t.ink : t.axis);
+            p.text(j + 0.1, y + 0.84, String(W[i][j]), { size: 10, color: t.muted, halo: false });
+            if (active) { busy++; p.text(j + 0.5, y + 0.42, String(partial(b, i, j)), { align: 'center', size: 15, bold: true, halo: false }); }
+          }
+        }
+        p.text(-0.2, -0.45, 'outputs y', { align: 'right', size: 11, color: t.muted, halo: false });
+        for (var b2 = 0; b2 < s.B; b2++) {
+          var oy = -1.25 - b2 * 0.75;
+          p.text(-0.2, oy + 0.3, 'vector ' + (b2 + 1), { align: 'right', size: 12, color: t.series[b2], bold: true });
+          for (var j2 = 0; j2 < N; j2++) {
+            var ok = s.t > b2 + N - 1 + j2;
+            boxAt(j2 + 0.08, oy, 0.84, 0.6, ok ? t.series[b2] : t.surface, ok ? 0.4 : 1, t.grid);
+            if (ok) { finished++; p.text(j2 + 0.5, oy + 0.3, String(partial(b2, N - 1, j2)), { align: 'center', size: 13, bold: true, halo: false }); }
+          }
+        }
+        var msg = 'tick ' + s.t + ' of ' + T() + ' · ' + busy + ' of 16 cells busy · ' + finished + ' of ' + (s.B * N) + ' outputs finished';
+        if (s.sel) {
+          var q = s.sel.split(','), si = +q[0], sj = +q[1], sb = s.t - si - sj;
+          if (sb >= 0 && sb < s.B && !done) {
+            var above = si > 0 ? partial(sb, si - 1, sj) : 0;
+            msg += ' · cell row ' + (si + 1) + ', column ' + (sj + 1) + ', vector ' + (sb + 1) + ': ' + above + ' from above + ' + X[sb][si] + ' × ' + W[si][sj] + ' = ' + partial(sb, si, sj) + ', passed down';
+          } else msg += ' · cell row ' + (si + 1) + ', column ' + (sj + 1) + ' holds weight ' + W[si][sj] + ' and is idle at this tick';
+        } else if (done) msg += ' · one vector alone would take ' + (2 * N - 1) + ' ticks; ' + s.B + ' took ' + T();
+        f.readout.textContent = msg;
+      };
+      s.$on(function () { if (s.t > T()) s.t = T(); c.redraw(); });
+      Viz.pointer(c, { plot: p, click: function (x, y) {
+        var j = Math.floor(x), i = N - 1 - Math.floor(y);
+        s.sel = (i >= 0 && i < N && j >= 0 && j < N) ? i + ',' + j : '';
+      } });
+      var loop = Viz.loop({ interval: 800, tick: function () { if (s.t >= T()) return false; s.t = s.t + 1; } });
+      Viz.playbar(f.controls, loop, { reset: function () { s.t = 0; } });
+      Viz.slider(f.controls, { label: 'Tick', min: 0, max: 9, step: 1, state: s, key: 't' });
+      Viz.slider(f.controls, { label: 'Vectors in the batch', min: 1, max: 3, step: 1, state: s, key: 'B' });
+    })();
+    </script>
+    <p>Three things to take from the figure.</p>
+    <p><strong>Nothing is fetched or stored in the middle.</strong> A cell's two inputs arrive from its left and upper neighbours, and its output goes to the neighbour underneath. Memory is touched twice: to load the weights and inputs at the start, and to collect the outputs at the end.</p>
+    <div class="recall" data-prompt="compute.systolic-array.no-memory"></div>
+    <p><strong>A batch is nearly free.</strong> In an <span class="math">N × N</span> array one vector takes about <span class="math">2N</span> ticks and <span class="math">B</span> vectors take about <span class="math">B + 2N</span>. This overlap is called <span class="term">pipelining</span>. Carry this simplified model to <span class="math">N</span> = 256 and a single vector occupies the array for about 500 ticks during which nearly all cells sit idle, while a batch of 500 vectors takes about twice as long and does 500 times the work. This is the hardware face of chapter 2's critical batch.</p>
+    <div class="recall" data-prompt="compute.systolic-array.pipelining"></div>
+    <p><strong>The grid has a size, and the program must fit it.</strong> The array multiplies by a 256 × 256 block of weights at a time. A bigger matrix is fed through in blocks; a smaller one leaves cells multiplying zeros. That is where chapter 6's advice about dimensions of 256 or more came from, and the Scaling Book repeats it for weights: they "need to be padded to size divisible by 256 (128 on generations prior to TPU v6e) in both dimensions to fill up the MXU".<a class="cite" href="#src-scaling-tpus">scaling-tpus</a></p>
+    <div class="explain" id="explain-n3">
+      <p class="ask">The Scaling Book says systolic arrays are powerful "because matrix multiplication is one of the few algorithms that uses O(n³) compute for O(n²) bytes." Explain in your own words why that property is what a chip like this needs. Use chapter 2's idea of FLOPs per byte.</p>
+      <div class="model">
+        <p>Multiplying two n × n matrices reads about 2n² numbers and does about 2n³ operations, so every byte loaded is used in about n operations. A chip whose arithmetic is hundreds of times faster than its memory can only stay busy on work with that many operations per byte; work that uses each byte once leaves it waiting for memory. The systolic array is built for exactly the high-intensity case: it loads a block of numbers once and then reuses each of them down a whole row or column of cells without going back to memory.</p>
+      </div>
+    </div>
+  </section>
+
+  <section id="bf16">
+    <h2>The number format: bfloat16 in, float32 sums</h2>
+    <p>One name. <span class="term">bfloat16</span> (bf16) is a 16-bit floating-point format: a float32 with the last 16 of its 32 bits cut off.</p>
+    <p>A float32 has 1 sign bit, 8 exponent bits and 23 mantissa bits (see <a class="node" data-node="foundations.floating-point"></a>). The exponent sets the scale, and the mantissa says where between two powers of two the number sits. bfloat16 keeps "1 sign + 8 exponent + 7 mantissa bits".<a class="cite" href="#src-torchtpu-precision">torchtpu-precision</a> Same exponent, so the same enormous range as float32. Seven mantissa bits plus the implied leading 1 make 8 significant bits: between two neighbouring powers of two there are only 128 representable values.</p>
+    <ol class="worked">
+      <li><p>Write 257 in binary: 1 0000 0001. That is 1.00000001<sub>2</sub> × 2<sup>8</sup>.</p>
+        <p class="why">Floating point stores a number as a mantissa between 1 and 2 times a power of two.</p></li>
+      <li><p>The mantissa bits after the leading 1 are 0000 0001, eight of them. bfloat16 keeps seven: 0000 000, and one bit, a 1, is left over.</p>
+        <p class="why">The leading 1 is implied and not stored; only what follows it uses mantissa bits.</p></li>
+      <li><p>A single leftover 1 means 257 is exactly halfway between two representable values, 256 and 258.</p>
+        <p class="why">With seven mantissa bits at scale 2<sup>8</sup>, neighbouring values are 2<sup>8</sup> / 2<sup>7</sup> = 2 apart.</p></li>
+      <li><p>Ties go to the value whose last kept bit is 0: 256.</p>
+        <p class="why">"Round half to even" is the standard rule; it avoids always rounding ties the same way.</p></li>
+    </ol>
+    <div class="predict" id="predict-bf16" data-for="fig-bf16"
+         data-answer="1000" data-tolerance="0" data-min="990" data-max="1005" data-step="0.1">
+      <p class="ask">Now 1000.3. It lies between 512 and 1,024, where neighbouring bfloat16 values are 4 apart (512 / 128). What value does 1000.3 become in bfloat16?</p>
+      <div class="reveal"><p>1000. The representable values near it are 996, 1000 and 1004, and 1000.3 is closest to 1000: the three tenths are simply gone. Pick 1000.3 in the figure to see it, then drag the dot toward 1002 and watch the moment it flips to 1004.</p></div>
+    </div>
+    <figure id="fig-bf16" data-caption="Top: the 32 bits of the chosen float32. bfloat16 keeps the first 16 (sign, exponent, seven mantissa bits) and rounds away the 16 shown faded. Bottom: the two neighbouring bfloat16 values, with the chosen number between them. Drag the dot; the arrow shows where it rounds. Computed in your browser on the real bit patterns, with ties going to the even neighbour."></figure>
+    <script>
+    (function () {
+      var buf = new ArrayBuffer(4), f32 = new Float32Array(buf), u32 = new Uint32Array(buf);
+      function bits(v) { f32[0] = v; return u32[0]; }
+      function fromBits(b) { u32[0] = b >>> 0; return f32[0]; }
+      function toBf16(v) { var b = bits(v), lo = b & 0xFFFF, hi = b >>> 16; if (lo > 0x8000 || (lo === 0x8000 && (hi & 1))) hi++; return fromBits(hi * 65536); }
+      function floorBf(v) { return fromBits((bits(v) >>> 16) * 65536); }
+      function nextBf(v) { return fromBits(((bits(v) >>> 16) + 1) * 65536); }
+      function show(v) { return String(Number(v.toPrecision(9))); }
+      var s = Viz.state({ v: Math.fround(257), base: 256, preset: '257' }), cur = '257';
+      var f = Viz.figure('#fig-bf16', { title: 'Rounding a float32 to bfloat16' });
+      var c = Viz.canvas(f.stage, { height: 250, label: 'The 32 bits of a float32 with the 16 bits bfloat16 keeps, and a number line between the two nearest bfloat16 values' });
+      function geom() { var lo = s.base, hi = nextBf(s.base), L = 34; return { lo: lo, hi: hi, L: L, W: c.w - 2 * L, x0: lo - (hi - lo) * 0.12, x1: hi + (hi - lo) * 0.12 }; }
+      function px(g, x) { return g.L + (x - g.x0) / (g.x1 - g.x0) * g.W; }
+      c.draw = function () {
+        var t = Viz.theme(), ctx = c.ctx, g = geom(), b = bits(s.v), r = toBf16(s.v), rb = bits(r);
+        var bw = Math.min(14, (c.w - 16) / 32), x0 = (c.w - bw * 32) / 2;
+        ctx.font = '11px ' + t.font; ctx.textAlign = 'left'; ctx.textBaseline = 'middle'; ctx.fillStyle = t.muted;
+        ctx.fillText('float32', x0, 12); ctx.fillText('bfloat16', x0, 66);
+        for (var k = 0; k < 32; k++) {
+          var bit = (b >>> (31 - k)) & 1, kept = k < 16, col = k === 0 ? t.series[3] : k < 9 ? t.series[1] : t.series[0];
+          ctx.globalAlpha = kept ? 0.45 : 0.12; ctx.fillStyle = col; ctx.fillRect(x0 + k * bw, 22, bw - 1, 24);
+          ctx.globalAlpha = kept ? 1 : 0.45; ctx.fillStyle = t.ink; ctx.textAlign = 'center'; ctx.font = (bw < 11 ? 9 : 11) + 'px ' + t.mono;
+          ctx.fillText(String(bit), x0 + k * bw + (bw - 1) / 2, 34);
+          if (kept) {
+            ctx.globalAlpha = 0.45; ctx.fillStyle = col; ctx.fillRect(x0 + k * bw, 76, bw - 1, 24);
+            ctx.globalAlpha = 1; ctx.fillStyle = t.ink; ctx.fillText(String((rb >>> (31 - k)) & 1), x0 + k * bw + (bw - 1) / 2, 88);
+          }
+        }
+        ctx.globalAlpha = 1; ctx.font = '11px ' + t.font; ctx.fillStyle = t.muted; ctx.textAlign = 'left';
+        ctx.fillText('sign · 8 exponent · 7 mantissa', x0, 112);
+        ctx.textAlign = 'right'; ctx.fillText('16 mantissa bits dropped', x0 + 32 * bw, 58);
+        var y = 190;
+        ctx.strokeStyle = t.axis; ctx.lineWidth = 2; ctx.beginPath(); ctx.moveTo(px(g, g.x0), y); ctx.lineTo(px(g, g.x1), y); ctx.stroke();
+        [g.lo, g.hi].forEach(function (q) {
+          ctx.beginPath(); ctx.moveTo(px(g, q), y - 12); ctx.lineTo(px(g, q), y + 12); ctx.stroke();
+          ctx.fillStyle = t.ink; ctx.textAlign = 'center'; ctx.font = '600 12px ' + t.font; ctx.fillText(show(q), px(g, q), y + 26);
+        });
+        var mid = (g.lo + g.hi) / 2;
+        ctx.strokeStyle = t.grid; ctx.setLineDash([3, 3]); ctx.beginPath(); ctx.moveTo(px(g, mid), y - 30); ctx.lineTo(px(g, mid), y + 12); ctx.stroke(); ctx.setLineDash([]);
+        ctx.fillStyle = t.muted; ctx.font = '11px ' + t.font; ctx.fillText('halfway', px(g, mid), y - 38);
+        var xv = px(g, s.v), xr = px(g, r);
+        if (Math.abs(xr - xv) > 3) {
+          ctx.strokeStyle = t.series[1]; ctx.fillStyle = t.series[1]; ctx.lineWidth = 2.5;
+          ctx.beginPath(); ctx.moveTo(xv, y - 18); ctx.lineTo(xr, y - 18); ctx.stroke();
+          var d = xr > xv ? -1 : 1; ctx.beginPath(); ctx.moveTo(xr, y - 18); ctx.lineTo(xr + d * 9, y - 23); ctx.lineTo(xr + d * 9, y - 13); ctx.closePath(); ctx.fill();
+        }
+        ctx.beginPath(); ctx.arc(xv, y, 11, 0, 6.2832); ctx.fillStyle = t.surface; ctx.fill();
+        ctx.beginPath(); ctx.arc(xv, y, 9, 0, 6.2832); ctx.fillStyle = t.series[0]; ctx.fill();
+        var err = Math.abs(r - s.v);
+        f.readout.textContent = 'float32 ' + show(s.v) + ' → bfloat16 ' + show(r) + ' · error ' + show(err) + ' (' + Viz.fmt(s.v ? 100 * err / Math.abs(s.v) : 0, 3) + '%) · neighbouring bfloat16 values here are ' + show(g.hi - g.lo) + ' apart';
+      };
+      s.$on(function () {
+        if (s.preset !== cur) { cur = s.preset; var v = Math.fround(parseFloat(cur)); s.base = floorBf(v); s.v = v; return; }
+        c.redraw();
+      });
+      function setV(pxx) { var g = geom(); s.v = Math.fround(Viz.clamp(g.x0 + (pxx - g.L) / g.W * (g.x1 - g.x0), g.lo, g.hi)); }
+      Viz.pointer(c, {
+        hit: function (x, y) { var g = geom(); return Math.hypot(px(g, s.v) - x, 190 - y) < 36 ? 'v' : null; },
+        drag: function (h, x) { setV(x); },
+        click: function (x, y) { if (y > 140) setV(x); } });
+      Viz.select(f.controls, { label: 'Start from', options: ['0.1', '0.3333333', '1.004', '3.1415927', '257', '1000.3', '65537'], state: s, key: 'preset' });
+    })();
+    </script>
+    <p>Eight significant bits is between two and three decimal digits. The relative error of one rounding is at most 1 part in 256, about 0.39%, at every scale: 0.1 becomes 0.1000977, and 1.004 becomes 1.0078125.</p>
+    <div class="recall" data-prompt="compute.bf16.bits"></div>
+    <h3>Why the sums are not rounded</h3>
+    <p>Errors of 0.4% per number would wreck a matrix product if they piled up. They mostly do not, because of where the rounding happens. In the MXU, "All multiplies take bfloat16 inputs", "while accumulations are performed in FP32 number format."<a class="cite" href="#src-tpu-arch">tpu-arch</a> The inputs are coarse, but every product is added into a full-precision running sum, and the rounding errors of a thousand inputs point in random directions and largely cancel.</p>
+    <p>This applies to your float32 code whether you ask for it or not. In JAX: "By default, matrix multiplication in JAX on TPUs uses bfloat16 with float32 accumulation."<a class="cite" href="#src-tpu-jax">tpu-jax</a> In PyTorch on TPU the default precision mode "Rounds float32 inputs to bfloat16 (multiplying the top 8 bits of significand) and accumulates in float32", whereas PyTorch on a CUDA GPU defaults to pure float32. A mode called "highest" recovers float32 accuracy "at roughly 6x the MXU compute cost".<a class="cite" href="#src-torchtpu-precision">torchtpu-precision</a> Everything outside the matrix unit is unaffected: the VPU works "in full IEEE-754 float32".<a class="cite" href="#src-torchtpu-precision">torchtpu-precision</a></p>
+    <p>The consequence shows up the first time you compare a TPU result with a CPU result. The TorchTPU guide prints what such a comparison reports, "Greatest absolute difference: 0.006596 at index (3, 9) (up to 1e-05 allowed)", and gives the rule: "Compare bfloat16 on TPU against bfloat16 on CPU, or float32 on TPU (with Precision.HIGHEST) against float32 on CPU. Comparing bfloat16 against float32 measures quantization error rather than hardware drift."<a class="cite" href="#src-torchtpu-precision">torchtpu-precision</a></p>
+    <div class="recall" data-prompt="compute.bf16.parity"></div>
+    <div class="practice" id="practice-bf16">
+      <div class="problem" data-answer="0.5" data-tolerance="0.01">
+        <p>How far apart are neighbouring bfloat16 values between 64 and 128?</p>
+        <ol class="steps">
+          <li>The interval starts at 64 = 2<sup>6</sup>.</li>
+          <li>Seven mantissa bits divide it into 2<sup>7</sup> = 128 steps.</li>
+          <li class="blank">Step size: 64 / 128 = 0.5.</li>
+        </ol>
+        <div class="solution"><p>64 / 128 = <strong>0.5</strong>. So 100.2 becomes 100.0 and 100.3 becomes 100.5.</p></div>
+      </div>
+      <div class="problem" data-answer="3.140625" data-tolerance="0.0005">
+        <p>What does 3.1415927 become in bfloat16? (It lies between 2 and 4.)</p>
+        <ol class="steps">
+          <li class="blank">Step size between 2 and 4: 2 / 128 = 0.015625.</li>
+          <li class="blank">3.1415927 / 0.015625 = 201.06, so the nearest multiple is 201 × 0.015625 = 3.140625.</li>
+        </ol>
+        <div class="solution"><p>The neighbours are 3.140625 and 3.15625; the first is closer, so the answer is <strong>3.140625</strong>, an error of 0.03%. The lab script prints the same value.</p></div>
+      </div>
+      <div class="problem">
+        <p>You port a float32 PyTorch model from a GPU to a TPU. A test comparing one layer's output with the saved GPU output fails with "Greatest absolute difference: 0.0066". The outputs are of order 1. What is the right reading?</p>
+        <ul class="options">
+          <li data-why="A wrong weight or a wrong operation gives errors of the size of the outputs themselves, not of half a percent.">The port has a bug: some weights were loaded wrongly</li>
+          <li data-correct>Expected: the TPU rounded the matmul inputs to bfloat16. Compare like with like</li>
+          <li data-why="Running out of memory raises an error; it does not change numbers in the third decimal place.">The TPU ran out of memory and truncated the tensor</li>
+        </ul>
+        <div class="solution"><p><strong>Expected</strong>. A difference of 0.0066 on values of order 1 is the size bfloat16 inputs produce: the lab script gets 0.0054 for a product of the same kind on a laptop, with no TPU involved. Either compare against a bfloat16 reference or switch the TPU to the "highest" precision mode for the test.</p></div>
+      </div>
+    </div>
+  </section>
+
+  <section id="lab-bf16">
+    <h2>The matrix unit's arithmetic on a laptop</h2>
+    <section class="lab" data-tier="laptop-cpu" data-time="1 min" data-tested="2026-12-10 · reference laptop, Python 3.12.3, numpy 2.5.5, ml_dtypes 0.7.0" data-script="labs/compute/bf16_matmul.py">
+      <h3>Lab: bfloat16 in, float32 sums</h3>
+      <p>The script emulates the arithmetic that the documentation describes, on the CPU: it rounds single numbers to bfloat16, then computes one matrix product, [8, 1024] @ [1024, 16], four ways and compares each with a float64 reference. It needs numpy and <code>ml_dtypes</code> (the package that gives numpy a bfloat16 type; it is installed with jax). It is not a TPU and says nothing about speed.</p>
+      <div class="predict" id="predict-lab-bf16">
+        <p class="ask">Before you run it: with bfloat16 inputs and float32 sums the greatest error in the product is about 0.005. The last experiment also keeps the <em>running sum</em> in bfloat16. How much worse do you expect the greatest error to get?</p>
+        <ul class="options">
+          <li>About the same: the inputs were already bfloat16</li>
+          <li>About twice as bad</li>
+          <li data-correct>About twenty times as bad</li>
+        </ul>
+        <div class="reveal"><p>Twenty times: 0.108 against 0.0054. A running sum of a thousand terms is rounded a thousand times, and each rounding throws away everything below the sum's eighth significant bit, including most of the small product just added. This is the reason the matrix unit pays for 32-bit accumulators.</p></div>
+      </div>
+<pre data-lang="shell"><code>python3 -m venv .venv &amp;&amp; .venv/bin/pip install numpy ml_dtypes    <span class="c"># once</span>
+.venv/bin/python labs/compute/bf16_matmul.py</code></pre>
+<pre data-lang="text" data-nocopy><code><span class="o">1. One number at a time: float32 -> bfloat16
+              value      as bfloat16   relative error
+          0.1000000        0.1000977          0.098%
+          3.1415927        3.1406250          0.031%
+        257.0000000      256.0000000          0.389%
+       1000.3000000     1000.0000000          0.030%
+
+2. A matrix product, [8, 1024] @ [1024, 16], against a float64 reference
+   typical size of an output element: 0.845
+   float32 in, float32 sums                   greatest absolute difference 0.000001 at index (5, 10)
+   bfloat16 in, float32 sums                  greatest absolute difference 0.005402 at index (7, 3)
+   bfloat16 in, float32 sums, bfloat16 out    greatest absolute difference 0.006699 at index (1, 11)
+
+3. Would a parity test pass?
+   float32 vs float32 reference           allclose(rtol=1.3e-6, atol=1e-5): True
+   bfloat16 path vs float32 reference     allclose(rtol=1.3e-6, atol=1e-5): False
+   bfloat16 path vs bfloat16 reference    allclose(rtol=1.3e-6, atol=1e-5): True
+
+4. Why sums are kept in float32: the same product summed in bfloat16
+   bfloat16 in, bfloat16 running sums         greatest absolute difference 0.108377</span></code></pre>
+      <p>Real output from the reference laptop, with four rows of section 1 and its last line left out. The inputs are seeded, so your numbers will match. The 0.0067 in section 2 came out of this emulation on a CPU; that it is so close to the 0.006596 in the TorchTPU guide's sample is a sign that the guide's figure is ordinary bfloat16 rounding and nothing TPU-specific.</p>
+      <div class="practice" id="practice-lab-bf16">
+        <div class="problem">
+          <p>After you ran it: section 3 ran the same parity test three times. Which comparison failed?</p>
+          <ul class="options">
+            <li data-why="Both sides of this comparison are float32; it passed.">float32 against a float32 reference</li>
+            <li data-correct>The bfloat16 path against a float32 reference</li>
+            <li data-why="Both sides were rounded the same way, so they agree; this one passed.">The bfloat16 path against a bfloat16 reference</li>
+          </ul>
+          <div class="solution"><p>Only <strong>bfloat16 against float32</strong> failed. Nothing was wrong with either computation; the test compared two different number formats. Matching the formats made the same test pass.</p></div>
+        </div>
+      </div>
+    </section>
+  </section>
+
+  <section id="fit">
+    <h2>What suits the chip and what starves it</h2>
+    <p>The systolic array rewards one kind of program: large matrix products of fixed shape, arriving in a steady stream. Google's guidance says so from both sides. TPUs fit "Models with no custom PyTorch/JAX operations inside the main training loop". They are "not suited to" three kinds of workload: "Linear algebra programs that require frequent branching or contain many element-wise algebra operations", "Workloads that require high-precision arithmetic", and "Neural network workloads that contain custom operations in the main training loop".<a class="cite" href="#src-tpu-intro">tpu-intro</a></p>
+    <p>Each item on that list traces to something in this chapter or the last two.</p>
+    <div class="table-wrap">
+      <table>
+        <thead><tr><th>What the program does</th><th>Why the chip minds</th></tr></thead>
+        <tbody>
+          <tr><td>Many small or element-wise operations</td><td>They run on the vector unit, not the MXU: "A program whose computation is dominated by non-matrix operations such as add, reshape, or concatenate, will likely not achieve high MXU utilization."<a class="cite" href="#src-tpu-intro">tpu-intro</a></td></tr>
+          <tr><td>Narrow layers</td><td>The 256 × 256 unit multiplies padding. The TorchTPU team: "we frequently see models hardcoding attention head dimensions to 64, while current-generation TPUs achieve peak matrix multiplication efficiency at dimensions of 128 or 256."<a class="cite" href="#src-torchtpu-blog">torchtpu-blog</a></td></tr>
+          <tr><td>Branches on data</td><td>The host has to wait for the chip and fetch a value before it can go on: "if my_tensor.all()" will "synchronize the stream, and copy that boolean to the CPU before continuing with the control flow."<a class="cite" href="#src-torchtpu-exec">torchtpu-exec</a></td></tr>
+          <tr><td>Changing shapes</td><td>Every new shape is a new compilation (chapter 6).</td></tr>
+          <tr><td>Tiny tensors, one operation at a time</td><td>Handing a program to the chip takes "usually, 50 microseconds or less". If the work is smaller than that, "the TPU execution will be interrupted by tiny but frequent 'microbubbles' as it bottlenecks on dispatch speed."<a class="cite" href="#src-torchtpu-exec">torchtpu-exec</a></td></tr>
+          <tr><td>A slow input pipeline</td><td>"To ensure the TPU is not idle, it is important to make sure there is a steady stream of data being loaded onto the TPU."<a class="cite" href="#src-tpu-perf">tpu-perf</a></td></tr>
+        </tbody>
+      </table>
+    </div>
+    <p>Back to the opening question. You wrote: <span class="echo" data-from="open"></span>. Colab's demo model has layers 32 wide, an eighth of the matrix unit's side, so it meets at least the "narrow layers" row; and a model that small does so little arithmetic per step that the host's share (preparing each batch, handing over the program) is a natural suspect for the rest. That is as far as the evidence goes. The notebook contains no timing breakdown and this handbook did not run it, so which cause dominates there is not known. What the notebook does show is that unmodified JAX code runs on the chip. It does not show the chip being fast.</p>
+    <div class="recall" data-prompt="compute.tpu-workload-fit.worst"></div>
+    <h3>The host side</h3>
+    <p>Three facts about the machine around the chip, all from documentation for Cloud TPU virtual machines. They were not verified on a Colab runtime.</p>
+    <p><strong>One process owns the chip.</strong> TorchTPU lists it as a limitation: "Only one process can access a TPU device".<a class="cite" href="#src-torchtpu-intro">torchtpu-intro</a> On a one-chip runtime that suggests a consequence (my inference, untested): while your notebook's kernel holds the TPU, a second Python process started from a shell cell cannot use it.</p>
+    <p><strong>The runtime pins host memory.</strong> A buffer for transfers between host and chip is reserved at start-up: "The default value is 4294967296 bytes", which is 4 GiB. If it is too small for a transfer, the failure looks like a memory error on the chip but is not one: the message reads "Allocating buffer from premmaped region failed with: RESOURCE_EXHAUSTED" (the misspelling is in the source).<a class="cite" href="#src-tpu-perf">tpu-perf</a></p>
+    <p><strong>You can watch the chip.</strong> <code>tpu-info</code> reports memory use and duty cycle (the share of time the chip is busy), and <code>tpu-info --streaming --rate 2</code> keeps updating. It reads its numbers from a running workload, so it shows nothing useful until a process has used the TPU.<a class="cite" href="#src-tpu-info">tpu-info</a> A low duty cycle during training is the signature of every row in the table: the chip is waiting for something.</p>
+    <div class="recall" data-prompt="compute.tpu-workload-fit.tpu-info"></div>
+  </section>
+
+  <section id="torchtpu">
+    <h2>PyTorch on the chip: TorchTPU</h2>
+    <p>One name. <span class="term">TorchTPU</span> is the PyTorch backend for TPUs: the package <code>torch_tpu</code>, which makes <code>"tpu"</code> a PyTorch device the way <code>"cuda"</code> is one.</p>
+    <p>If you search for PyTorch on TPU you will mostly find tutorials for an older project, PyTorch/XLA (<code>torch_xla</code>). It is gone. Google's documentation: "TorchTPU replaces PyTorch/XLA. We recommend starting new workloads with TorchTPU and migrating existing PyTorch/XLA workloads to TorchTPU."<a class="cite" href="#src-tpu-pytorch">tpu-pytorch</a> And on Colab, since the release note of 2026-12-07: "TorchTPU 0.2.0 is now pre-installed on TPU runtimes, replacing torch-xla".<a class="cite" href="#src-colab-relnotes">colab-relnotes</a></p>
+    <p>The documentation's first example is six lines, and says "You can run this example on Colab by enabling the TPU runtime."<a class="cite" href="#src-torchtpu-intro">torchtpu-intro</a> It is quoted here as published; this handbook has not run it.</p>
+<pre data-lang="python"><code>import torch
+device = torch.device("tpu")
+x = torch.randn((4, 4), device=device)
+y = torch.ones((4, 4), device=device)
+result = torch.matmul(x, y).cpu()
+print(f"Executed on device: {x.device}")</code></pre>
+    <p>Underneath it is the pipeline of chapter 5. The launch video says: "Every PyTorch operation is lowered to StableHLO and compiled by the XLA compiler".<a class="cite" href="#src-video-torchtpu">video-torchtpu</a> What you choose is how much is compiled at once.</p>
+    <div class="table-wrap">
+      <table>
+        <thead><tr><th>Mode</th><th>How to select it</th><th>What it does, in the guide's words</th></tr></thead>
+        <tbody>
+          <tr><td>Strict eager</td><td>the default</td><td>"Dispatches one ATen operator at a time asynchronously to the TPU, matching standard PyTorch eager behavior on GPUs."</td></tr>
+          <tr><td>Defer and fuse</td><td><code>TORCH_TPU_DEFER_AND_FUSE=1</code></td><td>"Defers and fuses sequences of ATen operators into optimized computation blocks up to a materialization point (such as .cpu() or .item())".</td></tr>
+          <tr><td>Graph compilation</td><td><code>torch.compile(model)</code></td><td>Lowers "entire PyTorch FX graphs into StableHLO" and compiles them "with the OpenXLA compiler."</td></tr>
+          <tr><td>Debug</td><td><code>TORCH_TPU_LAUNCH_BLOCKING=1</code></td><td>"Runs each operator synchronously with the CPU and enables runtime bounds checking to simplify debugging."</td></tr>
+        </tbody>
+      </table>
+    </div>
+    <p>All four rows are from the guide's introduction. (An ATen operator is one of PyTorch's built-in tensor operations.)<a class="cite" href="#src-torchtpu-intro">torchtpu-intro</a> The guide's advice on choosing: for the fastest start, "use strict eager mode (the default)"; "For maximum warmed-up throughput and minimal latency: use torch.compile."<a class="cite" href="#src-torchtpu-exec">torchtpu-exec</a> That is chapter 5's investment calculation with different names.</p>
+    <p>Three things carry over from the JAX chapters unchanged.</p>
+    <ul>
+      <li><strong>Timing.</strong> Eager mode is asynchronous: "a synchronization is still necessary to wait for the TPU to finish if you want to observe the results". The call is <code>torch.accelerator.synchronize()</code>, "which will pause your Python code until the TPU signals completion."<a class="cite" href="#src-torchtpu-exec">torchtpu-exec</a></li>
+      <li><strong>Shapes.</strong> "torch.compile sets dynamic=False by default on TorchTPU", and "running decode/generate step on Hugging Face LLMs will involve recompilations at each step unless bounded dynamism is enabled."<a class="cite" href="#src-torchtpu-intro">torchtpu-intro</a></li>
+      <li><strong>Precision.</strong> Matrix products round their inputs to bfloat16 unless you raise the precision mode.</li>
+    </ul>
+    <aside class="callout">
+      <strong>Watch</strong>
+      <p>"Introducing TorchTPU: Native PyTorch on Google Cloud TPUs" (Google Cloud Tech, 2026, 5 minutes), <a href="https://www.youtube.com/watch?v=u4n558Ul6w0&amp;t=90s">from 01:30</a>. A small model on "one Trillium TPU chip", first in eager mode and then compiled: "the first step compiles the whole model into one program for the chip, and from then on, every step runs that program."<a class="cite" href="#src-video-torchtpu">video-torchtpu</a> The step times appear on screen only, so watch them: they are the same experiment as the lab of chapter 5, on the hardware of this one.</p>
+    </aside>
+    <div class="recall" data-prompt="compute.torchtpu.replaces"></div>
+  </section>
+
+  <section id="lab-gpt">
+    <h2>Train a small GPT on the chip</h2>
+    <section class="lab" data-tier="colab-tpu-v6e" data-time="20 min" data-tested="no" data-notebook="labs/compute/jax-gpt-tpu-v6e.ipynb">
+      <h3>Lab: a GPT in plain JAX that survives a disconnect</h3>
+      <p><strong>Untested on Colab.</strong> I had no access to a TPU runtime. The notebook was run from top to bottom on the reference laptop's CPU with a much smaller model, which checks the code and not the hardware behaviour; the 20 minutes are a guess. On Colab it needs the v6e-1 TPU runtime and its first code cell stops with a message on anything else.</p>
+      <p>It trains a character-level GPT (see <a class="node" data-node="foundations.transformer-block"></a>) on a 1 MB text file, written as plain functions over a dictionary of arrays so that nothing is hidden. Every size is chosen for this chip: width 512, batch 128, sequence length 256. The training step is compiled once and the notebook counts the compilations to prove it. A checkpoint with everything needed to continue is written every 200 steps, and rerunning the training cell resumes from it. Text is generated from a fixed-size buffer with one compiled program. Two cells are yours: one line to complete (round a prompt length up to a bucket, chapter 6) and one experiment to write (does a batch of 120 or 136 train slower than 128?).</p>
+      <div class="predict" id="predict-lab-gpt"
+           data-answer="1" data-tolerance="0" data-min="0" data-max="2000" data-step="1" data-unit="compilations">
+        <p class="ask">Before you run it: training runs 2,000 steps, each with a batch of shape [128, 256]. How many times will the notebook report that the training step was compiled?</p>
+        <div class="reveal"><p>Once. Every batch has the same shape and number type, so the program compiled at step 1 serves all 2,000 steps. If the notebook ever reports more, something is feeding it a different shape, and finding out what is the first debugging job on any TPU.</p></div>
+      </div>
+      <div class="practice" id="practice-lab-gpt">
+        <div class="problem">
+          <p>After you ran it: you interrupted training partway, ran the training cell again, and it continued from a checkpoint. From which step did it continue?</p>
+          <ul class="options">
+            <li data-why="The steps since the last checkpoint exist only in the memory of the interrupted cell; they are lost.">From the exact step where you interrupted it</li>
+            <li data-correct>From the last multiple of 200 before the interruption</li>
+            <li data-why="Starting over would mean the checkpoint was not found; check the path the cell printed.">From step 0</li>
+          </ul>
+          <div class="solution"><p>From the <strong>last checkpoint</strong>, the last multiple of 200. The work between it and the interruption is redone. How often to checkpoint, given that trade, is the subject of chapter 8.</p></div>
+        </div>
+      </div>
+    </section>
+  </section>
+
+  <section id="today">
+    <h2>Where the TPU sits today</h2>
+    <p>The v6e is the generation Colab offers, and not the newest one. Google's architecture page already lists its successor alongside it ("256 x 256 (TPU v6e and TPU7x)") and notes a difference in number formats: 8-bit integers on v6e, FP8 on TPU7x.<a class="cite" href="#src-tpu-arch">tpu-arch</a> The v6e-1 shape itself is described by Google Cloud as "A VM with only a single chip, primarily intended for testing".<a class="cite" href="#src-tpu-v6e">tpu-v6e</a> That is a fair description of what it is for in this handbook: learning how the chip behaves, on models that fit in 31 GiB.</p>
+    <p>On the software side the direction is to make the chip look ordinary. TorchTPU "Supports 450 core ATen operators" and is "continuously validated across 5,000 popular HuggingFace models", and the project says plainly that it is not replacing JAX: it provides "a native PyTorch entry point to Cloud TPUs."<a class="cite" href="#src-torchtpu-intro">torchtpu-intro</a><a class="cite" href="#src-torchtpu-faq">torchtpu-faq</a></p>
+    <aside class="callout frontier">
+      <strong>Frontier, as of 2026-12</strong>
+      <p>Model servers now have TPU backends. Google's PyTorch-on-TPU page describes vLLM and SGLang backends built on TorchTPU: "Both backends run open models such as Qwen, DeepSeek, GLM, Kimi, GPT-OSS, and Gemma 4", with "8-bit (FP8) KV caches and 8-bit (FP8) and 4-bit (MXFP4 and NVFP4) floating-point model checkpoints."<a class="cite" href="#src-tpu-pytorch">tpu-pytorch</a> Nothing retrieved for this handbook shows either backend running on a Colab v6e-1 runtime, so the inference track's serving labs use GPU runtimes.</p>
+    </aside>
+    <aside class="callout">
+      <strong>Read the source</strong>
+      <p>Three short files. In <code>google-pytorch/torch_tpu</code>, <code>README.md</code>: the install line and the supported Python versions.<a class="cite" href="#src-torchtpu-readme">torchtpu-readme</a> In <code>AI-Hypercomputer/cloud-accelerator-diagnostics</code>, <code>tpu_info/README.md</code>: a sample of what <code>tpu-info</code> prints on v6e chips, so you know what a healthy readout looks like.<a class="cite" href="#src-tpu-info">tpu-info</a> In <code>jax-ml/jax-ai-stack</code>, <code>docs/source/JAX_for_LLM_pretraining.ipynb</code>: the JAX team's own miniGPT tutorial, the nearest official relative of this chapter's notebook.<a class="cite" href="#src-jaxstack-minigpt">jaxstack-minigpt</a></p>
+    </aside>
+  </section>
+
+  <section class="sources" id="sources">
+    <h2>Sources</h2>
+    <ol>
+      <li id="src-tpu-v6e"><a href="https://docs.cloud.google.com/tpu/docs/v6e">Google Cloud, "TPU v6e"</a>. <span class="where">System architecture paragraph, specification table, and the list of VM shapes. Page last updated 2026-12-03. Retrieved 2026-12-10.</span>
+        <span class="extract">research/compute.md § S10</span></li>
+      <li id="src-tpu-arch"><a href="https://docs.cloud.google.com/tpu/docs/system-architecture-tpu-vm">Google Cloud, "TPU architecture"</a>. <span class="where">The passages on how a CPU, a GPU and a TPU work, and the description of the TensorCore units. Page last updated 2026-12-03. Retrieved 2026-12-10.</span>
+        <span class="extract">research/compute.md § S12, S12b and S12c</span></li>
+      <li id="src-tpu-intro"><a href="https://docs.cloud.google.com/tpu/docs/intro-to-tpu">Google Cloud, "Introduction to Cloud TPU"</a>. <span class="where">The lists of workloads suited and not suited to TPUs, and the passage on MXU utilisation. Page last updated 2026-12-03. Retrieved 2026-12-10.</span>
+        <span class="extract">research/compute.md § S11</span></li>
+      <li id="src-tpu-perf"><a href="https://docs.cloud.google.com/tpu/docs/performance-guide">Google Cloud, "Cloud TPU performance guide"</a>. <span class="where">The passages on peak FLOPs and matrix dimensions, on keeping data flowing to the TPU, and on the pre-mapped host buffer. Retrieved 2026-12-10.</span>
+        <span class="extract">research/compute.md § S54</span></li>
+      <li id="src-tpu-jax"><a href="https://docs.cloud.google.com/tpu/docs/run-calculation-jax">Google Cloud, "Run a calculation on a Cloud TPU VM using JAX"</a>. <span class="where">Performance notes, the sentence on bfloat16. Retrieved 2026-12-10.</span>
+        <span class="extract">research/compute.md § S15 + S28 + S26/S27</span></li>
+      <li id="src-tpu-pytorch"><a href="https://docs.cloud.google.com/tpu/docs/pytorch-on-tpu">Google Cloud, "PyTorch on Cloud TPU"</a>. <span class="where">The note that TorchTPU replaces PyTorch/XLA, and the section on serving backends. Retrieved 2026-12-10.</span>
+        <span class="extract">research/compute.md § S13</span></li>
+      <li id="src-scaling-tpus"><a href="https://jax-ml.github.io/scaling-book/tpus/">Google DeepMind, "How to Scale Your Model", Part 2, "All About TPUs"</a>. <span class="where">Appendix B (how a systolic array works) and the list of TPU properties. Retrieved 2026-12-10.</span>
+        <span class="extract">research/compute.md § S30 and S30b</span></li>
+      <li id="src-torchtpu-intro"><a href="https://torchtpu.readthedocs.io/en/latest/intro_to_torchtpu/">TorchTPU user guide, "Introduction to TorchTPU"</a>. <span class="where">Overview, the first example, the execution modes and the table of limitations. Retrieved 2026-12-10.</span>
+        <span class="extract">research/compute.md § S55</span></li>
+      <li id="src-torchtpu-exec"><a href="https://torchtpu.readthedocs.io/en/latest/torchtpu_execution_model/">TorchTPU user guide, "TorchTPU execution model"</a>. <span class="where">Sections on synchronisation, on choosing a mode, and on dispatch overhead. Retrieved 2026-12-10.</span>
+        <span class="extract">research/compute.md § S55</span></li>
+      <li id="src-torchtpu-precision"><a href="https://torchtpu.readthedocs.io/en/latest/numerical_precision/">TorchTPU user guide, "Numerical precision"</a>. <span class="where">The descriptions of the MXU and VPU, the precision modes, the CUDA comparison table and the parity-testing advice. Retrieved 2026-12-10.</span>
+        <span class="extract">research/compute.md § S55</span></li>
+      <li id="src-torchtpu-faq"><a href="https://torchtpu.readthedocs.io/en/latest/faq/">TorchTPU user guide, "FAQ"</a>. <span class="where">The answer to "Is TorchTPU replacing JAX?". Retrieved 2026-12-10.</span>
+        <span class="extract">research/compute.md § S55</span></li>
+      <li id="src-torchtpu-blog"><a href="https://developers.googleblog.com/en/torchtpu-running-pytorch-natively-on-tpus-at-google-scale/">Google Developers Blog, "TorchTPU: Running PyTorch Natively on TPUs at Google Scale"</a>. <span class="where">The passage on hardcoded attention head dimensions. Dated 2026-04-07. Retrieved 2026-12-10.</span>
+        <span class="extract">research/compute.md § S22</span></li>
+      <li id="src-torchtpu-readme"><a href="https://github.com/google-pytorch/torch_tpu">google-pytorch/torch_tpu, README.md</a>. <span class="where">Installation section. Retrieved 2026-12-10.</span>
+        <span class="extract">research/compute.md § S23</span></li>
+      <li id="src-tpu-info"><a href="https://github.com/AI-Hypercomputer/cloud-accelerator-diagnostics/tree/main/tpu_info">AI-Hypercomputer/cloud-accelerator-diagnostics, tpu_info/README.md</a>. <span class="where">Introduction, the streaming option and the sample output. Retrieved 2026-12-10.</span>
+        <span class="extract">research/compute.md § S10/S53</span></li>
+      <li id="src-colab-relnotes"><a href="https://colab.research.google.com/notebooks/relnotes.ipynb">Google Colab, release notes notebook</a>. <span class="where">Entry 2026-12-07. Retrieved 2026-12-10.</span>
+        <span class="extract">research/compute.md § S35</span></li>
+      <li id="src-colab-v6e-nb"><a href="https://colab.research.google.com/notebooks/jax_tpu_v6e1.ipynb">Google Colab, example notebook for the v6e-1 runtime ("Text classification with a transformer language model using JAX")</a>. <span class="where">Model configuration cell and the saved training progress output. Retrieved 2026-12-10.</span>
+        <span class="extract">research/compute.md § S40</span></li>
+      <li id="src-jaxstack-minigpt"><a href="https://github.com/jax-ml/jax-ai-stack/blob/main/docs/source/JAX_for_LLM_pretraining.ipynb">jax-ml/jax-ai-stack, docs/source/JAX_for_LLM_pretraining.ipynb</a>. <span class="where">Whole notebook. Retrieved 2026-12-10.</span>
+        <span class="extract">research/compute.md § S59</span></li>
+      <li id="src-video-trillium"><a href="https://www.youtube.com/watch?v=RjRQ1DYnuJA">Google Cloud, "Trillium TPU, built to power the future of AI" (video, 2:06, uploaded 2024-10-30)</a>. <span class="where">00:30; quotation from the published captions. A launch video. Retrieved 2026-12-10.</span>
+        <span class="extract">research/compute.md § V4</span></li>
+      <li id="src-video-torchtpu"><a href="https://www.youtube.com/watch?v=u4n558Ul6w0">Google Cloud Tech, "Introducing TorchTPU: Native PyTorch on Google Cloud TPUs" (video, 5:07, uploaded 2026-10-26)</a>. <span class="where">01:30 to 02:32; quotations from the published captions. Retrieved 2026-12-10.</span>
+        <span class="extract">research/compute.md § V3</span></li>
+    </ol>
+  </section>
+
+</article>
+</body>
+</html>

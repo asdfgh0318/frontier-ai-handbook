@@ -1,0 +1,307 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Static shapes: the rule a compiler imposes · Frontier AI Handbook</title>
+<link rel="stylesheet" href="../../assets/style.css">
+<script src="../../assets/core.js"></script>
+<script src="../../data/map-foundations.js"></script>
+<script src="../../data/map-training.js"></script>
+<script src="../../data/map-compression.js"></script>
+<script src="../../data/map-inference.js"></script>
+<script src="../../data/map-harness.js"></script>
+<script src="../../data/map-compute.js"></script>
+<script src="../../assets/viz.js"></script>
+<script src="../../assets/lesson.js"></script>
+<script src="../../assets/chapter.js"></script>
+</head>
+<body>
+<article class="chapter">
+
+  <header>
+    <h1>Static shapes: the rule a compiler imposes</h1>
+    <p class="lede">After this chapter you can say which array shapes a compiled program accepts, choose a padding scheme that keeps compilations rare without drowning in zeros, rewrite a branch so it compiles, and size a layer so a TPU's matrix unit is not multiplying padding.</p>
+  </header>
+
+  <section id="question">
+    <h2>Three seconds that the arithmetic cannot explain</h2>
+    <p>A toy server on the reference laptop answers 200 requests, one at a time, with a jitted JAX function (chapter 5: <a class="node" data-node="compute.jax-tracing"></a>). The requests have different lengths, 7 to 436 tokens, 22,275 tokens in all. Measured separately, the function needs about 9 microseconds per token, so the arithmetic for all 200 requests should take 0.2 seconds.</p>
+    <p>The run takes 3.4 seconds.</p>
+    <div class="predict" id="open">
+      <p class="ask">The function is already compiled after the first request, or so chapter 5 would suggest. Where do you think the other 3.2 seconds went? Write your best guess, and say what you would change to get them back.</p>
+      <div class="reveal"><p>Keep it. The section "One program per shape" finds the 3.2 seconds, and "Padding to buckets" gets most of them back.</p></div>
+    </div>
+  </section>
+
+  <section id="static">
+    <h2>One program per shape</h2>
+    <p>Two names. The <span class="term">shape</span> of an array is the list of its dimension sizes, such as <code>[90, 256]</code> for 90 tokens of width 256 (see <a class="node" data-node="foundations.vectors-and-matrices"></a>). A shape is <span class="term">static</span> when it is known before the program runs, without looking at any data.</p>
+    <p>Chapter 5 printed a jaxpr and every shape in it was a literal number: <code>a:f32[2,3]</code>. The compiled program is built for exactly those numbers: its loops have fixed lengths and its memory is laid out in advance. Call the jitted function with a different shape and none of that fits, so JAX traces and compiles again. The control-flow page of the documentation says a function "is re-compiled every time it is called on an input with a new shape or dtype."<a class="cite" href="#src-jax-control">jax-control</a></p>
+    <p>That is where the 3.2 seconds went. The 200 requests had 138 distinct lengths, so the server compiled 138 programs: 138 × 23 ms ≈ 3.2 s. You guessed: <span class="echo" data-from="open"></span>.</p>
+    <div class="recall" data-prompt="compute.static-shapes.recompile"></div>
+    <p>The rule has a second half, about shapes <em>inside</em> the function. "JAX code used within transforms like jax.jit, jax.vmap, jax.grad, etc. requires all output arrays and intermediate arrays to have static shape: that is, the shape cannot depend on values within other arrays."<a class="cite" href="#src-jax-sharp">jax-sharp</a> Summing the entries of an array that are not NaN, the numpy way:</p>
+<pre data-lang="python"><code>v = jnp.array([1.0, jnp.nan, 3.0, jnp.nan])
+
+jax.jit(lambda a: a[~jnp.isnan(a)].sum())(v)
+<span class="o">NonConcreteBooleanIndexError</span>
+
+jax.jit(lambda a: jnp.where(jnp.isnan(a), 0.0, a).sum())(v)
+<span class="o">4.0</span></code></pre>
+    <p>The first version builds an intermediate array, <code>a[~isnan(a)]</code>, whose length is the number of non-NaN entries: two here, unknown until the data arrives. A tracer holds no data, so the compiler cannot size it. The second version keeps all four slots and writes zeros into the unwanted ones. Same answer, and every shape is known from the input's shape alone. Keeping the size and neutralising the unwanted entries is called <span class="term">masking</span>, and it is the standard move in this chapter.</p>
+    <div class="recall" data-prompt="compute.static-shapes.rule"></div>
+    <p>GPU code is often written without this rule in mind. A GPU routine is, in the TorchTPU guide's words, "an imperative procedure" whose threads are handed pointers to buffers and can "read from any offset into any buffer"; the same guide says flatly: "This programming model does not work for TPUs."<a class="cite" href="#src-torchtpu-mem">torchtpu-mem</a> On a TPU the whole program is compiled for its shapes. Google's introduction: "The XLA compiler compiles an ML graph just in time for the first batch. If any subsequent batches have different shapes, the model doesn't work. (Re-compiling the graph every time the shape changes is too slow.) Therefore, any model that has tensors with dynamic shapes isn't well suited to TPUs."<a class="cite" href="#src-tpu-intro">tpu-intro</a></p>
+    <h3>The worst case: generating text</h3>
+    <p>A language model generates one token per step, and each step's input is one token longer than the last (chapter 2: <a class="node" data-node="compute.decode-floor"></a>). Written naively, that is a new shape at every step. The TorchTPU guide describes what follows: "Every decode step changes the tensor shape, invalidates the guard, and triggers a full XLA recompilation on every generated token—turning millisecond decode steps into multi-second compilations unless you rewrite the model to preallocate static buffers and perform in-place mutations."<a class="cite" href="#src-torchtpu-dyn">torchtpu-dyn</a> The cure is in that last clause: allocate the buffer at its maximum length once, and fill it in as tokens arrive. The TPU notebook in chapter 7 generates text that way and checks that it compiled exactly once.</p>
+    <div class="recall" data-prompt="compute.static-shapes.decode"></div>
+  </section>
+
+  <section id="buckets">
+    <h2>Padding to buckets</h2>
+    <p>Two names. To <span class="term">pad</span> an input is to extend it with filler (usually zeros) up to a chosen length, and to ignore the filler's results. A <span class="term">bucket</span> is one of a small set of allowed lengths; every input is padded up to the nearest one.</p>
+    <p>With a bucket size of 32, lengths 65 to 96 all become 96. They share one compiled program. The price is arithmetic on filler: a request of 65 tokens pays for 96.</p>
+    <ol class="worked">
+      <li><p>Pick a bucket size <span class="math">b</span> and round each length up to a multiple of it: <code>padded = -(-n // b) * b</code>. For <span class="math">n</span> = 90, <span class="math">b</span> = 32: 96.</p>
+        <p class="why">Rounding up, never down: the whole input has to fit.</p></li>
+      <li><p>Count the distinct padded lengths. For the 200 requests and <span class="math">b</span> = 32 there are 13.</p>
+        <p class="why">Each distinct shape is one compilation; this is the cost that buckets reduce.</p></li>
+      <li><p>Add up the padded lengths: 25,440 tokens, against 22,275 real ones. 12.4% of the arithmetic is on filler.</p>
+        <p class="why">This is the cost that buckets add.</p></li>
+      <li><p>Total time ≈ compilations × cost of one + padded tokens × time per token = 13 × 23.4 ms + 25,440 × 9.15 µs = 0.30 + 0.23 = 0.54 s.</p>
+        <p class="why">Two costs pulling in opposite directions; the best bucket is where their sum is smallest.</p></li>
+    </ol>
+    <p>The laptop run measured 0.56 s for bucket 32, against 3.43 s with no padding.<a class="cite" href="#src-lab-record">lab-record</a> The two constants in step 4 (23.4 ms per compilation, 9.15 µs per token) were fitted to that run's first and last rows and are specific to the toy function and the machine.</p>
+    <div class="predict" id="predict-buckets" data-for="fig-buckets">
+      <p class="ask">The figure plots total time for the 200 requests against bucket size. At bucket 1 (no padding) it is 3.43 s with 138 compilations. At bucket 512 every request is padded to 512 tokens and there is one compilation. Where is the total smallest?</p>
+      <ul class="options">
+        <li>At bucket 512: one compilation is the least possible</li>
+        <li data-correct>In between, around 64 to 128</li>
+        <li>At bucket 1: any padding wastes more than it saves</li>
+      </ul>
+      <div class="reveal"><p>In between. Bucket 512 compiles once but computes 102,400 tokens to serve 22,275, and takes 0.96 s. Around 64 to 128 the two costs balance at about 0.43 s, eight times faster than no padding. Drag the dot along the curve and watch the two parts of the bar trade places. Then raise the compile cost to a few seconds, which is what a real model costs on an accelerator, and see which end of the curve becomes unaffordable.</p></div>
+    </div>
+    <figure id="fig-buckets" data-caption="Total time to serve the lab's 200 seeded request lengths, against the bucket size they are padded to (logarithmic axis). The curve is computed in your browser from the same 200 lengths with the model: compilations × compile cost + padded tokens × 9.15 µs. The five small squares are the laptop's measured times and do not move with the slider. Drag the dot."></figure>
+    <script>
+    (function () {
+      var L = [90,311,17,95,108,212,233,62,27,14,201,55,12,44,164,140,67,37,43,19,109,167,62,180,51,119,236,16,220,83,7,152,23,50,43,115,42,167,80,137,53,133,271,305,33,19,101,190,58,59,171,191,129,35,98,34,103,87,34,147,88,39,17,36,179,104,18,8,76,185,179,99,74,273,31,66,142,206,12,84,40,96,66,159,245,59,21,83,33,110,182,114,81,124,23,54,103,146,30,67,37,73,202,69,267,228,83,143,124,76,35,268,21,139,179,113,104,436,224,130,106,346,58,51,154,68,107,201,267,277,140,77,37,49,235,49,81,26,48,167,124,154,50,337,26,71,24,43,111,22,104,120,79,102,68,13,176,66,150,84,77,234,283,281,69,152,153,154,87,55,395,197,115,156,45,89,104,192,74,149,28,90,61,48,78,253,40,139,27,113,12,113,48,29,170,51,31,158,198,95];
+      var REAL = 22275, TAU = 9.15e-6;
+      var MEASURED = [[1, 3.43], [8, 1.18], [32, 0.56], [128, 0.57], [512, 0.96]];
+      function stats(b) {
+        var seen = {}, n = 0, sum = 0;
+        for (var i = 0; i < L.length; i++) { var pd = Math.ceil(L[i] / b) * b; sum += pd; if (!seen[pd]) { seen[pd] = 1; n++; } }
+        return { compiles: n, tokens: sum };
+      }
+      var GRID = [];
+      for (var x = 0; x <= 9.001; x += 0.25) { var b = Math.round(Math.pow(2, x)); GRID.push({ x: Math.log(b) / Math.LN2, b: b, st: stats(b) }); }
+      var s = Viz.state({ lb: 0, lc: 1.37 });
+      var f = Viz.figure('#fig-buckets', { title: 'Fewer compilations against more padding' });
+      var c = Viz.canvas(f.stage, { height: 300, label: 'Total serving time against bucket size: high at bucket 1 because of compilations, high at bucket 512 because of padding, lowest in between' });
+      var p = Viz.plot(c, { x: [0, 9], y: [0, 4], pad: { l: 44, r: 14, t: 12, b: 30 } });
+      function cost() { return Math.pow(10, s.lc) / 1000; }
+      function total(g) { return g.st.compiles * cost() + g.st.tokens * TAU; }
+      function at(x) { var best = GRID[0]; GRID.forEach(function (g) { if (Math.abs(g.x - x) < Math.abs(best.x - x)) best = g; }); return best; }
+      function sec(v) { return v >= 100 ? Viz.fmt(v, 0) + ' s' : Viz.fmt(v, 2) + ' s'; }
+      c.draw = function () {
+        var t = Viz.theme(), ymax = 0, best = GRID[0];
+        GRID.forEach(function (g) { ymax = Math.max(ymax, total(g)); if (total(g) < total(best)) best = g; });
+        p.y[1] = ymax * 1.1;
+        [0, 0.5, 1].forEach(function (k) {
+          p.line([[0, ymax * k], [9, ymax * k]], { color: t.grid, width: 1 });
+          p.text(0, ymax * k, sec(ymax * k), { dx: -6, align: 'right', color: t.muted, size: 11, halo: false });
+        });
+        [0, 3, 5, 7, 9].forEach(function (x) {
+          p.line([[x, 0], [x, p.y[1]]], { color: t.grid, width: 1 });
+          p.text(x, 0, String(Math.pow(2, x)), { dy: 13, align: 'center', color: t.muted, size: 11, halo: false });
+        });
+        p.text(9, 0, 'bucket size', { dy: -10, align: 'right', italic: true, size: 12 });
+        p.line(GRID.map(function (g) { return [g.x, g.st.tokens * TAU]; }), { color: t.series[2], width: 2, dash: [5, 4] });
+        p.line(GRID.map(function (g) { return [g.x, g.st.compiles * cost()]; }), { color: t.series[1], width: 2, dash: [5, 4] });
+        p.line(GRID.map(function (g) { return [g.x, total(g)]; }), { color: t.series[0], width: 3.5 });
+        p.text(8.9, GRID[GRID.length - 1].st.tokens * TAU, 'arithmetic', { dy: 13, align: 'right', size: 12 });
+        p.text(0.15, GRID[0].st.compiles * cost(), 'compiling', { dy: 13, size: 12 });
+        if (Math.abs(s.lc - 1.37) < 0.02) MEASURED.forEach(function (m) {
+          var X = p.X(Math.log(m[0]) / Math.LN2), Y = p.Y(m[1]);
+          c.ctx.fillStyle = t.ink; c.ctx.fillRect(X - 4, Y - 4, 8, 8);
+        });
+        p.line([[best.x, 0], [best.x, total(best)]], { color: t.axis, width: 1, dash: [2, 3] });
+        p.text(best.x, total(best), 'best: ' + best.b, { dy: -12, align: 'center', bold: true, size: 12 });
+        var g = at(s.lb);
+        p.dot(g.x, total(g), { r: 9, color: t.series[0] });
+        f.readout.textContent = 'bucket ' + g.b + ' · ' + g.st.compiles + ' compilations × ' + Viz.fmt(cost() * 1000, cost() < 0.1 ? 1 : 0) + ' ms = ' + sec(g.st.compiles * cost()) +
+          ' · ' + g.st.tokens.toLocaleString('en-US') + ' tokens computed (' + Viz.fmt(100 * (g.st.tokens - REAL) / g.st.tokens, 1) + '% padding) = ' + sec(g.st.tokens * TAU) +
+          ' · total ' + sec(total(g));
+      };
+      s.$on(c.redraw);
+      function setB(x) { s.lb = at(Viz.clamp(x, 0, 9)).x; }
+      Viz.pointer(c, { plot: p,
+        hit: function (x, y, px) { return Math.abs(p.X(at(s.lb).x) - px) < 30 ? 'b' : null; },
+        drag: function (h, x) { setB(x); },
+        click: function (x) { setB(x); } });
+      Viz.slider(f.controls, { label: 'Bucket size', min: 0, max: 9, step: 0.25, state: s, key: 'lb', format: function (v) { return String(at(v).b); } });
+      Viz.slider(f.controls, { label: 'Cost of one compilation', min: 0, max: 4, step: 0.01, state: s, key: 'lc', format: function (v) { var ms = Math.pow(10, v); return ms >= 1000 ? Viz.fmt(ms / 1000, 1) + ' s' : Viz.fmt(ms, ms < 10 ? 1 : 0) + ' ms'; } });
+    })();
+    </script>
+    <p>The curve is a model with two fitted constants, and the squares show how well it tracks the measurements: within a few percent at four of the five bucket sizes, and too low by a quarter at 128. On a rerun on the same machine individual times moved by as much as a factor of two. The position of the minimum, somewhere from 32 to 128, did not.</p>
+    <div class="recall" data-prompt="compute.bucketing.tradeoff"></div>
+    <div class="practice" id="practice-buckets">
+      <div class="problem" data-answer="104" data-tolerance="0" data-unit="tokens">
+        <p>A request has 97 tokens and the bucket size is 8. To what length is it padded?</p>
+        <ol class="steps">
+          <li>97 / 8 = 12.125, so 12 buckets are not enough.</li>
+          <li class="blank">Round up to 13 buckets: 13 × 8 = 104.</li>
+        </ol>
+        <div class="solution"><p>⌈97 / 8⌉ × 8 = 13 × 8 = <strong>104</strong> tokens, of which 7 are filler.</p></div>
+      </div>
+      <div class="problem" data-answer="2.3" data-tolerance="0.1" data-unit="s">
+        <p>With bucket 128 the 200 requests need 4 compilations and 36,480 padded tokens. On an accelerator where one compilation costs 0.5 s and a token costs 9.15 µs, what is the total time?</p>
+        <ol class="steps">
+          <li class="blank">Compiling: 4 × 0.5 = 2.0 s.</li>
+          <li class="blank">Arithmetic: 36,480 × 9.15 µs = 0.33 s.</li>
+          <li class="blank">Total: 2.33 s.</li>
+        </ol>
+        <div class="solution"><p>4 × 0.5 + 36,480 × 0.00000915 = 2.0 + 0.33 ≈ <strong>2.3</strong> s. Compiling is now six sevenths of the total even with only four shapes, so at this compile cost a single bucket of 512 (0.5 + 0.94 = 1.4 s) is the better choice.</p></div>
+      </div>
+      <div class="problem">
+        <p>A jitted function takes a Python integer <code>n_layers</code> marked with <code>static_argnums</code>. A hyperparameter search calls it with 40 different values of <code>n_layers</code>, each a few times. What happens?</p>
+        <ul class="options">
+          <li data-why="Static arguments are part of the cache key: the cached program is reused only for the same value.">One compilation: static arguments do not affect the compiled program</li>
+          <li data-correct>40 compilations, one for each distinct value</li>
+          <li data-why="An error would come from branching on a traced array; a static Python integer is a legal thing to loop over.">A TracerBoolConversionError</li>
+        </ul>
+        <div class="solution"><p><strong>40 compilations</strong>. "If we specify static_argnums, then the cached code will be used only for the same values of arguments labelled as static. If any of them change, recompilation occurs."<a class="cite" href="#src-jax-jit">jax-jit</a> A static argument is a value written into the program, like a shape. That is fine for something that takes two or three values and, in the documentation's words about a similar case, "would be disastrous if it changed a lot!"<a class="cite" href="#src-jax-control">jax-control</a></p></div>
+      </div>
+    </div>
+    <div class="explain" id="explain-compile-cost">
+      <p class="ask">The same 200 requests are served on an accelerator where compiling one shape takes 2 seconds instead of 23 milliseconds, and the time per token is unchanged. Explain which way the best bucket size moves and why.</p>
+      <div class="model">
+        <p>The total is compilations times the cost of one, plus padded tokens times the time per token. Making a compilation a hundred times dearer multiplies the first part by a hundred and leaves the second alone. Each compilation avoided is now worth far more padding than before, so the balance shifts toward fewer shapes: larger buckets, and in the limit one bucket as long as the longest request. With compilation almost free, the opposite holds and small buckets win.</p>
+      </div>
+    </div>
+    <div class="recall" data-prompt="compute.bucketing.compile-cost"></div>
+  </section>
+
+  <section id="control">
+    <h2>Branches and loops under jit</h2>
+    <p>Tracing runs the Python body once and records the operations it meets (chapter 5). A Python <code>if</code> is not an array operation. Python itself decides it, at trace time, and only the branch taken is recorded. The documentation: "Python control flow and logical operators are evaluated at JIT compile time, such that the compiled function represents a single path through the control flow graph".<a class="cite" href="#src-jax-control">jax-control</a></p>
+    <p>If the condition is about a shape, that is fine: shapes are known at trace time. If it is about a value inside an array, there is nothing to decide with:</p>
+<pre data-lang="python"><code>@jax.jit
+def relu_times_three(x):
+    if x &gt; 0:                 <span class="c"># x is a tracer: it has no value</span>
+        return 3 * x
+    return 0.0 * x
+
+relu_times_three(1.0)
+<span class="o">TracerBoolConversionError: Attempted boolean conversion of traced array with shape bool[].</span></code></pre>
+    <p>Two ways to put the choice <em>inside</em> the compiled program:</p>
+<pre data-lang="python"><code>@jax.jit
+def with_where(x):
+    return jnp.where(x &gt; 0, 3 * x, 0.0 * x)      <span class="c"># compute both, pick per element</span>
+
+@jax.jit
+def with_cond(x):
+    return jax.lax.cond(x &gt; 0, lambda v: 3 * v, lambda v: 0.0 * v, x)   <span class="c"># run one branch</span></code></pre>
+    <p><code>jnp.where</code> computes both sides and selects; it is the right tool when both sides are cheap. <code>jax.lax.cond</code> records both branches and executes one at run time. The same page lists the loop versions (<code>lax.while_loop</code>, <code>lax.fori_loop</code>, <code>lax.scan</code>) in a table of what works under <code>jit</code>.<a class="cite" href="#src-jax-control">jax-control</a></p>
+    <p>An ordinary Python <code>for</code> loop over a fixed range does compile, with a catch: "In effect, the loop gets statically unrolled."<a class="cite" href="#src-jax-control">jax-control</a> A loop of 8 iterations becomes 8 copies of its body in the program, which is what happened to the eight layers of chapter 5's function. For 8 that is fine. For 10,000 it is a program 10,000 bodies long and a very slow compile, and <code>lax.scan</code> is the tool.</p>
+    <aside class="callout warn">
+      <strong>Common mistake</strong>
+      <p>"Fixing" the error by pulling the value out with <code>float(x)</code> or <code>x.item()</code>. Inside a jitted function that fails for the same reason (on the laptop, with a <code>ConcretizationTypeError</code>): a tracer has no value to give. Outside one it works, at the price of waiting for the device and copying the number back at every step.</p>
+    </aside>
+    <div class="recall" data-prompt="compute.jit-control-flow.if"></div>
+  </section>
+
+  <section id="tiles">
+    <h2>Padding you did not ask for</h2>
+    <p>One name. A <span class="term">tile</span> is the fixed-size block in which a TPU stores a piece of an array.</p>
+    <p>Buckets are padding you choose. A TPU also pads on its own, in two places, and the sizes are properties of the chip.</p>
+    <p><strong>In memory.</strong> "Arrays in the Cloud TPU are tiled. This entails padding one of the dimensions to a multiple of 8, and a different dimension to a multiple of 128."<a class="cite" href="#src-tpu-jax">tpu-jax</a> The performance guide states the consequence: "Padding increases the amount of on-chip memory storage required for a tensor and can lead to an out-of-memory error."<a class="cite" href="#src-tpu-perf">tpu-perf</a> The lab script applies that rule as arithmetic, taking the cheaper of the two ways to assign 8 and 128 to the dimensions. This is a paper model of the stated rule, not a measurement of what the compiler does:</p>
+<pre data-lang="text" data-nocopy><code><span class="o">   [ 144,  256]   36,864 elements  ->  stored as  36,864  ( 0.0% padding)
+   [ 100,  100]   10,000 elements  ->  stored as  13,312  (24.9% padding)
+   [   1, 4096]    4,096 elements  ->  stored as  32,768  (87.5% padding)
+   [ 130,  130]   16,900 elements  ->  stored as  34,816  (51.5% padding)</span></code></pre>
+    <p>The third line is the one to remember: a single vector of 4,096 numbers, the shape of one token in a large model, occupies eight times its own size under this rule. And a "round" size just past a boundary (130) is worse than an odd-looking one on it (144).</p>
+    <p><strong>In the matrix unit.</strong> The part of the chip that multiplies matrices has a fixed width, 256 × 256 on the v6e (chapter 7 opens it up). "When a matrix computation cannot occupy an entire MXU, the compiler pads tensors with zeros."<a class="cite" href="#src-tpu-intro">tpu-intro</a> Hence the guide's advice: "To achieve peak FLOPs, dimensions of matrix multiplication should be larger than the MXU size for the TPU version you are using. MXU size is 256 x 256 for v6e".<a class="cite" href="#src-tpu-perf">tpu-perf</a> A model whose layers are 64 wide fills a quarter of each side of the unit and spends the rest multiplying zeros.</p>
+    <p>The practical rule for one v6e chip, reading the guide's per-core figures: make the batch a multiple of 8 and the layer widths multiples of 128 (or the other way round), and keep the dimensions of your matrix products at 256 or more. The guide itself is relaxed about the edges of a network: "Not all layers can conform to this rule, especially the first and last layers of the network. This is fine, most models require some amount of padding."<a class="cite" href="#src-tpu-perf">tpu-perf</a></p>
+    <div class="recall" data-prompt="compute.tile-padding.narrow"></div>
+  </section>
+
+  <section id="lab">
+    <h2>Count the compilations yourself</h2>
+    <section class="lab" data-tier="laptop-cpu" data-time="2 min" data-tested="2026-12-10 · reference laptop (8 threads), Python 3.12.3, jax 0.12.1 CPU build" data-script="labs/compute/jax_shapes.py">
+      <h3>Lab: 200 requests, five bucket sizes</h3>
+      <p>The script draws 200 request lengths with a fixed seed (the same list on every machine, and the same list the figure in this chapter uses), then serves them five times with bucket sizes 1, 8, 32, 128 and 512, counting compilations with a line that runs only during tracing. Then it shows <code>static_argnums</code>, the masking example and the tile arithmetic. It needs the <code>jax</code> package and downloads nothing else.</p>
+      <div class="predict" id="predict-lab-shapes"
+           data-answer="13" data-tolerance="0" data-min="0" data-max="200" data-step="1" data-unit="compilations">
+        <p class="ask">Before you run it: the longest request has 436 tokens, and exactly one multiple of 32 up to that point, 384, is a length no request rounds up to. With a bucket size of 32, how many compilations will the script count?</p>
+        <div class="reveal"><p>13. The padded lengths run from 32 to 448 in steps of 32, which is 14 values, and one of them (384) is never needed. The count is exact and the same on every machine, because the lengths are seeded.</p></div>
+      </div>
+<pre data-lang="shell"><code>python3 -m venv .venv &amp;&amp; .venv/bin/pip install jax    <span class="c"># once</span>
+.venv/bin/python labs/compute/jax_shapes.py</code></pre>
+<pre data-lang="text" data-nocopy><code><span class="o">200 request lengths: min 7, median 90, max 436, 138 distinct values, 22,275 tokens in total
+
+1. One request at a time, padded up to a multiple of the bucket size
+   bucket  compilations  tokens computed   padding   wall time
+        1           138           22,275      0.0%      3.43 s
+        8            40           23,024      3.3%      1.18 s
+       32            13           25,440     12.4%      0.56 s
+      128             4           36,480     38.9%      0.57 s
+      512             1          102,400     78.2%      0.96 s
+
+2. static_argnums: a Python value that is part of the program
+   values passed: 2, 2, 3, 2  ->  compiled for: [2, 3]
+
+3. An output whose length depends on the data has no static shape
+   a[~isnan(a)].sum() inside jit    -> NonConcreteBooleanIndexError
+   where(isnan(a), 0, a).sum()      -> 4.0</span></code></pre>
+      <p>Real output from the reference laptop (section 4, the tile arithmetic, is quoted in "Padding you did not ask for"). The first four columns are exact. The wall times are that run's; a second run on the same machine gave 3.67, 1.22, 1.02, 0.48 and 0.78 s.<a class="cite" href="#src-lab-record">lab-record</a></p>
+      <div class="practice" id="practice-lab-shapes">
+        <div class="problem" data-answer="78.2" data-tolerance="0.2" data-unit="%">
+          <p>After you ran it: with bucket 512, what percentage of the tokens the function computed were padding?</p>
+          <div class="solution"><p>(102,400 − 22,275) / 102,400 = <strong>78.2%</strong>. Padding everything to the maximum is the simplest scheme and, for this mix of lengths, makes the machine do more than four times the necessary arithmetic. It is still more than three times faster than not padding at all.</p></div>
+        </div>
+      </div>
+    </section>
+  </section>
+
+  <section id="today">
+    <h2>How current systems live with the rule</h2>
+    <p>Nobody at the frontier escapes static shapes on compiled backends; they manage them. Three patterns cover most of what you will meet.</p>
+    <p><strong>Fixed-length training.</strong> Training batches are cut to one sequence length and one batch size, so a training step compiles once. The TPU notebook of chapter 7 does this and asserts it.</p>
+    <p><strong>Preallocated buffers for generation.</strong> The cache of earlier tokens is allocated at its maximum length and a position counter says how much of it is real.</p>
+    <p><strong>Bounded dynamic shapes.</strong> Compilers are starting to take over the bucketing. TorchTPU's version: "the compile-time upper bounds of dynamic dimensions are fixed while the actual runtime dimension sizes are tracked dynamically by XLA", with the range divided "into contiguous buckets aligned to multiples of bucket_size (default 128, matching the TPU's 128-lane tile dimension)". The cost is the one this chapter computed by hand: "HBM footprint and FLOPs scale with U rather than the actual runtime size", where U is the bucket's upper bound.<a class="cite" href="#src-torchtpu-dyn">torchtpu-dyn</a></p>
+    <aside class="callout frontier">
+      <strong>Frontier, as of 2026-12</strong>
+      <p>What is still missing, in the TorchTPU guide's own list of limitations: "Unbounded dynamism is not supported yet", and operations "whose output shapes depend on runtime tensor values (such as torch.nonzero) are not supported."<a class="cite" href="#src-torchtpu-dyn">torchtpu-dyn</a> The second is the NaN example of this chapter in PyTorch clothes. The rule is being automated at its edges, not repealed.</p>
+    </aside>
+    <aside class="callout">
+      <strong>Read the source</strong>
+      <p>The JAX documentation page "Control flow and logical operators with JIT" is the reference for the section on branches: it has the error message, the table of constructs, and short runnable examples of <code>cond</code>, <code>while_loop</code>, <code>fori_loop</code> and <code>scan</code>.<a class="cite" href="#src-jax-control">jax-control</a> For the hardware side, read the section "Padding" in the Cloud TPU performance guide; it is half a page.<a class="cite" href="#src-tpu-perf">tpu-perf</a></p>
+    </aside>
+  </section>
+
+  <section class="sources" id="sources">
+    <h2>Sources</h2>
+    <ol>
+      <li id="src-jax-control"><a href="https://docs.jax.dev/en/latest/control-flow.html">JAX documentation, "Control flow and logical operators with JIT"</a>. <span class="where">Opening summary, the error example, the static_argnames remark, and the summary table. Retrieved 2026-12-10.</span>
+        <span class="extract">research/compute.md § S57</span></li>
+      <li id="src-jax-sharp"><a href="https://docs.jax.dev/en/latest/notebooks/Common_Gotchas_in_JAX.html">JAX documentation, "Common gotchas in JAX" (the sharp bits)</a>. <span class="where">Section on dynamic shapes. Retrieved 2026-12-10.</span>
+        <span class="extract">research/compute.md § S15 + S28 + S26/S27</span></li>
+      <li id="src-jax-jit"><a href="https://docs.jax.dev/en/latest/jit-compilation.html">JAX documentation, "Just-in-time compilation"</a>. <span class="where">The passage on static_argnums and caching. Retrieved 2026-12-10.</span>
+        <span class="extract">research/compute.md § S15 + S28 + S26/S27</span></li>
+      <li id="src-tpu-intro"><a href="https://docs.cloud.google.com/tpu/docs/intro-to-tpu">Google Cloud, "Introduction to Cloud TPU"</a>. <span class="where">Sections on XLA, dynamic shapes and padding. Page last updated 2026-12-03. Retrieved 2026-12-10.</span>
+        <span class="extract">research/compute.md § S11</span></li>
+      <li id="src-tpu-jax"><a href="https://docs.cloud.google.com/tpu/docs/run-calculation-jax">Google Cloud, "Run a calculation on a Cloud TPU VM using JAX"</a>. <span class="where">Performance notes on padding. Retrieved 2026-12-10.</span>
+        <span class="extract">research/compute.md § S15 + S28 + S26/S27</span></li>
+      <li id="src-tpu-perf"><a href="https://docs.cloud.google.com/tpu/docs/performance-guide">Google Cloud, "Cloud TPU performance guide"</a>. <span class="where">Section "Padding" and the tensor-dimension rules after it. Retrieved 2026-12-10.</span>
+        <span class="extract">research/compute.md § S54</span></li>
+      <li id="src-torchtpu-mem"><a href="https://torchtpu.readthedocs.io/en/latest/torchtpu_memory_model/">TorchTPU user guide, "TorchTPU memory model"</a>. <span class="where">The comparison of CUDA kernels with the TPU's compiled programs. Retrieved 2026-12-10.</span>
+        <span class="extract">research/compute.md § S55</span></li>
+      <li id="src-torchtpu-dyn"><a href="https://torchtpu.readthedocs.io/en/latest/dynamic_shapes/">TorchTPU user guide, "Dynamic shapes"</a>. <span class="where">Introduction, the description of bounded dynamism, and the list of limitations. Retrieved 2026-12-10.</span>
+        <span class="extract">research/compute.md § S55</span></li>
+      <li id="src-lab-record"><a href="https://github.com/asdfgh0318/frontier-ai-handbook/blob/main/labs/compute/jax_shapes.py">This handbook, labs/compute/jax_shapes.py</a>. <span class="where">Output of two runs on the reference laptop, 2026-12-10.</span>
+        <span class="extract">research/compute.md § L1</span></li>
+    </ol>
+  </section>
+
+</article>
+</body>
+</html>

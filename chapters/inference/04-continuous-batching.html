@@ -1,0 +1,318 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Continuous batching: who gets a token at each step · Frontier AI Handbook</title>
+<link rel="stylesheet" href="../../assets/style.css">
+<script src="../../assets/core.js"></script>
+<script src="../../data/map-foundations.js"></script>
+<script src="../../data/map-training.js"></script>
+<script src="../../data/map-compression.js"></script>
+<script src="../../data/map-inference.js"></script>
+<script src="../../data/map-harness.js"></script>
+<script src="../../data/map-compute.js"></script>
+<script src="../../assets/viz.js"></script>
+<script src="../../assets/lesson.js"></script>
+<script src="../../assets/chapter.js"></script>
+</head>
+<body>
+<article class="chapter">
+
+  <header>
+    <h1>Continuous batching: who gets a token at each step</h1>
+    <p class="lede">After this chapter you can play a serving engine's scheduler by hand: decide, for one step, which requests get a token, how much of a waiting prompt is read, and who is pushed out when memory runs dry. You can also say what the engine's main tuning knob trades against what.</p>
+  </header>
+
+  <section id="question">
+    <h2>Eight seats, eight answers of different lengths</h2>
+    <p>The first chapter showed that requests sharing a forward pass are nearly free, and the previous one that the KV cache limits how many can share. Suppose the limit is eight. Eight requests arrive together and are put in one batch. Their answers will need 2, 2, 3, 4, 6, 8, 20 and 40 tokens. The simplest engine runs the batch, one token per request per step, until every answer is complete, and only then takes the next eight from the queue.</p>
+    <div class="predict" id="open">
+      <p class="ask">The batch runs for 40 steps with 8 seats: 320 seat-steps. Roughly what share of them do you think produces no token at all? And what would you change? One line.</p>
+      <div class="reveal">
+        <p>Keep that answer. The next section counts it and shows the change every serving engine made.</p>
+      </div>
+    </div>
+  </section>
+
+  <section id="static">
+    <h2>A batch that waits for its slowest member, and one that does not</h2>
+    <p>Two names. <span class="term">Static batching</span> fixes the members of a batch when it starts and keeps them until all are done. <span class="term">Continuous batching</span> decides the members again at every step: a finished request leaves, a waiting one takes its seat at the next step. Research papers call the second "iteration-level scheduling".</p>
+    <p>Count the opening example. The eight answers need 2 + 2 + 3 + 4 + 6 + 8 + 20 + 40 = 85 tokens. The batch occupies 320 seat-steps. So 235 of 320, or 73%, produce nothing: six seats are empty from step 9 on and the seventh from step 21. Your answer was: <span class="echo" data-from="open"></span>. Every one of those 40 steps still reads all the weights, so the idle seats are paid for in full.</p>
+
+    <div class="predict" id="predict-slots" data-for="fig-slots">
+      <p class="ask">Ten requests wait for a server with 4 seats. Their answers need 2, 6, 3, 12, 2, 4, 8, 3, 5 and 2 tokens. Static batching, taking them four at a time, needs 25 steps. How many steps does continuous batching need?</p>
+      <ul class="options">
+        <li>25: the total work is the same</li>
+        <li>18</li>
+        <li data-correct>12</li>
+      </ul>
+      <div class="reveal">
+        <p>Twelve, which is the least possible: the longest answer alone needs 12 steps. In the lower grid almost every seat produces a token at every step; in the upper grid the seats of short answers sit empty until the long one ends. Now switch the workload to "all the same length" and see the advantage vanish, then to "one long answer".</p>
+      </div>
+    </div>
+
+    <figure id="fig-slots" data-caption="Each row is a seat in the batch, each column one step (one read of the weights). A filled cell is a token produced, marked with the letter of its request; an empty cell is a seat that waited. Same requests, same order, two schedulers. The workloads are illustrative."></figure>
+    <script>
+    (function () {
+      var SETS = {
+        mixed: [2, 6, 3, 12, 2, 4, 8, 3, 5, 2],
+        equal: [5, 5, 5, 5, 5, 5, 5, 5, 5, 5],
+        onelong: [2, 2, 2, 20, 2, 2, 2, 2, 2, 2]
+      };
+      var s = Viz.state({ set: 'mixed', slots: 4 });
+      function runStatic(L, S) {
+        var rows = [], i, t, steps = 0;
+        for (i = 0; i < S; i++) rows.push([]);
+        for (var q = 0; q < L.length; q += S) {
+          var batch = L.slice(q, q + S), run = Math.max.apply(null, batch);
+          for (i = 0; i < S; i++) for (t = 0; t < run; t++) rows[i].push(i < batch.length && t < batch[i] ? q + i : -1);
+          steps += run;
+        }
+        return { rows: rows, steps: steps };
+      }
+      function runCont(L, S) {
+        var rows = [], seat = [], left = [], next = 0, steps = 0, i;
+        for (i = 0; i < S; i++) { rows.push([]); seat.push(-1); left.push(0); }
+        for (;;) {
+          for (i = 0; i < S; i++) if (seat[i] < 0 && next < L.length) { seat[i] = next; left[i] = L[next]; next++; }
+          if (seat.every(function (v) { return v < 0; })) break;
+          for (i = 0; i < S; i++) { rows[i].push(seat[i]); if (seat[i] >= 0 && --left[i] === 0) seat[i] = -1; }
+          steps++;
+        }
+        return { rows: rows, steps: steps };
+      }
+      var f = Viz.figure('#fig-slots', { title: 'Static and continuous batching on the same ten requests' });
+      var c = Viz.canvas(f.stage, { height: 360, label: 'Two timelines of batch seats against steps; the static one has many empty cells and is about twice as long as the continuous one' });
+      function useful(r) { var n = 0; r.rows.forEach(function (row) { row.forEach(function (v) { if (v >= 0) n++; }); }); return n; }
+      c.draw = function () {
+        var t = Viz.theme(), ctx = c.ctx, L = SETS[s.set], S = s.slots, a = runStatic(L, S), b = runCont(L, S);
+        var cols = Math.max(a.steps, b.steps), cw = Math.min(26, (c.w - 12) / cols), ch = Math.min(24, 130 / S), x0 = 6;
+        function grid(y0, r, title) {
+          ctx.font = '600 13px ' + t.font; ctx.fillStyle = t.ink; ctx.textAlign = 'left'; ctx.textBaseline = 'bottom';
+          ctx.fillText(title, x0, y0 - 6);
+          ctx.textAlign = 'center'; ctx.textBaseline = 'middle'; ctx.font = '10px ' + t.mono;
+          for (var i = 0; i < S; i++) for (var k = 0; k < r.steps; k++) {
+            var v = r.rows[i][k], x = x0 + k * cw, y = y0 + i * ch;
+            ctx.fillStyle = v >= 0 ? t.series[0] : t.grid;
+            ctx.fillRect(x, y, Math.max(1, cw - 1.5), ch - 2);
+            if (v >= 0 && cw >= 11) { ctx.fillStyle = Viz.inkOn(t.series[0]); ctx.fillText(String.fromCharCode(65 + v), x + (cw - 1.5) / 2, y + (ch - 2) / 2); }
+          }
+          ctx.fillStyle = t.muted; ctx.font = '11px ' + t.font; ctx.textAlign = 'left'; ctx.textBaseline = 'top';
+          ctx.fillText('step ' + r.steps, Math.max(x0, x0 + r.steps * cw - 44), y0 + S * ch + 4);
+        }
+        ctx.save();
+        grid(26, a, 'Static: ' + a.steps + ' steps');
+        grid(26 + S * ch + 54, b, 'Continuous: ' + b.steps + ' steps');
+        ctx.restore();
+        var ua = useful(a), ub = useful(b);
+        f.readout.textContent = 'static: ' + ua + ' of ' + a.steps * S + ' seat-steps produce a token (' + Math.round(100 * ua / (a.steps * S)) + '%)   continuous: ' + ub + ' of ' + b.steps * S + ' (' + Math.round(100 * ub / (b.steps * S)) + '%)   weight reads saved: ' + (a.steps - b.steps);
+      };
+      s.$on(c.redraw);
+      Viz.select(f.controls, { label: 'Workload', state: s, key: 'set', options: [{ value: 'mixed', label: 'Mixed lengths' }, { value: 'equal', label: 'All the same length' }, { value: 'onelong', label: 'One long answer' }] });
+      Viz.stepper(f.controls, { label: 'Seats', min: 2, max: 6, step: 1, state: s, key: 'slots' });
+    })();
+    </script>
+
+    <p>The idea comes from a 2022 system called Orca, whose authors proposed scheduling "at the granularity of iteration (instead of request)".<a class="cite" href="#src-orca">orca</a> The vLLM paper describes the mechanism in two sentences: "After each iteration, completed requests are removed from the batch, and new ones are added. Therefore, a new request can be processed after waiting for a single iteration, not waiting for the entire batch to complete."<a class="cite" href="#src-vllm-paper">vllm-paper</a> The second sentence is the half users feel: a newcomer waits one step, a few milliseconds, where static batching made it wait for the longest answer in the batch ahead.</p>
+
+    <div class="recall" data-prompt="inference.continuous-batching.what-changes"></div>
+
+    <aside class="callout">
+      <strong>Watch</strong>
+      <p>DataMListic, "Continuous Batching - How LLM Servers Keep the GPU Full" (4 min), 0:50 to 2:40: the same two grids animated, with an example in which static batching leaves 14 of 32 slots idle.<a class="cite" href="#src-datamlistic">datamlistic</a></p>
+    </aside>
+
+    <section class="lab" data-tier="laptop-cpu" data-time="1 min" data-tested="2026-12-10 · i5-8350U, Python 3.12" data-script="labs/inference/batching_sim.py">
+      <h3>Lab: 32 requests, 8 seats</h3>
+      <p>Standard library only. Thirty-two requests with answer lengths between 2 and 40 tokens (a seeded random draw), eight seats, both schedulers, about fifty lines you can read in full.</p>
+      <div class="predict" id="predict-batchlab" data-answer="71" data-tolerance="8" data-min="30" data-max="100" data-step="1" data-unit="%">
+        <p class="ask">Before you run it: static batching uses 44% of its seat-steps on this workload. What percentage will continuous batching use?</p>
+        <div class="reveal"><p>71%, not 100%. Once the queue is empty nobody can take a freed seat, so the last long answers finish in a mostly empty batch. A real server has a queue that refills, which is where continuous batching does best.</p></div>
+      </div>
+      <pre data-lang="shell"><code>python3 labs/inference/batching_sim.py</code></pre>
+      <pre data-lang="text" data-nocopy><code><span class="o">32 requests, 8 slots, output lengths [2, 2, 2, 2, 2, 2, 2, 3, 3, 3, 3, 4, 6, 6, 6, 6, 6, 8, 8, 12, 20, 20, 20, 20, 20, 40, 40, 40, 40, 40, 40, 40]
+total tokens to produce: 468
+
+scheduler     steps  slot-steps  useful  slot use  tokens per step
+static          132        1056     468      44%             3.55
+continuous       82         656     468      71%             5.71</span></code></pre>
+      <div class="practice" id="practice-batchlab">
+        <div class="problem" data-answer="82" data-tolerance="0">
+          <p>After you ran it: how many steps does the continuous scheduler need for the 468 tokens?</p>
+          <div class="solution"><p><strong>82</strong> steps instead of 132: fifty fewer reads of the whole model for the same text.</p></div>
+        </div>
+      </div>
+    </section>
+
+    <div class="recall" data-prompt="inference.continuous-batching.when-no-gain"></div>
+  </section>
+
+  <section id="budget">
+    <h2>The real rule: a budget of tokens per step</h2>
+    <p>Two names. A <span class="term">token budget</span> is the most tokens the engine will push through the model in one step; in vLLM the setting is <code>max_num_batched_tokens</code>. <span class="term">Chunked prefill</span> means reading a long prompt in pieces spread over several steps instead of all at once.</p>
+    <p>Seats were a simplification. A request that is generating needs one token of work per step; a request whose 6,000-token prompt has just arrived needs 6,000 tokens of work before it can generate anything. If the engine did all 6,000 in one step, that step would be long and every user who is mid-answer would see the text freeze. vLLM's architecture notes give the rule it uses instead:</p>
+    <blockquote>
+      <p>The scheduler is token-budget-based: each step, it fills a budget of <code>max_num_batched_tokens</code> across both running and waiting requests. There are no separate prefill and decode phases. Each request tracks how many of its tokens have been computed, and the scheduler assigns it tokens to close the gap.</p>
+      <footer>vLLM, docs/design/arch_overview.md <a class="cite" href="#src-vllm-arch">vllm-arch</a></footer>
+    </blockquote>
+    <p>One more line fixes the order: with chunked prefill on (the default), the scheduler "batches all pending decode requests before scheduling any prefill operations".<a class="cite" href="#src-vllm-optimization">vllm-optimization</a> Generating requests first, prompts with what is left.</p>
+
+    <h3>Worked example: one scheduler, three steps</h3>
+    <p>Budget 1,024 tokens. Six requests are generating. Two have just arrived: X with a 700-token prompt and Y with a 2,000-token prompt.</p>
+    <ol class="worked">
+      <li><p>Step 1, decodes first: 6 requests × 1 token = 6. Budget left: 1,018.</p>
+        <p class="why">A request that is mid-answer must not stall; its token costs almost nothing next to a prompt.</p></li>
+      <li><p>Step 1, prompts in arrival order: X gets all 700. Left: 318. Y gets a chunk of 318.</p>
+        <p class="why">The budget caps the step's length. Y's prompt is cut where the budget ends; its KV entries for those 318 tokens are now in the cache.</p></li>
+      <li><p>Step 2: 7 decodes (X has joined them). Left: 1,017, all to Y. Y has 1,335 of 2,000.</p>
+        <p class="why">X produced its first token one step after its prompt was read. Y is "closing the gap".</p></li>
+      <li><p>Step 3: 7 decodes, then Y's last 665 tokens. In step 4, Y generates.</p>
+        <p class="why">Y's first token took three prefill steps. A larger budget would have made that one step, and a longer one for everybody.</p></li>
+    </ol>
+    <pre data-lang="python"><code>def schedule_step(budget, decoding, waiting):   <span class="c"># waiting: prompt tokens still to read, in arrival order</span>
+    budget -= decoding                           <span class="c"># one token for each generating request</span>
+    chunks = []
+    for todo in waiting:
+        take = min(todo, budget)
+        chunks.append(take)
+        budget -= take
+    return chunks
+
+print(schedule_step(1024, 6, [700, 2000]))
+<span class="o">[700, 318]</span></code></pre>
+
+    <div class="practice" id="practice-budget">
+      <div class="problem" data-answer="200" data-tolerance="0" data-unit="tokens">
+        <p>Budget 512. Twelve requests are generating and one prompt of 300 tokens is waiting. How much of the budget is left unused in this step?</p>
+        <ol class="steps">
+          <li>Decodes first: 512 − 12 = 500 left.</li>
+          <li>The prompt fits whole: it takes 300.</li>
+          <li class="blank">Unused: 500 − 300 = 200 tokens.</li>
+        </ol>
+        <div class="solution"><p>512 − 12 − 300 = <strong>200</strong>. The step is simply shorter than it could have been; an unused budget is not a loss.</p></div>
+      </div>
+      <div class="problem" data-answer="3" data-tolerance="0" data-unit="steps">
+        <p>Budget 2,048. Forty-eight requests are generating throughout. One prompt of 5,000 tokens arrives. How many steps until the whole prompt has been read?</p>
+        <ol class="steps">
+          <li>Left for prompts in each step: 2,048 − 48 = 2,000.</li>
+          <li class="blank">After two steps 4,000 tokens are read; 1,000 remain.</li>
+          <li class="blank">The third step reads the rest: 3 steps.</li>
+        </ol>
+        <div class="solution"><p>2,000 per step: 2,000, 2,000, then 1,000. <strong>3 steps</strong>; the request generates its first token in the fourth.</p></div>
+      </div>
+      <div class="problem">
+        <p>Users of a chat service complain that streamed text stutters whenever somebody uploads a long document. Which change to the server addresses that complaint directly?</p>
+        <ul class="options">
+          <li data-correct>Lower the token budget per step</li>
+          <li data-why="A larger budget lets more of a long prompt into each step, which makes each step, and each gap between streamed tokens, longer.">Raise the token budget per step</li>
+          <li data-why="More concurrent requests do not shorten the steps in which a long prompt is being read.">Allow more requests to run at once</li>
+        </ul>
+        <div class="solution"><p>The stutter is the gap between two streamed tokens, which is the length of a step. A smaller budget means a smaller prefill chunk per step and so shorter steps: <strong>lower the budget</strong>. vLLM's tuning notes say the same, with the cost attached: smaller values "achieve better ITL because there are fewer prefills slowing down decodes", higher values "achieve better time to first token (TTFT) as you can process more prefill tokens in a batch".<a class="cite" href="#src-vllm-optimization">vllm-optimization</a> ITL, the inter-token latency, is the gap; the chapter on latency defines both terms properly.</p></div>
+      </div>
+    </div>
+
+    <div class="recall" data-prompt="inference.token-budget.decode-first"></div>
+
+    <p>Why mixing works so well is the first chapter once more. A step that only decodes leaves the arithmetic units idle; a prefill chunk gives them work during the same read of the weights. The Sarathi paper, which introduced chunked prefill, describes a batch of one prefill chunk plus decodes, in which "the prefill chunk saturates GPU compute, while the decode requests 'piggyback'".<a class="cite" href="#src-sarathi">sarathi</a> vLLM's documentation calls it "balancing compute-bound (prefill) and memory-bound (decode) operations".<a class="cite" href="#src-vllm-optimization">vllm-optimization</a></p>
+
+    <section class="lab" data-tier="laptop-cpu" data-time="1 min" data-tested="2026-12-10 · i5-8350U, Python 3.12" data-script="labs/inference/token_budget_sim.py">
+      <h3>Lab: one knob, two latencies</h3>
+      <p>Standard library only. It implements the rule of this section and a deliberately crude clock: a step takes 20 ms plus 0.02 ms per token in it. The milliseconds are a toy, not a forecast for any server; the direction of the trade is the point. Four requests are generating when a 6,000-token prompt arrives.</p>
+      <div class="predict" id="predict-budgetlab">
+        <p class="ask">Before you run it: the budget goes from 256 to 8,192. What happens to the newcomer's wait for its first token, and to the longest gap the four running requests see?</p>
+        <ul class="options">
+          <li>Both get shorter</li>
+          <li data-correct>The newcomer's wait gets shorter, the others' gap gets longer</li>
+          <li>The newcomer's wait gets longer, the others' gap gets shorter</li>
+        </ul>
+        <div class="reveal"><p>With 8,192 the whole prompt is read in one step: the newcomer waits 140 ms instead of 602 ms, and the four others see one gap of 140 ms where they had 25 ms. No setting wins both.</p></div>
+      </div>
+      <pre data-lang="shell"><code>python3 labs/inference/token_budget_sim.py</code></pre>
+      <pre data-lang="text" data-nocopy><code><span class="o">4 requests decoding, one new request with a 6000-token prompt
+toy time model: step = 20 ms + 0.02 ms per token in the step
+
+ budget  prefill steps  TTFT of new request  worst ITL of the others
+    256             24               602 ms                    25 ms
+   1024              6               240 ms                    40 ms
+   2048              3               180 ms                    61 ms
+   8192              1               140 ms                   140 ms</span></code></pre>
+      <div class="practice" id="practice-budgetlab">
+        <div class="problem" data-answer="6" data-tolerance="0" data-unit="steps">
+          <p>After you ran it: with a budget of 1,024, how many steps does it take to read the 6,000-token prompt?</p>
+          <div class="solution"><p>Each step has 1,024 − 4 = 1,020 tokens for the prompt, and 6,000 ÷ 1,020 = 5.9, so <strong>6</strong> steps.</p></div>
+        </div>
+      </div>
+    </section>
+
+    <div class="recall" data-prompt="inference.token-budget.smaller-budget"></div>
+  </section>
+
+  <section id="preempt">
+    <h2>When the pool runs dry, somebody is pushed out</h2>
+    <p>One name. <span class="term">Preemption</span> is taking a running request off the GPU before it has finished, to free its memory for others.</p>
+    <p>The scheduler admits a request without knowing how long its answer will be, and every running request's KV cache grows by one token per step. So the pool of blocks from the previous chapter can run out in the middle of the work, with every request still unfinished. vLLM's documentation: "there are times when KV cache space is insufficient to handle all batched requests. In such cases, vLLM can preempt requests to free up KV cache space for other requests."<a class="cite" href="#src-vllm-optimization">vllm-optimization</a></p>
+    <p>Which one goes depends on the policy. Under the default, first-come-first-served, "the last-admitted running request is preempted"; under the priority policy it is the running request with the lowest priority.<a class="cite" href="#src-vllm-arch">vllm-arch</a> Its blocks are freed, it goes back to the queue, and "when re-admitted, it is recomputed rather than swapped back from CPU memory".<a class="cite" href="#src-vllm-arch">vllm-arch</a></p>
+
+    <div class="recall" data-prompt="inference.preemption.who-and-how"></div>
+
+    <div class="explain" id="explain-recompute">
+      <p class="ask">A preempted request had generated 300 tokens over 300 steps. Its cache is thrown away and later rebuilt from nothing. Why does rebuilding take nowhere near 300 steps?</p>
+      <div class="model">
+        <p>The 300 steps were needed because each token had to be chosen before the next could be computed. Now all 300 tokens are known, together with the prompt. Known tokens are a prompt: they can go through the model together, in one prefill pass or a few chunks, with one read of the weights serving all of them. The vLLM paper makes this point about recomputation: the generated tokens "can be concatenated with the original user prompt as a new prompt" and their cache "generated in one prompt phase iteration".<a class="cite" href="#src-vllm-paper">vllm-paper</a> If the start of the request is still in the prefix cache, even that pass is shorter.</p>
+      </div>
+    </div>
+
+    <p>Preemption is a safety valve, not a normal state. The documentation's advice when it happens often is to give each request more room: reduce the number of concurrent requests (<code>max_num_seqs</code>) or the token budget, or give the engine more memory.<a class="cite" href="#src-vllm-optimization">vllm-optimization</a> The counter to watch is <code>vllm:request_num_preemptions</code>.<a class="cite" href="#src-vllm-metrics">vllm-metrics</a></p>
+
+    <div class="recall" data-prompt="inference.preemption.why-cheap"></div>
+  </section>
+
+  <section id="today">
+    <h2>The same loop in every engine, and where it flattens</h2>
+    <p>Continuous batching is no longer a feature that separates engines. llama.cpp's server has it on by default (<code>-cb</code>) with <code>-np</code> for the number of parallel slots.<a class="cite" href="#src-llama-server">llama-server</a> Strata serves one request at a time unless asked, and describes its batch mode in a sentence that could stand for the whole idea: the weights "are read once per window for all of them".<a class="cite" href="#src-strata-batching">strata-batching</a> What still differs is how much of the rest of this chapter an engine implements: a token budget, decode-first ordering, preemption.</p>
+    <p>How far does it scale? The first chapter predicted a ceiling where arithmetic takes over from memory. A Stanford group's 2025 measurements of a 70-billion-parameter Llama on eight H100s show it: raising the batch from 1,024 to 8,192, eight times, raised output from 18,676 to 31,516 tokens per second, 1.7 times (their test workload: a one-line prompt and 30 generated tokens).<a class="cite" href="#src-hazy-tp">hazy-tp</a></p>
+    <aside class="callout frontier">
+      <strong>Frontier, as of 2026-12</strong>
+      <p>Two directions. One splits the phases across machines: "disaggregated prefill" runs prefill and decode "inside different vLLM instances" so that the first-token time and the gap between tokens can be tuned separately; vLLM's page states plainly that it "DOES NOT improve throughput".<a class="cite" href="#src-vllm-disagg">vllm-disagg</a> The other moves the scheduler's work onto the GPU: a 2025 compiler that fuses a whole model into one GPU program had to rebuild this chapter inside it, removing finished requests, admitting new ones and updating KV-cache bookkeeping at the start of every iteration.<a class="cite" href="#src-mpk">mpk</a> The chapter on megakernels returns to that.</p>
+    </aside>
+    <aside class="callout">
+      <strong>Read the source</strong>
+      <p>In <code>vllm-project/vllm</code>: <code>docs/design/arch_overview.md</code> (the three kinds of process, the scheduler paragraph quoted here, the preemption rules); <code>docs/configuration/optimization.md</code> (the knobs and what each trades). In <code>ggml-org/llama.cpp</code>: <code>tools/server/README.md</code>, the rows for <code>-np</code> and <code>-cb</code>. In this repository: <code>labs/inference/batching_sim.py</code> and <code>token_budget_sim.py</code> are the two rules in about a hundred lines.</p>
+    </aside>
+    <p>A scheduler like this one maximises tokens per second for the machine. Whether those tokens arrive when users need them is a separate question with its own numbers, and after one more speed technique, the chapter on latency and cost takes it up.</p>
+  </section>
+
+  <section class="sources" id="sources">
+    <h2>Sources</h2>
+    <ol>
+      <li id="src-orca"><a href="https://www.usenix.org/system/files/osdi22-yu.pdf">Yu et al., "Orca: A Distributed Serving System for Transformer-Based Generative Models"</a> (OSDI 2022). <span class="where">Section 1, p. 2. Retrieved 2026-12-10.</span>
+        <span class="extract">research/inference.md § S37</span></li>
+      <li id="src-vllm-paper"><a href="https://arxiv.org/abs/2309.06180">Kwon et al., "Efficient Memory Management for Large Language Model Serving with PagedAttention"</a> (SOSP 2023). <span class="where">Section 2.2, p. 3 (iteration-level batching); section 4.5, p. 8 (recomputation). Retrieved 2026-12-10.</span>
+        <span class="extract">research/inference.md § S8</span></li>
+      <li id="src-vllm-arch"><a href="https://github.com/vllm-project/vllm/blob/main/docs/design/arch_overview.md">vLLM, docs/design/arch_overview.md</a>. <span class="where">The scheduler paragraph; scheduling policies and preemption. Retrieved 2026-12-10.</span>
+        <span class="extract">research/inference.md § 7.4, S54b</span></li>
+      <li id="src-vllm-optimization"><a href="https://github.com/vllm-project/vllm/blob/main/docs/configuration/optimization.md">vLLM, docs/configuration/optimization.md</a>. <span class="where">"Preemption", "Chunked Prefill" and their tuning bullets. Retrieved 2026-12-10.</span>
+        <span class="extract">research/inference.md § S9 and § 7.4, S54c</span></li>
+      <li id="src-vllm-metrics"><a href="https://github.com/vllm-project/vllm/blob/main/docs/design/metrics.md">vLLM, docs/design/metrics.md</a>. <span class="where">Metric names. Retrieved 2026-12-10.</span>
+        <span class="extract">research/inference.md § 7.4, S54d</span></li>
+      <li id="src-vllm-disagg"><a href="https://github.com/vllm-project/vllm/blob/main/docs/features/disagg_prefill.md">vLLM, docs/features/disagg_prefill.md</a>. <span class="where">"Why disaggregated prefilling?" and the note under it. Retrieved 2026-12-10.</span>
+        <span class="extract">research/inference.md § S13</span></li>
+      <li id="src-sarathi"><a href="https://arxiv.org/abs/2308.16369">Agrawal et al., "SARATHI: Efficient LLM Inference by Piggybacking Decodes with Chunked Prefills"</a>. <span class="where">Section 1, p. 1. Retrieved 2026-12-10.</span>
+        <span class="extract">research/inference.md § S39</span></li>
+      <li id="src-datamlistic"><a href="https://www.youtube.com/watch?v=X8CwAqYxH1E">DataMListic, "Continuous Batching - How LLM Servers Keep the GPU Full"</a> (video, 4:14). <span class="where">Transcript 0:50 to 2:40. Retrieved 2026-12-10.</span>
+        <span class="extract">research/inference.md § S45</span></li>
+      <li id="src-llama-server"><a href="https://github.com/ggml-org/llama.cpp/blob/master/tools/server/README.md">llama.cpp, tools/server/README.md</a>. <span class="where">Option table, rows <code>-np</code> and <code>-cb</code>. Retrieved 2026-12-10.</span>
+        <span class="extract">research/inference.md § S2</span></li>
+      <li id="src-strata-batching"><a href="https://github.com/Niko1221/Strata/blob/main/docs/BATCHING.md">Strata, docs/BATCHING.md</a>. <span class="where">Introduction. Retrieved 2026-12-10.</span>
+        <span class="extract">research/inference.md § S19</span></li>
+      <li id="src-hazy-tp"><a href="https://hazyresearch.stanford.edu/blog/2025-09-28-tp-llama-main">Hazy Research (Stanford), "We Bought the Whole GPU, So We're Damn Well Going to Use the Whole GPU"</a>. <span class="where">Table 1, column "Best config". 2025-09-28. Retrieved 2026-12-10.</span>
+        <span class="extract">research/inference.md § 7.3, S48/S49</span></li>
+      <li id="src-mpk"><a href="https://arxiv.org/abs/2512.22219">Cheng et al., "MPK: A Compiler and Runtime for Mega-Kernelizing Tensor Programs"</a> (arXiv 2512.22219v2). <span class="where">Section 6.1, p. 10. Retrieved 2026-12-10.</span>
+        <span class="extract">research/inference.md § S30</span></li>
+    </ol>
+  </section>
+
+</article>
+</body>
+</html>

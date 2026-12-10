@@ -1,0 +1,261 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>The context window and the prompt cache · Frontier AI Handbook</title>
+<link rel="stylesheet" href="../../assets/style.css">
+<script src="../../assets/core.js"></script>
+<script src="../../data/map-foundations.js"></script>
+<script src="../../data/map-training.js"></script>
+<script src="../../data/map-compression.js"></script>
+<script src="../../data/map-inference.js"></script>
+<script src="../../data/map-harness.js"></script>
+<script src="../../data/map-compute.js"></script>
+<script src="../../assets/viz.js"></script>
+<script src="../../assets/lesson.js"></script>
+<script src="../../assets/chapter.js"></script>
+</head>
+<body>
+<article class="chapter">
+
+  <header>
+    <h1>The context window and the prompt cache</h1>
+    <p class="lede">After this chapter you can price a single request of a long agent run, say which changes to a conversation keep it cheap, and explain why most harnesses treat everything already sent as untouchable.</p>
+  </header>
+
+  <section id="question">
+    <h2>Deleting 500 tokens to save money</h2>
+    <p>An agent is 60 requests into a task. Its message list holds 60,000 tokens. Near the start sits a stale 500-token tool result that nobody will need again: the listing of a directory that has since been deleted. A tidy-minded harness removes it before the next request.</p>
+
+    <div class="predict" id="open">
+      <p class="ask">Is that next request cheaper or more expensive than if the stale result had been left in? By roughly how much, and why? A few words.</p>
+      <div class="reveal"><p>Keep that answer. The section "An edit in the middle re-bills everything after it" works it out in dollars and returns to what you wrote.</p></div>
+    </div>
+  </section>
+
+  <section id="window">
+    <h2>The context window is working memory, and it has an edge</h2>
+    <p>One name. The <span class="term">context window</span> is the largest number of tokens a model can take in one request: system prompt, tool descriptions, the whole message list and room for the reply, together.</p>
+    <p>Take a window of 200,000 tokens, a static prefix of 20,000 (<a class="node" data-node="harness.static-prefix"></a>) and an agent that adds 3,000 tokens per turn. After 60 turns the list holds 20,000 + 60 × 3,000 = 200,000 tokens and the window is full. Sixty turns is an afternoon of ordinary coding-agent work, so the edge is not a remote worry.</p>
+    <p>Karpathy's comparison is to a computer's RAM: the context window is the model's working memory, finite and precious, and what is not in it does not exist for the model.<a class="cite" href="#src-karpathy">karpathy</a> Raschka adds why coding agents hit the edge sooner than chats do: "repeated file reads, lengthy tool outputs, logs".<a class="cite" href="#src-raschka">raschka</a></p>
+    <p>If the harness does nothing, the provider refuses the oversized request with an error. Harnesses plan for that: pi's documentation lists "a provider context-overflow error" as a case that triggers one compact-and-retry attempt,<a class="cite" href="#src-pi-compaction">pi-compaction</a> and FreeHand's loop has a status named <code>context_full</code> for a run that cannot go on.<a class="cite" href="#src-freehand-agent">freehand-agent</a> What to do before reaching the edge is the subject of <a class="node" data-node="harness.compaction-trigger"></a>. This chapter is about the cost of everything short of it.</p>
+
+    <div class="recall" data-prompt="harness.context-window.overflow"></div>
+    <div class="recall" data-prompt="harness.context-window.turns-until-full"></div>
+  </section>
+
+  <section id="cache">
+    <h2>Prompt caching: the provider remembers the prefix</h2>
+    <p>Two names. A <span class="term">prompt cache</span> is a store, on the provider's side, of the work already done for the beginning of a recent request. A <span class="term">cache hit</span> happens when a new request starts with exactly the same tokens: the provider reuses that work and bills those tokens at a lower price.</p>
+    <p>An agent loop is the ideal customer for this. Request 61 is request 60 plus two messages (<a class="node" data-node="harness.agent-loop"></a>), so almost all of it is a repeat. The prices in the FreeHand paper's accounting show how much that is worth: for the model it calls GPT-6-astra, $10.00 per million uncached input tokens against $1.00 per million cached ones; for Claude Opus 5.5, $4.00 against $0.20 for a cache read.<a class="cite" href="#src-freehand-paper">freehand-paper</a> A cached token costs a tenth to a twentieth of a fresh one.</p>
+
+    <h3>Worked example: the price of request 61</h3>
+    <p>The context is 60,000 tokens. The first 58,500 are identical to the previous request; the last 1,500 are the new tool call and its result. Prices: $10 per million fresh, $1 per million cached.</p>
+    <ol class="worked">
+      <li><p>Split the context at the first token that differs from the previous request: 58,500 cached, 1,500 fresh.</p>
+        <p class="why">The cache works on a prefix. Everything up to the first difference is a hit, everything after it is not.</p></li>
+      <li><p>Price the cached part: 58,500 × $1 / 1,000,000 = $0.0585.</p>
+        <p class="why">These tokens were processed before; the provider charges for looking them up.</p></li>
+      <li><p>Price the fresh part: 1,500 × $10 / 1,000,000 = $0.0150.</p>
+        <p class="why">New tokens have to be processed in full.</p></li>
+      <li><p>Add: $0.0585 + $0.0150 = $0.0735. Without any cache the same request costs 60,000 × $10 / 1,000,000 = $0.60.</p>
+        <p class="why">The cache turns the quadratic bill of a long run into something close to linear, as long as the prefix keeps matching.</p></li>
+    </ol>
+    <pre data-lang="python"><code>def request_cost(cached, fresh, fresh_price=10.0, cached_price=1.0):   <span class="c"># dollars per million tokens</span>
+    return (cached * cached_price + fresh * fresh_price) / 1_000_000
+
+print(request_cost(58_500, 1_500), request_cost(0, 60_000))
+<span class="o">0.0735 0.6</span></code></pre>
+
+    <div class="practice" id="practice-cache">
+      <div class="problem" data-answer="0.118" data-tolerance="0.0006" data-unit="dollars">
+        <p>Context 100,000 tokens, of which the first 98,000 match the previous request. $10 per million fresh, $1 per million cached. What does the request cost?</p>
+        <ol class="steps">
+          <li>Cached: 98,000 × $1 / 1,000,000 = $0.098.</li>
+          <li>Fresh: 2,000 × $10 / 1,000,000 = $0.020.</li>
+          <li class="blank">Add: $0.098 + $0.020 = $0.118.</li>
+        </ol>
+        <div class="solution"><p>$0.098 cached plus $0.020 fresh: <strong>$0.118</strong>. Uncached it would be $1.00.</p></div>
+      </div>
+      <div class="problem" data-answer="0.0276" data-tolerance="0.0002" data-unit="dollars">
+        <p>Same split (98,000 matching, 2,000 new) at the Claude Opus 5.5 prices from the paper: $4 per million fresh input, $0.20 per million cache read. Ignore the surcharge for writing to the cache. What does the request cost?</p>
+        <ol class="steps">
+          <li>Cached: 98,000 × $0.20 / 1,000,000 = $0.0196.</li>
+          <li class="blank">Fresh: 2,000 × $4 / 1,000,000 = $0.0080.</li>
+          <li class="blank">Add: $0.0196 + $0.0080 = $0.0276.</li>
+        </ol>
+        <div class="solution"><p>$0.0196 for the 98,000 cached tokens, $0.0080 for the 2,000 fresh ones: <strong>$0.0276</strong>. The fresh 2% of the request is almost a third of its price.</p></div>
+      </div>
+      <div class="problem">
+        <p>A harness wants to remind the model of the user's coding conventions halfway through a long run. Which way of doing it keeps the next request cheap?</p>
+        <ul class="options">
+          <li data-why="The system prompt is the very first thing in the request: change it and nothing after it matches.">Rewrite the system prompt to include the reminder</li>
+          <li data-correct>Append the reminder as a new message at the end</li>
+          <li data-why="Tool descriptions are part of the prefix too; a different tool list is a different beginning.">Add it to the description of the most-used tool</li>
+        </ul>
+        <div class="solution"><p>Only a change at the end leaves the beginning identical. The first two options alter tokens near the start, so the whole conversation after them is billed as fresh. <strong>Append at the end.</strong></p></div>
+      </div>
+    </div>
+
+    <div class="recall" data-prompt="harness.prompt-caching.prefix-match"></div>
+
+    <p>Hermes Agent's developer documentation describes the mechanics for one provider. Anthropic's API lets a request mark up to four cache breakpoints; Hermes puts one on the system prompt and three on the newest messages, so the cached prefix rolls forward with the conversation. The same page states the rule that the rest of this chapter turns on:<a class="cite" href="#src-hermes-cache">hermes-cache</a></p>
+    <blockquote>
+      <p>Cache hits require prefix matching. Adding or removing messages in the middle invalidates the cache for everything after.</p>
+      <footer>Hermes Agent, developer guide, "Context compression and caching" <a class="cite" href="#src-hermes-cache">hermes-cache</a></footer>
+    </blockquote>
+
+    <div class="recall" data-prompt="harness.prompt-caching.price-ratio"></div>
+
+    <details class="deeper">
+      <summary>Going deeper: why only a prefix, and what else is in the cache key</summary>
+      <p>Inside a transformer, what the model computes for a token depends on every token before it and on none after it (<a class="node" data-node="foundations.attention"></a>). So the work done for tokens 1 to 58,500 is valid for any request that begins with those same 58,500 tokens, whatever follows. Change token 10,000 and the computation for every later token is different, even where the text is unchanged. That is the whole reason the cache is a prefix cache.</p>
+      <p>The model is part of the key as well. Hermes' documentation warns that any mid-conversation model change means "the next request gets zero cache hits and re-reads the full conversation at undiscounted input price".<a class="cite" href="#src-hermes-cache">hermes-cache</a> Some providers also charge more for the request that writes a cache entry: the paper lists $5.00 per million for a cache write on Claude Opus 5.5, above the $4.00 plain input price.<a class="cite" href="#src-freehand-paper">freehand-paper</a></p>
+    </details>
+  </section>
+
+  <section id="edit">
+    <h2>An edit in the middle re-bills everything after it</h2>
+    <p>One name. <span class="term">Cache invalidation</span> is what happens to the tokens after the first changed token: they no longer match the stored prefix and are billed as fresh.</p>
+    <p>Back to the opening case: 60,000 tokens of context, the next turn adds 1,500, and the harness deletes a 500-token result that starts at token 10,000.</p>
+
+    <div class="predict" id="predict-edit" data-for="fig-edit">
+      <p class="ask">Compared with leaving the stale 500 tokens in, the next request will be:</p>
+      <ul class="options">
+        <li>Slightly cheaper: 500 fewer tokens to send</li>
+        <li>The same price: the cache does not care about one small gap</li>
+        <li data-correct>Several times more expensive</li>
+      </ul>
+      <div class="reveal"><p>Left alone, the request costs $0.075: 60,000 cached tokens and 1,500 fresh ones. After the edit only the first 10,000 tokens still match; the other 51,000 are billed fresh, for $0.52. That is about seven times more, to save half a tenth of a cent per later request. In the figure, drag the handle to move the edit, and raise "tokens removed" until the edit starts to pay.</p></div>
+    </div>
+
+    <figure id="fig-edit" data-caption="Top bar: the next request if nothing is edited. Bottom bar: the same request after removing tokens at the handle. Blue is billed at the cached price, orange at the fresh price, the outlined gap is what was removed. Drag the handle along the bottom bar. Prices: $10 and $1 per million tokens (the GPT-6-astra list prices used in the FreeHand paper)."></figure>
+    <script>
+    (function () {
+      var L = 60000, NEW = 1500, PU = 10, PC = 1;                 // dollars per million tokens
+      var s = Viz.state({ pos: 10000, cut: 500 });
+      var f = Viz.figure('#fig-edit', { title: 'What one edit costs, and when it pays back' });
+      var c = Viz.canvas(f.stage, { height: 220, label: 'Two bars comparing the cached and fresh tokens of a request with and without an edit to earlier context' });
+      var p = Viz.plot(c, { x: [0, L + NEW], y: [0, 10], pad: { l: 10, r: 10, t: 8, b: 8 } });
+      function show(parts) { f.readout.textContent = ''; parts.forEach(function (x) { var e = document.createElement('span'); e.textContent = x; f.readout.appendChild(e); }); }
+      function rect(x0, x1, y0, y1, color, outline) {
+        var pts = [[x0, y0], [x1, y0], [x1, y1], [x0, y1]];
+        if (outline) p.poly(pts, { color: color, width: 1.5, dash: [4, 3] }); else p.poly(pts, { fill: color, fillAlpha: 1 });
+      }
+      function usd(v) { return '$' + Viz.fmt(v, v < 0.1 ? 4 : 3); }
+      c.draw = function () {
+        var t = Viz.theme();
+        var cut = Math.min(s.cut, L - s.pos), freshAfter = L - s.pos - cut + NEW;
+        var plain = (L * PC + NEW * PU) / 1e6, edited = (s.pos * PC + freshAfter * PU) / 1e6;
+        var penalty = edited - plain, saving = cut * PC / 1e6;
+        p.text(0, 9.3, 'nothing edited', { size: 12 });
+        rect(0, L, 6.6, 8.4, t.series[0]); rect(L, L + NEW, 6.6, 8.4, t.series[1]);
+        p.text(L / 2, 7.5, 'cached: ' + L.toLocaleString('en-US'), { align: 'center', color: Viz.inkOn(t.series[0]), halo: false, size: 12 });
+        p.text(0, 5.1, 'after the edit', { size: 12 });
+        rect(0, s.pos, 2.4, 4.2, t.series[0]);
+        if (cut > 0) rect(s.pos, s.pos + cut, 2.4, 4.2, t.ink, true);
+        rect(s.pos + cut, L + NEW, 2.4, 4.2, t.series[1]);
+        if (freshAfter > 14000) p.text(s.pos + cut + freshAfter / 2, 3.3, 'fresh: ' + freshAfter.toLocaleString('en-US'), { align: 'center', color: Viz.inkOn(t.series[1]), halo: false, size: 12 });
+        p.dot(s.pos, 3.3, { r: 10, color: t.ink });
+        p.text(s.pos, 1.3, 'edit at token ' + s.pos.toLocaleString('en-US'), { align: s.pos > L * 0.6 ? 'right' : 'left', size: 12 });
+        var be = saving > 0 ? Math.ceil(penalty / saving - 1e-6) : Infinity;
+        show(['next request, unedited: ' + usd(plain), 'after the edit: ' + usd(edited) + ' (×' + Viz.fmt(edited / plain, 1) + ')',
+              'each later request then saves ' + usd(saving),
+              penalty <= 0 ? 'the edit costs nothing extra' : (isFinite(be) ? 'pays back after ' + be + ' more requests' : 'never pays back')]);
+      };
+      s.$on(c.redraw);
+      Viz.pointer(c, { plot: p,
+        hit: function (x, y, px, py) { return Viz.nearest(p, [{ id: 'pos', x: s.pos, y: 3.3 }], px, py, 34); },
+        drag: function (id, x) { s.pos = Math.round(Viz.clamp(x, 0, L - 500) / 500) * 500; } });
+      Viz.slider(f.controls, { label: 'Edit position (token)', min: 0, max: L - 500, step: 500, state: s, key: 'pos', format: function (v) { return v.toLocaleString('en-US'); } });
+      Viz.slider(f.controls, { label: 'Tokens removed', min: 0, max: 45000, step: 500, state: s, key: 'cut', format: function (v) { return v.toLocaleString('en-US'); } });
+    })();
+    </script>
+
+    <p>Your answer to the opening question was: <span class="echo" data-from="open"></span>. The request gets about seven times more expensive, because the price of a request depends less on how many tokens it has than on how many of them the provider has seen before in exactly this order. The 500 tokens saved are cached tokens, the cheapest kind; the 51,000 tokens after them become fresh tokens, the dearest kind. The readout says this edit pays back after 890 further requests, which is to say never.</p>
+    <p>Now set "tokens removed" to 30,000. The one-off penalty shrinks, because less is left to re-bill, and every later request is 30,000 cached tokens lighter: the edit pays for itself in five requests. That asymmetry is the economics of the whole next chapter. Small tidying edits are a loss. Removing a large block once, and then leaving the new prefix alone, is a gain.</p>
+
+    <aside class="callout key">
+      <strong>Key idea</strong>
+      <p>In a cached conversation the cheapest context is the one you never touch. Append at the end; if you must rewrite, rewrite a lot at once and rarely.</p>
+    </aside>
+
+    <div class="recall" data-prompt="harness.cache-invalidation.middle-edit"></div>
+
+    <p>You can see this rule shaping real harnesses once you know to look for it. Hermes' contributor rules call per-conversation prompt caching "sacred" and list what breaks it: "Mutating past context, swapping toolsets, reloading memories or rebuilding the system prompt mid-conversation".<a class="cite" href="#src-hermes-agents">hermes-agents</a> DeepSeek's superagent prototype assembles its system prompt with the changeable policy section last, "so a Policy change leaves the preceding prompt text unchanged".<a class="cite" href="#src-dsh-prompts">dsh-prompts</a> DeepSeek Harness sends its summarisation instruction as a final user message on top of the unchanged conversation, so that the summarising request is itself a cache hit.<a class="cite" href="#src-dsh-summarizer">dsh-summarizer</a></p>
+
+    <div class="recall" data-prompt="harness.cache-invalidation.which-change"></div>
+
+    <div class="explain" id="explain-breakeven">
+      <p class="ask">Removing 500 tokens at position 10,000 never pays back, yet removing 30,000 tokens at the same position pays back in five requests. Both edits invalidate the cache from token 10,000 on. Why is the outcome so different?</p>
+      <div class="model">
+        <p>Two quantities change in opposite directions. The one-off penalty is the number of tokens left after the edit, billed fresh instead of cached: about 50,000 tokens in the small edit, about 20,000 in the large one, because the large edit removed most of what would have been re-billed. The recurring saving is the number of removed tokens times the cached price, per later request: 500 tokens' worth against 30,000 tokens' worth, sixty times more. A smaller penalty divided by a sixty-fold larger saving gives a break-even that is hundreds of times sooner.</p>
+      </div>
+    </div>
+  </section>
+
+  <section id="practice-today">
+    <h2>Should the model see the meter?</h2>
+    <p>One name. A <span class="term">context meter</span> is a line the harness adds to the conversation telling the model how full its context is and what the run has cost so far.</p>
+    <p>FreeHand appends one after every turn, in this format:<a class="cite" href="#src-freehand-agent">freehand-agent</a></p>
+    <pre data-lang="text" data-nocopy><code>[harness] turn {turn} | context {n} / {window} tokens | total in {n} (cached {n}) out {n} | $cost | {m} min elapsed</code></pre>
+    <p>The reasoning in the paper is that a decision can be handed to the model only together with the information needed to make it: "Handing back a decision works only if the model also receives the lever for it."<a class="cite" href="#src-freehand-paper">freehand-paper</a> A model that can see its context growing can decide to shrink it; <a class="node" data-node="harness.model-managed-context"></a> describes how.</p>
+    <p>Hermes Agent went the other way. Its documentation says intermediate context-pressure warnings were removed, quoting the code: "they caused models to 'give up' prematurely on complex tasks".<a class="cite" href="#src-hermes-cache">hermes-cache</a> LangChain's agent team, for their part, inject time-budget warnings on purpose, to push the agent to finish and verify.<a class="cite" href="#src-langchain">langchain</a></p>
+
+    <div class="recall" data-prompt="harness.context-meter.disagreement"></div>
+
+    <aside class="callout frontier">
+      <strong>Frontier, as of 2026-12</strong>
+      <p>Nobody has tested these positions against each other on the same models: FreeHand's meter, Hermes' silence and LangChain's nudges each come with their authors' own evidence only. FreeHand does report what editing costs and gains in one setting: on a benchmark of multi-hour scientific computing tasks with Claude Opus 5.5, model-managed context cut cumulative input from 24.54 million to 8.92 million tokens, "far outweighing partial cache rebuilds".<a class="cite" href="#src-freehand-paper">freehand-paper</a> That is the large-removal side of the figure in this chapter, measured by the harness's authors.</p>
+    </aside>
+
+    <p>One practical warning from the author of pi, who wrote a layer that talks to many providers: they report cached and fresh tokens differently, and some report token counts only at the end of a streamed reply, so that the cost of an aborted request cannot be known exactly.<a class="cite" href="#src-zechner-blog">zechner-blog</a> If you build a meter, check its numbers against the provider's bill.</p>
+
+    <aside class="callout">
+      <strong>Watch</strong>
+      <p>Andrej Karpathy, "[1hr Talk] Intro to Large Language Models", 42:15 to 45:40 (the chapter "LLM OS"): the model as the kernel of an operating system, with the context window as its RAM.<a class="cite" href="#src-karpathy">karpathy</a><br>
+      Bill Chen and Brian Fioca, "Future-Proof Coding Agents", 9:03 to 9:33: compaction and cache optimisation listed among the hard parts of building a harness.<a class="cite" href="#src-openai-talk">openai-talk</a></p>
+    </aside>
+
+    <aside class="callout">
+      <strong>Read the source</strong>
+      <p><a href="https://github.com/NousResearch/hermes-agent/blob/main/apps/docs/content/en/developer-guide/context-compression-and-caching.md">Hermes Agent, developer guide, <code>context-compression-and-caching.md</code></a>: the section "Prompt Caching (Anthropic)", with the four breakpoints and the cache-aware design rules.<br>
+      <a href="https://github.com/deepseek-ai/deepseek-harness/blob/main/packages/compaction/compaction-basic/src/summarizer.ts">DeepSeek Harness, <code>packages/compaction/compaction-basic/src/summarizer.ts</code></a>: the comment above the summarisation directive explains how the request is kept "a genuine prefix of the last routed request".<br>
+      <a href="https://github.com/microsoft/FreeHand/blob/main/src/freehand/runtime/agent.py">FreeHand, <code>src/freehand/runtime/agent.py</code></a>: search for <code>status_line</code>.</p>
+    </aside>
+  </section>
+
+  <section class="sources" id="sources">
+    <h2>Sources</h2>
+    <ol>
+      <li id="src-karpathy"><a href="https://www.youtube.com/watch?v=zjkBMFhNj_g">Andrej Karpathy, "[1hr Talk] Intro to Large Language Models"</a>. <span class="where">Video, 42:22 to 44:09, chapter "LLM OS" from 42:15 (auto-captions). Retrieved 2026-12-10.</span>
+        <span class="extract">research/harness.md § S17</span></li>
+      <li id="src-raschka"><a href="https://magazine.sebastianraschka.com/p/components-of-a-coding-agent">Sebastian Raschka, "Components of A Coding Agent"</a>. <span class="where">Section 4, "Minimizing Context Bloat". Retrieved 2026-12-10.</span>
+        <span class="extract">research/harness.md § S26 (c)</span></li>
+      <li id="src-pi-compaction"><a href="https://github.com/earendil-works/pi/blob/main/packages/coding-agent/docs/compaction.md">pi, <code>packages/coding-agent/docs/compaction.md</code></a>. <span class="where">Trigger conditions and overflow recovery. Retrieved 2026-12-10.</span>
+        <span class="extract">research/harness.md § S3/S4 "Compaction"</span></li>
+      <li id="src-freehand-agent"><a href="https://github.com/microsoft/FreeHand/blob/main/src/freehand/runtime/agent.py">FreeHand, <code>src/freehand/runtime/agent.py</code></a>. <span class="where"><code>run_turn</code> (overflow recovery, <code>context_full</code>) and the status line. Retrieved 2026-12-10.</span>
+        <span class="extract">research/harness.md § S13</span></li>
+      <li id="src-freehand-paper"><a href="https://arxiv.org/abs/2612.02442">"Freehand: The Bitter Lesson Comes to Agent Harnesses", arXiv 2612.02442 v1</a>. <span class="where">Section 3 (the meter); Section 5.1, item 3 (24.54M to 8.92M tokens); Appendix B (cache behaviour of edits); Appendix C (list prices used for costs). Retrieved 2026-12-10.</span>
+        <span class="extract">research/harness.md § S2 and § S28</span></li>
+      <li id="src-hermes-cache"><a href="https://github.com/NousResearch/hermes-agent/blob/main/apps/docs/content/en/developer-guide/context-compression-and-caching.md">Hermes Agent, developer guide, "Context compression and caching"</a>. <span class="where">Sections "Prompt Caching (Anthropic)" and the note on removed pressure warnings. Retrieved 2026-12-10.</span>
+        <span class="extract">research/harness.md § S20 "Prompt caching mechanics" and "No context-pressure warnings"</span></li>
+      <li id="src-hermes-agents"><a href="https://github.com/NousResearch/hermes-agent/blob/main/AGENTS.md">Hermes Agent, <code>AGENTS.md</code></a>. <span class="where">Design rules. Retrieved 2026-12-10.</span>
+        <span class="extract">research/harness.md § S8/S9 "Design philosophy"</span></li>
+      <li id="src-dsh-prompts"><a href="https://github.com/deepseek-ai/dsh-superagent-prototype/blob/main/docs/004-prompts.md">deepseek-ai/dsh-superagent-prototype, <code>docs/004-prompts.md</code></a>. <span class="where">Order of prompt assembly. Retrieved 2026-12-10.</span>
+        <span class="extract">research/harness.md § S10 "Prompt assembly"</span></li>
+      <li id="src-dsh-summarizer"><a href="https://github.com/deepseek-ai/deepseek-harness/blob/main/packages/compaction/compaction-basic/src/summarizer.ts">DeepSeek Harness, <code>packages/compaction/compaction-basic/src/summarizer.ts</code></a>. <span class="where">Comment above the summarisation directive. Retrieved 2026-12-10.</span>
+        <span class="extract">research/harness.md § S19 "The summarisation prompt and the cache trick"</span></li>
+      <li id="src-langchain"><a href="https://www.langchain.com/blog/improving-deep-agents-with-harness-engineering">LangChain, "Improving Deep Agents with harness engineering"</a>. <span class="where">Blog post of 2026-02-17, "Time Budgeting". Retrieved 2026-12-10.</span>
+        <span class="extract">research/harness.md § S23 (e)</span></li>
+      <li id="src-zechner-blog"><a href="https://mariozechner.at/posts/2025-11-30-pi-coding-agent/">Mario Zechner, "What I learned building an opinionated and minimal coding agent"</a>. <span class="where">Blog post of 2025-11-30, section on the provider layer. Retrieved 2026-12-10.</span>
+        <span class="extract">research/harness.md § S21 "The provider layer"</span></li>
+      <li id="src-openai-talk"><a href="https://www.youtube.com/watch?v=wVl6ZjELpBk">Bill Chen and Brian Fioca (OpenAI), "Future-Proof Coding Agents"</a>. <span class="where">Talk, 9:03 to 9:33 (auto-captions). Retrieved 2026-12-10.</span>
+        <span class="extract">research/harness.md § S26 (b)</span></li>
+    </ol>
+  </section>
+
+</article>
+</body>
+</html>

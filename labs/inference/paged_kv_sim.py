@@ -30,4 +30,4 @@ for block in (1, 4, 16, 64, 256):
     handed = sum(math.ceil(a / block) * block for a in actual)
     print(f"{'paged, block ' + str(block):<20} {handed:>24,} {tokens / handed:>16.1%}")
 print("\nWaste per request in the paged scheme is at most one partly filled block (block - 1 token slots).")
-print("Bigger blocks waste more. The paper notes the other side: a larger block lets the attention kernel process more positions in parallel.")
+print("Bigger blocks waste more: the paper says so in one line, \"a larger block size also increases memory fragmentation\".")

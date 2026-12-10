@@ -1,0 +1,277 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Memory, skills and sessions · Frontier AI Handbook</title>
+<link rel="stylesheet" href="../../assets/style.css">
+<script src="../../assets/core.js"></script>
+<script src="../../data/map-foundations.js"></script>
+<script src="../../data/map-training.js"></script>
+<script src="../../data/map-compression.js"></script>
+<script src="../../data/map-inference.js"></script>
+<script src="../../data/map-harness.js"></script>
+<script src="../../data/map-compute.js"></script>
+<script src="../../assets/viz.js"></script>
+<script src="../../assets/lesson.js"></script>
+<script src="../../assets/chapter.js"></script>
+</head>
+<body>
+<article class="chapter">
+
+  <header>
+    <h1>Memory, skills and sessions</h1>
+    <p class="lede">After this chapter you can sort what an agent should know tomorrow into three stores (always in the prompt, loaded on demand, searched when needed), work out what each costs per request, and explain why a memory written now is not visible until the next session.</p>
+  </header>
+
+  <section id="question">
+    <h2>"Done, I'll remember that." The next day it has no idea.</h2>
+    <p>You tell your agent where your notes live. It answers "Done, I'll remember that." The next morning you start a new session, mention the notes, and the agent does not know what you are talking about. The documentation of Hermes Agent calls this "the most common report" about its memory system.<a class="cite" href="#src-hermes-memory">hermes-memory</a></p>
+    <p>From <a class="node" data-node="harness.message-list"></a> you know that a model keeps nothing between requests, and from <a class="node" data-node="harness.compaction-trigger"></a> that even within one session old messages get replaced. So anything that survives to tomorrow was stored by the harness, somewhere, on purpose.</p>
+
+    <div class="predict" id="open">
+      <p class="ask">The agent was not lying and nothing crashed. Give one concrete way in which it could say "I'll remember that" and still not know it in the next session.</p>
+      <div class="reveal"><p>Keep that answer. The section "Memory is a file that the harness pastes into the prefix" gives the cause the documentation lists first.</p></div>
+    </div>
+  </section>
+
+  <section id="files">
+    <h2>Memory is a file that the harness pastes into the prefix</h2>
+    <p>Two names. <span class="term">Persistent memory</span> is text that the harness stores on disk and puts into the context at the start of every session. An <span class="term">instruction file</span> is the same thing written by a person for one project, by convention named <code>AGENTS.md</code>.</p>
+    <p>Hermes Agent keeps two memory files. <code>MEMORY.md</code>, the agent's own notes, is limited to 2,200 characters (about 800 tokens); <code>USER.md</code>, a profile of the user, to 1,375 characters (about 500 tokens). Both are inserted into the system prompt, and the model changes them only by calling a tool named <code>memory</code>.<a class="cite" href="#src-hermes-memory">hermes-memory</a> That last point resolves the opening case. The documentation is blunt about it:</p>
+    <blockquote>
+      <p>Memory only persists when the model <em>calls the <code>memory</code> tool</em>; a sentence like "I've added that to my memory" is just text.</p>
+      <footer>Hermes Agent, user guide, "Memory" <a class="cite" href="#src-hermes-memory">hermes-memory</a></footer>
+    </blockquote>
+    <p>Your answer was: <span class="echo" data-from="open"></span>. The first cause the documentation gives is that the model wrote the sentence and never made the tool call. Saying and doing are different kinds of output (<a class="node" data-node="harness.tool-calling"></a>): only a tool call makes the harness act, and the same page notes that small local models, "roughly under 30B parameters", make this mistake often.<a class="cite" href="#src-hermes-memory">hermes-memory</a></p>
+
+    <div class="recall" data-prompt="harness.memory-files.tool-not-text"></div>
+
+    <p>Why such tight limits? Because of where the text goes. The memory files are part of the static prefix (<a class="node" data-node="harness.static-prefix"></a>), so every character in them is sent with every request of every session. Hermes does not quietly trim when the limit is reached: "when a write would exceed the limit, the <code>memory</code> tool returns an error instead of silently dropping entries", and the model has to decide what to merge or delete.<a class="cite" href="#src-hermes-memory">hermes-memory</a></p>
+    <p>The instruction file is the low-tech version, and the one both minimal harnesses rely on. pi's author on what his harness adds to the prompt: "The only thing that gets injected at the bottom is your AGENTS.md file."<a class="cite" href="#src-zechner-blog">zechner-blog</a> His advice for plans and to-do lists is of the same kind: write them to a file such as <code>PLAN.md</code>, which unlike a planning mode inside the harness "can be shared across sessions, and can be versioned with your code".<a class="cite" href="#src-zechner-blog">zechner-blog</a> A file the agent can read with its ordinary tools is memory that needs no memory feature.</p>
+
+    <div class="recall" data-prompt="harness.memory-files.bounded"></div>
+  </section>
+
+  <section id="snapshot">
+    <h2>A frozen snapshot: why a memory written now shows up next session</h2>
+    <p>One name. A <span class="term">frozen snapshot</span> is a copy of the memory files taken when a session starts and used, unchanged, for the system prompt of that whole session.</p>
+    <p>Suppose that at request 40 the model calls the memory tool and adds a line. The file on disk changes at once. If the harness now rebuilt the system prompt, the first tokens of request 41 would differ from those of request 40, and you know what that does: the whole conversation is billed as fresh (<a class="node" data-node="harness.cache-invalidation"></a>). Hermes therefore does not rebuild it:<a class="cite" href="#src-hermes-memory">hermes-memory</a></p>
+    <blockquote>
+      <p>The system prompt injection is captured once at session start and never changes mid-session. This is intentional — it preserves the LLM's prefix cache for performance.</p>
+      <footer>Hermes Agent, user guide, "Memory" <a class="cite" href="#src-hermes-memory">hermes-memory</a></footer>
+    </blockquote>
+    <p>The model still sees its new entry, in the result of the tool call that wrote it, which sits at the end of the list where new text belongs. It simply does not see it in the prompt until the next session. A consequence the same page spells out: memory only pays off at session boundaries. A chat kept open for weeks as one session never reloads its snapshot, so the advice is to start a new session "at natural boundaries — a finished task, a change of topic, the start of a day".<a class="cite" href="#src-hermes-memory">hermes-memory</a></p>
+
+    <div class="recall" data-prompt="harness.frozen-snapshot.why"></div>
+
+    <div class="explain" id="explain-snapshot">
+      <p class="ask">Hermes could have updated the system prompt the moment memory changes, so the model always sees the latest notes at the top. Explain why writing the change to disk and leaving the prompt alone loses almost nothing and saves a lot.</p>
+      <div class="model">
+        <p>Nothing is lost within the session, because the model that wrote the entry has it in its context already: the tool call and its result are in the message list. What would be gained by also updating the top of the prompt is a second copy. The cost would be a changed prefix: every token after the system prompt, which is the entire conversation, would stop matching the provider's cache and be billed at the full price on the next request. The entry only needs to be in the prompt for a model that does not have this conversation, and that is the next session, which builds its prompt from the file anyway.</p>
+      </div>
+    </div>
+  </section>
+
+  <section id="skills">
+    <h2>Skills: an index in the prompt, the body on demand</h2>
+    <p>Two names. A <span class="term">skill</span> is a folder with a file of instructions for one kind of task (and optionally scripts and reference files). <span class="term">Progressive disclosure</span> is the loading rule: only each skill's name and one-line description are in the context all the time; the body is read when the task calls for it.</p>
+    <p>pi's documentation states the rule in one sentence: "Pi advertises each available skill by name and description, then loads its full instructions only when the task calls for them."<a class="cite" href="#src-pi-skills">pi-skills</a> Hermes describes three levels: a list of names and descriptions (about 3,000 tokens for its catalogue), the full content of one skill, and a specific reference file inside it.<a class="cite" href="#src-hermes-skills">hermes-skills</a></p>
+
+    <div class="predict" id="predict-skills" data-for="fig-skills"
+         data-answer="100" data-tolerance="2" data-min="0" data-max="250" data-step="1" data-unit="thousand tokens">
+      <p class="ask">An agent has 50 skills of 2,000 tokens each. Someone pastes all of them into the system prompt "so the model always has them". By how many thousand tokens does every request grow?</p>
+      <div class="reveal"><p>50 × 2,000 = 100,000 tokens: half of a 200,000-token window gone before the task starts, sent again on every request. With an index of about 40 tokens per skill, and two skills actually opened, the same library costs 50 × 40 + 2 × 2,000 = 6,000 tokens. Drag the dot to change the number of skills.</p></div>
+    </div>
+
+    <figure id="fig-skills" data-caption="Tokens added to every request by a skill library: all bodies in the prompt (steep line) against an index plus the bodies actually opened (flat line). Drag the dot along the axis to change the number of skills. The sizes are parameters you set, not measurements: an illustrative model."></figure>
+    <script>
+    (function () {
+      var D = 40;                                              // tokens for one name + description line (assumed)
+      var s = Viz.state({ n: 50, body: 2000, used: 2 });
+      var f = Viz.figure('#fig-skills', { title: 'Always loaded, or loaded on demand' });
+      var c = Viz.canvas(f.stage, { height: 280, label: 'Line chart: prompt tokens against number of skills, for all skills in the prompt and for an index with on-demand loading' });
+      var p = Viz.plot(c, { x: [0, 100], y: [0, 220], pad: { l: 44, r: 14, t: 14, b: 30 } });
+      function show(parts) { f.readout.textContent = ''; parts.forEach(function (x) { var e = document.createElement('span'); e.textContent = x; f.readout.appendChild(e); }); }
+      c.draw = function () {
+        var t = Viz.theme(), g = c.ctx, b = p.box(), xt = [0, 25, 50, 75, 100], yt = [0, 50, 100, 150, 200];
+        var all = function (n) { return n * s.body / 1000; };
+        var idx = function (n) { return (n * D + Math.min(s.used, n) * s.body) / 1000; };
+        g.save(); g.strokeStyle = t.grid; g.lineWidth = 1; g.beginPath();
+        xt.forEach(function (v) { var x = Math.round(p.X(v)) + 0.5; g.moveTo(x, b.t); g.lineTo(x, b.t + b.h); });
+        yt.forEach(function (v) { var y = Math.round(p.Y(v)) + 0.5; g.moveTo(b.l, y); g.lineTo(b.l + b.w, y); });
+        g.stroke(); g.strokeStyle = t.axis; g.beginPath(); g.moveTo(b.l + 0.5, b.t); g.lineTo(b.l + 0.5, b.t + b.h + 0.5); g.lineTo(b.l + b.w, b.t + b.h + 0.5); g.stroke();
+        g.fillStyle = t.muted; g.font = '11px ' + t.font; g.textAlign = 'center'; g.textBaseline = 'top';
+        xt.forEach(function (v) { g.fillText(v + (v === 100 ? ' skills' : ''), p.X(v) - (v === 100 ? 14 : 0), b.t + b.h + 6); });
+        g.textAlign = 'right'; g.textBaseline = 'middle';
+        yt.forEach(function (v) { g.fillText(v + 'K', b.l - 5, p.Y(v)); });
+        g.beginPath(); g.rect(b.l, b.t, b.w, b.h); g.clip();
+        p.line([[0, 200], [100, 200]], { color: t.muted, width: 1.5, dash: [5, 4] });
+        p.text(2, 200, 'a 200K context window', { dy: -9, size: 11, color: t.muted });
+        p.fn(all, { color: t.series[1], width: 2.5 });
+        p.fn(idx, { color: t.series[0], width: 2.5 });
+        p.dot(s.n, all(s.n), { r: 5, color: t.series[1] });
+        p.dot(s.n, idx(s.n), { r: 5, color: t.series[0] });
+        p.text(s.n, Math.min(all(s.n), 190), 'all in the prompt', { dx: s.n > 60 ? -8 : 8, dy: -10, align: s.n > 60 ? 'right' : 'left', size: 12 });
+        p.text(s.n, idx(s.n), 'index + opened', { dx: s.n > 60 ? -8 : 8, dy: -12, align: s.n > 60 ? 'right' : 'left', size: 12 });
+        g.restore();
+        p.dot(s.n, 0, { r: 9, color: t.ink });
+        show([s.n + ' skills of ' + s.body.toLocaleString('en-US') + ' tokens, ' + Math.min(s.used, s.n) + ' opened',
+              'all in the prompt: ' + Math.round(all(s.n) * 1000).toLocaleString('en-US') + ' tokens per request',
+              'index + opened: ' + Math.round(idx(s.n) * 1000).toLocaleString('en-US') + ' tokens per request',
+              all(s.n) > 200 ? 'the library alone no longer fits a 200K window' : 'ratio ×' + Viz.fmt(all(s.n) / Math.max(idx(s.n), 0.001), 1)]);
+      };
+      s.$on(c.redraw);
+      Viz.pointer(c, { plot: p,
+        hit: function (x, y, px, py) { return Viz.nearest(p, [{ id: 'n', x: s.n, y: 0 }], px, py, 34); },
+        drag: function (id, x) { s.n = Math.round(Viz.clamp(x, 1, 100)); } });
+      Viz.slider(f.controls, { label: 'Skills installed', min: 1, max: 100, step: 1, state: s, key: 'n', format: function (v) { return String(v); } });
+      Viz.slider(f.controls, { label: 'Tokens per skill body', min: 200, max: 5000, step: 100, state: s, key: 'body', format: function (v) { return v.toLocaleString('en-US'); } });
+      Viz.stepper(f.controls, { label: 'Skills opened in this session', min: 0, max: 8, step: 1, state: s, key: 'used' });
+    })();
+    </script>
+
+    <p>The flat line is flat because a session rarely needs more than a few skills, however many are installed. The same argument was made against a different always-loaded thing. pi's author counted the tool descriptions that two popular tool servers put into every session, 13.7k and 18k tokens by his count, and proposed command-line tools with a README instead: "The agent reads the README when it needs the tool, pays the token cost only when necessary (progressive disclosure)".<a class="cite" href="#src-zechner-blog">zechner-blog</a></p>
+
+    <div class="recall" data-prompt="harness.skills.progressive-disclosure"></div>
+
+    <h3>Worked example: where should this piece of knowledge live?</h3>
+    <p>The agent has just learned that this project's tests are run with <code>make check</code>, not with the usual test command.</p>
+    <ol class="worked">
+      <li><p>Will it be needed in most sessions of this project? Yes: nearly every coding task ends with running the tests.</p>
+        <p class="why">Knowledge needed almost always should be in the context without anyone having to ask for it.</p></li>
+      <li><p>Is it small? Yes: one line.</p>
+        <p class="why">Always-loaded text is paid for on every request, so only small things qualify.</p></li>
+      <li><p>Is it about this project or about the user in general? About this project.</p>
+        <p class="why">Project facts belong with the project, where other people and other agents will find them too.</p></li>
+      <li><p>So it goes in the project's instruction file, <code>AGENTS.md</code>.</p>
+        <p class="why">Had it been a personal preference, the user-profile memory would be the place; had it been long, a skill.</p></li>
+    </ol>
+
+    <div class="practice" id="practice-where">
+      <div class="problem">
+        <p>The agent has worked out a 40-step procedure for cutting a release of this package. It is needed about once a month.</p>
+        <ol class="steps">
+          <li>Needed in most sessions? No, about one in thirty.</li>
+          <li>Small? No, 40 steps.</li>
+          <li class="blank">So: not always-loaded text. A procedure that is long and occasionally needed is a skill: one line in the index, the body on demand.</li>
+        </ol>
+        <ul class="options">
+          <li data-why="Forty steps sent with every request of every session, for a task done once a month.">The always-loaded memory file</li>
+          <li data-correct>A skill</li>
+          <li data-why="Searching old conversations finds what was said, not a cleaned-up procedure; the agent would have to reconstruct it each time.">Nowhere: search past sessions when needed</li>
+        </ul>
+        <div class="solution"><p>Rarely needed and long: <strong>a skill</strong>. Hermes' documentation draws the same line: "memory stores small durable facts that should always be in context, while skills store longer procedures that should load only when relevant."<a class="cite" href="#src-hermes-skills">hermes-skills</a></p></div>
+      </div>
+      <div class="problem">
+        <p>The user asks: "What did we decide about the retry logic two weeks ago?" Nothing about it is in memory.</p>
+        <ol class="steps">
+          <li class="blank">Needed in most sessions? No: it is a one-off question about the past.</li>
+          <li class="blank">Is it knowledge to keep, or a lookup? A lookup: the answer is in an old conversation.</li>
+        </ol>
+        <ul class="options">
+          <li data-why="Memory holds what was judged worth keeping at the time; this was not, and memory cannot be asked for what is not in it.">Read the memory file again</li>
+          <li data-why="A skill is a procedure for doing a kind of task, not a record of a conversation.">Open the relevant skill</li>
+          <li data-correct>Search the stored sessions</li>
+        </ul>
+        <div class="solution"><p>A specific past exchange is found by <strong>searching the stored sessions</strong>. Hermes keeps all sessions in a SQLite database with full-text search and gives the agent a <code>session_search</code> tool for exactly this kind of question.<a class="cite" href="#src-hermes-memory">hermes-memory</a></p></div>
+      </div>
+      <div class="problem">
+        <p>Across three unrelated projects the user has corrected the agent for writing long commit messages. Where does "this user wants one-line commit messages" belong?</p>
+        <ul class="options">
+          <li data-why="An instruction file lives in one project; the preference holds in all of them.">The AGENTS.md of the current project</li>
+          <li data-correct>The always-loaded user profile</li>
+          <li data-why="A skill is loaded only when a task calls for it by description; a preference has to apply without being looked up.">A skill named "commit-style"</li>
+        </ul>
+        <div class="solution"><p>Small, needed in most sessions, and about the person, not the project: <strong>the always-loaded user profile</strong> (<code>USER.md</code> in Hermes).</p></div>
+      </div>
+    </div>
+
+    <div class="recall" data-prompt="harness.skills.vs-memory"></div>
+  </section>
+
+  <section id="sessions">
+    <h2>Sessions: the full transcript is the memory of last resort</h2>
+    <p>Two names. A <span class="term">session</span> is one conversation as stored on disk, complete. <span class="term">Session search</span> is a tool that lets the agent query old sessions.</p>
+    <p>pi stores a session as a file of JSON lines in which every entry has an <code>id</code> and a <code>parentId</code>, so the entries form a tree and a conversation can branch "without creating new files".<a class="cite" href="#src-pi-session">pi-session</a> You resume the latest one with <code>pi --continue</code>; inside a session, <code>/tree</code> moves to an earlier point of the same file and <code>/fork</code> starts a new session from an earlier message.<a class="cite" href="#src-pi-sessions">pi-sessions</a> Compaction does not delete anything from this file: it "inserts a summary entry that replaces older messages in subsequent model requests. The original entries remain in the session tree."<a class="cite" href="#src-pi-how">pi-how</a></p>
+
+    <div class="recall" data-prompt="harness.sessions.tree"></div>
+    <div class="recall" data-prompt="harness.sessions.compaction-keeps"></div>
+
+    <p>That last sentence connects to the previous chapter. The summary is what the model sees; the transcript is what happened. Raschka describes the two layers as "working memory: the small, distilled state the agent keeps explicitly" and "a full transcript".<a class="cite" href="#src-raschka">raschka</a> Hermes' recall measurements showed what the second layer is worth: a summary with a pointer back into the searchable transcript answered 68.3% of questions, against 40.0% for the same summary alone (<a class="node" data-node="harness.compaction-loss"></a>).</p>
+    <p>Hermes' own comparison of its two stores is a good summary of the trade:<a class="cite" href="#src-hermes-memory">hermes-memory</a></p>
+    <div class="table-wrap">
+      <table>
+        <thead><tr><th></th><th>Persistent memory</th><th>Session search</th></tr></thead>
+        <tbody>
+          <tr><td>Capacity</td><td>~1,300 tokens total</td><td>Unlimited (all sessions)</td></tr>
+          <tr><td>Cost</td><td>Token cost in every prompt</td><td>Free — no LLM calls</td></tr>
+          <tr><td>Use</td><td>Key facts always available</td><td>Finding specific past conversations</td></tr>
+          <tr><td>Management</td><td>Manually curated by agent</td><td>Automatic — all sessions stored</td></tr>
+        </tbody>
+      </table>
+    </div>
+  </section>
+
+  <section id="practice-today">
+    <h2>Current practice: does an agent that writes its own skills get better?</h2>
+    <p>The most ambitious use of these stores is to let the agent fill them. Hermes' README presents the project as "the self-improving AI agent" with "a built-in learning loop": it "creates skills from experience, improves them during use".<a class="cite" href="#src-hermes-readme">hermes-readme</a> Read at source, the loop has three mechanical parts. The agent has a tool to create, update and delete its own skill files, which the docs call its "procedural memory".<a class="cite" href="#src-hermes-skills">hermes-skills</a> The harness periodically nudges it to save what it learned. And a background job, the curator, looks after the growing pile: skills unused for 14 days are marked stale, after 30 days they are moved to an archive, and it "never auto-deletes".<a class="cite" href="#src-hermes-curator">hermes-curator</a> The curator exists because of a failure the docs name: "Without maintenance, you end up with dozens of narrow near-duplicates that pollute the catalog and waste tokens."<a class="cite" href="#src-hermes-curator">hermes-curator</a></p>
+
+    <aside class="callout frontier">
+      <strong>Frontier, as of 2026-12</strong>
+      <p>Whether self-written skills raise task success is not shown in any source read for this track. Hermes publishes careful measurements of other components (tool surface, compaction recall, a tool error message), but none of the skill loop was found; "self-improving" is the README's description, not a result.<a class="cite" href="#src-hermes-readme">hermes-readme</a> The author of pi states the sceptical view in his 2026 talk: agents compound their errors "with zero learning".<a class="cite" href="#src-zechner-talk">zechner-talk</a> Treat memory as a convenience you can inspect, and read what your agent has written into it.</p>
+    </aside>
+
+    <p>Two practical consequences of everything in this chapter. First, all three stores are text that enters the context, so text from an untrusted source that lands in them is a way to instruct your agent later; the harnesses differ on when they load a project's instruction file for that reason (<a class="node" data-node="harness.prompt-injection"></a>). Second, memory interacts with compaction: Hermes writes memory to disk before it compacts, and marks a skill whose text was summarised away with a note telling the model how to reload it.<a class="cite" href="#src-hermes-cache">hermes-cache</a></p>
+
+    <aside class="callout">
+      <strong>Watch</strong>
+      <p>Andrej Karpathy, "[1hr Talk] Intro to Large Language Models", 42:15 to 45:40: the model as the kernel of an operating system with the context window as its RAM; the stores in this chapter are what such a system keeps outside that RAM.<a class="cite" href="#src-karpathy">karpathy</a><br>
+      Mario Zechner, "Building pi in a World of Slop", 12:52 to 13:50: why he says agents do not learn from their mistakes.<a class="cite" href="#src-zechner-talk">zechner-talk</a></p>
+    </aside>
+
+    <aside class="callout">
+      <strong>Read the source</strong>
+      <p><a href="https://github.com/NousResearch/hermes-agent/blob/main/tools/memory_tool.py">Hermes Agent, <code>tools/memory_tool.py</code></a>: the docstring states the frozen-snapshot rule in two lines.<a class="cite" href="#src-hermes-memtool">hermes-memtool</a><br>
+      <a href="https://github.com/earendil-works/pi/blob/main/packages/coding-agent/docs/skills.md">pi, <code>packages/coding-agent/docs/skills.md</code></a>: the layout of a skill folder and the two front-matter fields that form the index.<br>
+      <a href="https://github.com/earendil-works/pi/blob/main/packages/coding-agent/docs/session-format.md">pi, <code>packages/coding-agent/docs/session-format.md</code></a>: every entry type of a session file. If you run pi, open one of your own sessions under <code>~/.pi/agent/sessions/</code> and follow the parent pointers.</p>
+    </aside>
+  </section>
+
+  <section class="sources" id="sources">
+    <h2>Sources</h2>
+    <ol>
+      <li id="src-hermes-memory"><a href="https://github.com/NousResearch/hermes-agent/blob/main/apps/docs/content/en/user-guide/features/memory.md">Hermes Agent, user guide, "Memory"</a>. <span class="where">Limits table; "Frozen snapshot pattern"; "Memory Needs Session Boundaries"; troubleshooting; "Session Search" and its comparison table. Retrieved 2026-12-10.</span>
+        <span class="extract">research/harness.md § S8/S9 "Memory" and § S28</span></li>
+      <li id="src-hermes-memtool"><a href="https://github.com/NousResearch/hermes-agent/blob/main/tools/memory_tool.py">Hermes Agent, <code>tools/memory_tool.py</code></a>. <span class="where">Module docstring. Retrieved 2026-12-10.</span>
+        <span class="extract">research/harness.md § S20 "Skills and the learning loop"</span></li>
+      <li id="src-hermes-skills"><a href="https://github.com/NousResearch/hermes-agent/blob/main/apps/docs/content/en/user-guide/features/skills.md">Hermes Agent, user guide, "Skills"</a>. <span class="where">Progressive-disclosure levels; skills against memory. Retrieved 2026-12-10.</span>
+        <span class="extract">research/harness.md § S20 "Skills and the learning loop"</span></li>
+      <li id="src-hermes-curator"><a href="https://github.com/NousResearch/hermes-agent/blob/main/apps/docs/content/en/user-guide/features/curator.md">Hermes Agent, user guide, "Curator"</a>. <span class="where">Introduction and lifecycle. Retrieved 2026-12-10.</span>
+        <span class="extract">research/harness.md § S20 "Skills and the learning loop"</span></li>
+      <li id="src-hermes-readme"><a href="https://github.com/NousResearch/hermes-agent">NousResearch/hermes-agent, README</a>. <span class="where">Opening paragraph and feature table. Retrieved 2026-12-10.</span>
+        <span class="extract">research/harness.md § S8/S9 "README"</span></li>
+      <li id="src-hermes-cache"><a href="https://github.com/NousResearch/hermes-agent/blob/main/apps/docs/content/en/developer-guide/context-compression-and-caching.md">Hermes Agent, developer guide, "Context compression and caching"</a>. <span class="where">Memory flush before compression; the <code>SKILL_PRUNED</code> marker. Retrieved 2026-12-10.</span>
+        <span class="extract">research/harness.md § S8/S9 "Compression" and § S20</span></li>
+      <li id="src-pi-skills"><a href="https://github.com/earendil-works/pi/blob/main/packages/coding-agent/docs/skills.md">pi, <code>packages/coding-agent/docs/skills.md</code></a>. <span class="where">Introduction and layout. Retrieved 2026-12-10.</span>
+        <span class="extract">research/harness.md § S22 "Skills"</span></li>
+      <li id="src-pi-session"><a href="https://github.com/earendil-works/pi/blob/main/packages/coding-agent/docs/session-format.md">pi, <code>packages/coding-agent/docs/session-format.md</code></a>. <span class="where">Opening paragraph and versions. Retrieved 2026-12-10.</span>
+        <span class="extract">research/harness.md § S22 "Session file format"</span></li>
+      <li id="src-pi-sessions"><a href="https://github.com/earendil-works/pi/blob/main/packages/coding-agent/docs/sessions.md">pi, <code>packages/coding-agent/docs/sessions.md</code></a>. <span class="where">Commands for resuming and branching. Retrieved 2026-12-10.</span>
+        <span class="extract">research/harness.md § S3/S4 "Sessions/branching"</span></li>
+      <li id="src-pi-how"><a href="https://github.com/earendil-works/pi/blob/main/packages/coding-agent/docs/how-pi-works.md">pi, <code>packages/coding-agent/docs/how-pi-works.md</code></a>. <span class="where">Sessions and compaction. Retrieved 2026-12-10.</span>
+        <span class="extract">research/harness.md § S3/S4 "Loop"</span></li>
+      <li id="src-zechner-blog"><a href="https://mariozechner.at/posts/2025-11-30-pi-coding-agent/">Mario Zechner, "What I learned building an opinionated and minimal coding agent"</a>. <span class="where">Blog post of 2025-11-30; sections on the system prompt, on to-dos and plans, and on MCP. Retrieved 2026-12-10.</span>
+        <span class="extract">research/harness.md § S21</span></li>
+      <li id="src-zechner-talk"><a href="https://www.youtube.com/watch?v=RjfbvDXpFls">Mario Zechner, "Building pi in a World of Slop"</a>. <span class="where">Talk, 12:52 (auto-captions). Retrieved 2026-12-10.</span>
+        <span class="extract">research/harness.md § S26 (a)</span></li>
+      <li id="src-raschka"><a href="https://magazine.sebastianraschka.com/p/components-of-a-coding-agent">Sebastian Raschka, "Components of A Coding Agent"</a>. <span class="where">Section 5, "Structured Session Memory". Retrieved 2026-12-10.</span>
+        <span class="extract">research/harness.md § S26 (c)</span></li>
+      <li id="src-karpathy"><a href="https://www.youtube.com/watch?v=zjkBMFhNj_g">Andrej Karpathy, "[1hr Talk] Intro to Large Language Models"</a>. <span class="where">Video, chapter "LLM OS" from 42:15 (auto-captions). Retrieved 2026-12-10.</span>
+        <span class="extract">research/harness.md § S17</span></li>
+    </ol>
+  </section>
+
+</article>
+</body>
+</html>

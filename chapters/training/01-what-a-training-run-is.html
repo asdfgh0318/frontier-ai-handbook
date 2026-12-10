@@ -1,0 +1,266 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>What a training run is · Frontier AI Handbook</title>
+<link rel="stylesheet" href="../../assets/style.css">
+<script src="../../assets/core.js"></script>
+<script src="../../data/map-foundations.js"></script>
+<script src="../../data/map-training.js"></script>
+<script src="../../data/map-compression.js"></script>
+<script src="../../data/map-inference.js"></script>
+<script src="../../data/map-harness.js"></script>
+<script src="../../data/map-compute.js"></script>
+<script src="../../assets/viz.js"></script>
+<script src="../../assets/lesson.js"></script>
+<script src="../../assets/chapter.js"></script>
+</head>
+<body>
+<article class="chapter">
+
+  <header>
+    <h1>What a training run is</h1>
+    <p class="lede">After this chapter you can read the description of any training run (so many parameters, so many tokens, such a batch size) and work out how many steps it took, roughly what it cost, and which single number tells you whether it worked.</p>
+  </header>
+
+  <section id="question">
+    <h2>A loss that goes down is not yet a model that works</h2>
+    <p>You know from the foundations track that a language model predicts the next token, that cross-entropy measures how wrong the prediction was, and that gradient descent nudges the weights to make it less wrong. A training run is that nudge repeated tens of thousands of times. While it runs, a log prints the loss, and you watch it fall.</p>
+    <div class="predict" id="open">
+      <p class="ask">You train a model and the loss printed during training falls steadily to a very low number. Name one way this model could still be useless.</p>
+      <div class="reveal"><p>Keep that answer. The section "The number that counts is measured on unseen text" lets you produce the failure yourself in a small model.</p></div>
+    </div>
+  </section>
+
+  <section id="loop">
+    <h2>One step, twenty thousand times</h2>
+    <p>Three names. A <span class="term">batch</span> is the chunk of training text the model sees at once: several token sequences stacked together. A <span class="term">step</span> is one round of the loop: run the batch through the model, compute the loss, compute the gradient, change the weights. The size of a run is counted in <span class="term">tokens seen</span>: steps times tokens per batch.</p>
+    <p>A concrete run. In May 2024 Andrej Karpathy reproduced the smallest GPT-2 with his <code>llm.c</code> code. The model has 124 million parameters and 12 layers; it was trained from scratch on 10 billion tokens of web text, in sequences of 1,024 tokens.<a class="cite" href="#src-llmc">llmc</a> Each step used a batch of about half a million tokens (524,288, which is 512 sequences of 1,024).<a class="cite" href="#src-llmc">llmc</a> Ten billion divided by half a million is about twenty thousand steps. That is the whole run: twenty thousand repetitions of this loop.</p>
+    <pre data-lang="python"><code>for step in range(num_steps):
+    x, y = next_batch()              <span class="c"># x: token ids, y: the same ids shifted by one</span>
+    logits = model(x)                <span class="c"># forward pass: a score for every possible next token</span>
+    loss = cross_entropy(logits, y)  <span class="c"># how wrong, averaged over every position in the batch</span>
+    loss.backward()                  <span class="c"># backward pass: the gradient for every parameter</span>
+    optimizer.step()                 <span class="c"># move every parameter a little against its gradient</span>
+    optimizer.zero_grad()</code></pre>
+    <div class="recall" data-prompt="training.training-run.steps-from-tokens"></div>
+    <p>The loss is measured in nats per token (the natural-logarithm unit that scaling-law papers also use).<a class="cite" href="#src-kaplan">kaplan</a> It has a known starting value. A model that knows nothing gives every one of its <span class="math">V</span> tokens the same probability <span class="math">1/V</span>, and the cross-entropy of that guess is <span class="math">−ln(1/V) = ln V</span>. For GPT-2's 50,257 tokens that is 10.82, and a first loss near that value is the first sanity check of any new training script.<a class="cite" href="#src-t-gpt2">t-gpt2</a> The loss this run ended at, 3.28 on held-out text, later became the target of a public speed contest.<a class="cite" href="#src-mng">mng</a></p>
+    <div class="recall" data-prompt="training.training-run.initial-loss"></div>
+    <aside class="callout warn">
+      <strong>Common mistake</strong>
+      <p>Counting a run in epochs (passes over the dataset). Large language-model runs usually see each token once, so "epochs" is 1 or less and says nothing. Count tokens seen and steps.</p>
+    </aside>
+  </section>
+
+  <section id="held-out">
+    <h2>The number that counts is measured on unseen text</h2>
+    <p>Two names. The <span class="term">training loss</span> is the loss on the batches the model is being trained on. The <span class="term">held-out loss</span> (also called validation loss) is the same loss computed on text that was set aside before training and never used for a step.</p>
+    <p>The figure trains a real, very small language model in your browser: a table of 27 × 27 numbers that predicts the next character (a to z, or space) from the current one. Its training text is the first few hundred characters of a short English passage; the last 400 characters of the passage are held out. Every curve is computed, not drawn.</p>
+    <div class="predict" id="predict-start" data-for="fig-train"
+         data-answer="3.3" data-tolerance="0.15" data-min="0" data-max="5" data-step="0.1" data-unit="nats">
+      <p class="ask">The model starts with all 729 numbers at zero, so every one of the 27 characters is equally likely. What loss will it show at step 0? (ln 2 ≈ 0.69, ln 3 ≈ 1.10, ln 10 ≈ 2.30)</p>
+      <div class="reveal"><p>ln 27 = 3 × ln 3 ≈ 3.30 nats, on both curves, because an even guess is equally wrong everywhere. Your prediction is the hollow marker. Now look at the right-hand side of the plot: with only 150 characters of training text, the training loss keeps falling while the held-out loss turns around and climbs. Then drag "Training text" up to 1,000 characters.</p></div>
+    </div>
+    <figure id="fig-train" data-caption="Loss over 300 full-batch gradient steps for a character model with 729 parameters. Drag the training-text slider to give it more data; tap the plot to read both losses at a step."></figure>
+    <script>
+    (function () {
+      var TEXT = "a language model is trained by showing it a great deal of text and asking it again and again to guess what comes next " +
+        "at first its guesses are no better than chance and the loss is high then each small correction makes the next guess a little less wrong " +
+        "the model never sees the whole text at once it sees a small batch takes one step and moves on to the next batch " +
+        "after many thousands of steps the numbers inside it have changed so that common patterns of the language come out as likely and rare ones as unlikely " +
+        "the danger is that a model can also learn its training text by heart a model that has done so will look excellent on the text it has seen and poor on everything else " +
+        "this is why some text is always held back the model is never trained on it and the loss measured there is the one that people report " +
+        "when the two losses move together the model is learning something general when they part the model has started to memorise " +
+        "more data a smaller model or stopping earlier are the usual remedies and of these more data is the one that large projects rely on " +
+        "the cost of a run is easy to estimate every token passes through every parameter once on the way forward and about twice on the way back " +
+        "so the work grows with the size of the model times the amount of text and the time on the clock is the number of steps times the time each step takes " +
+        "all the methods in this track are attempts to make one of those factors smaller without making the held out loss worse";
+      var V = 27, HELD = 400, STEPS = 300;
+      var ids = TEXT.split('').map(function (ch) { return ch === ' ' ? 0 : ch.charCodeAt(0) - 96; });
+      function counts(a, b) {
+        var C = [], i;
+        for (i = 0; i < V; i++) C.push(new Float64Array(V));
+        for (i = a; i < b - 1; i++) C[ids[i]][ids[i + 1]]++;
+        return C;
+      }
+      var heldC = counts(ids.length - HELD, ids.length);
+      // Full-batch gradient descent on the 27 x 27 logit table W. Returns the two loss curves.
+      function run(nTrain, lr) {
+        var C = counts(0, nTrain), n = nTrain - 1, nh = HELD - 1, W = [], tr = [], he = [], i, j, s;
+        for (i = 0; i < V; i++) W.push(new Float64Array(V));
+        for (s = 0; s <= STEPS; s++) {
+          var lt = 0, lh = 0, G = [];
+          for (i = 0; i < V; i++) {
+            var m = -1e9, z = 0, rs = 0, p = new Float64Array(V), g = new Float64Array(V);
+            for (j = 0; j < V; j++) if (W[i][j] > m) m = W[i][j];
+            for (j = 0; j < V; j++) { p[j] = Math.exp(W[i][j] - m); z += p[j]; rs += C[i][j]; }
+            for (j = 0; j < V; j++) {
+              p[j] /= z;
+              if (C[i][j]) lt -= C[i][j] * Math.log(p[j]);
+              if (heldC[i][j]) lh -= heldC[i][j] * Math.log(p[j]);
+              g[j] = (rs * p[j] - C[i][j]) / n;        // gradient of the mean cross-entropy
+            }
+            G.push(g);
+          }
+          tr.push(lt / n); he.push(lh / nh);
+          for (i = 0; i < V; i++) for (j = 0; j < V; j++) W[i][j] -= lr * G[i][j];
+        }
+        return { tr: tr, he: he };
+      }
+      var s = Viz.state({ n: 150, lr: 10, at: STEPS, guess: null });
+      var cache = { key: '', res: null };
+      function curves() {
+        var key = s.n + '/' + s.lr;
+        if (cache.key !== key) { cache.key = key; cache.res = run(s.n, s.lr); }
+        return cache.res;
+      }
+      var f = Viz.figure('#fig-train', { title: 'Training loss and held-out loss of a 729-parameter character model' });
+      var c = Viz.canvas(f.stage, { height: 300, label: 'Two loss curves over 300 training steps: training loss and held-out loss' });
+      var p = Viz.plot(c, { x: [-12, STEPS + 12], y: [0.8, 4.6], pad: { l: 8, r: 8, t: 8, b: 8 } });
+      c.draw = function () {
+        var t = Viz.theme(), r = curves(), i, a = [], b = [];
+        for (i = 0; i <= STEPS; i++) { a.push([i, Math.min(r.tr[i], 4.6)]); b.push([i, Math.min(r.he[i], 4.6)]); }
+        p.grid({ step: 50 });
+        p.line([[0, 3.296], [STEPS, 3.296]], { color: t.axis, dash: [4, 4], width: 1 });
+        p.text(STEPS, 3.296, 'ln 27 = 3.30: knows nothing', { align: 'right', dy: -10, color: t.muted, size: 12 });
+        p.line(a, { color: t.series[0], width: 2.5 });
+        p.line(b, { color: t.series[1], width: 2.5 });
+        p.text(STEPS, a[STEPS][1], 'training', { align: 'right', dy: 12, size: 12 });
+        p.text(STEPS, b[STEPS][1], 'held-out', { align: 'right', dy: -12, size: 12 });
+        if (s.guess != null) p.dot(0, Viz.clamp(s.guess, 0.9, 4.5), { r: 7, hollow: true, label: 'your prediction' });
+        var k = Viz.clamp(Math.round(s.at), 0, STEPS);
+        p.line([[k, 0.8], [k, 4.6]], { color: t.axis, width: 1 });
+        p.dot(k, a[k][1], { r: 5, color: t.series[0] });
+        p.dot(k, b[k][1], { r: 5, color: t.series[1] });
+        p.text(8, 0.98, 'step →', { color: t.muted, size: 12 });
+        var best = 0;
+        for (i = 1; i <= STEPS; i++) if (r.he[i] < r.he[best]) best = i;
+        f.readout.textContent = 'step ' + k + '   training ' + Viz.fmt(r.tr[k], 3) + '   held-out ' + Viz.fmt(r.he[k], 3) +
+          '   gap ' + Viz.fmt(r.he[k] - r.tr[k], 3) + '   (held-out is lowest at step ' + best + ': ' + Viz.fmt(r.he[best], 3) + ')';
+      };
+      s.$on(c.redraw);
+      Viz.pointer(c, { plot: p, click: function (x) { s.at = Viz.clamp(Math.round(x), 0, STEPS); } });
+      Viz.slider(f.controls, { label: 'Training text (characters)', min: 50, max: 1000, step: 50, state: s, key: 'n', format: function (v) { return String(v); } });
+      Viz.slider(f.controls, { label: 'Learning rate', min: 1, max: 30, step: 1, state: s, key: 'lr', format: function (v) { return String(v); } });
+      document.getElementById('predict-start').addEventListener('handbook:predict', function (e) {
+        if (!e.detail.skipped) s.guess = e.detail.value;
+      });
+    })();
+    </script>
+    <p>With 150 characters of training text the model has more parameters (729) than examples (149). It can push its training loss far down by fitting those particular 149 character pairs, and in doing so it becomes confidently wrong about pairs it has not seen: the held-out loss ends above where it started. This is <span class="term">overfitting</span>. Give the same model 1,000 characters and the two curves stay close and both end lower.</p>
+    <p>This resolves the opening question. Your answer there was: <span class="echo" data-from="open"></span>. Whatever else can go wrong, the most common way a low training loss misleads is this one: the model has learned its training text and not the language. A training loss cannot show the difference; a held-out loss can.</p>
+    <aside class="callout key">
+      <strong>Key idea</strong>
+      <p>A run is judged by its loss on text it never trained on. Every result quoted in this track (3.28 in the speedrun, the losses in scaling-law papers) is a held-out loss.</p>
+    </aside>
+    <div class="recall" data-prompt="training.held-out-loss.why"></div>
+    <div class="recall" data-prompt="training.held-out-loss.gap"></div>
+  </section>
+
+  <section id="bill">
+    <h2>What a run costs</h2>
+    <p>One name. A <span class="term">FLOP</span> is one floating-point operation: one multiplication or one addition. Counting FLOPs is how training cost is compared across machines.</p>
+    <p>Start from one weight. In the forward pass a weight is used once per token: one multiply, one add, so about 2 FLOPs per parameter per token. The backward pass costs about twice the forward pass. Together that is about 6 FLOPs per parameter per token, which gives the estimate used throughout the scaling-law literature:<a class="cite" href="#src-kaplan">kaplan</a></p>
+    <p class="math-block">C ≈ 6 · N · D</p>
+    <p>with <span class="math">N</span> the number of parameters and <span class="math">D</span> the number of training tokens. (The paper counts <span class="math">N</span> without the embedding tables; the chapter "Parameters that cost no compute" explains why that distinction matters.) Wall-clock time is a different product: the number of steps times the time one step takes.</p>
+    <div class="explain" id="explain-backward">
+      <p class="ask">Why would the backward pass through a layer <span class="math"><b>y</b> = <b>W</b><b>x</b></span> cost about twice its forward pass? Think about what backpropagation has to produce at that layer.</p>
+      <div class="model">
+        <p>The forward pass does one matrix product, <span class="math"><b>W</b><b>x</b></span>. The backward pass has to produce two things at that layer. One is the gradient for the weights themselves, which the optimizer needs, and it is a product of the incoming gradient with the layer's input. The other is the gradient with respect to the input, which has to be handed to the layer before it, and it is a product of the incoming gradient with <span class="math"><b>W</b></span>. Two products of the same size as the forward one, so twice the work. A speedrun contributor states the same count: N FLOPs forward, 2N backward for a typical matrix multiplication.<a class="cite" href="#src-mngrec-gate">mngrec-gate</a></p>
+      </div>
+    </div>
+    <h3>Worked example: the bill for the 124M baseline</h3>
+    <p>The speedrun's first entry is the <code>llm.c</code> run, repeated on 8 H100 GPUs. Its README gives 10.26 billion training tokens and a mean step time of 140 ms.<a class="cite" href="#src-mngrec-llmc">mngrec-llmc</a></p>
+    <ol class="worked">
+      <li><p>Tokens per step: 524,288.</p>
+        <p class="why">The batch size is given in tokens; it is the unit that connects tokens to steps.</p></li>
+      <li><p>Steps: 10.26 × 10<sup>9</sup> ÷ 524,288 ≈ 19,570.</p>
+        <p class="why">Tokens seen divided by tokens per step.</p></li>
+      <li><p>Time: 19,570 × 0.140 s ≈ 2,740 s ≈ 45.7 minutes.</p>
+        <p class="why">Steps times time per step. The repository's record table lists this entry as 45 minutes.</p></li>
+      <li><p>Work: 6 × 124 × 10<sup>6</sup> × 10.26 × 10<sup>9</sup> ≈ 7.6 × 10<sup>18</sup> FLOPs.</p>
+        <p class="why">6 · N · D. It is an estimate: it counts all 124M parameters, including the embedding table, so it is on the high side.</p></li>
+    </ol>
+    <div class="recall" data-prompt="training.compute-budget.six-nd"></div>
+    <div class="practice" id="practice-bill">
+      <div class="problem" data-answer="19073" data-tolerance="120" data-unit="steps">
+        <p>Karpathy's original run saw 10 billion tokens at 524,288 tokens per step. How many steps?</p>
+        <ol class="steps">
+          <li>Tokens seen: 10 × 10<sup>9</sup>.</li>
+          <li>Tokens per step: 524,288.</li>
+          <li class="blank">Steps: 10 × 10<sup>9</sup> ÷ 524,288 ≈ 19,073.</li>
+        </ol>
+        <div class="solution"><p>10,000,000,000 ÷ 524,288 ≈ <strong>19,073</strong> steps. "About twenty thousand" is the figure to remember.</p></div>
+      </div>
+      <div class="problem" data-answer="5.88" data-tolerance="0.1" data-unit="× 10²³ FLOPs">
+        <p>The Chinchilla model has 70 billion parameters and was trained on 1.4 trillion tokens.<a class="cite" href="#src-chinchilla">chinchilla</a> Estimate the training compute. Give the number that multiplies 10<sup>23</sup>.</p>
+        <ol class="steps">
+          <li>N = 70 × 10<sup>9</sup>, D = 1.4 × 10<sup>12</sup>.</li>
+          <li class="blank">N · D = 98 × 10<sup>21</sup> = 9.8 × 10<sup>22</sup>.</li>
+          <li class="blank">C ≈ 6 × 9.8 × 10<sup>22</sup> = 5.88 × 10<sup>23</sup>.</li>
+        </ol>
+        <div class="solution"><p>6 × 70 × 10<sup>9</sup> × 1.4 × 10<sup>12</sup> = <strong>5.88</strong> × 10<sup>23</sup> FLOPs: about 77,000 times the 124M run of the worked example.</p></div>
+      </div>
+      <div class="problem">
+        <p>The current speedrun record reaches the same 3.28 loss on the same 8 GPUs in 39.9 seconds, 68 times faster than 45 minutes. It sees under 330 million tokens where the baseline saw 10 billion: about 31 times fewer.<a class="cite" href="#src-mng">mng</a> What does that tell you about where the speedup came from?</p>
+        <ul class="options">
+          <li data-why="If tokens per second were unchanged, 31 times fewer tokens would give a 31-fold speedup, not 68.">All of it is from needing fewer tokens</li>
+          <li data-correct>Most of it is from needing fewer tokens; the remaining factor of about 2 is from processing each token faster</li>
+          <li data-why="Then the run would still need 10 billion tokens. It needs under a thirtieth of that.">Most of it is from faster hardware use; the token count is a side effect</li>
+        </ul>
+        <div class="solution"><p>Time is tokens seen divided by tokens per second. Tokens seen fell about 31-fold. 68 ÷ 31 ≈ 2.2, so tokens per second rose about 2.2-fold on the same GPUs. <strong>Learning more from each token did most of the work</strong>; the chapters on optimizers, architecture and precision take the two factors apart.</p></div>
+      </div>
+    </div>
+  </section>
+
+  <section id="practice-today">
+    <h2>Where this sits in current practice</h2>
+    <p>The 124M run is the "hello world" of pretraining, and its price has collapsed. Karpathy's May 2024 reproduction took about 90 minutes on eight A100 GPUs, about $20 of rented compute.<a class="cite" href="#src-llmc">llmc</a> The public speedrun built on it reaches the same held-out loss on eight H100 GPUs in under 40 seconds as of its record of 30 August 2026.<a class="cite" href="#src-mng">mng</a> Karpathy's <code>nanochat</code> README puts training a model of GPT-2's capability at about $48, against about $43,000 when GPT-2 was trained in 2019.<a class="cite" href="#src-nanochat">nanochat</a></p>
+    <aside class="callout frontier">
+      <strong>Frontier, as of 2026-12</strong>
+      <p>At the other end of the scale the loop is the same and the bill is not. DeepSeek reports that the final training run of DeepSeek-V3 (671B parameters in total, 14.8 trillion tokens) took 2.788 million H800 GPU-hours, which it prices at $5.576M at $2 per GPU-hour. The paper adds that this excludes all earlier research and ablation experiments.<a class="cite" href="#src-dsv3">dsv3</a> Pretraining is where almost all of that goes: in Karpathy's words the later stages are "computationally much less expensive".<a class="cite" href="#src-t-deep">t-deep</a></p>
+    </aside>
+    <aside class="callout">
+      <strong>Watch</strong>
+      <p>Andrej Karpathy, "Let's reproduce GPT-2 (124M)": 45:50 to 1:02:00 builds exactly the loop of this chapter (batches, cross-entropy, the optimization loop; at 55:29 he works out the expected first loss, 10.82), and 3:23:10 adds the validation split and the validation loss.<a class="cite" href="#src-t-gpt2">t-gpt2</a> For an eight-minute overview first: 3Blue1Brown, "Large Language Models explained briefly", 1:28 to 3:46 (training, parameters, computational scale).<a class="cite" href="#src-3b1b-llm">3b1b-llm</a></p>
+    </aside>
+    <aside class="callout">
+      <strong>Read the source</strong>
+      <p><a href="https://github.com/karpathy/nanoGPT">karpathy/nanoGPT</a>: <code>train.py</code> is a complete training loop in one file, and the README's quick start trains a character-level model on a CPU.<a class="cite" href="#src-nanogpt">nanogpt</a> <a href="https://github.com/karpathy/llm.c/discussions/481">llm.c discussion #481</a> walks through every command-line flag of the 124M run: batch size, learning rate, warmup, weight decay.<a class="cite" href="#src-llmc">llmc</a> The next two chapters explain those flags.</p>
+    </aside>
+  </section>
+
+  <section class="sources" id="sources">
+    <h2>Sources</h2>
+    <ol>
+      <li id="src-llmc"><a href="https://github.com/karpathy/llm.c/discussions/481">Andrej Karpathy, "Reproducing GPT-2 (124M) in llm.c in 90 minutes for $20", llm.c discussion #481</a>. <span class="where">Opening section and the argument guide. Retrieved 2026-12-10.</span>
+        <span class="extract">research/training.md § LLMC (LLMC-1, 2, 4, 8)</span></li>
+      <li id="src-mng"><a href="https://github.com/KellerJordan/modded-nanogpt">KellerJordan/modded-nanogpt, README</a>. <span class="where">Introduction and "World record history". Retrieved 2026-12-10.</span>
+        <span class="extract">research/training.md § MNG (MNG-1, 2, 3, 29, 50, 81)</span></li>
+      <li id="src-mngrec-llmc"><a href="https://github.com/KellerJordan/modded-nanogpt/tree/master/records/track_1_short/2024-10-13_llmc">modded-nanogpt, record README "2024-10-13_llmc"</a>. <span class="where">Whole file. Retrieved 2026-12-10.</span>
+        <span class="extract">research/training.md § MNGREC (MNGREC-38, 39)</span></li>
+      <li id="src-mngrec-gate"><a href="https://github.com/KellerJordan/modded-nanogpt/tree/master/records/track_1_short/2025-08-23_SparseAttnGate">modded-nanogpt, record README "2025-08-23_SparseAttnGate"</a>. <span class="where">Cost note on matrix multiplications. Retrieved 2026-12-10.</span>
+        <span class="extract">research/training.md § MNGREC (MNGREC-70)</span></li>
+      <li id="src-kaplan"><a href="https://arxiv.org/abs/2001.08361">Kaplan et al., "Scaling Laws for Neural Language Models"</a>. <span class="where">Section 1.3 (notation) and section 2.1. Retrieved 2026-12-10.</span>
+        <span class="extract">research/training.md § 6, KAPLAN additions (KAPLAN-7, 8, 9)</span></li>
+      <li id="src-chinchilla"><a href="https://arxiv.org/abs/2203.15556">Hoffmann et al., "Training Compute-Optimal Large Language Models"</a>. <span class="where">Abstract and section 1. Retrieved 2026-12-10.</span>
+        <span class="extract">research/training.md § CHINCHILLA (CHINCHILLA-2, 4)</span></li>
+      <li id="src-nanochat"><a href="https://github.com/karpathy/nanochat">karpathy/nanochat, README</a>. <span class="where">Introduction. Retrieved 2026-12-10.</span>
+        <span class="extract">research/training.md § NANOCHAT (NANOCHAT-1)</span></li>
+      <li id="src-nanogpt"><a href="https://github.com/karpathy/nanoGPT">karpathy/nanoGPT, README</a>. <span class="where">Quick start. Retrieved 2026-12-10.</span>
+        <span class="extract">research/training.md § NANOGPT (NANOGPT-1, 2)</span></li>
+      <li id="src-dsv3"><a href="https://arxiv.org/abs/2412.19437">DeepSeek-AI, "DeepSeek-V3 Technical Report"</a>. <span class="where">Abstract, Table 1 and section 1. Retrieved 2026-12-10.</span>
+        <span class="extract">research/training.md § DSV3 (DSV3-1, 2, 3, 6, 7, 9)</span></li>
+      <li id="src-t-deep"><a href="https://www.youtube.com/watch?v=7xTGNNLPyMI">Andrej Karpathy, "Deep Dive into LLMs like ChatGPT"</a>. <span class="where">Transcript at 1:00:21. Retrieved 2026-12-10.</span>
+        <span class="extract">research/training.md § T_DEEP (T_DEEP-2)</span></li>
+      <li id="src-t-gpt2"><a href="https://www.youtube.com/watch?v=l8pRSuU81PU">Andrej Karpathy, "Let's reproduce GPT-2 (124M)"</a>. <span class="where">Chapter list (45:50, 52:53, 56:42, 3:23:10) and transcript at 55:29 to 56:15. Retrieved 2026-12-10.</span>
+        <span class="extract">research/training.md § 6, T_GPT2 additions (T_GPT2-9); chapter list in research/karpathy-chapters.txt</span></li>
+      <li id="src-3b1b-llm"><a href="https://www.youtube.com/watch?v=LPZh9BOjkQs">3Blue1Brown, "Large Language Models explained briefly"</a>. <span class="where">Chapter list: 1:28, 2:08, 3:18. Retrieved 2026-12-10.</span>
+        <span class="extract">research/3b1b-chapters.txt</span></li>
+    </ol>
+  </section>
+
+</article>
+</body>
+</html>

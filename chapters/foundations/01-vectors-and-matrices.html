@@ -1,0 +1,415 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Vectors and matrices: lists of numbers that act · Frontier AI Handbook</title>
+<link rel="stylesheet" href="../../assets/style.css">
+<script src="../../assets/core.js"></script>
+<script src="../../data/map-foundations.js"></script>
+<script src="../../data/map-training.js"></script>
+<script src="../../data/map-compression.js"></script>
+<script src="../../data/map-inference.js"></script>
+<script src="../../data/map-harness.js"></script>
+<script src="../../data/map-compute.js"></script>
+<script src="../../assets/viz.js"></script>
+<script src="../../assets/lesson.js"></script>
+<script src="../../assets/chapter.js"></script>
+</head>
+<body>
+<article class="chapter">
+
+  <header>
+    <h1>Vectors and matrices: lists of numbers that act</h1>
+    <p class="lede">After this chapter you can read a line such as <code>y = W @ x</code>, say what shape comes out, compute it by hand for small cases, and explain why two matrices applied one after the other are never more than one matrix.</p>
+  </header>
+
+  <section id="question">
+    <h2>Can three matrices do more than one?</h2>
+    <p>A language model is, almost entirely, one operation repeated billions of times: multiply a grid of numbers by a list of numbers. Grant Sanderson (3Blue1Brown) puts it this way about transformers: "almost all of the actual computation looks like Matrix Vector multiplication".<a class="cite" href="#src-v15">v15</a> So this is where the handbook starts. You need four ideas: a vector, a dot product, a matrix, and what happens when matrices are chained.</p>
+    <p>Here is a puzzle to carry through the chapter. A program takes a list of numbers, multiplies it by a matrix <span class="math"><b>A</b></span>, multiplies the result by a second matrix <span class="math"><b>B</b></span>, and that result by a third, <span class="math"><b>C</b></span>. Three stages, three sets of numbers to tune.</p>
+    <div class="predict" id="open">
+      <p class="ask">A colleague says the three stages are a waste: one matrix could do exactly the same job for every possible input. Is that plausible? Say yes or no, and why you think so.</p>
+      <div class="reveal"><p>Keep that guess. The section "Two matrices in a row" settles it, and the answer shapes how every neural network is built.</p></div>
+    </div>
+  </section>
+
+  <section id="vectors">
+    <h2>A vector is a list you can add and scale</h2>
+    <p>Two names. A <span class="term">vector</span> is an ordered list of numbers, such as <code>[2, 1]</code>. You already know it as an array. The geometric picture is an arrow from the origin to the point with those coordinates. A <span class="term">linear combination</span> of some vectors is what you get when you scale each one by a number and add the results.</p>
+    <p>Sanderson calls the list view "the computer science student perspective" and adds the mathematician's: a vector is anything with "a sensible notion of adding two vectors and multiplying a vector by a number".<a class="cite" href="#src-v1">v1</a> Those two operations are all you need. Adding is element by element: <span class="math">(1, 2) + (2, −1) = (3, 1)</span>; as arrows, put the tail of the second on the tip of the first. Scaling multiplies every element: <span class="math">2 · (2, −1) = (4, −2)</span>; the arrow gets twice as long.</p>
+
+    <div class="predict" id="predict-combo" data-input="figure">
+      <p class="ask">The figure shows <span class="math"><b>v</b> = (1, 2)</span> and <span class="math"><b>w</b> = (2, −1)</span>. Tap the grid point where <span class="math"><b>v</b> + 2<b>w</b></span> lands.</p>
+      <div class="reveal"><p>Scale first: 2<b>w</b> = (4, −2). Then add element by element: (1 + 4, 2 − 2) = (5, 0). In the figure the dashed path walks along <b>v</b>, then along 2<b>w</b>. Now move the two sliders: every point you can reach is a linear combination of <b>v</b> and <b>w</b>.</p></div>
+    </div>
+    <figure id="fig-combo" data-caption="Tap a grid point to place your guess. After you lock it in, the dashed path shows a·v followed by b·w, and the sliders change a and b."></figure>
+    <script>
+    (function () {
+      var V = [1, 2], W = [2, -1];
+      var s = Viz.state({ a: 1, b: 2, guess: null, locked: false });
+      var f = Viz.figure('#fig-combo', { title: 'A linear combination: a·v + b·w' });
+      var c = Viz.canvas(f.stage, { height: 300, label: 'Two vectors v and w and the point a times v plus b times w' });
+      var p = Viz.plot(c, { x: [-3, 7], y: [-3.5, 4.5], equal: true });
+      c.draw = function () {
+        var t = Viz.theme();
+        p.grid({ step: 1 }).axes({ ticks: false });
+        p.arrow(0, 0, V[0], V[1], { color: t.series[0], width: 3, label: 'v' });
+        p.arrow(0, 0, W[0], W[1], { color: t.series[1], width: 3, label: 'w' });
+        if (s.guess) p.dot(s.guess[0], s.guess[1], { r: 8, hollow: true, label: s.locked ? 'your prediction' : 'your guess' });
+        if (s.locked) {
+          var ax = s.a * V[0], ay = s.a * V[1], x = ax + s.b * W[0], y = ay + s.b * W[1];
+          p.line([[0, 0], [ax, ay]], { color: t.series[0], dash: [5, 4] });
+          p.line([[ax, ay], [x, y]], { color: t.series[1], dash: [5, 4] });
+          p.dot(x, y, { r: 6, color: t.series[2], label: 'a·v + b·w' });
+          f.readout.textContent = Viz.fmt(s.a, 1) + '·(1, 2) + ' + Viz.fmt(s.b, 1) + '·(2, −1) = (' + Viz.fmt(x, 1) + ', ' + Viz.fmt(y, 1) + ')';
+        } else {
+          f.readout.textContent = s.guess ? 'your guess: (' + s.guess[0] + ', ' + s.guess[1] + ')' : 'no guess yet';
+        }
+      };
+      s.$on(c.redraw);
+      Viz.pointer(c, { plot: p, click: function (x, y) {
+        if (s.locked) return;
+        var g = [Math.round(Viz.clamp(x, -3, 7)), Math.round(Viz.clamp(y, -3, 4))];
+        s.guess = g;
+        HANDBOOK.lesson.propose('predict-combo', '(' + g[0] + ', ' + g[1] + ')', g, g[0] === 5 && g[1] === 0);
+      } });
+      document.getElementById('predict-combo').addEventListener('handbook:predict', function (e) {
+        if (s.locked) return;
+        if (e.detail.value && e.detail.value.length === 2) s.guess = e.detail.value;
+        s.locked = true;
+        Viz.slider(f.controls, { label: 'a (scales v)', min: -2, max: 3, step: 0.5, state: s, key: 'a', format: function (v) { return Viz.fmt(v, 1); } });
+        Viz.slider(f.controls, { label: 'b (scales w)', min: -2, max: 3, step: 0.5, state: s, key: 'b', format: function (v) { return Viz.fmt(v, 1); } });
+      });
+    })();
+    </script>
+
+    <p>The same thing in Python, with plain lists:</p>
+    <pre data-lang="python"><code>v, w = [1, 2], [2, -1]
+a, b = 1, 2
+print([a * vi + b * wi for vi, wi in zip(v, w)])
+<span class="o">[5, 0]</span></code></pre>
+    <p>Nothing about this needs two dimensions. A vector in a language model has hundreds or thousands of elements, and "scale and add" works on them exactly as it does here. You lose the picture, not the arithmetic.</p>
+    <div class="recall" data-prompt="foundations.vectors.linear-combination"></div>
+  </section>
+
+  <section id="dot">
+    <h2>The dot product measures how much two vectors agree</h2>
+    <p>One name. The <span class="term">dot product</span> of two vectors of the same length is one number: multiply matching elements and add up the products.</p>
+    <p>For <span class="math">(1, 2)</span> and <span class="math">(3, 4)</span> that is <span class="math">1·3 + 2·4 = 11</span>. In Python: <code>sum(a * b for a, b in zip(u, v))</code>. The number has a geometric meaning, which is why it turns up everywhere in this handbook.</p>
+
+    <div class="predict" id="predict-dot" data-for="fig-dot" data-answer="0" data-min="-8" data-max="6" data-step="1">
+      <p class="ask">Take <span class="math"><b>a</b> = (3, 1)</span> and <span class="math"><b>b</b> = (−1, 3)</span>. Multiply matching elements and add. What is the dot product?</p>
+      <div class="reveal"><p>3·(−1) + 1·3 = 0. The figure shows why that is special: the two arrows are at right angles. Drag the tip of <b>b</b> towards <b>a</b> and watch the number grow; drag it to the far side and it goes negative.</p></div>
+    </div>
+    <figure id="fig-dot" data-caption="Drag the tips of a and b. The thick bar along a is the shadow (projection) of b on a; the dot product is the length of that shadow times the length of a."></figure>
+    <script>
+    (function () {
+      var s = Viz.state({ ax: 3, ay: 1, bx: -1, by: 3 });
+      var f = Viz.figure('#fig-dot', { title: 'Dot product of two arrows' });
+      var c = Viz.canvas(f.stage, { height: 300, label: 'Two draggable vectors a and b with the projection of b on a' });
+      var p = Viz.plot(c, { x: [-4.5, 4.5], y: [-3.6, 3.6], equal: true });
+      c.draw = function () {
+        var t = Viz.theme(), dot = s.ax * s.bx + s.ay * s.by, la = Math.hypot(s.ax, s.ay), lb = Math.hypot(s.bx, s.by);
+        p.grid({ step: 1 }).axes({ ticks: false });
+        if (la > 0.01) {
+          var k = dot / (la * la);
+          p.line([[s.bx, s.by], [k * s.ax, k * s.ay]], { color: t.muted, dash: [4, 4], width: 1.5 });
+          p.line([[0, 0], [k * s.ax, k * s.ay]], { color: t.series[2], width: 6, alpha: 0.75 });
+        }
+        p.arrow(0, 0, s.ax, s.ay, { color: t.series[0], width: 3, label: 'a' });
+        p.arrow(0, 0, s.bx, s.by, { color: t.series[1], width: 3, label: 'b' });
+        p.dot(s.ax, s.ay, { r: 7, color: t.series[0] });
+        p.dot(s.bx, s.by, { r: 7, color: t.series[1] });
+        var cos = la > 0.01 && lb > 0.01 ? dot / (la * lb) : 0;
+        var ang = Math.acos(Viz.clamp(cos, -1, 1)) * 180 / Math.PI;
+        f.readout.textContent = 'a·b = ' + Viz.fmt(s.ax, 1) + '·' + Viz.fmt(s.bx, 1) + ' + ' + Viz.fmt(s.ay, 1) + '·' + Viz.fmt(s.by, 1) + ' = ' + Viz.fmt(dot, 2) +
+          '   angle ' + Viz.fmt(ang, 0) + '°   ' + (Math.abs(dot) < 0.05 ? 'at right angles' : dot > 0 ? 'pointing the same general way' : 'pointing against each other');
+      };
+      s.$on(c.redraw);
+      Viz.pointer(c, { plot: p,
+        hit: function (x, y, px, py) { return Viz.nearest(p, [{ id: 'a', x: s.ax, y: s.ay }, { id: 'b', x: s.bx, y: s.by }], px, py, 26); },
+        drag: function (id, x, y) {
+          x = Math.round(Viz.clamp(x, -4, 4) * 4) / 4; y = Math.round(Viz.clamp(y, -3.25, 3.25) * 4) / 4;
+          if (id === 'a') s.$set({ ax: x, ay: y }); else s.$set({ bx: x, by: y });
+        } });
+      Viz.button(f.controls, 'Reset', function () { s.$set({ ax: 3, ay: 1, bx: -1, by: 3 }); });
+    })();
+    </script>
+
+    <p>Sanderson's summary of the sign: "when two vectors are generally pointing in the same direction, their dot product is positive", and when they are perpendicular it is zero.<a class="cite" href="#src-v6">v6</a> Pointing against each other gives a negative number. So the dot product is a cheap test of alignment: one multiply-and-add per element, and the sign and size tell you how much two vectors agree.</p>
+    <aside class="callout key">
+      <strong>Key idea</strong>
+      <p>Whenever a model has to ask "how well does this match that?", it takes a dot product. A neuron does it between its weights and its input. Attention does it between what one token is looking for and what another token offers.<a class="cite" href="#src-v16">v16</a></p>
+    </aside>
+    <p>One caution. The dot product also grows with the lengths of the arrows: double <b>a</b> and the result doubles, though the direction did not change. When only the direction should count, divide by both lengths; that is the cosine of the angle, always between −1 and 1.</p>
+    <div class="recall" data-prompt="foundations.dot-product.sign"></div>
+  </section>
+
+  <section id="matrices">
+    <h2>A matrix is a function, and its columns say what it does</h2>
+    <p>Two names. A <span class="term">matrix</span> is a rectangular grid of numbers. Used on a vector, it is a function: a vector goes in, a vector comes out. The <span class="term">basis vectors</span> are the unit arrows along the axes; in two dimensions <span class="math">î = (1, 0)</span> and <span class="math">ĵ = (0, 1)</span>.</p>
+    <p>The whole behaviour of a matrix is fixed by where it sends the basis vectors, and it stores exactly that: the first column is where <span class="math">î</span> lands, the second where <span class="math">ĵ</span> lands.<a class="cite" href="#src-v3">v3</a> Any other vector is a linear combination of the basis vectors, <span class="math">(2, 1) = 2î + 1ĵ</span>, and the matrix sends it to the same combination of the columns.</p>
+
+    <div class="predict" id="predict-mx" data-for="fig-matrix" data-answer="3" data-min="-4" data-max="6" data-step="1">
+      <p class="ask">A matrix sends <span class="math">î</span> to (2, 1) and <span class="math">ĵ</span> to (−1, 1). The input is <span class="math"><b>x</b> = (2, 1)</span>, that is, 2 of î plus 1 of ĵ. What is the first coordinate of the output?</p>
+      <div class="reveal"><p>Two copies of the first column plus one copy of the second: 2·(2, 1) + 1·(−1, 1) = (3, 3). First coordinate 3. In the figure the dashed path walks 2 steps along the image of î, then 1 step along the image of ĵ. Drag the arrow tips to change the matrix, or drag the input point.</p></div>
+    </div>
+    <figure id="fig-matrix" data-caption="The grid shows what the matrix does to the whole plane. Drag the tips of the two column arrows, or the input x (grey ring). The output Mx is reached by walking x₁ steps along the first column and x₂ steps along the second."></figure>
+    <script>
+    (function () {
+      var presets = { start: [2, -1, 1, 1], identity: [1, 0, 0, 1], rotate: [0, -1, 1, 0], shear: [1, 1, 0, 1], squash: [1, 2, 0.5, 1] };
+      var s = Viz.state({ a: 2, b: -1, c: 1, d: 1, x: 2, y: 1, preset: 'start', guess: null });
+      var f = Viz.figure('#fig-matrix', { title: 'Matrix times vector = a combination of the columns' });
+      var c = Viz.canvas(f.stage, { height: 320, label: 'A grid transformed by a two by two matrix, with an input vector and its output' });
+      var p = Viz.plot(c, { x: [-5, 5], y: [-3.6, 4.4], equal: true, pad: 0 });
+      function ap(x, y) { return [s.a * x + s.b * y, s.c * x + s.d * y]; }
+      c.draw = function () {
+        var t = Viz.theme(), N = 9, k;
+        p.grid({ step: 1 }).axes({ ticks: false });
+        for (k = -N; k <= N; k++) {
+          p.line([ap(k, -N), ap(k, N)], { color: t.accent, width: k === 0 ? 2 : 1, alpha: k === 0 ? 0.8 : 0.35 });
+          p.line([ap(-N, k), ap(N, k)], { color: t.accent, width: k === 0 ? 2 : 1, alpha: k === 0 ? 0.8 : 0.35 });
+        }
+        var o = ap(s.x, s.y), m = [s.x * s.a, s.x * s.c];
+        p.line([[0, 0], m], { color: t.series[0], dash: [5, 4], width: 2 });
+        p.line([m, o], { color: t.series[1], dash: [5, 4], width: 2 });
+        p.arrow(0, 0, s.a, s.c, { color: t.series[0], width: 3, label: 'column 1' });
+        p.arrow(0, 0, s.b, s.d, { color: t.series[1], width: 3, label: 'column 2' });
+        p.dot(s.a, s.c, { r: 7, color: t.series[0] }); p.dot(s.b, s.d, { r: 7, color: t.series[1] });
+        p.dot(s.x, s.y, { r: 7, color: t.muted, label: 'x' });
+        if (s.guess != null && s.preset === 'start' && s.x === 2 && s.y === 1) p.dot(s.guess, o[1], { r: 8, hollow: true, label: 'your prediction' });
+        p.dot(o[0], o[1], { r: 7, color: t.series[2], label: 'Mx' });
+        f.readout.textContent = 'Mx = ' + Viz.fmt(s.x, 1) + '·(' + Viz.fmt(s.a, 1) + ', ' + Viz.fmt(s.c, 1) + ') + ' + Viz.fmt(s.y, 1) + '·(' + Viz.fmt(s.b, 1) + ', ' + Viz.fmt(s.d, 1) + ') = (' + Viz.fmt(o[0], 2) + ', ' + Viz.fmt(o[1], 2) + ')';
+      };
+      var last = s.preset;
+      s.$on(function () {
+        if (s.preset !== last) { last = s.preset; var P = presets[s.preset]; if (P) s.$set({ a: P[0], b: P[1], c: P[2], d: P[3] }); }
+        c.redraw();
+      });
+      Viz.pointer(c, { plot: p,
+        hit: function (x, y, px, py) { return Viz.nearest(p, [{ id: 'x', x: s.x, y: s.y }, { id: 'i', x: s.a, y: s.c }, { id: 'j', x: s.b, y: s.d }], px, py, 26); },
+        drag: function (id, x, y) {
+          x = Math.round(Viz.clamp(x, -4, 4) * 4) / 4; y = Math.round(Viz.clamp(y, -3, 3.5) * 4) / 4;
+          if (id === 'x') s.$set({ x: x, y: y });
+          else if (id === 'i') s.$set({ a: x, c: y, preset: 'custom' }); else s.$set({ b: x, d: y, preset: 'custom' });
+          last = s.preset;
+        } });
+      Viz.select(f.controls, { label: 'Matrix', state: s, key: 'preset', options: [
+        { value: 'start', label: 'The one in the question' }, { value: 'identity', label: 'Identity (does nothing)' }, { value: 'rotate', label: 'Quarter turn' },
+        { value: 'shear', label: 'Shear' }, { value: 'squash', label: 'Squash onto a line' }, { value: 'custom', label: 'Custom (dragged)' }] });
+      document.getElementById('predict-mx').addEventListener('handbook:predict', function (e) { if (!e.detail.skipped) s.guess = e.detail.value; });
+    })();
+    </script>
+
+    <h3>Worked example: a matrix times a vector</h3>
+    <p>Compute <span class="math"><b>M</b><b>x</b></span> for <span class="math"><b>M</b> =</span> <span class="mat" data-cols="2"><span>1</span><span>3</span><span>2</span><span>0</span></span> and <span class="math"><b>x</b> = (4, 1)</span>.</p>
+    <ol class="worked">
+      <li><p>Read off the columns: (1, 2) and (3, 0).</p>
+        <p class="why">The columns are where the basis vectors land, and the input is a recipe in basis vectors.</p></li>
+      <li><p>Scale each column by the matching element of <b>x</b>: 4·(1, 2) = (4, 8) and 1·(3, 0) = (3, 0).</p>
+        <p class="why"><b>x</b> = (4, 1) means "4 of the first basis vector, 1 of the second".</p></li>
+      <li><p>Add: (4 + 3, 8 + 0) = (7, 8).</p>
+        <p class="why">The matrix keeps linear combinations intact, so the output is the same combination of the landed basis vectors.</p></li>
+      <li><p>Check one element the other way: row 1 of <b>M</b> is (1, 3); its dot product with <b>x</b> is 1·4 + 3·1 = 7.</p>
+        <p class="why">Each output element is also the dot product of one row with the input. Both views give the same numbers; code uses the row view.</p></li>
+    </ol>
+    <pre data-lang="python"><code>M = [[1, 3],
+     [2, 0]]
+x = [4, 1]
+print([sum(m * xi for m, xi in zip(row, x)) for row in M])   <span class="c"># one dot product per row</span>
+<span class="o">[7, 8]</span></code></pre>
+    <div class="recall" data-prompt="foundations.matrices.columns"></div>
+
+    <div class="practice" id="practice-matvec">
+      <div class="problem" data-answer="6" data-tolerance="0.001">
+        <p><b>M</b> has columns (2, 1) and (0, 3), and <b>x</b> = (3, 1). What is the <em>second</em> coordinate of <b>M</b><b>x</b>?</p>
+        <ol class="steps">
+          <li>Scale column 1 by 3: (6, 3).</li>
+          <li>Scale column 2 by 1: (0, 3).</li>
+          <li class="blank">Add: (6 + 0, 3 + 3) = (6, 6).</li>
+        </ol>
+        <div class="solution"><p>3·(2, 1) + 1·(0, 3) = (6, 3) + (0, 3) = (6, 6), so the second coordinate is <strong>6</strong>.</p></div>
+      </div>
+      <div class="problem" data-answer="-2" data-tolerance="0.001">
+        <p><b>M</b> has columns (1, 0) and (−2, 1), and <b>x</b> = (4, 3). What is the <em>first</em> coordinate of <b>M</b><b>x</b>?</p>
+        <ol class="steps">
+          <li>Scale column 1 by 4: (4, 0).</li>
+          <li class="blank">Scale column 2 by 3: (−6, 3).</li>
+          <li class="blank">Add: (4 − 6, 0 + 3) = (−2, 3).</li>
+        </ol>
+        <div class="solution"><p>4·(1, 0) + 3·(−2, 1) = (4, 0) + (−6, 3) = (−2, 3), so the first coordinate is <strong>−2</strong>. This matrix is a shear: the second coordinate passes through unchanged.</p></div>
+      </div>
+      <div class="problem">
+        <p>A matrix does not have to be square. With 3 columns and 2 rows it takes vectors of 3 numbers and returns vectors of 2. A layer of a network must turn 784 numbers into 16. Which shape does its matrix have?</p>
+        <ul class="options">
+          <li data-why="Count again what the columns are: one column per input element, because each column is where one input basis vector lands.">784 rows and 16 columns</li>
+          <li data-correct>16 rows and 784 columns</li>
+          <li data-why="A square matrix returns as many numbers as it takes in; here the output is shorter than the input.">784 rows and 784 columns</li>
+        </ul>
+        <div class="solution"><p>One column per input number (784 columns), and each column is a landing spot described by 16 coordinates (16 rows): <strong>16 rows, 784 columns</strong>, written 16 × 784. Rows are outputs, columns are inputs.<a class="cite" href="#src-v5">v5</a> That is the first layer of the digit-recognition network in 3Blue1Brown's series, with 784 × 16 weights.<a class="cite" href="#src-v10">v10</a></p></div>
+      </div>
+    </div>
+    <div class="recall" data-prompt="foundations.matrices.shape"></div>
+  </section>
+
+  <section id="composition">
+    <h2>Two matrices in a row are one matrix</h2>
+    <p>One name. The <span class="term">matrix product</span> <span class="math"><b>B</b><b>A</b></span> is the single matrix that has the same effect as applying <b>A</b> first and <b>B</b> second. Read it right to left, like nested function calls <code>B(A(x))</code>: "You first apply the transformation represented by the matrix on the right, then you apply the transformation represented by the matrix on the left."<a class="cite" href="#src-v4">v4</a></p>
+    <p>Finding it needs nothing new. The first column of <b>B</b><b>A</b> is where î ends up after both steps: <b>A</b> sends î to its first column, then <b>B</b> acts on that vector.<a class="cite" href="#src-v4">v4</a> Same for the second column. Since the order of the steps is part of the definition, swapping them is a different product.</p>
+
+    <div class="predict" id="predict-order" data-for="fig-order">
+      <p class="ask">Take a letter F drawn on the plane. Version one: shear it, then give it a quarter turn. Version two: quarter turn first, then shear. How do the two results compare?</p>
+      <ul class="options">
+        <li>The same shape in the same place</li>
+        <li data-correct>Two different shapes</li>
+        <li>The same shape, but mirrored</li>
+      </ul>
+      <div class="reveal"><p>Different. In one case the shear pushes along the original horizontal direction, in the other along what the turn has made of it. The readout shows the two product matrices, and they differ. Try the other pairs in the menus: a few pairs do commute (two scalings, for example), most do not.</p></div>
+    </div>
+    <figure id="fig-order" data-caption="The pale F is the original. One outline is second(first(F)), the other is first(second(F)). The readout gives both product matrices."></figure>
+    <script>
+    (function () {
+      var T = { shear: [1, 1, 0, 1], turn: [0, -1, 1, 0], wide: [2, 0, 0, 1], flip: [-1, 0, 0, 1], shrink: [0.5, 0, 0, 0.5] };
+      var names = [{ value: 'shear', label: 'Shear' }, { value: 'turn', label: 'Quarter turn' }, { value: 'wide', label: 'Stretch sideways ×2' }, { value: 'flip', label: 'Mirror left-right' }, { value: 'shrink', label: 'Shrink ×0.5' }];
+      var F = [[0, 0], [0, 2], [1.4, 2], [1.4, 1.6], [0.4, 1.6], [0.4, 1.2], [1, 1.2], [1, 0.8], [0.4, 0.8], [0.4, 0]];
+      var s = Viz.state({ first: 'shear', second: 'turn' });
+      var f = Viz.figure('#fig-order', { title: 'Order matters: B·A is not A·B' });
+      var c = Viz.canvas(f.stage, { height: 300, label: 'A letter F transformed by two matrices in both orders' });
+      var p = Viz.plot(c, { x: [-4.5, 4.5], y: [-3.2, 3.6], equal: true });
+      function mul(B, A) { return [B[0] * A[0] + B[1] * A[2], B[0] * A[1] + B[1] * A[3], B[2] * A[0] + B[3] * A[2], B[2] * A[1] + B[3] * A[3]]; }
+      function img(M) { return F.map(function (q) { return [M[0] * q[0] + M[1] * q[1], M[2] * q[0] + M[3] * q[1]]; }); }
+      function show(M) { return '[[' + Viz.fmt(M[0], 1) + ', ' + Viz.fmt(M[1], 1) + '], [' + Viz.fmt(M[2], 1) + ', ' + Viz.fmt(M[3], 1) + ']]'; }
+      c.draw = function () {
+        var t = Viz.theme(), A = T[s.first], B = T[s.second], BA = mul(B, A), AB = mul(A, B);
+        p.grid({ step: 1 }).axes({ ticks: false });
+        p.poly(F, { fill: t.muted, fillAlpha: 0.25 });
+        var one = img(BA), two = img(AB);
+        p.poly(one, { fill: t.series[0], fillAlpha: 0.3, color: t.series[0], width: 2 });
+        p.poly(two, { fill: t.series[1], fillAlpha: 0.3, color: t.series[1], width: 2 });
+        p.text(one[2][0], one[2][1], 'first, then second', { dx: 6, dy: -8 });
+        p.text(two[2][0], two[2][1], 'second, then first', { dx: 6, dy: 10 });
+        var same = BA.every(function (v, i) { return Math.abs(v - AB[i]) < 1e-9; });
+        f.readout.textContent = 'second·first = ' + show(BA) + '   first·second = ' + show(AB) + (same ? '   (equal: this pair commutes)' : '   (different)');
+      };
+      s.$on(c.redraw);
+      Viz.select(f.controls, { label: 'First', state: s, key: 'first', options: names });
+      Viz.select(f.controls, { label: 'Second', state: s, key: 'second', options: names });
+    })();
+    </script>
+
+    <div class="explain" id="explain-collapse">
+      <p class="ask">Before reading on: use the definition of the matrix product to argue for or against the colleague in the opening question. Can <b>C</b>(<b>B</b>(<b>A</b><b>x</b>)) always be replaced by one matrix times <b>x</b>?</p>
+      <div class="model">
+        <p>Yes. By definition <b>B</b><b>A</b> is one matrix that does what "first <b>A</b>, then <b>B</b>" does, for every input. Apply the definition again: <b>C</b>(<b>B</b><b>A</b>) is one matrix that does all three. So the three stages compute exactly what the single matrix <b>C</b><b>B</b><b>A</b> computes. Stacking matrices changes how many numbers you store, not which functions you can express.</p>
+      </div>
+    </div>
+    <p>Your answer to the opening question was: <span class="echo" data-from="open"></span>. The colleague is right. Karpathy makes the same point about a deep stack of such layers: "it collapses to a single linear layer in terms of its representation power", because "all the WX plus BS just collapse into a large WX plus b".<a class="cite" href="#src-k4">k4</a> A network gets its power from what is put <em>between</em> the matrices, which is the subject of <a class="node" data-node="foundations.activation-functions"></a>.</p>
+    <p>The shape rule follows from the definition too. If <b>A</b> turns 3 numbers into 2 (shape 2 × 3) and <b>B</b> turns 2 numbers into 4 (shape 4 × 2), then <b>B</b><b>A</b> turns 3 into 4 (shape 4 × 3). The inner sizes must match and disappear: (4 × <u>2</u>)(<u>2</u> × 3) → 4 × 3.</p>
+    <div class="recall" data-prompt="foundations.matrix-multiplication.order"></div>
+    <div class="recall" data-prompt="foundations.matrix-multiplication.collapse"></div>
+  </section>
+
+  <section id="tensors">
+    <h2>Tensors: the same arithmetic with more dimensions</h2>
+    <p>Two names. In machine-learning code a <span class="term">tensor</span> is an array with any number of dimensions: a vector has one, a matrix two. Its <span class="term">shape</span> is the tuple of its sizes. A model rarely processes one vector at a time. It takes a batch of 4 texts, each 8 tokens long, each token a vector of 32 numbers: one tensor of shape (4, 8, 32). Karpathy names these three dimensions B, T and C: batch, time, channels.<a class="cite" href="#src-k5">k5</a></p>
+    <p>The matrix product applies to the last dimensions, and the leading ones ride along. A matrix that turns 32 numbers into 16, applied to a (4, 8, 32) tensor, gives (4, 8, 16): the same matrix used on all 32 token vectors at once. Most bugs in model code are shape bugs, so read every line as a statement about shapes.</p>
+    <p><span class="term">Broadcasting</span> is the rule for element-wise operations between tensors of different shapes. Line the two shapes up from the right. Each pair of sizes must be equal, or one of them must be 1, or one of them must be missing; a size of 1 is stretched by copying.<a class="cite" href="#src-k2">k2</a> So a (2, 3) table plus a (3,) vector adds the vector to every row.</p>
+    <aside class="callout warn">
+      <strong>Common mistake</strong>
+      <p>Broadcasting that runs without an error and does the wrong thing. To turn a 27 × 27 table of counts into probabilities you divide each row by its sum. The row sums are a (27,) vector; lined up from the right it is treated as a <em>row</em>, (1, 27), so each <em>column</em> gets divided instead. Karpathy walks into this in his makemore lecture: "this vector of 27 suddenly becomes a row vector".<a class="cite" href="#src-k2">k2</a> The fix is to keep the sums as a (27, 1) column (<code>keepdims=True</code>).</p>
+    </aside>
+
+    <section class="lab" data-tier="laptop-cpu" data-time="1 min" data-tested="2026-12-10 · i5-8350U, Python 3.12, numpy 2.5" data-script="labs/foundations/shapes_and_broadcasting.py">
+      <h3>Lab: shapes, and the broadcasting bug that does not crash</h3>
+      <p>The script multiplies tensors of several shapes and prints the shape of each result, then normalizes a 3 × 3 table of counts the right way and the wrong way. It needs numpy (about 20 MB to install) and downloads nothing else.</p>
+      <div class="predict" id="predict-lab-shapes">
+        <p class="ask">Before you run it: the count table has rows (8, 1, 1), (1, 1, 2) and (3, 3, 4), with row sums 10, 4 and 10. The buggy version divides by the row sums as a (3,) vector. What will the first row become?</p>
+        <ul class="options">
+          <li>(0.8, 0.1, 0.1): the correct probabilities</li>
+          <li data-correct>(0.8, 0.25, 0.1): each element divided by a different row's sum</li>
+          <li>An error, because the shapes do not match</li>
+        </ul>
+        <div class="reveal"><p>The (3,) vector (10, 4, 10) is laid across the columns, so the three elements of row one are divided by 10, 4 and 10. No error is raised: (3, 3) and (3,) are compatible shapes.</p></div>
+      </div>
+      <pre data-lang="shell"><code>python3 -m venv .venv &amp;&amp; .venv/bin/pip install numpy     <span class="c"># once</span>
+.venv/bin/python labs/foundations/shapes_and_broadcasting.py</code></pre>
+      <p>The part of the output that matters most, as I measured it:</p>
+      <pre data-lang="text" data-nocopy><code><span class="o">4. the bug that does not crash: turning counts into probabilities
+   row sums [10.  4. 10.]  shape with keepdims (3, 1)  without (3,)
+   keepdims=True : each row sums to [1. 1. 1.]
+   keepdims=False: each row sums to [1.15 0.55 1.45]  &lt;- not probabilities, and no error</span></code></pre>
+      <div class="practice" id="practice-lab-shapes">
+        <div class="problem" data-answer="16" data-tolerance="0.001">
+          <p>After you ran it: section 2 prints the shape of <code>tokens @ M.T</code> for a (4, 8, 32) tensor. What is the last number of that shape?</p>
+          <div class="solution"><p>The output is <code>(4, 8, 16)</code>: the matrix maps 32 numbers to <strong>16</strong>, and the two leading dimensions are untouched.</p></div>
+        </div>
+      </div>
+    </section>
+    <div class="recall" data-prompt="foundations.tensors.broadcast-row"></div>
+  </section>
+
+  <section id="practice-today">
+    <h2>Where the matrices are in a real model</h2>
+    <p>A trained language model on disk is, to a first approximation, a bag of matrices. For GPT-3, Sanderson counts "just under 28,000 different matrices" in "8 different categories".<a class="cite" href="#src-w7">w7</a> The very first one turns token numbers into vectors: one vector of 12,288 numbers for each of 50,257 tokens, about 617 million numbers in that one matrix.<a class="cite" href="#src-v15">v15</a> Inside each attention head, a matrix with "12,288 columns matching the embedding Dimension and 128 rows" maps a token's vector into a smaller space.<a class="cite" href="#src-v16">v16</a> You can now read that sentence: 12,288 numbers in, 128 out.</p>
+    <p>The numbers inside these matrices are the model's <em>weights</em>, a name that comes from this chapter's operation: "the only way these parameters interact with the data being processed is through weighted sums".<a class="cite" href="#src-v15">v15</a> Everything in the following chapters is built from weighted sums, with a small number of other operations placed between them so that the stack does not collapse.</p>
+    <aside class="callout frontier">
+      <strong>Frontier, as of 2026-12</strong>
+      <p>Current small-model code makes the "bag of matrices" literal. The model file of Karpathy's nanochat lists among its design choices "no bias in linear layers" and "no learnable params in rmsnorm": nearly every learned number sits in a plain matrix.<a class="cite" href="#src-nanochat">nanochat</a></p>
+    </aside>
+    <aside class="callout">
+      <strong>Watch</strong>
+      <p>3Blue1Brown, Essence of linear algebra. About 35 minutes for the parts this chapter uses:</p>
+      <ul>
+        <li><a href="https://www.youtube.com/watch?v=fNk_zzaMoSs">Vectors | Chapter 1</a>, 0:00 to 6:54 (lists, arrows, adding).</li>
+        <li><a href="https://www.youtube.com/watch?v=k7RM-ot2NWY&amp;t=90s">Linear combinations, span, and basis vectors | Chapter 2</a>, 1:30 to 4:43.</li>
+        <li><a href="https://www.youtube.com/watch?v=kYB8IZa5AuE">Linear transformations and matrices | Chapter 3</a>, all of it (11 minutes). The source of the "columns are where the basis vectors land" picture.</li>
+        <li><a href="https://www.youtube.com/watch?v=XkY2DOUCWMU&amp;t=120s">Matrix multiplication as composition | Chapter 4</a>, 2:00 to 7:26.</li>
+        <li><a href="https://www.youtube.com/watch?v=v8VSDg_WQlA">Nonsquare matrices as transformations between dimensions | Chapter 8</a>, 4 minutes: the shape rule.</li>
+        <li><a href="https://www.youtube.com/watch?v=LyGKycYT2v0">Dot products and duality | Chapter 9</a>, 0:00 to 3:56.</li>
+      </ul>
+      <p>Andrej Karpathy, <a href="https://www.youtube.com/watch?v=PaCmpygFfXo&amp;t=2177s">The spelled-out intro to language modeling: building makemore</a>, 36:17 to 50:14: broadcasting, including the bug.</p>
+    </aside>
+    <aside class="callout">
+      <strong>Read the source</strong>
+      <p>In <a href="https://github.com/karpathy/ng-video-lecture">karpathy/ng-video-lecture</a>, open <code>gpt.py</code> and read only the comments at the ends of the lines in <code>Head.forward</code>: every one is a shape, such as <code># (B, T, hs) @ (B, hs, T) -&gt; (B, T, T)</code>.<a class="cite" href="#src-ng-video">ng-video</a> You will be able to check each of them with this chapter's rule, before knowing what the code is for.</p>
+    </aside>
+  </section>
+
+  <section class="sources" id="sources">
+    <h2>Sources</h2>
+    <ol>
+      <li id="src-v15"><a href="https://www.youtube.com/watch?v=wjZofJX0v4M">3Blue1Brown, "Transformers, the tech behind LLMs | Deep Learning Chapter 5" (video)</a>. <span class="where">Captions at 11:52 (matrix-vector multiplication), 10:16 (weighted sums), 17:58 (embedding matrix size). Retrieved 2026-12-10.</span>
+        <span class="extract">research/foundations.md § 2.3 V15</span></li>
+      <li id="src-v1"><a href="https://www.youtube.com/watch?v=fNk_zzaMoSs">3Blue1Brown, "Vectors | Chapter 1, Essence of linear algebra" (video)</a>. <span class="where">Captions at 0:11 and 1:25. Retrieved 2026-12-10.</span>
+        <span class="extract">research/foundations.md § 2.1 V1</span></li>
+      <li id="src-v6"><a href="https://www.youtube.com/watch?v=LyGKycYT2v0">3Blue1Brown, "Dot products and duality | Chapter 9, Essence of linear algebra" (video)</a>. <span class="where">Captions at 1:53. Retrieved 2026-12-10.</span>
+        <span class="extract">research/foundations.md § 2.1 V6</span></li>
+      <li id="src-v16"><a href="https://www.youtube.com/watch?v=eMlx5fFNoYc">3Blue1Brown, "Attention in transformers, step-by-step | Deep Learning Chapter 6" (video)</a>. <span class="where">Captions at 8:27 (dot product of key and query) and 16:08 (shape of the key and query matrices). Retrieved 2026-12-10.</span>
+        <span class="extract">research/foundations.md § 2.3 V16</span></li>
+      <li id="src-v3"><a href="https://www.youtube.com/watch?v=kYB8IZa5AuE">3Blue1Brown, "Linear transformations and matrices | Chapter 3, Essence of linear algebra" (video)</a>. <span class="where">Captions at 6:41; chapter "Basis vectors and matrices" from 3:32. Retrieved 2026-12-10.</span>
+        <span class="extract">research/foundations.md § 2.1 V3</span></li>
+      <li id="src-v5"><a href="https://www.youtube.com/watch?v=v8VSDg_WQlA">3Blue1Brown, "Nonsquare matrices as transformations between dimensions | Chapter 8, Essence of linear algebra" (video)</a>. <span class="where">Captions at 2:17 and 2:43. Retrieved 2026-12-10.</span>
+        <span class="extract">research/foundations.md § 2.1 V5</span></li>
+      <li id="src-v10"><a href="https://www.youtube.com/watch?v=aircAruvnKk">3Blue1Brown, "But what is a neural network? | Deep learning chapter 1" (video)</a>. <span class="where">Captions at 11:59. Retrieved 2026-12-10.</span>
+        <span class="extract">research/foundations.md § 2.3 V10</span></li>
+      <li id="src-v4"><a href="https://www.youtube.com/watch?v=XkY2DOUCWMU">3Blue1Brown, "Matrix multiplication as composition | Chapter 4, Essence of linear algebra" (video)</a>. <span class="where">Captions at 3:58 and 6:31. Retrieved 2026-12-10.</span>
+        <span class="extract">research/foundations.md § 2.1 V4</span></li>
+      <li id="src-k4"><a href="https://www.youtube.com/watch?v=P6sfmUTpUmc">Andrej Karpathy, "Building makemore Part 3: Activations &amp; Gradients, BatchNorm" (video)</a>. <span class="where">Captions at 1:34:44. Retrieved 2026-12-10.</span>
+        <span class="extract">research/foundations.md § 2.4 K4</span></li>
+      <li id="src-k5"><a href="https://www.youtube.com/watch?v=kCc8FmEb1nY">Andrej Karpathy, "Let's build GPT: from scratch, in code, spelled out." (video)</a>. <span class="where">Captions at 1:06:40; shape comments in the lecture's code. Retrieved 2026-12-10.</span>
+        <span class="extract">research/foundations.md § 2.4 K5</span></li>
+      <li id="src-k2"><a href="https://www.youtube.com/watch?v=PaCmpygFfXo">Andrej Karpathy, "The spelled-out intro to language modeling: building makemore" (video)</a>. <span class="where">Captions at 42:24, 43:14 and 48:30 to 48:57. Retrieved 2026-12-10.</span>
+        <span class="extract">research/foundations.md § 2.4 K2 and § 2.8</span></li>
+      <li id="src-w7"><a href="https://www.3blue1brown.com/lessons/gpt">3Blue1Brown, "Transformers, the tech behind LLMs" (written lesson)</a>. <span class="where">Section on counting the model's matrices. Retrieved 2026-12-10.</span>
+        <span class="extract">research/foundations.md § 2.3 W6, W7 written-lesson passages</span></li>
+      <li id="src-nanochat"><a href="https://github.com/karpathy/nanochat">karpathy/nanochat (repository)</a>. <span class="where">nanochat/gpt.py, module docstring. Retrieved 2026-12-10.</span>
+        <span class="extract">research/foundations.md § 2.5 R8 and § 2.5b R16</span></li>
+      <li id="src-ng-video"><a href="https://github.com/karpathy/ng-video-lecture">karpathy/ng-video-lecture (repository; the code written in "Let's build GPT")</a>. <span class="where">gpt.py, class Head, method forward. Retrieved 2026-12-10.</span>
+        <span class="extract">research/foundations.md § 2.5b R13</span></li>
+    </ol>
+  </section>
+
+</article>
+</body>
+</html>

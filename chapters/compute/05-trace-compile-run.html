@@ -1,0 +1,340 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Trace, compile, run: how Python reaches an accelerator · Frontier AI Handbook</title>
+<link rel="stylesheet" href="../../assets/style.css">
+<script src="../../assets/core.js"></script>
+<script src="../../data/map-foundations.js"></script>
+<script src="../../data/map-training.js"></script>
+<script src="../../data/map-compression.js"></script>
+<script src="../../data/map-inference.js"></script>
+<script src="../../data/map-harness.js"></script>
+<script src="../../data/map-compute.js"></script>
+<script src="../../assets/viz.js"></script>
+<script src="../../assets/lesson.js"></script>
+<script src="../../assets/chapter.js"></script>
+</head>
+<body>
+<article class="chapter">
+
+  <header>
+    <h1>Trace, compile, run: how Python reaches an accelerator</h1>
+    <p class="lede">After this chapter you can say what happens between writing a Python function and a chip executing it, predict when the slow first call pays for itself, and time accelerator code without fooling yourself.</p>
+  </header>
+
+  <section id="question">
+    <h2>One added line, and the first call gets eighty times slower</h2>
+    <p>Here is a small function written with JAX, a Python library whose arrays look like numpy's. It pushes a batch of vectors through eight layers, each a matrix product followed by <code>tanh</code>. On the reference laptop one call takes about 1.4 ms.</p>
+<pre data-lang="python"><code>import jax, jax.numpy as jnp
+
+def layers(x, w):
+    for _ in range(8):
+        x = 0.5 * x + 0.5 * jnp.tanh(x @ w)
+    return x</code></pre>
+    <p>Now wrap it in one line, <code>layers_jit = jax.jit(layers)</code>, and call that instead. The first call takes 113 ms. Every call after it takes 1.0 ms.</p>
+    <div class="predict" id="open">
+      <p class="ask">Same function, same inputs, same laptop. What do you think the wrapped function did during its first call that took a hundred milliseconds, and why did it not have to do it again? Write your best guess.</p>
+      <div class="reveal"><p>Keep it. The section "The body runs once" shows what happened, with a <code>print</code> that fires only one time.</p></div>
+    </div>
+  </section>
+
+  <section id="trace">
+    <h2>The body runs once</h2>
+    <p>Three names. <span class="term">Just-in-time (JIT) compilation</span> means translating a function into machine code at the moment it is first called. <span class="term">Tracing</span> is how JAX finds out what the function does: it runs the Python body once, with stand-ins instead of real arrays. A <span class="term">tracer</span> is one of those stand-ins: an object that knows a shape and a number type, holds no numbers, and writes down every operation applied to it.</p>
+    <p>Put a <code>print</code> in a jitted function and call it three times:</p>
+<pre data-lang="python"><code>@jax.jit
+def double(x):
+    print("running the Python body, x =", x)
+    return x * 2
+
+for _ in range(3):
+    print(double(jnp.ones(3)))
+<span class="o">running the Python body, x = JitTracer(float32[3])
+[2. 2. 2.]
+[2. 2. 2.]
+[2. 2. 2.]</span></code></pre>
+    <p>Three results, one <code>print</code>, and what it printed is not an array. <code>x</code> was a tracer for "three float32 numbers". Python executed the body once, the tracer recorded "multiply by 2", and JAX compiled that recording. The second and third calls never entered the Python function at all. The JAX documentation says it in two sentences: "When we first invoke f, it will get compiled, and the resulting XLA code will get cached. Subsequent calls of f will reuse the cached code."<a class="cite" href="#src-jax-jit">jax-jit</a></p>
+    <p>The recording has a name, <span class="term">jaxpr</span> (JAX expression), and you can print it. For one layer of the opening function:</p>
+<pre data-lang="python"><code>def layer(x, w):
+    return jnp.tanh(x @ w)
+
+print(jax.make_jaxpr(layer)(jnp.ones((2, 3)), jnp.ones((3, 3))))
+<span class="o">{ lambda ; a:f32[2,3] b:f32[3,3]. let
+    c:f32[2,3] = dot_general[
+      dimension_numbers=(([1], [0]), ([], []))
+      preferred_element_type=float32
+    ] a b
+    d:f32[2,3] = tanh c
+  in (d,) }</span></code></pre>
+    <p>Read it as a tiny program: two inputs with their shapes, a matrix product, a <code>tanh</code>, one output. No Python is left in it: no loop, no function call, no variable names. Every shape is written into it as a number. That last fact is the subject of chapter 6.</p>
+    <div class="recall" data-prompt="compute.jax-tracing.body-runs"></div>
+    <aside class="callout">
+      <strong>Watch</strong>
+      <p>"Understanding JAX: JIT, XLA, and Pure Functions Explained" (Google for Developers, 2026), <a href="https://www.youtube.com/watch?v=SMAsCd4W5Z0&amp;t=391s">from 06:31 to 08:30</a>. Two minutes on exactly this section. At 07:01: "It uses a process called tracing, where JAX executes the function with an abstract tracer object to record operations into what's called a jaxpr". At 07:31: "You're writing Python that gets traced during JIT, compiled by XLA, and then that machine code is what gets actually run."<a class="cite" href="#src-video-jax">video-jax</a> If you have ten minutes, watch from the start: the first six explain why JAX functions must be pure.</p>
+    </aside>
+    <div class="recall" data-prompt="compute.jax-tracing.tracer"></div>
+    <h3>What tracing cannot see</h3>
+    <p>One name. A function is <span class="term">pure</span> when its result depends only on its arguments and it changes nothing outside itself.</p>
+    <p>Tracing records operations on tracers. Anything else the body does (a <code>print</code>, reading a global, appending to a list) happens once, at trace time, and leaves no trace in the compiled program. The documentation states the rule: "JAX transformation and compilation are designed to work only on Python functions that are functionally pure: all the input data is passed through the function parameters, all the results are output through the function results."<a class="cite" href="#src-jax-sharp">jax-sharp</a></p>
+<pre data-lang="python"><code>scale = 2.0
+
+@jax.jit
+def scaled(x):
+    return x * scale        <span class="c"># reads a global: impure</span>
+
+print(scaled(10.0))         <span class="c"># 20.0</span>
+scale = 100.0
+print(scaled(10.0))         <span class="c"># still 20.0</span></code></pre>
+    <p>The value 2.0 was read during tracing and written into the program as a constant. Nothing went wrong from JAX's point of view, and no error is raised. The fix is to pass <code>scale</code> as an argument. For a model this becomes a habit: weights, optimizer state and random keys all travel through the arguments and come back in the return value.</p>
+    <div class="recall" data-prompt="compute.jax-tracing.global"></div>
+  </section>
+
+  <section id="xla">
+    <h2>What the compiler does with the recording</h2>
+    <p>One name. <span class="term">XLA</span> (Accelerated Linear Algebra) is the compiler that turns a recorded graph of array operations into machine code for one particular device.</p>
+    <p>JAX hands the jaxpr to XLA, and XLA has a backend for each kind of chip: the laptop's CPU, an NVIDIA GPU, a TPU. This is why the labs of this track can be written and debugged on a laptop and then run unchanged on a Colab accelerator. For the TPU it is the only way in. Google's introduction to the chip says: "Code that runs on TPUs must be compiled by the accelerated linear algebra (XLA) compiler. XLA is a just-in-time compiler that takes the graph emitted by an ML framework application and compiles the linear algebra, loss, and gradient components of the graph into TPU machine code. The rest of the program runs on the TPU host machine."<a class="cite" href="#src-tpu-intro">tpu-intro</a></p>
+    <div class="recall" data-prompt="compute.xla.what"></div>
+    <p>Seeing the whole function at once is what lets the compiler beat running it line by line. The main trick has a name, <span class="term">fusion</span>: "A fused operation is the combination of multiple constituent operations that are to be executed in combination." Its benefit is stated in chapter 2's terms: "It reduces memory transfers by removing the need to store intermediate results in main memory, which is slow."<a class="cite" href="#src-tpu-perf">tpu-perf</a></p>
+    <p>Look at one line of the opening function: <code>0.5 * x + 0.5 * jnp.tanh(x @ w)</code>. Run one operation at a time, that is a matrix product, then a <code>tanh</code> written to a new array, then a multiplication written to another, then another, then a sum: four intermediate arrays, each written to memory and read back. Fused, the element-wise part becomes one loop that reads each number once and writes each result once. Fusion is one plausible reason the jitted version on the laptop is faster (1.0 ms against 1.4 ms); the script does not separate that effect from the saved Python overhead, so take the direction and not the split.</p>
+    <div class="recall" data-prompt="compute.xla.fusion"></div>
+    <div class="explain" id="explain-outermost">
+      <p class="ask">The JAX documentation advises: "To get maximum performance from JAX, you should apply jax.jit() on your outer-most function calls." Explain why wrapping the whole training step beats wrapping each small function inside it separately.</p>
+      <div class="model">
+        <p>The compiler can only fuse and rearrange what it sees in one recording. If each small function is compiled alone, every boundary between them is a place where a result must be finished, written to memory and handed back to Python before the next compiled piece starts. Wrap the outer function and tracing runs through all the inner calls, producing one recording of the entire step; the compiler can then combine operations across what used to be function boundaries, and Python is entered once per step instead of once per piece.</p>
+      </div>
+    </div>
+  </section>
+
+  <section id="payback">
+    <h2>When the slow first call pays for itself</h2>
+    <p>Compiling is an investment: a fixed cost once, a small saving on every call after. Whether it pays depends on how many calls follow.</p>
+    <ol class="worked">
+      <li><p>Measure three times: the first jitted call (113 ms on the laptop run quoted in this chapter), a later jitted call (1.01 ms) and one un-jitted call (1.39 ms).</p>
+        <p class="why">All three depend on the function and the machine; none can be looked up.</p></li>
+      <li><p>Saving per call: 1.39 − 1.01 = 0.38 ms.</p>
+        <p class="why">Only the difference between the two ways of running counts toward paying back the compile.</p></li>
+      <li><p>Break-even: 113 / 0.38 ≈ 298 calls.</p>
+        <p class="why">Fixed cost divided by saving per use, like any investment.</p></li>
+      <li><p>Compare with the job. A training run of 2,000 steps passes 298 early. A notebook cell that calls the function five times never gets there.</p>
+        <p class="why">The answer is a property of the job, not of JAX.</p></li>
+    </ol>
+    <p>Timings on a laptop move from run to run. Over several runs on the reference machine the first call took 113 to 138 ms, later calls 1.01 to 1.09 ms and the un-jitted call 1.39 to 1.76 ms.<a class="cite" href="#src-lab-record">lab-record</a> The figure uses round values from the middle of those ranges.</p>
+    <div class="predict" id="predict-payback" data-for="fig-payback"
+         data-answer="200" data-tolerance="15" data-min="0" data-max="1000" data-step="5" data-unit="calls">
+      <p class="ask">Take a first call of 130 ms, later calls of 1.05 ms, and 1.70 ms without jit. After how many calls has the jitted version caught up?</p>
+      <div class="reveal"><p>130 / (1.70 − 1.05) = 200 calls. In the figure that is where the two lines cross. Now move the "First call" slider to 5,000 ms, a compile time of the size you meet with real models on accelerators, and see where the crossing goes. Then drag the dot to count calls.</p></div>
+    </div>
+    <figure id="fig-payback" data-caption="Total time spent after a number of calls. The jitted line starts high, at the cost of the first call, and climbs slowly; the un-jitted line starts at zero and climbs faster. Drag the dot along the calls axis. Default values are rounded from measurements on the reference laptop's CPU; an accelerator changes all three."></figure>
+    <script>
+    (function () {
+      var s = Viz.state({ first: 130, jit: 1.05, nojit: 1.7, n: 100 });
+      var f = Viz.figure('#fig-payback', { title: 'Compile once, run many times' });
+      var c = Viz.canvas(f.stage, { height: 290, label: 'Total time against number of calls for a jitted and an un-jitted function; the lines cross at the break-even call count' });
+      var p = Viz.plot(c, { x: [0, 600], y: [0, 1000], pad: { l: 52, r: 12, t: 12, b: 30 } });
+      function be() { return s.nojit > s.jit ? s.first / (s.nojit - s.jit) : Infinity; }
+      function tj(n) { return n < 1 ? 0 : s.first + (n - 1) * s.jit; }
+      function tn(n) { return n * s.nojit; }
+      function nice(ms) { return ms >= 1000 ? Viz.fmt(ms / 1000, 2) + ' s' : Viz.fmt(ms, 0) + ' ms'; }
+      c.draw = function () {
+        var t = Viz.theme(), b = be();
+        var xmax = isFinite(b) ? Math.max(300, Math.min(20000, Math.ceil(b * 2.4 / 100) * 100)) : 600;
+        p.x[1] = xmax; p.y[1] = Math.max(tn(xmax), tj(xmax)) * 1.08;
+        if (s.n > xmax) s.n = xmax;
+        [0, 0.25, 0.5, 0.75, 1].forEach(function (k) {
+          p.line([[xmax * k, 0], [xmax * k, p.y[1]]], { color: t.grid, width: 1 });
+          p.text(xmax * k, 0, String(Math.round(xmax * k)), { dy: 13, align: 'center', color: t.muted, size: 11, halo: false });
+          if (k > 0) {
+            p.line([[0, p.y[1] / 1.08 * k], [xmax, p.y[1] / 1.08 * k]], { color: t.grid, width: 1 });
+            p.text(0, p.y[1] / 1.08 * k, nice(p.y[1] / 1.08 * k), { dx: -6, align: 'right', color: t.muted, size: 11, halo: false });
+          }
+        });
+        p.text(xmax, 0, 'calls', { dy: -10, align: 'right', italic: true, size: 12 });
+        p.line([[0, 0], [xmax, tn(xmax)]], { color: t.series[1], width: 3 });
+        p.line([[1, tj(1)], [xmax, tj(xmax)]], { color: t.series[0], width: 3 });
+        p.line([[0, 0], [1, tj(1)]], { color: t.series[0], width: 3 });
+        p.text(xmax, tn(xmax), 'not jitted', { dx: -6, dy: 14, align: 'right', size: 12 });
+        p.text(xmax * 0.03, tj(1), 'jitted', { dy: -12, size: 12 });
+        if (isFinite(b) && b < xmax) {
+          p.line([[b, 0], [b, tn(b)]], { color: t.axis, width: 1, dash: [3, 3] });
+          p.text(b, tn(b), 'break-even ≈ ' + Math.round(b), { dx: 8, dy: 12, size: 12, bold: true });
+        }
+        p.line([[s.n, 0], [s.n, Math.max(tj(s.n), tn(s.n))]], { color: t.ink, width: 1 });
+        p.dot(s.n, tj(s.n), { r: 6, color: t.series[0] });
+        p.dot(s.n, tn(s.n), { r: 6, color: t.series[1] });
+        p.dot(s.n, 0, { r: 9, color: t.ink });
+        var d = tn(s.n) - tj(s.n);
+        f.readout.textContent = Math.round(s.n) + ' calls · jitted ' + nice(tj(s.n)) + ' · not jitted ' + nice(tn(s.n)) + ' · ' +
+          (isFinite(b) ? (d >= 0 ? 'jit is ahead by ' + nice(d) : 'jit is behind by ' + nice(-d)) + ' · break-even at ' + Math.round(b) + ' calls'
+                       : 'jit never catches up: it saves nothing per call');
+      };
+      s.$on(c.redraw);
+      function setN(x) { s.n = Math.round(Viz.clamp(x, 0, p.x[1])); }
+      Viz.pointer(c, { plot: p,
+        hit: function (x, y, px) { return Math.abs(p.X(s.n) - px) < 30 ? 'n' : null; },
+        drag: function (h, x) { setN(x); },
+        click: function (x) { setN(x); } });
+      Viz.slider(f.controls, { label: 'First call (trace + compile + run)', min: 10, max: 5000, step: 10, state: s, key: 'first', format: function (v) { return v + ' ms'; } });
+      Viz.slider(f.controls, { label: 'Later jitted call', min: 0.05, max: 3, step: 0.05, state: s, key: 'jit', format: function (v) { return Viz.fmt(v, 2) + ' ms'; } });
+      Viz.slider(f.controls, { label: 'Call without jit', min: 0.05, max: 3, step: 0.05, state: s, key: 'nojit', format: function (v) { return Viz.fmt(v, 2) + ' ms'; } });
+    })();
+    </script>
+    <p>So, the opening question. You guessed: <span class="echo" data-from="open"></span>. During its first call the wrapped function ran the Python body once with tracers, handed the recording to XLA, waited for machine code, and then ran that code. The later calls only ran the code.</p>
+    <div class="recall" data-prompt="compute.jax-tracing.break-even"></div>
+    <div class="practice" id="practice-payback">
+      <div class="problem" data-answer="1000" data-tolerance="10" data-unit="calls">
+        <p>A training step takes 2 s to compile, then 4 ms per call; without jit it takes 6 ms per call. After how many calls has compiling paid for itself?</p>
+        <ol class="steps">
+          <li>Saving per call: 6 − 4 = 2 ms.</li>
+          <li class="blank">Break-even: 2,000 ms / 2 ms = 1,000 calls.</li>
+        </ol>
+        <div class="solution"><p>2,000 / (6 − 4) = <strong>1,000</strong> calls. A run of 20,000 steps repays the compile twenty times over.</p></div>
+      </div>
+      <div class="problem" data-answer="42" data-tolerance="0.5" data-unit="s">
+        <p>A function compiles in 40 s and then runs in 20 ms; un-jitted it runs in 500 ms. You call it 100 times. How many seconds does the jitted version take in total? (Count the compile plus 100 calls at 20 ms.)</p>
+        <ol class="steps">
+          <li class="blank">Calls: 100 × 0.02 s = 2 s.</li>
+          <li class="blank">Total: 40 + 2 = 42 s.</li>
+        </ol>
+        <div class="solution"><p>40 + 100 × 0.02 = <strong>42</strong> s, against 100 × 0.5 = 50 s without jit. Break-even was at 40 / 0.48 ≈ 83 calls, so 100 calls is only just worth it.</p></div>
+      </div>
+      <div class="problem">
+        <p>A notebook defines <code>step = jax.jit(lambda p, x: update(p, x))</code> inside its training loop, once per iteration. Each iteration takes as long as the very first. Why?</p>
+        <ul class="options">
+          <li data-why="Lambdas trace and compile like any other function.">A lambda cannot be compiled, so JAX silently runs it un-jitted</li>
+          <li data-correct>Every iteration creates a new function object, so the cache never has an entry for it</li>
+          <li data-why="The shapes are the same on every iteration here; that is a different failure, and chapter 6 covers it.">The input shapes change on every iteration</li>
+        </ul>
+        <div class="solution"><p>The documentation says "the cache relies on the hash of the function". A <strong>new function object per iteration</strong> has a new hash, finds nothing in the cache, and every call is a first call. The rule: "Avoid calling jax.jit() on temporary functions defined inside loops or other Python scopes."<a class="cite" href="#src-jax-jit">jax-jit</a> Define and wrap the function once, before the loop.</p></div>
+      </div>
+    </div>
+  </section>
+
+  <section id="timing">
+    <h2>The stopwatch that lies</h2>
+    <p>One name. <span class="term">Asynchronous dispatch</span> means that a call to an accelerator returns as soon as the work has been handed over, not when it is finished.</p>
+    <p>Time a 2,000 × 2,000 matrix product the obvious way and the result is absurd:</p>
+<pre data-lang="python"><code>import time
+big = jnp.ones((2000, 2000))
+mm = jax.jit(lambda a: a @ a)
+mm(big).block_until_ready()                      <span class="c"># warm up: compile first</span>
+
+t = time.perf_counter(); y = mm(big)
+print(f"{(time.perf_counter() - t) * 1e3:.3f} ms")
+<span class="o">0.083 ms</span>
+
+t = time.perf_counter(); y = mm(big).block_until_ready()
+print(f"{(time.perf_counter() - t) * 1e3:.3f} ms")
+<span class="o">251.049 ms</span></code></pre>
+    <p>That product is 16 billion FLOPs (chapter 1's count: 2 × 2,000<sup>3</sup>). No laptop does that in 83 microseconds. The first timing measured only the hand-over. The JAX documentation explains: "JAX does not wait for the operation to complete before returning control to the Python program. Instead, JAX returns a jax.Array value, which is a future". Its own example makes the same mistake on purpose and concludes "we are not timing the execution of the matrix multiplication, only the time to dispatch the work."<a class="cite" href="#src-jax-async">jax-async</a></p>
+    <p>The design is deliberate: Python can queue the next operation while the chip is still busy with this one. It only bites when you hold a stopwatch. The fix is in the benchmarking guide: "you need to call .block_until_ready() to ensure that computation has actually happened".<a class="cite" href="#src-jax-bench">jax-bench</a> Printing a value or converting it to numpy also waits, which is why a careless timing sometimes looks right by accident.</p>
+    <p>Three rules for every timing cell in this handbook, all from that guide:</p>
+    <ol>
+      <li>Call the function once before timing. "The first time you run JAX code, it will be slower because it is being compiled."<a class="cite" href="#src-jax-bench">jax-bench</a></li>
+      <li>Stop the clock after <code>.block_until_ready()</code>.</li>
+      <li>Put the inputs on the device first. "Transferring data between CPUs and accelerators takes time."<a class="cite" href="#src-jax-bench">jax-bench</a></li>
+    </ol>
+    <aside class="callout warn">
+      <strong>Common mistake</strong>
+      <p>Reporting the first call as "the speed". In the laptop run of this chapter the first call was about a hundred times slower than the second. Report them as two separate numbers: compile time, and time per call.</p>
+    </aside>
+    <div class="recall" data-prompt="compute.async-dispatch.timing"></div>
+  </section>
+
+  <section id="lab">
+    <h2>See all of it on your laptop</h2>
+    <section class="lab" data-tier="laptop-cpu" data-time="2 min" data-tested="2026-12-10 · reference laptop (8 threads), Python 3.12.3, jax 0.12.1 CPU build" data-script="labs/compute/jax_trace_and_time.py">
+      <h3>Lab: trace, compile, cache, time</h3>
+      <p>The script does five small experiments with JAX on the CPU: it counts how often a jitted body runs, times the first and later calls of the eight-layer function against the un-jitted one, times a matrix product with and without blocking, tries a Python <code>if</code> on a traced value, and changes a global under a jitted function. It needs the <code>jax</code> package (about 100 MB installed, with numpy and scipy) and downloads nothing else.</p>
+      <div class="predict" id="predict-lab-trace"
+           data-answer="1" data-tolerance="0" data-min="0" data-max="10" data-step="1" data-unit="times">
+        <p class="ask">Before you run it: the first experiment calls a jitted function five times with the same shape. The function's body increments a Python counter. What will the counter read after the five calls?</p>
+        <div class="reveal"><p>1. The body ran once, during tracing. Incrementing a counter is a side effect, and side effects are not recorded.</p></div>
+      </div>
+<pre data-lang="shell"><code>python3 -m venv .venv &amp;&amp; .venv/bin/pip install jax    <span class="c"># once</span>
+.venv/bin/python labs/compute/jax_trace_and_time.py</code></pre>
+<pre data-lang="text" data-nocopy><code><span class="o">1. The Python body runs once, while tracing. After that only the compiled program runs.
+   5 calls of the jitted function  ->  Python body executed 1 time(s)
+   what the tracer saw instead of numbers:
+     x = JitTracer(float32[3])
+
+2. First call pays for tracing and compiling; later calls reuse the compiled program
+   jitted, call 1 (trace + compile + run)    113.35 ms
+   jitted, later calls (best of 20)            1.01 ms
+   not jitted, op by op (best of 20)           1.39 ms
+   compiling pays for itself after about 298 calls
+
+3. An accelerator call returns before the work is done: stop the clock only after blocking
+   2000 x 2000 matmul, clock stopped on return            0.016 ms   (dispatch only)
+   2000 x 2000 matmul, clock stopped after blocking      83.507 ms   (the real time)
+
+4. A Python `if` on a traced value cannot be compiled; a select can
+   if x > 0:        -> TracerBoolConversionError
+   jnp.where(...)   -> 3.0 and 0.0
+
+5. An impure function: a global is read once, at trace time, and frozen into the program
+   scale = 2.0   -> 20.0
+   scale = 100.0 -> 20.0    (still the old program)</span></code></pre>
+      <p>Real output from the reference laptop. The counts and the error name are the same everywhere; your timings will differ, and so will your break-even. Experiment 4 is a preview of chapter 6.</p>
+      <div class="practice" id="practice-lab-trace">
+        <div class="problem">
+          <p>After you ran it: in experiment 3, by roughly what factor did your two timings of the same matrix product differ?</p>
+          <ul class="options">
+            <li data-why="A factor this small would mean the call waited for most of the work; look at the units again.">Less than 10</li>
+            <li data-why="Possible on a very fast machine, but on a laptop CPU the real time is tens of milliseconds against hundredths of one.">Between 10 and 100</li>
+            <li data-correct>More than 100</li>
+          </ul>
+          <div class="solution"><p>On the reference laptop: 0.016 ms against 83.5 ms, a factor of about 5,000, so <strong>more than 100</strong>. The small number is how long Python needed to hand the work over. If your factor is small, check that the script was not changed to print or convert the result before stopping the clock.</p></div>
+        </div>
+      </div>
+    </section>
+  </section>
+
+  <section id="today">
+    <h2>The same three steps everywhere</h2>
+    <p>Trace, compile, run is not a JAX peculiarity. It is how every current framework reaches a TPU, and increasingly how they reach GPUs. Google's performance guide puts all of them in one sentence: "Models written in PyTorch, JAX, or TensorFlow generate an XLA high-level operation (HLO) graph, which XLA compiles to a TPU executable."<a class="cite" href="#src-tpu-perf">tpu-perf</a> Chapter 7 shows the PyTorch route on the TPU.</p>
+    <p>On Colab the cost of compiling has a second edge: a runtime that disconnects loses its compiled programs along with everything else in memory. JAX can keep them on disk. "JAX has an optional disk cache for compiled programs", enabled with one line:<a class="cite" href="#src-jax-cache">jax-cache</a></p>
+<pre data-lang="python"><code>jax.config.update("jax_compilation_cache_dir", "/tmp/jax_cache")</code></pre>
+    <p>Two details from the same page. By default only slow compilations are stored: a program is written "only if the compilation time is longer than the specified value. It is defaulted to 1.0 second." And the cache is executable code: "The compilation cache is considered trusted. Do not share a compilation cache with users you do not trust."<a class="cite" href="#src-jax-cache">jax-cache</a> Whether pointing this directory at a mounted Google Drive folder saves time on a reconnected Colab runtime is something no source retrieved for this handbook demonstrates; measure before relying on it.</p>
+    <aside class="callout frontier">
+      <strong>Frontier, as of 2026-12</strong>
+      <p>The newest PyTorch backend for TPUs hides the compile step without removing it. In TorchTPU's default mode every single operation becomes its own small program: "These single-op execution graphs have minimal optimization potential, and so are compiled with the lower -O1 compilation level to maximize compile speed."<a class="cite" href="#src-torchtpu-exec">torchtpu-exec</a> And when whole graphs are compiled, a shape that changes at every step is expensive: the guide's sample output for a ten-step generation loop shows 37.75 ms for the last step when each step recompiles and 0.37 ms when it does not.<a class="cite" href="#src-torchtpu-dyn">torchtpu-dyn</a> The compile step can be automated; its cost does not go away. Chapter 6 is about keeping it rare.</p>
+    </aside>
+    <aside class="callout">
+      <strong>Read the source</strong>
+      <p>The JAX documentation page "Just-in-time compilation" is short and written around runnable examples; read it top to bottom once, including the last section on caching.<a class="cite" href="#src-jax-jit">jax-jit</a></p>
+    </aside>
+  </section>
+
+  <section class="sources" id="sources">
+    <h2>Sources</h2>
+    <ol>
+      <li id="src-jax-jit"><a href="https://docs.jax.dev/en/latest/jit-compilation.html">JAX documentation, "Just-in-time compilation"</a>. <span class="where">Sections on how jit works and on caching. Retrieved 2026-12-10.</span>
+        <span class="extract">research/compute.md § S15 + S28 + S26/S27</span></li>
+      <li id="src-jax-sharp"><a href="https://docs.jax.dev/en/latest/notebooks/Common_Gotchas_in_JAX.html">JAX documentation, "Common gotchas in JAX" (the sharp bits)</a>. <span class="where">Section "Pure functions". Retrieved 2026-12-10.</span>
+        <span class="extract">research/compute.md § S15 + S28 + S26/S27</span></li>
+      <li id="src-jax-async"><a href="https://docs.jax.dev/en/latest/async_dispatch.html">JAX documentation, "Asynchronous dispatch"</a>. <span class="where">Whole page (it is one example). Retrieved 2026-12-10.</span>
+        <span class="extract">research/compute.md § S57</span></li>
+      <li id="src-jax-bench"><a href="https://docs.jax.dev/en/latest/benchmarking.html">JAX documentation, "Benchmarking JAX code"</a>. <span class="where">The list of things to keep in mind when timing. Retrieved 2026-12-10.</span>
+        <span class="extract">research/compute.md § S57</span></li>
+      <li id="src-jax-cache"><a href="https://docs.jax.dev/en/latest/persistent_compilation_cache.html">JAX documentation, "Persistent compilation cache"</a>. <span class="where">Usage and the caching thresholds. Retrieved 2026-12-10.</span>
+        <span class="extract">research/compute.md § S57</span></li>
+      <li id="src-tpu-intro"><a href="https://docs.cloud.google.com/tpu/docs/intro-to-tpu">Google Cloud, "Introduction to Cloud TPU"</a>. <span class="where">Section on XLA. Page last updated 2026-12-03. Retrieved 2026-12-10.</span>
+        <span class="extract">research/compute.md § S11</span></li>
+      <li id="src-tpu-perf"><a href="https://docs.cloud.google.com/tpu/docs/performance-guide">Google Cloud, "Cloud TPU performance guide"</a>. <span class="where">Sections on fusion and on the XLA compilation path. Retrieved 2026-12-10.</span>
+        <span class="extract">research/compute.md § S54</span></li>
+      <li id="src-torchtpu-exec"><a href="https://torchtpu.readthedocs.io/en/latest/torchtpu_execution_model/">TorchTPU user guide, "TorchTPU execution model"</a>. <span class="where">The description of strict eager mode. Retrieved 2026-12-10.</span>
+        <span class="extract">research/compute.md § S55</span></li>
+      <li id="src-torchtpu-dyn"><a href="https://torchtpu.readthedocs.io/en/latest/dynamic_shapes/">TorchTPU user guide, "Dynamic shapes"</a>. <span class="where">The sample outputs of the decode-loop example with dynamic=False and dynamic=None. Retrieved 2026-12-10.</span>
+        <span class="extract">research/compute.md § S55</span></li>
+      <li id="src-video-jax"><a href="https://www.youtube.com/watch?v=SMAsCd4W5Z0">Google for Developers, "Understanding JAX: JIT, XLA, and Pure Functions Explained" (video, 10:06, uploaded 2026-01-15)</a>. <span class="where">06:31 to 08:30; quotations from the published captions. Retrieved 2026-12-10.</span>
+        <span class="extract">research/compute.md § V1/V2</span></li>
+      <li id="src-lab-record"><a href="https://github.com/asdfgh0318/frontier-ai-handbook/blob/main/labs/compute/jax_trace_and_time.py">This handbook, labs/compute/jax_trace_and_time.py</a>. <span class="where">Measurements made for this chapter on the reference laptop, 2026-12-10. Not an external source.</span>
+        <span class="extract">research/compute.md § L1</span></li>
+    </ol>
+  </section>
+
+</article>
+</body>
+</html>

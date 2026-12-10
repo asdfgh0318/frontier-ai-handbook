@@ -1,0 +1,283 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Data and tokenizers · Frontier AI Handbook</title>
+<link rel="stylesheet" href="../../assets/style.css">
+<script src="../../assets/core.js"></script>
+<script src="../../data/map-foundations.js"></script>
+<script src="../../data/map-training.js"></script>
+<script src="../../data/map-compression.js"></script>
+<script src="../../data/map-inference.js"></script>
+<script src="../../data/map-harness.js"></script>
+<script src="../../data/map-compute.js"></script>
+<script src="../../assets/viz.js"></script>
+<script src="../../assets/lesson.js"></script>
+<script src="../../assets/chapter.js"></script>
+</head>
+<body>
+<article class="chapter">
+
+  <header>
+    <h1>Data and tokenizers</h1>
+    <p class="lede">After this chapter you can say what a pretraining corpus is and how big the real ones are, work out what a tokenizer's vocabulary costs a model in parameters and in sequence length, and explain why the way text is cut into batches changes the result.</p>
+  </header>
+
+  <section id="question">
+    <h2>Where do a small model's parameters sit?</h2>
+    <p>The smallest GPT-2 has 124 million parameters, 12 layers, and a tokenizer with about 50,000 tokens. The <a class="node" data-node="foundations.tokenization"></a> and <a class="node" data-node="foundations.embeddings"></a> lessons showed what tokens and embedding tables are. This chapter treats both as costs: decisions that are made before the first training step and that every step then pays for.</p>
+    <div class="predict" id="open">
+      <p class="ask">Guess: what share of GPT-2 small's 124 million parameters is the table that turns token ids into vectors? Write a percentage and one reason.</p>
+      <div class="reveal"><p>Keep the number. The section "A vocabulary is a trade" computes it.</p></div>
+    </div>
+  </section>
+
+  <section id="data">
+    <h2>The text comes first</h2>
+    <p>Two names. A <span class="term">corpus</span> is the body of text a model is trained on. <span class="term">Pretraining</span> is the long first training run on a very large, general corpus; it is the run the previous chapter costed.</p>
+    <p>A concrete corpus. FineWeb is a cleaned and filtered extract of the public web crawl Common Crawl: 15 trillion tokens from 96 crawl snapshots, published in 2024. Its authors open their paper with the reason for the effort: the performance of a language model "depends heavily on the quality and size of its pretraining dataset".<a class="cite" href="#src-fineweb">fineweb</a> The 124M run of the previous chapter used a 10-billion-token sample of it.<a class="cite" href="#src-llmc">llmc</a></p>
+    <p>Sizes of real runs, for scale: Llama 3's largest model (405B parameters) was pretrained on 15.6 trillion tokens, and DeepSeek-V3 on 14.8 trillion.<a class="cite" href="#src-llama3">llama3</a><a class="cite" href="#src-dsv3">dsv3</a> A person reading 300 words a minute, around the clock, would need on the order of 70,000 years for 15 trillion tokens (taking a token as roughly three quarters of a word).</p>
+    <div class="recall" data-prompt="training.pretraining-data.scale"></div>
+    <p>How much does volume matter against everything else? The speedrun repository ran the same 124M model on 50 billion tokens instead of 10. Its score on the HellaSwag benchmark was 35.82. The same README quotes a model of similar size from another lab, trained on about 2 trillion tokens: 42.1.<a class="cite" href="#src-mngrec-50b">mngrec-50b</a> No optimizer or architecture change in this track is worth that much at this size. The same experiment found that five passes over 10 billion tokens did "about the same" as one pass over 50 billion fresh tokens, a single result at a single small scale.<a class="cite" href="#src-mngrec-50b">mngrec-50b</a></p>
+    <aside class="callout key">
+      <strong>Key idea</strong>
+      <p>The model can only learn what the text contains. Data quality and volume are decided before training and bound everything after it.</p>
+    </aside>
+  </section>
+
+  <section id="vocabulary">
+    <h2>A vocabulary is a trade</h2>
+    <p>Two names, both from the foundations track and both about to become costs. <span class="term">Byte-pair encoding</span> (BPE) builds a vocabulary by starting from the 256 byte values and repeatedly replacing the most frequent adjacent pair of tokens with a new token.<a class="cite" href="#src-bpe">bpe</a> <span class="term">Bytes per token</span> is how much text one token covers on average: the compression the tokenizer achieves.</p>
+    <p>The figure trains BPE on a 1,349-byte English passage in your browser, one merge per slider step, and shows a held-out sentence cut into the resulting tokens.</p>
+    <div class="predict" id="predict-merges" data-for="fig-vocab">
+      <p class="ask">The first 50 merges shorten the passage from 1,349 tokens to 756: they remove 593 tokens. How many will the next 50 merges remove?</p>
+      <ul class="options">
+        <li>About 590 again: every merge saves a similar amount</li>
+        <li data-correct>About 170: later merges join rarer pairs</li>
+        <li>About 20: the useful pairs are used up after 50 merges</li>
+      </ul>
+      <div class="reveal"><p>170: from 756 tokens to 586. The most frequent pair is merged first, so each merge finds a less frequent pair than the one before, and saves less. The vocabulary grows by exactly one row per merge all the same. Drag the slider and watch the two readouts move in opposite directions, and the words of the sample sentence fuse.</p></div>
+    </div>
+    <figure id="fig-vocab" data-caption="Top: bytes per token of the training passage against the number of BPE merges. Bottom: a sentence the tokenizer was not trained on, split into tokens. Drag the slider."></figure>
+    <script>
+    (function () {
+      var TEXT = "Before a model can learn from text, the text has to become numbers. A tokenizer does that. It cuts the text into pieces called tokens and gives each piece an integer. " +
+        "The simplest tokenizer uses one token per byte, so it needs only 256 different tokens, but then every sentence becomes a very long sequence and the model has to do a full pass of work for every single byte. " +
+        "The opposite choice, one token per word, makes the sequences short, but the list of words never ends, and a word the tokenizer has not seen cannot be written at all. " +
+        "Byte pair encoding sits between the two. It starts from the bytes and looks for the pair of neighbouring tokens that occurs most often in the training text. It glues that pair into one new token and repeats. " +
+        "After a few merges the common endings and the common short words have tokens of their own. After thousands of merges most common words are single tokens, while rare words are still spelled out in pieces. " +
+        "Every merge makes the text shorter in tokens and the vocabulary one entry longer. The first merges save a great deal, because they join pairs that occur everywhere. Later merges join pairs that are rarer and rarer, and each one saves less than the one before. " +
+        "The tokenizer is trained once, before the model, and then frozen. The model never sees the text or the merges. It sees only the integers.";
+      var SAMPLE = "The tokenizer is trained on the training text, then the model is trained on the tokens.";
+      function bytes(str) { var a = []; for (var i = 0; i < str.length; i++) a.push(str.charCodeAt(i)); return a; }   // ASCII only
+      function merge(ids, a, b, id) {
+        var out = [];
+        for (var i = 0; i < ids.length; i++) {
+          if (i < ids.length - 1 && ids[i] === a && ids[i + 1] === b) { out.push(id); i++; } else out.push(ids[i]);
+        }
+        return out;
+      }
+      // Train BPE once: merges[k] = [a, b]; lens[k] = token count of TEXT after k merges.
+      var ids = bytes(TEXT), merges = [], lens = [ids.length], piece = {}, k;
+      for (k = 0; k < 256; k++) piece[k] = String.fromCharCode(k);
+      for (k = 0; k < 400; k++) {
+        var cnt = {}, best = null, bc = 1, key, i;
+        for (i = 0; i < ids.length - 1; i++) { key = ids[i] * 100000 + ids[i + 1]; cnt[key] = (cnt[key] || 0) + 1; }
+        for (key in cnt) { var kk = +key; if (cnt[key] > bc || (cnt[key] === bc && best !== null && kk < best)) { bc = cnt[key]; best = kk; } }
+        if (best === null) break;                       // no pair occurs twice any more
+        var a = Math.floor(best / 100000), b = best % 100000;
+        ids = merge(ids, a, b, 256 + k); merges.push([a, b]); lens.push(ids.length);
+        piece[256 + k] = piece[a] + piece[b];
+      }
+      var MAXM = merges.length, N0 = lens[0];
+      function sampleTokens(m) {
+        var sids = bytes(SAMPLE);
+        for (var j = 0; j < m; j++) sids = merge(sids, merges[j][0], merges[j][1], 256 + j);
+        return sids.map(function (id) { return piece[id]; });
+      }
+      var s = Viz.state({ m: 50 });
+      var f = Viz.figure('#fig-vocab', { title: 'What each merge buys, and what it costs' });
+      var c = Viz.canvas(f.stage, { height: 380, label: 'Bytes per token against number of BPE merges, and a sample sentence split into tokens' });
+      var p = Viz.plot(c, { x: [-8, MAXM + 8], y: [0.6, 3.4], pad: { l: 8, r: 8, t: 8, b: 190 } });
+      c.draw = function () {
+        var t = Viz.theme(), ctx = c.ctx, pts = [], j;
+        for (j = 0; j <= MAXM; j++) pts.push([j, N0 / lens[j]]);
+        p.grid({ step: 25 }).axes({ xLabel: 'merges', yLabel: 'bytes per token', step: 25 });
+        p.line(pts, { color: t.series[0], width: 2.5 });
+        p.dot(s.m, N0 / lens[s.m], { r: 7, color: t.series[1], label: (N0 / lens[s.m]).toFixed(2) });
+        // the sample sentence as token chips
+        var toks = sampleTokens(s.m), x = 10, y = c.h - 168, lh = 30;
+        ctx.save();
+        ctx.font = '12px ' + t.font; ctx.fillStyle = t.muted; ctx.textBaseline = 'middle'; ctx.textAlign = 'left';
+        ctx.fillText('held-out sentence: ' + toks.length + ' tokens for ' + SAMPLE.length + ' bytes', 10, y - 14);
+        ctx.font = '14px ' + t.mono;
+        toks.forEach(function (tok) {
+          var shown = tok.replace(/ /g, '␣'), w = ctx.measureText(shown).width + 10;
+          if (x + w > c.w - 8) { x = 10; y += lh; }
+          ctx.strokeStyle = t.axis; ctx.lineWidth = 1; ctx.strokeRect(x + 0.5, y + 0.5, w - 3, 22);
+          ctx.fillStyle = t.ink; ctx.fillText(shown, x + 4, y + 12);
+          x += w;
+        });
+        ctx.restore();
+        var vocab = 256 + s.m, params = 2 * vocab * 768;
+        f.readout.textContent = 'merges ' + s.m + '   vocabulary ' + vocab + '   passage: ' + lens[s.m] + ' tokens (' + (N0 / lens[s.m]).toFixed(2) +
+          ' bytes per token)   input + output tables at width 768: ' + params.toLocaleString('en-US') + ' parameters';
+      };
+      s.$on(c.redraw);
+      Viz.slider(f.controls, { label: 'Merges', min: 0, max: MAXM, step: 1, state: s, key: 'm', format: function (v) { return String(v); } });
+    })();
+    </script>
+    <p>So a larger vocabulary buys shorter sequences, with diminishing returns, and pays for them in table rows. A model has two tables with one row per token: the embedding table at the input and the output layer, which produces one score per token at every position. GPT-2's vocabulary is 50,257: the 256 bytes, 50,000 merges and one special token.<a class="cite" href="#src-t-tok">t-tok</a> The vocabulary size is the algorithm's only setting: initial symbols plus number of merges.<a class="cite" href="#src-bpe">bpe</a></p>
+    <div class="recall" data-prompt="training.vocabulary-size.merges"></div>
+    <h3>Worked example: the token tables of a GPT-2-sized model</h3>
+    <p>The speedrun model uses a vocabulary padded to 50,304 and vectors of width 768.</p>
+    <ol class="worked">
+      <li><p>One table: 50,304 rows × 768 numbers = 38.6 million parameters.</p>
+        <p class="why">One row per token, one number per dimension of the model's vectors.</p></li>
+      <li><p>Share of the model: 38.6M ÷ 124M ≈ 31%.</p>
+        <p class="why">GPT-2 uses the same table for input and output (tied weights), so it is counted once.</p></li>
+      <li><p>Untied: a second table adds another 38.6M parameters.</p>
+        <p class="why">This is what speedrun record 8 did: its README says untying "adds 39M parameters" and adds that it does not change the number of active parameters or the inference throughput.<a class="cite" href="#src-mngrec-untie">mngrec-untie</a></p></li>
+      <li><p>Work per token: the input table costs a lookup of one row; the output layer costs 50,304 × 768 multiply-adds at every position.</p>
+        <p class="why">Reading a row is not a multiplication. Scoring every token is. The two tables are the same size and very different in cost.</p></li>
+    </ol>
+    <p>That answers the opening question. Your guess was: <span class="echo" data-from="open"></span>. The table is about 31% of GPT-2 small. In a model a thousand times larger with the same vocabulary it would be a rounding error, which is why vocabulary size is a pressing question for small models and a minor one for large ones.</p>
+    <div class="recall" data-prompt="training.vocabulary-size.what-grows"></div>
+    <div class="practice" id="practice-tables">
+      <div class="problem" data-answer="19.3" data-tolerance="0.2" data-unit="million">
+        <p>A better tokenizer reaches the same bytes per token with half the vocabulary: 25,152 tokens at width 768. How many parameters does one table have now, in millions?</p>
+        <ol class="steps">
+          <li>Rows: 25,152. Width: 768.</li>
+          <li class="blank">25,152 × 768 = 19,316,736 ≈ 19.3 million.</li>
+        </ol>
+        <div class="solution"><p>25,152 × 768 ≈ <strong>19.3</strong> million, half of 38.6 million. The output layer's work per position halves as well. This experiment was run in the speedrun repository, outside its rules: the vocabulary was "nearly halved" at the same bytes per token, "which saves lots of parameters and FLOPs in the head and embeddings".<a class="cite" href="#src-mng">mng</a></p></div>
+      </div>
+      <div class="problem" data-answer="1049" data-tolerance="6" data-unit="million">
+        <p>A model has a vocabulary of 128,000 tokens, vectors of width 4,096, and separate input and output tables. How many parameters are in the two tables together, in millions?</p>
+        <ol class="steps">
+          <li class="blank">One table: 128,000 × 4,096 = 524,288,000.</li>
+          <li class="blank">Two tables: 2 × 524.3 million ≈ 1,049 million.</li>
+        </ol>
+        <div class="solution"><p>128,000 × 4,096 = 524.3 million per table, <strong>1,049</strong> million for both: about a billion parameters. (128,000 is the vocabulary size of Llama 3; the width is chosen for the exercise.)</p></div>
+      </div>
+      <div class="problem">
+        <p>Doubling a vocabulary from 50,000 to 100,000 raises bytes per token from 4.0 to 4.4, so sequences get about 9% shorter. For which model is that the better deal?</p>
+        <ul class="options">
+          <li data-why="Its token tables are already about a third of the model. Doubling them adds far more than 9% to its parameters and to the work of its output layer.">A 124-million-parameter model of width 768</li>
+          <li data-correct>A 100-billion-parameter model</li>
+          <li data-why="The tables are a third of one model and a negligible part of the other, so the same change cannot cost them the same.">It is the same deal for both</li>
+        </ul>
+        <div class="solution"><p>9% fewer positions saves 9% of the work in every layer. In the large model the tables are a negligible share, so the saving is nearly free. In the small model the tables and the output layer are a large share and they double. <strong>The larger the model, the cheaper a large vocabulary.</strong></p></div>
+      </div>
+    </div>
+    <div class="recall" data-prompt="training.vocabulary-size.what-shrinks"></div>
+  </section>
+
+  <section id="batches">
+    <h2>Cutting the token stream into batches</h2>
+    <p>Two names. A <span class="term">document</span> is one unit of the corpus: a web page, an article. A <span class="term">beginning-of-sequence token</span> (BOS) is a special token placed at the start of each document, so that the model can tell where one ends and the next begins.</p>
+    <p>After tokenization the corpus is one long stream of integers with a BOS token at every document boundary. A measurement on 1.45 million FineWeb documents found a median length of 403 tokens and a mean of 690.<a class="cite" href="#src-mngrec-varlen">mngrec-varlen</a> The simplest batch is the one of the 124M baseline: cut the stream every 1,024 tokens, wherever that falls.<a class="cite" href="#src-llmc">llmc</a> Most cuts land in the middle of a document, so most sequences start with text whose beginning the model cannot see.</p>
+    <p>The speedrun changed this in two steps, each a record. First, every training sequence was made to start at a document start: the contributor's reasoning was that "learning from mid-sample context is more challenging" and that a window without a BOS token may behave worse.<a class="cite" href="#src-mngrec-bos">mngrec-bos</a> Then the batch became a fixed number of tokens per step (393,216) packed with a variable number of whole documents, each clipped at 2,048 tokens.<a class="cite" href="#src-mngrec-fa3">mngrec-fa3</a> Neither change touches the model. Both changed how fast it reached the target loss.</p>
+    <div class="recall" data-prompt="training.batch-construction.bos"></div>
+    <div class="explain" id="explain-midcut">
+      <p class="ask">A sequence starts in the middle of a document. Why are its first few positions poor training examples, compared with the same positions seen with their full context?</p>
+      <div class="model">
+        <p>A language model is trained to predict each token from the tokens before it. For the first positions of a mid-document cut, almost all of the tokens that would explain what comes next were cut away. The correct next token may depend on a name or a topic introduced earlier, which this sequence does not contain, so the best achievable prediction is vague and the loss stays high whatever the model does. The gradient from those positions mostly teaches the model to hedge. A sequence that starts at a document start has the same problem only where a human reader would have it too.</p>
+      </div>
+    </div>
+    <aside class="callout warn">
+      <strong>Common mistake</strong>
+      <p>Treating data loading as plumbing. Sequence length, where sequences start and tokens per step are hyperparameters: the speedrun rules freeze the data pipeline precisely because changing it changes the result.<a class="cite" href="#src-mng">mng</a></p>
+    </aside>
+  </section>
+
+  <section id="lab">
+    <h2>Measure the trade yourself</h2>
+    <p>The figure in "A vocabulary is a trade" used 1.3 kB of text. The lab runs the same algorithm in plain Python on 25 kB, far enough to see a second effect: the tokenizer is itself fitted to its training text.</p>
+    <section class="lab" data-tier="laptop-cpu" data-time="1 min" data-tested="2026-12-10 · i5-8350U, Python 3.12" data-script="labs/training/bpe_vocab_tradeoff.py">
+      <h3>Lab: bytes per token against table size</h3>
+      <p>Trains BPE on the first 90% of <code>labs/training/corpus.txt</code> (27 kB, included in the repository; nothing is downloaded) and prints, for 0 to 1,600 merges, the token count, bytes per token on the training text and on the held-out 10%, and the size of the two token tables at width 768. Standard library only; about 20 seconds.</p>
+      <div class="predict" id="predict-lab">
+        <p class="ask">After 1,600 merges the training text is compressed to 3.81 bytes per token. Before you run it: what will the held-out text reach with the same 1,600 merges?</p>
+        <ul class="options">
+          <li>About 3.8 as well: the merges are general</li>
+          <li data-correct>Clearly less, around 3.1: late merges are specific to the training text</li>
+          <li>More than 3.8: the held-out part is shorter</li>
+        </ul>
+        <div class="reveal"><p>3.07. Up to about 200 merges the two columns agree: early merges capture pairs that are common in any English text. Later merges glue together phrases that happen to repeat in this particular 25 kB, and those do not occur in the held-out part. A tokenizer overfits like a model does, which is why real ones are trained on a large sample.</p></div>
+      </div>
+      <pre data-lang="shell"><code>python3 labs/training/bpe_vocab_tradeoff.py</code></pre>
+      <pre data-lang="text" data-nocopy><code><span class="o">merges  vocab  train tokens  bytes/token  held-out b/t  table params at width 768
+     0    256         25055         1.00          1.00                    393,216
+    50    306         18099         1.38          1.39                    470,016
+   200    456         13321         1.88          1.85                    700,416
+   800   1056          8692         2.88          2.69                  1,622,016
+  1600   1856          6574         3.81          3.07                  2,850,816</span></code></pre>
+      <p>That is an excerpt of what I measured on the reference laptop on 2026-12-10; the full output is in <code>labs/training/out/bpe_vocab_tradeoff.out</code>.</p>
+      <div class="practice" id="practice-lab">
+        <div class="problem" data-answer="2.69" data-tolerance="0.01">
+          <p>After you ran it: how many bytes per token does the held-out text reach at 800 merges?</p>
+          <div class="solution"><p><strong>2.69</strong>, against 2.88 on the training text: the gap has opened but is still small.</p></div>
+        </div>
+      </div>
+    </section>
+  </section>
+
+  <section id="practice-today">
+    <h2>Where this sits in current practice</h2>
+    <p>Frontier tokenizers are still BPE with a vocabulary in the low hundreds of thousands. Llama 3 uses 128,000 tokens: 100,000 from the <code>tiktoken</code> BPE tokenizer and 28,000 added for non-English languages.<a class="cite" href="#src-llama3">llama3</a></p>
+    <aside class="callout frontier">
+      <strong>Frontier, as of 2026-12</strong>
+      <p>For small, fast models the output layer is the part of the vocabulary cost people now attack. The speedrun record of 30 August 2026 computes the training loss over a candidate subset of the vocabulary for about the first 93% of the run instead of over all 50,304 tokens ("sampled softmax"). Its own ablation lists that as the largest single saving, 8.4 of the 34 seconds gained. The author states the price: "This biases the training gradient", while validation always uses the full vocabulary.<a class="cite" href="#src-mngrec-anvil">mngrec-anvil</a></p>
+    </aside>
+    <p>Tokenization also explains failures that look like stupidity. A model sees token ids, not letters, which is why spelling and simple string manipulation are harder for it than their difficulty for a person suggests.<a class="cite" href="#src-t-tok">t-tok</a></p>
+    <aside class="callout">
+      <strong>Watch</strong>
+      <p>Andrej Karpathy, "Let's build the GPT Tokenizer": 23:50 to 39:20 (the BPE algorithm, implemented and trained, with the compression ratio), then 1:43:27 to 1:48:11 ("how to set vocabulary size?", the question of this chapter, answered at the whiteboard of a real transformer).<a class="cite" href="#src-t-tok">t-tok</a> For the data side: "Deep Dive into LLMs like ChatGPT", 1:00 to 7:47 (pretraining data from the internet).<a class="cite" href="#src-t-deep">t-deep</a></p>
+    </aside>
+    <aside class="callout">
+      <strong>Read the source</strong>
+      <p><a href="https://github.com/karpathy/minbpe">karpathy/minbpe</a>: the README's quick start trains a tokenizer in three lines, and <code>exercise.md</code> walks you through writing your own.<a class="cite" href="#src-minbpe">minbpe</a> In <a href="https://github.com/KellerJordan/modded-nanogpt">modded-nanogpt</a>, read <code>records/track_1_short/2025-07-12_BosAlign/README.md</code> and <code>2025-09-03_FA3/README.md</code> for the two batching changes described in this chapter.<a class="cite" href="#src-mngrec-bos">mngrec-bos</a><a class="cite" href="#src-mngrec-fa3">mngrec-fa3</a></p>
+    </aside>
+  </section>
+
+  <section class="sources" id="sources">
+    <h2>Sources</h2>
+    <ol>
+      <li id="src-fineweb"><a href="https://arxiv.org/abs/2406.17557">Penedo et al., "The FineWeb Datasets: Decanting the Web for the Finest Text Data at Scale"</a>. <span class="where">Abstract. Retrieved 2026-12-10.</span>
+        <span class="extract">research/training.md § FINEWEB (FINEWEB-1, 3)</span></li>
+      <li id="src-llmc"><a href="https://github.com/karpathy/llm.c/discussions/481">Andrej Karpathy, "Reproducing GPT-2 (124M) in llm.c in 90 minutes for $20", llm.c discussion #481</a>. <span class="where">Opening section. Retrieved 2026-12-10.</span>
+        <span class="extract">research/training.md § LLMC (LLMC-4)</span></li>
+      <li id="src-llama3"><a href="https://arxiv.org/abs/2407.21783">Meta, "The Llama 3 Herd of Models"</a>. <span class="where">Section 1, Table 3 and section 3.2. Retrieved 2026-12-10.</span>
+        <span class="extract">research/training.md § LLAMA3 (LLAMA3-2, 4, 5)</span></li>
+      <li id="src-dsv3"><a href="https://arxiv.org/abs/2412.19437">DeepSeek-AI, "DeepSeek-V3 Technical Report"</a>. <span class="where">Abstract. Retrieved 2026-12-10.</span>
+        <span class="extract">research/training.md § DSV3 (DSV3-2)</span></li>
+      <li id="src-mngrec-50b"><a href="https://github.com/KellerJordan/modded-nanogpt/tree/master/records/track_1_short/2024-11-04_50Bruns">modded-nanogpt, record README "2024-11-04_50Bruns"</a>. <span class="where">Whole file. Retrieved 2026-12-10.</span>
+        <span class="extract">research/training.md § MNGREC (MNGREC-52, 54, 55)</span></li>
+      <li id="src-bpe"><a href="https://arxiv.org/abs/1508.07909">Sennrich et al., "Neural Machine Translation of Rare Words with Subword Units"</a>. <span class="where">Section 3.2. Retrieved 2026-12-10.</span>
+        <span class="extract">research/training.md § BPE (BPE-2, 3)</span></li>
+      <li id="src-t-tok"><a href="https://www.youtube.com/watch?v=zduSFxRajkE">Andrej Karpathy, "Let's build the GPT Tokenizer"</a>. <span class="where">Transcript at 4:51 and 1:19:20; chapter list. Retrieved 2026-12-10.</span>
+        <span class="extract">research/training.md § T_TOK (T_TOK-1) and § 6 (T_TOK-4); chapter list in research/karpathy-chapters.txt</span></li>
+      <li id="src-mngrec-untie"><a href="https://github.com/KellerJordan/modded-nanogpt/tree/master/records/track_1_short/2024-11-03_UntieEmbed">modded-nanogpt, record README "2024-11-03_UntieEmbed"</a>. <span class="where">Whole file. Retrieved 2026-12-10.</span>
+        <span class="extract">research/training.md § MNGREC (MNGREC-50, 51)</span></li>
+      <li id="src-mng"><a href="https://github.com/KellerJordan/modded-nanogpt">KellerJordan/modded-nanogpt, README</a>. <span class="where">"Rules" and "Notable attempts". Retrieved 2026-12-10.</span>
+        <span class="extract">research/training.md § MNG (MNG-51, 59)</span></li>
+      <li id="src-mngrec-varlen"><a href="https://github.com/KellerJordan/modded-nanogpt/tree/master/records/track_1_short/2026-03-22_VarlenMaxDocs">modded-nanogpt, record README "2026-03-22_VarlenMaxDocs"</a>. <span class="where">Section "Choosing max_num_docs". Retrieved 2026-12-10.</span>
+        <span class="extract">research/training.md § MNGREC (MNGREC-133)</span></li>
+      <li id="src-mngrec-bos"><a href="https://github.com/KellerJordan/modded-nanogpt/tree/master/records/track_1_short/2025-07-12_BosAlign">modded-nanogpt, record README "2025-07-12_BosAlign"</a>. <span class="where">Whole file. Retrieved 2026-12-10.</span>
+        <span class="extract">research/training.md § MNGREC (MNGREC-68)</span></li>
+      <li id="src-mngrec-fa3"><a href="https://github.com/KellerJordan/modded-nanogpt/tree/master/records/track_1_short/2025-09-03_FA3">modded-nanogpt, record README "2025-09-03_FA3"</a>. <span class="where">Paragraph on document masking. Retrieved 2026-12-10.</span>
+        <span class="extract">research/training.md § MNGREC (MNGREC-75)</span></li>
+      <li id="src-mngrec-anvil"><a href="https://github.com/KellerJordan/modded-nanogpt/tree/master/records/track_1_short/2026-08-30_ANVIL2">modded-nanogpt, record README "2026-08-30_ANVIL2"</a>. <span class="where">Ablation table and the sampled-softmax section. Retrieved 2026-12-10.</span>
+        <span class="extract">research/training.md § MNGREC (MNGREC-17, 22, 115, 116)</span></li>
+      <li id="src-t-deep"><a href="https://www.youtube.com/watch?v=7xTGNNLPyMI">Andrej Karpathy, "Deep Dive into LLMs like ChatGPT"</a>. <span class="where">Chapter list: 1:00 to 7:47. Retrieved 2026-12-10.</span>
+        <span class="extract">research/karpathy-chapters.txt</span></li>
+      <li id="src-minbpe"><a href="https://github.com/karpathy/minbpe">karpathy/minbpe, README</a>. <span class="where">Quick start. Retrieved 2026-12-10.</span>
+        <span class="extract">research/training.md § MINBPE (MINBPE-1, 2)</span></li>
+    </ol>
+  </section>
+
+</article>
+</body>
+</html>

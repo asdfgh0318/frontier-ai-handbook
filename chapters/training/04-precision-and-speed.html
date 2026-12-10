@@ -1,0 +1,298 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Precision and speed · Frontier AI Handbook</title>
+<link rel="stylesheet" href="../../assets/style.css">
+<script src="../../assets/core.js"></script>
+<script src="../../data/map-foundations.js"></script>
+<script src="../../data/map-training.js"></script>
+<script src="../../data/map-compression.js"></script>
+<script src="../../data/map-inference.js"></script>
+<script src="../../data/map-harness.js"></script>
+<script src="../../data/map-compute.js"></script>
+<script src="../../assets/viz.js"></script>
+<script src="../../assets/lesson.js"></script>
+<script src="../../assets/chapter.js"></script>
+</head>
+<body>
+<article class="chapter">
+
+  <header>
+    <h1>Precision and speed</h1>
+    <p class="lede">After this chapter you can work out which weight updates a 16-bit float silently throws away, say what mixed-precision training keeps in 32 bits and why, and name the things that make one training step faster once the arithmetic is fixed.</p>
+  </header>
+
+  <section id="question">
+    <h2>Half the bits, the same model?</h2>
+    <p>The first chapter split the time of a run into two factors: how many steps it needs, and how long one step takes. The optimizer chapter worked on the first. This one works on the second, and its biggest lever is the size of a number. A 32-bit float (see <a class="node" data-node="foundations.floating-point"></a>) takes four bytes; a 16-bit float takes two, and GPUs multiply matrices of them much faster.</p>
+    <div class="predict" id="open">
+      <p class="ask">Suppose you store every weight of a model in a 16-bit float and train as usual. Late in training the updates are small. What do you expect to go wrong, and at which operation?</p>
+      <div class="reveal"><p>Keep your answer. The figure in the next section performs that operation a thousand times in four number formats.</p></div>
+    </div>
+  </section>
+
+  <section id="lost">
+    <h2>An update that rounds to nothing</h2>
+    <p>Two names. The <span class="term">spacing</span> of a float format at some value is the distance from that value to the next one the format can represent. <span class="term">bfloat16</span> (bf16) is a 16-bit format with the same range as a 32-bit float and far fewer digits: 8 significant bits where float32 has 24.<a class="cite" href="#src-bf16">bf16</a> The older 16-bit format, <span class="term">float16</span> (FP16, "half precision"), has 11 significant bits (10 stored, one implied) and a much smaller range.<a class="cite" href="#src-mixprec">mixprec</a></p>
+    <p>A float with <span class="math">p</span> significant bits has, for values between 1 and 2, a spacing of <span class="math">2<sup>−(p−1)</sup></span>: about 0.0000001 for float32, 0.001 for float16 and 0.008 for bfloat16. When you add a small number to a weight, the result is rounded to the nearest representable value. If the update is less than half the spacing, the nearest value is the one you started from.</p>
+    <div class="predict" id="predict-lost" data-for="fig-lost"
+         data-answer="1" data-tolerance="0.1" data-min="0" data-max="5" data-step="0.1">
+      <p class="ask">A weight starts at 1.0 and is stored in bfloat16 (spacing near 1: 0.0078). It receives an update of +0.003 one thousand times. In exact arithmetic it ends at 4.0. Where does the bfloat16 weight end?</p>
+      <div class="reveal"><p>At 1.0. Each addition gives 1.003, which is closer to 1.0 than to the next bfloat16 value, 1.0078, so it is rounded back. A thousand times. Your prediction is the hollow marker on the right edge. Look at the float16 line too: it does move, but by a rounded version of the update each time, and it ends in the wrong place. Drag the update size down past 0.0005 and float16 stops moving as well.</p></div>
+    </div>
+    <figure id="fig-lost" data-caption="One weight, starting at 1.0, receives the same update 1,000 times in four number formats. The vertical axis is the share of the intended total change that has happened. Drag the update size; tap the plot to read the weights at a step."></figure>
+    <script>
+    (function () {
+      var N = 1000;
+      // Round x to p significant bits, ties to even.
+      function rnd(x, p) {
+        if (x === 0) return 0;
+        var e = Math.floor(Math.log2(Math.abs(x))), ulp = Math.pow(2, e - (p - 1)), q = x / ulp, r = Math.round(q);
+        if (Math.abs(q - Math.trunc(q)) === 0.5 && r % 2 !== 0) r -= 1;
+        return r * ulp;
+      }
+      function run(u) {
+        var f = Math.fround, u32 = f(u), u16 = rnd(u, 11), w32 = 1, w16 = 1, wbf = 1, out = { fp32: [1], fp16: [1], bf16: [1], master: [1] };
+        for (var i = 0; i < N; i++) {
+          w32 = f(w32 + u32); w16 = rnd(w16 + u16, 11); wbf = rnd(f(wbf + u32), 8);
+          out.fp32.push(w32); out.fp16.push(w16); out.bf16.push(wbf); out.master.push(rnd(w32, 8));
+        }
+        return out;
+      }
+      var s = Viz.state({ e: Math.log10(0.003), at: N, guess: null });
+      var f = Viz.figure('#fig-lost', { title: 'A thousand small additions in four number formats' });
+      var c = Viz.canvas(f.stage, { height: 300, label: 'Progress of one weight over 1000 additions in float32, float16, bfloat16 and bfloat16 with a float32 master copy' });
+      var p = Viz.plot(c, { x: [-40, N + 40], y: [-0.12, 1.45], pad: 8 });
+      c.draw = function () {
+        var t = Viz.theme(), u = Math.pow(10, s.e), r = run(u), total = N * u;
+        function pts(a) { return a.map(function (w, i) { return [i, Math.min((w - 1) / total, 1.45)]; }); }
+        p.grid({ step: 200 });
+        p.line([[0, 0], [N, 0]], { color: t.axis, width: 1 });
+        p.line(pts(r.fp32), { color: t.series[0], width: 2.5 });
+        p.line(pts(r.master), { color: t.series[3], width: 1.5, dash: [5, 4] });
+        p.line(pts(r.fp16), { color: t.series[1], width: 2.5 });
+        p.line(pts(r.bf16), { color: t.series[2], width: 2.5 });
+        var e32 = pts(r.fp32)[N][1], e16 = pts(r.fp16)[N][1], ebf = pts(r.bf16)[N][1];
+        p.text(N, e32, 'float32; dashed: bf16 view of fp32 master', { align: 'right', dy: e16 > e32 ? 13 : -13, size: 12, color: t.series[0] });
+        p.text(N, e16, 'float16', { align: 'right', dy: e16 > e32 ? -13 : 13, size: 12, color: t.series[1] });
+        p.text(N, ebf, 'bfloat16', { align: 'right', dy: ebf < 0.5 ? -13 : 26, size: 12, color: t.series[2] });
+        var k = Viz.clamp(Math.round(s.at), 0, N);
+        p.line([[k, -0.12], [k, 1.45]], { color: t.axis, width: 1 });
+        if (s.guess != null) p.dot(N, Viz.clamp((s.guess - 1) / 3, -0.1, 1.4), { r: 7, hollow: true, label: 'your prediction' });
+        p.text(0, 1.0, 'all of the intended change', { dx: 4, dy: -8, color: t.muted, size: 12 });
+        p.line([[0, 1], [N, 1]], { color: t.axis, dash: [4, 4], width: 1 });
+        f.readout.textContent = 'update ' + u.toPrecision(2) + ' × ' + k + ' steps   exact ' + (1 + k * u).toFixed(4) + '   float32 ' + r.fp32[k].toFixed(4) +
+          '   float16 ' + r.fp16[k].toFixed(4) + '   bfloat16 ' + r.bf16[k].toFixed(4) + '   bfloat16 view of a float32 master ' + r.master[k].toFixed(4);
+      };
+      s.$on(c.redraw);
+      Viz.pointer(c, { plot: p, click: function (x) { s.at = Viz.clamp(Math.round(x), 0, N); } });
+      Viz.slider(f.controls, { label: 'Update size', min: -3.6, max: -2, step: 0.01, state: s, key: 'e', format: function (v) { return Math.pow(10, v).toPrecision(2); } });
+      document.getElementById('predict-lost').addEventListener('handbook:predict', function (e) {
+        if (!e.detail.skipped) s.guess = e.detail.value;
+      });
+    })();
+    </script>
+    <p>This is what the opening question was after. You wrote: <span class="echo" data-from="open"></span>. The multiplications inside the model survive 16 bits well. The operation that fails is the last line of the training loop, <code>w = w - lr * update</code>: a large number plus a small one. The paper that introduced mixed-precision training puts a number on it for float16: an update is lost when the weight is at least 2,048 times larger than the update.<a class="cite" href="#src-mixprec">mixprec</a> That is 2<sup>11</sup>, half a spacing.</p>
+    <div class="recall" data-prompt="training.mixed-precision.lost-update"></div>
+    <h3>Worked example: is this update lost?</h3>
+    <p>A weight of 0.25 in bfloat16 (8 significant bits) receives an update of 0.0004.</p>
+    <ol class="worked">
+      <li><p>Exponent: 0.25 = 2<sup>−2</sup>, so <span class="math">e = −2</span>.</p>
+        <p class="why">Spacing depends on the size of the number: floats are denser near zero.</p></li>
+      <li><p>Spacing: 2<sup>e−(p−1)</sup> = 2<sup>−2−7</sup> = 2<sup>−9</sup> ≈ 0.00195.</p>
+        <p class="why">With <span class="math">p</span> significant bits, the last bit is worth 2<sup>−(p−1)</sup> times the leading one.</p></li>
+      <li><p>Half the spacing: 0.00098.</p>
+        <p class="why">Rounding goes to the nearest representable value, so half a spacing is the threshold.</p></li>
+      <li><p>0.0004 &lt; 0.00098: the update is lost.</p>
+        <p class="why">0.2504 is nearer to 0.25 than to the next value, 0.25195.</p></li>
+    </ol>
+    <div class="practice" id="practice-lost">
+      <div class="problem" data-answer="0.00391" data-tolerance="0.0002">
+        <p>A weight of 1.0 is in bfloat16. What is the smallest update that is not rounded away (half the spacing)?</p>
+        <ol class="steps">
+          <li><span class="math">e = 0</span>, <span class="math">p = 8</span>.</li>
+          <li class="blank">Spacing: 2<sup>−7</sup> = 0.0078125.</li>
+          <li class="blank">Half: 2<sup>−8</sup> = 0.00391.</li>
+        </ol>
+        <div class="solution"><p>2<sup>−8</sup> ≈ <strong>0.0039</strong>. With a learning rate of 0.001 and Adam's steps of about one learning rate, every update to a weight near 1 would be lost.</p></div>
+      </div>
+      <div class="problem" data-answer="0.000244" data-tolerance="0.00002">
+        <p>The same question for float16 (11 significant bits) and a weight of 0.5.</p>
+        <ol class="steps">
+          <li class="blank"><span class="math">e = −1</span>, so the spacing is 2<sup>−1−10</sup> = 2<sup>−11</sup> ≈ 0.000488.</li>
+          <li class="blank">Half: 2<sup>−12</sup> ≈ 0.000244.</li>
+        </ol>
+        <div class="solution"><p>2<sup>−12</sup> ≈ <strong>0.000244</strong>. Sixteen times finer than bfloat16 at 1.0: float16 has three more significant bits, and the weight is half the size.</p></div>
+      </div>
+      <div class="problem">
+        <p>A weight is stored in bfloat16 for the model's arithmetic, and the optimizer adds its updates to a separate float32 copy, from which the bfloat16 value is re-rounded after every step. The update is 0.001 and the weight starts at 1.0. After 1,000 steps the bfloat16 value is:</p>
+        <ul class="options">
+          <li data-why="That is what happens without the float32 copy. With it, the small updates add up in 32 bits until the sum crosses a bfloat16 boundary.">1.0</li>
+          <li data-correct>2.0</li>
+          <li data-why="The float32 copy holds 2.0 to seven digits, and 2.0 is exactly representable in bfloat16.">About 1.98, off by the rounding</li>
+        </ul>
+        <div class="solution"><p>The float32 copy accumulates 1,000 × 0.001 and ends at 2.0, and the bfloat16 view of 2.0 is <strong>2.0</strong>. Along the way the 16-bit value moves in jumps of one spacing, but it never loses the total. Select an update of 0.001 in the figure and compare the dashed line with the bfloat16 line.</p></div>
+      </div>
+    </div>
+  </section>
+
+  <section id="recipe">
+    <h2>Mixed precision: 16 bits to compute, 32 bits to accumulate</h2>
+    <p>One name. <span class="term">Mixed-precision training</span> runs the forward and backward passes in 16-bit floats and keeps in 32 bits the numbers that small quantities are added to, step after step.</p>
+    <p>The 2017 paper that established it recommends "maintaining a single-precision copy of weights that accumulates the gradients after each optimizer step", and reports that 16-bit arithmetic "nearly halves memory requirements and, on recent GPUs, speeds up arithmetic".<a class="cite" href="#src-mixprec">mixprec</a> Its second device, loss scaling (multiplying the loss by a large constant so that small gradients do not underflow float16's narrow range), is what bfloat16 makes unnecessary. In Karpathy's words, with bf16 "we have the exact same range and we do not need gradient scalers".<a class="cite" href="#src-t-gpt2">t-gpt2</a> The price is the coarser spacing you have just computed.</p>
+    <div class="recall" data-prompt="training.mixed-precision.why-faster"></div>
+    <p>How much faster? Karpathy reads the figure off the data sheet of the A100 GPU in his GPT-2 video: with 16-bit floats, matrix arithmetic reaches "all the way to 312" teraflops, 16 times the float32 figure on the same chip.<a class="cite" href="#src-t-gpt2">t-gpt2</a> A data-sheet peak is not a training speedup; the lab in this chapter measures what a small GPT gets.</p>
+    <p>In PyTorch the recipe is one context manager around the forward pass:</p>
+    <pre data-lang="python"><code>with torch.autocast(device_type="cuda", dtype=torch.bfloat16):
+    logits = model(x)                    <span class="c"># matrix multiplications run in bfloat16</span>
+    loss = F.cross_entropy(logits.view(-1, V), y.view(-1))
+loss.backward()                          <span class="c"># model.parameters() are still float32</span>
+optimizer.step()                         <span class="c"># the update is added in float32</span></code></pre>
+    <p>The speedrun shows where the limit is. By late 2025 its contributors stored the weights themselves in bfloat16 and then had to put precision back in two places. One record found training faster, with lower loss, when Adam's two running averages were kept in float32. The next added a "mantissa buffer" to Muon, so that parameter updates are tracked in float32 while the weights are bfloat16; its README states that without it "the bfloat16 update is substantially detrimental to loss".<a class="cite" href="#src-mngrec-mp">mngrec-mp</a></p>
+    <aside class="callout key">
+      <strong>Key idea</strong>
+      <p>Low precision is safe for a product that is computed once and used once. It is unsafe for a sum that small terms are added to for thousands of steps. Keep the accumulators wide.</p>
+    </aside>
+    <div class="recall" data-prompt="training.mixed-precision.master-copy"></div>
+    <section class="lab" data-tier="laptop-cpu" data-time="1 min" data-tested="2026-12-10 · i5-8350U, Python 3.12, numpy 2.5" data-script="labs/training/lost_updates.py">
+      <h3>Lab: lost updates in real float16 and imitated bfloat16</h3>
+      <p>Repeats the experiment of the figure with numpy's actual <code>float32</code> and <code>float16</code> types and a bit-exact imitation of bfloat16 (numpy has none), for five update sizes. Needs numpy; downloads nothing; under a second.</p>
+      <div class="predict" id="predict-lab-lost">
+        <p class="ask">With an update of 0.003 the exact result is 4.0. float16's spacing near 1 is 0.00098, so the update is well above half a spacing and is not lost. Before you run it: where does float16 end?</p>
+        <ul class="options">
+          <li>At 4.0, like float32</li>
+          <li>Below 4.0: some of each update is lost</li>
+          <li data-correct>Above 4.0</li>
+        </ul>
+        <div class="reveal"><p>At 4.57. Each addition lands between two float16 values and is rounded to the nearer one, and for a weight between 1 and 2 an update of 0.003 becomes a step of 0.0029 (three spacings); between 2 and 4 the spacing doubles and the same update is rounded <em>up</em> to 0.0039. Rounding errors of the same sign add up over a thousand steps. Lost updates are the extreme case of a general problem: in 16 bits the weight follows the rounded update, not the intended one.</p></div>
+      </div>
+      <pre data-lang="shell"><code>python3 labs/training/lost_updates.py</code></pre>
+      <pre data-lang="text" data-nocopy><code><span class="o">weight after 1000 additions of the same update, starting from 1.0
+   update    exact   float32   float16  bfloat16  bf16 + fp32 master
+   0.0100   11.000   11.0002   10.7422    4.0000             11.0000
+   0.0050    6.000    6.0001    5.7734    2.0000              6.0000
+   0.0030    4.000    4.0000    4.5703    1.0000              4.0000
+   0.0010    2.000    2.0000    1.9766    1.0000              2.0000
+   0.0003    1.300    1.3000    1.0000    1.0000              1.2969</span></code></pre>
+      <p>What I measured on the reference laptop on 2026-12-10 (also in <code>labs/training/out/lost_updates.out</code>).</p>
+      <div class="practice" id="practice-lab-lost">
+        <div class="problem" data-answer="4" data-tolerance="0.01">
+          <p>After you ran it: with an update of 0.01, well above bfloat16's half-spacing at 1.0, where does the bfloat16 weight end (the exact result is 11)?</p>
+          <div class="solution"><p>At <strong>4.0</strong>. It climbs until the weight reaches 4, where the spacing of bfloat16 has grown to 0.031 and 0.01 is below half of it. A bfloat16 weight stalls as soon as it is about 256 times larger than its update.</p></div>
+        </div>
+      </div>
+    </section>
+  </section>
+
+  <section id="fp8">
+    <h2>Eight bits</h2>
+    <p>One name. <span class="term">FP8</span> is a pair of 8-bit floating-point formats: E4M3, with a 4-bit exponent and a 3-bit mantissa, and E5M2, with a 5-bit exponent and a 2-bit mantissa.<a class="cite" href="#src-fp8">fp8</a> One bit is the sign in both.</p>
+    <div class="recall" data-prompt="training.fp8-training.formats"></div>
+    <p>Three mantissa bits mean 4 significant bits: between 1 and 2 an E4M3 number can take eight values. Nobody adds weight updates in that. FP8 is used for the inputs of matrix multiplications, with scaling factors chosen so that the values fill the narrow range, and with everything that accumulates kept wider. The paper proposing the formats reports results "effectively matching the result quality achieved by 16-bit training sessions" on the models it tried.<a class="cite" href="#src-fp8">fp8</a></p>
+    <p>Two places where it is in use. DeepSeek trained DeepSeek-V3 with an FP8 mixed-precision framework and describes that as the first validation of FP8 training "on an extremely large-scale model".<a class="cite" href="#src-dsv3">dsv3</a> In the speedrun FP8 arrived in January 2025 for one matrix, the output layer (record 19), and the record of 30 August 2026 uses it across the training step; that record's ablation credits "full-stack FP8" with about 5 of the 34 seconds it saved.<a class="cite" href="#src-mng">mng</a><a class="cite" href="#src-mngrec-anvil">mngrec-anvil</a></p>
+    <aside class="callout warn">
+      <strong>Common mistake</strong>
+      <p>Confusing low-precision training with quantization. Quantization (the compression track) shrinks a finished model for inference. Low-precision training changes the arithmetic of the run that produces the model, and has to keep small updates alive while it does.</p>
+    </aside>
+  </section>
+
+  <section id="throughput">
+    <h2>The rest of the step</h2>
+    <p>Two names. <span class="term">Throughput</span> is tokens processed per second. A <span class="term">kernel</span> is one compiled function that runs on the GPU; a <span class="term">fused kernel</span> does the work of several operations in a single pass over the data.</p>
+    <p>A PyTorch program run naively executes one kernel per operation, and each writes its result to GPU memory for the next to read back. For most of a transformer's operations the arithmetic is cheap and that memory traffic is the cost. Fusing removes it. <code>torch.compile</code> finds many fusions automatically; some need a person, or an algorithm. FlashAttention is the well-known case: Karpathy describes it as "a kernel fusion that torch compile cannot find" because it requires an algorithmic rewrite of attention.<a class="cite" href="#src-t-gpt2">t-gpt2</a> A speedrun record of January 2026 fused the loss computation, and its README states the gain plainly: the fused kernel "avoids materializing this intermediate tensor entirely".<a class="cite" href="#src-mngrec-fused">mngrec-fused</a></p>
+    <div class="recall" data-prompt="training.throughput.fused-kernel"></div>
+    <p>The other items on the list, each a speedrun record or a line in one:</p>
+    <ul>
+      <li><strong>Communication between GPUs.</strong> With eight GPUs, every step ends by combining eight gradients. Three consecutive records in May 2025 did nothing else: a faster all-reduce, overlapping communication with computation, and a cheaper collective operation.<a class="cite" href="#src-mng">mng</a> A later one starts sending each layer's gradient the moment backpropagation has produced it, while earlier layers are still being computed.<a class="cite" href="#src-mngrec-hook">mngrec-hook</a></li>
+      <li><strong>Graph capture.</strong> Recording the whole training step once and replaying it removes per-operation launch overhead: about 3 seconds in the current record's ablation.<a class="cite" href="#src-mngrec-anvil">mngrec-anvil</a></li>
+      <li><strong>The runtime around the model.</strong> One record traced intermittent slow steps to Python's garbage collector; the problem "only disappeared once a <code>gc.collect()</code> was added before starting the timer".<a class="cite" href="#src-mngrec-gc">mngrec-gc</a></li>
+      <li><strong>Sizes the hardware likes.</strong> Karpathy's rule of thumb: "use numbers that have lots of powers of two in them"; a batch size of 17 "will run very inefficiently on a GPU".<a class="cite" href="#src-t-gpt2">t-gpt2</a></li>
+    </ul>
+    <p>The price of compilation is paid up front: the speedrun README warns that <code>torch.compile</code> adds "around 7 minutes of latency the first time you run the code".<a class="cite" href="#src-mng">mng</a> On a 40-second run that is tolerable only because the contest does not time it. On a short Colab session it decides whether compiling is worth it at all.</p>
+    <div class="explain" id="explain-two-factors">
+      <p class="ask">A change makes each training step 10% slower and lets the run reach the target loss in 20% fewer steps. Another makes each step 15% faster and changes nothing else. Explain which one you would take, and what you would have to measure to be sure.</p>
+      <div class="model">
+        <p>Time is steps times seconds per step. The first change gives 0.8 × 1.1 = 0.88 of the original time; the second gives 1.0 × 0.85 = 0.85. On these numbers the second wins narrowly, and the two do not exclude each other: together they give 0.8 × 1.1 × 0.85 ≈ 0.75. What has to be measured is the pair, not either number alone. A count of steps to the target says nothing if the steps got slower (SOAP in the optimizer chapter), and a faster step says nothing unless the held-out loss at the end is unchanged. The second check is the one people skip: "faster" changes to the arithmetic, such as lower precision, can cost loss, and loss can only be compared across enough runs to see through the noise between seeds.</p>
+      </div>
+    </div>
+    <div class="recall" data-prompt="training.throughput.two-factors"></div>
+    <section class="lab" data-tier="colab-g4" data-time="15 min" data-tested="no" data-notebook="labs/training/small-gpt-precision-g4.ipynb">
+      <h3>Lab: what bfloat16 and compilation buy on a real GPU</h3>
+      <p>A 10-million-parameter GPT, written out in the notebook in plain PyTorch, trained on the 1.1 MB tiny Shakespeare text. The notebook times the same training step three ways (float32; bfloat16 autocast; bfloat16 plus <code>torch.compile</code>), reports tokens per second and the compile time, then trains for a few hundred steps with checkpoints saved every 100 steps so that a dropped session resumes. The second cell checks for a GPU and stops with a message if the runtime has none. <strong>Untested on Colab</strong>: I have not been able to run it on a G4 runtime, so the notebook prints its measurements and this page quotes none.</p>
+      <div class="predict" id="predict-lab-g4">
+        <p class="ask">The data sheet quoted in "Mixed precision: 16 bits to compute, 32 bits to accumulate" promises 16 times more arithmetic per second in 16 bits than in float32. What speedup do you expect on a whole training step of a small GPT?</p>
+        <ul class="options">
+          <li>About 16 times</li>
+          <li data-correct>Much less than 16 times</li>
+          <li>None: the weights are still float32</li>
+        </ul>
+        <div class="reveal"><p>Expect a clear gain that is far from 16-fold. The data-sheet figure is for large matrix multiplications at peak. A training step also has embedding lookups, normalizations, the loss, the optimizer update in float32, and the memory traffic between all of them; on a small model those are a large share. The notebook's last timing cell prints the three numbers for your runtime: write them next to your prediction.</p></div>
+      </div>
+      <pre data-lang="text" data-nocopy><code>Open labs/training/small-gpt-precision-g4.ipynb in Colab, choose Runtime → Change runtime type → G4 GPU, then Runtime → Run all.</code></pre>
+      <div class="practice" id="practice-lab-g4">
+        <div class="problem">
+          <p>After you ran it: the notebook prints the compile time and the time per step with and without <code>torch.compile</code>. Compilation pays for itself after how many steps?</p>
+          <ul class="options">
+            <li data-correct>Compile time divided by the time saved per step</li>
+            <li data-why="That ignores how much each step saves; a large saving per step pays back sooner.">Compile time divided by the time of one step</li>
+            <li data-why="Compilation is a fixed cost paid once, so there is always a break-even point if the compiled step is faster.">It never does on a short run</li>
+          </ul>
+          <div class="solution"><p>Break-even steps = <strong>compile time ÷ (uncompiled step time − compiled step time)</strong>. The notebook prints this number. If it is larger than the number of steps you plan to run, do not compile.</p></div>
+        </div>
+      </div>
+    </section>
+  </section>
+
+  <section id="practice-today">
+    <h2>Where this sits in current practice</h2>
+    <p>bfloat16 autocast with float32 weights is the default for training on current GPUs, and <code>torch.compile</code> plus a fused attention kernel is the standard second step: Karpathy's GPT-2 video applies them in exactly that order and reads the step time after each.<a class="cite" href="#src-t-gpt2">t-gpt2</a> The number <code>llm.c</code> prints on every log line while doing it is MFU, "model flops utilization": about 49% in the published log of the 124M run, and "up to ~60%" according to its author.<a class="cite" href="#src-llmc">llmc</a></p>
+    <aside class="callout frontier">
+      <strong>Frontier, as of 2026-12</strong>
+      <p>The frontier is 8 bits for the multiplications and hand-written kernels around them. In the speedrun record of 30 August 2026 the systems items (FP8 across the step, graph capture) account for about 8 of the 34 seconds saved, in the author's own ablation, which removes one mechanism at a time from the final recipe (most rows from two runs).<a class="cite" href="#src-mngrec-anvil">mngrec-anvil</a> DeepSeek-V3 is the published case of FP8 training at the scale of hundreds of billions of parameters.<a class="cite" href="#src-dsv3">dsv3</a></p>
+    </aside>
+    <p>How the hardware makes 16-bit and 8-bit arithmetic fast, and what limits a GPU when the arithmetic is no longer the bottleneck, is the subject of the compute track.</p>
+    <aside class="callout">
+      <strong>Watch</strong>
+      <p>Andrej Karpathy, "Let's reproduce GPT-2 (124M)", 1:22:18 to 2:14:55: the whole of this chapter on one GPU, with the step time measured after each change. 1:28:14 lower-precision matrix multiplication, 1:39:38 float16 and bfloat16, 1:48:15 <code>torch.compile</code>, 2:00:18 FlashAttention, 2:06:54 "nice" numbers.<a class="cite" href="#src-t-gpt2">t-gpt2</a></p>
+    </aside>
+    <aside class="callout">
+      <strong>Read the source</strong>
+      <p>In <a href="https://github.com/KellerJordan/modded-nanogpt">modded-nanogpt</a>: <code>records/track_1_short/2026-01-04_MixedPrecisionInterweavedOptimizer/README.md</code> (the mantissa buffer) and <code>records/track_1_short/2026-01-16_FusedSoftcappedEntropy/README.md</code> (a fused loss kernel, explained step by step).<a class="cite" href="#src-mngrec-mp">mngrec-mp</a><a class="cite" href="#src-mngrec-fused">mngrec-fused</a> For the paper behind the recipe, read section 3.1 of "Mixed Precision Training": it is one page.<a class="cite" href="#src-mixprec">mixprec</a></p>
+    </aside>
+  </section>
+
+  <section class="sources" id="sources">
+    <h2>Sources</h2>
+    <ol>
+      <li id="src-mixprec"><a href="https://arxiv.org/abs/1710.03740">Micikevicius et al., "Mixed Precision Training"</a>. <span class="where">Abstract and section 3.1. Retrieved 2026-12-10.</span>
+        <span class="extract">research/training.md § MIXPREC (MIXPREC-1, 2, 3) and § 6, MIXPREC additions (MIXPREC-4, 5, 6)</span></li>
+      <li id="src-bf16"><a href="https://en.wikipedia.org/wiki/Bfloat16_floating-point_format">Wikipedia, "bfloat16 floating-point format"</a>. <span class="where">Lead section (a tertiary source, used for the bit layout only). Retrieved 2026-12-10.</span>
+        <span class="extract">research/training.md § 6, BF16WIKI (BF16WIKI-1)</span></li>
+      <li id="src-fp8"><a href="https://arxiv.org/abs/2209.05433">Micikevicius et al., "FP8 Formats for Deep Learning"</a>. <span class="where">Abstract. Retrieved 2026-12-10.</span>
+        <span class="extract">research/training.md § FP8 (FP8-1, 2)</span></li>
+      <li id="src-dsv3"><a href="https://arxiv.org/abs/2412.19437">DeepSeek-AI, "DeepSeek-V3 Technical Report"</a>. <span class="where">Section 3.3. Retrieved 2026-12-10.</span>
+        <span class="extract">research/training.md § DSV3 (DSV3-5)</span></li>
+      <li id="src-t-gpt2"><a href="https://www.youtube.com/watch?v=l8pRSuU81PU">Andrej Karpathy, "Let's reproduce GPT-2 (124M)"</a>. <span class="where">Transcript at 1:25:25, 1:35:54, 1:42:13, 2:00:23 and 2:01:08; chapter list 1:22:18 to 2:14:55. Retrieved 2026-12-10.</span>
+        <span class="extract">research/training.md § T_GPT2 (T_GPT2-1, 2, 3, 4) and § 6 (T_GPT2-10); chapter list in research/karpathy-chapters.txt</span></li>
+      <li id="src-mng"><a href="https://github.com/KellerJordan/modded-nanogpt">KellerJordan/modded-nanogpt, README</a>. <span class="where">"Running the current record" and "World record history" (records 19, 22, 23, 24). Retrieved 2026-12-10.</span>
+        <span class="extract">research/training.md § MNG (MNG-24, 40, 73, 74, 75)</span></li>
+      <li id="src-mngrec-mp"><a href="https://github.com/KellerJordan/modded-nanogpt/tree/master/records/track_1_short/2026-01-04_MixedPrecisionInterweavedOptimizer">modded-nanogpt, record READMEs "2025-12-31_GatesToCompiledAdam" and "2026-01-04_MixedPrecisionInterweavedOptimizer"</a>. <span class="where">Change lists. Retrieved 2026-12-10.</span>
+        <span class="extract">research/training.md § MNGREC (MNGREC-101, 102, 103)</span></li>
+      <li id="src-mngrec-fused"><a href="https://github.com/KellerJordan/modded-nanogpt/tree/master/records/track_1_short/2026-01-16_FusedSoftcappedEntropy">modded-nanogpt, record README "2026-01-16_FusedSoftcappedEntropy"</a>. <span class="where">Description of the kernel. Retrieved 2026-12-10.</span>
+        <span class="extract">research/training.md § MNGREC (MNGREC-106)</span></li>
+      <li id="src-mngrec-hook"><a href="https://github.com/KellerJordan/modded-nanogpt/tree/master/records/track_1_short/2025-10-31_AdamSyncGradientHook">modded-nanogpt, record README "2025-10-31_AdamSyncGradientHook"</a>. <span class="where">Description of the backward hooks. Retrieved 2026-12-10.</span>
+        <span class="extract">research/training.md § MNGREC (MNGREC-88)</span></li>
+      <li id="src-mngrec-gc"><a href="https://github.com/KellerJordan/modded-nanogpt/tree/master/records/track_1_short/2025-12-10_SALambdaOnWeights">modded-nanogpt, record README "2025-12-10_SALambdaOnWeights"</a>. <span class="where">Timing note. Retrieved 2026-12-10.</span>
+        <span class="extract">research/training.md § MNGREC (MNGREC-95)</span></li>
+      <li id="src-mngrec-anvil"><a href="https://github.com/KellerJordan/modded-nanogpt/tree/master/records/track_1_short/2026-08-30_ANVIL2">modded-nanogpt, record README "2026-08-30_ANVIL2"</a>. <span class="where">Ablation table. Retrieved 2026-12-10.</span>
+        <span class="extract">research/training.md § MNGREC (MNGREC-15, 16, 19, 21, 22) and § 6 (MNGREC-134)</span></li>
+      <li id="src-llmc"><a href="https://github.com/karpathy/llm.c/discussions/481">Andrej Karpathy, "Reproducing GPT-2 (124M) in llm.c in 90 minutes for $20", llm.c discussion #481</a>. <span class="where">Opening paragraph and the training log. Retrieved 2026-12-10.</span>
+        <span class="extract">research/training.md § LLMC (LLMC-13) and § 6 (LLMC-15)</span></li>
+    </ol>
+  </section>
+
+</article>
+</body>
+</html>

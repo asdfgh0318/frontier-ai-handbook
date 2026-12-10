@@ -1,0 +1,383 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Latency, goodput and what a token costs · Frontier AI Handbook</title>
+<link rel="stylesheet" href="../../assets/style.css">
+<script src="../../assets/core.js"></script>
+<script src="../../data/map-foundations.js"></script>
+<script src="../../data/map-training.js"></script>
+<script src="../../data/map-compression.js"></script>
+<script src="../../data/map-inference.js"></script>
+<script src="../../data/map-harness.js"></script>
+<script src="../../data/map-compute.js"></script>
+<script src="../../assets/viz.js"></script>
+<script src="../../assets/lesson.js"></script>
+<script src="../../assets/chapter.js"></script>
+</head>
+<body>
+<article class="chapter">
+
+  <header>
+    <h1>Latency, goodput and what a token costs</h1>
+    <p class="lede">After this chapter you can read a serving benchmark: compute its three latency numbers from a stream of tokens, say why the highest tokens per second is the wrong target, and turn a GPU's hourly rent into a price per million tokens that accounts for idle time.</p>
+  </header>
+
+  <section id="question">
+    <h2>Two servers, one number, different users</h2>
+    <p>Two servers both report 2,000 output tokens per second. On the first, every user sees a reply begin within half a second and flow at reading speed. On the second, a tenth of the users stare at an empty screen for eight seconds, after which the text arrives all at once.</p>
+    <div class="predict" id="open">
+      <p class="ask">"Tokens per second" cannot tell these two apart. If you could add two or three numbers to the report so that a reader could, what would you measure? One line.</p>
+      <div class="reveal">
+        <p>Keep that answer. The next section gives the three numbers the field settled on.</p>
+      </div>
+    </div>
+  </section>
+
+  <section id="metrics">
+    <h2>Three clocks on one request</h2>
+    <p>The definitions vLLM's benchmark tool uses, which are the common ones:<a class="cite" href="#src-vllm-bench">vllm-bench</a></p>
+    <ul>
+      <li><span class="term">Time to first token</span> (TTFT): "the time from sending a request to receiving its first streamed output". It contains the wait in the queue and the prefill of the prompt.</li>
+      <li><span class="term">Inter-token latency</span> (ITL): "the time between consecutive streamed outputs". One sample per gap.</li>
+      <li><span class="term">Time per output token</span> (TPOT): computed once per request, without the first token:</li>
+    </ul>
+    <p class="math-block">TPOT = <span class="frac"><span>end-to-end latency − TTFT</span><span>number of output tokens − 1</span></span></p>
+    <p>Your answer to the opening question was: <span class="echo" data-from="open"></span>. The first server has a low TTFT and a steady ITL; the second has a long tail of TTFT. Each clock belongs to a phase from the first chapter: a research paper on serving puts it as "time to first token (TTFT) for the prefill phase and time per output token (TPOT) of each request for the decoding phase".<a class="cite" href="#src-distserve">distserve</a></p>
+    <p>For a single request with nobody else on the machine, TTFT is simple arithmetic. Strata's documentation states it as "prompt length divided by prompt speed", which for its engine comes to about 4 seconds for a 4,000-token prompt and four and a half minutes for 262,000 tokens.<a class="cite" href="#src-strata-details">strata-details</a></p>
+
+    <div class="recall" data-prompt="inference.latency-metrics.ttft-contains"></div>
+
+    <p>ITL and TPOT sound like the same thing, and with one token per step they are. They come apart when several tokens arrive together.</p>
+
+    <div class="predict" id="predict-metrics" data-for="fig-metrics">
+      <p class="ask">A request returns 5 tokens. The first arrives at 100 ms. A second streamed output arrives at 140 ms carrying three tokens at once (speculative decoding accepted its drafts), and the last token arrives at 180 ms. The two gaps are 40 ms each, so the mean ITL is 40 ms. What is the TPOT?</p>
+      <ul class="options">
+        <li>40 ms, the same as the ITL</li>
+        <li data-correct>20 ms</li>
+        <li>36 ms</li>
+      </ul>
+      <div class="reveal">
+        <p>(180 − 100) ÷ (5 − 1) = 20 ms per token. ITL counts gaps between outputs and saw two of 40 ms; TPOT spreads the decoding time over every token and sees four tokens in 80 ms. This is vLLM's own example.<a class="cite" href="#src-vllm-bench">vllm-bench</a> In the figure, set "tokens per output" back to 1 and the two numbers meet.</p>
+      </div>
+    </div>
+
+    <figure id="fig-metrics" data-caption="One request on a time axis. The shaded stretch is the wait for the first token; each tick after it is a streamed output, and the stack above a tick shows how many tokens it carried. Drag the first tick to change the time to first token; the readout recomputes all three numbers from the arrival times."></figure>
+    <script>
+    (function () {
+      var s = Viz.state({ ttft: 100, gap: 40, burst: 3, n: 5 });
+      var f = Viz.figure('#fig-metrics', { title: 'TTFT, ITL and TPOT from one stream' });
+      var c = Viz.canvas(f.stage, { height: 230, label: 'Time axis of one request with the first-token wait shaded and a tick for each streamed output' });
+      function outputs() {           // [{t, k}] first output has one token; the second carries `burst`; the rest one each
+        var out = [{ t: s.ttft, k: 1 }], left = s.n - 1, t = s.ttft, first = true;
+        while (left > 0) { var k = Math.min(left, first ? s.burst : 1); t += s.gap; out.push({ t: t, k: k }); left -= k; first = false; }
+        return out;
+      }
+      var X0 = 14;
+      function scale() { var o = outputs(), end = o[o.length - 1].t; return { o: o, end: end, sx: (c.w - X0 - 20) / Math.max(end, 1) }; }
+      c.draw = function () {
+        var t = Viz.theme(), ctx = c.ctx, m = scale(), y = 150, i, k;
+        ctx.save();
+        ctx.globalAlpha = 0.25; ctx.fillStyle = t.series[1]; ctx.fillRect(X0, y - 18, m.o[0].t * m.sx, 36); ctx.globalAlpha = 1;
+        ctx.strokeStyle = t.axis; ctx.lineWidth = 1.5; ctx.beginPath(); ctx.moveTo(X0, y); ctx.lineTo(X0 + m.end * m.sx + 10, y); ctx.stroke();
+        ctx.font = '12px ' + t.font; ctx.textBaseline = 'top'; ctx.textAlign = 'left'; ctx.fillStyle = t.muted;
+        ctx.fillText('sent, 0 ms', X0, y + 24);
+        for (i = 0; i < m.o.length; i++) {
+          var x = X0 + m.o[i].t * m.sx;
+          ctx.strokeStyle = t.ink; ctx.lineWidth = 2; ctx.beginPath(); ctx.moveTo(x, y - 12); ctx.lineTo(x, y + 12); ctx.stroke();
+          for (k = 0; k < m.o[i].k; k++) { ctx.fillStyle = t.series[0]; ctx.fillRect(x - 8, y - 32 - k * 14, 16, 11); }
+          if (i === 0 || i === m.o.length - 1) { ctx.fillStyle = t.muted; ctx.textAlign = i === 0 ? 'center' : 'right'; ctx.fillText(Math.round(m.o[i].t) + ' ms', i === 0 ? Math.max(x, 80) : x + 8, y + 24); }
+        }
+        ctx.fillStyle = t.series[1]; ctx.beginPath(); ctx.arc(X0 + m.o[0].t * m.sx, y, 8, 0, 6.2832); ctx.fill();
+        ctx.fillStyle = t.ink; ctx.textAlign = 'left'; ctx.textBaseline = 'bottom'; ctx.font = '600 12px ' + t.font;
+        ctx.fillText('shaded: the wait for the first token', X0 + 2, 34);
+        ctx.restore();
+        var gaps = m.o.length - 1, itl = gaps ? (m.end - s.ttft) / gaps : 0, tpot = s.n > 1 ? (m.end - s.ttft) / (s.n - 1) : 0;
+        f.readout.textContent = 'TTFT ' + Math.round(s.ttft) + ' ms   end-to-end ' + Math.round(m.end) + ' ms   ' + m.o.length + ' outputs, ' + s.n + ' tokens   mean ITL ' + Viz.fmt(itl, 1) + ' ms   TPOT = (' + Math.round(m.end) + ' − ' + Math.round(s.ttft) + ') ÷ ' + (s.n - 1) + ' = ' + Viz.fmt(tpot, 1) + ' ms';
+      };
+      s.$on(c.redraw);
+      Viz.pointer(c, {
+        hit: function (x, y, px, py) { var m = scale(); return Math.abs(px - (X0 + m.o[0].t * m.sx)) < 30 ? 'first' : null; },
+        drag: function (id, x, y, px) {
+          var rest = scale().end - s.ttft, w = c.w - X0 - 20, fr = Viz.clamp((px - X0) / w, 0.05, 0.9);
+          s.ttft = Math.round(Viz.clamp(fr * rest / (1 - fr), 20, 2000) / 10) * 10;
+        }
+      });
+      Viz.slider(f.controls, { label: 'Time to first token', min: 20, max: 2000, step: 10, state: s, key: 'ttft', format: function (v) { return v + ' ms'; } });
+      Viz.stepper(f.controls, { label: 'Tokens in the second output', min: 1, max: 4, step: 1, state: s, key: 'burst' });
+      Viz.stepper(f.controls, { label: 'Tokens in the answer', min: 2, max: 12, step: 1, state: s, key: 'n' });
+      Viz.slider(f.controls, { label: 'Gap between outputs', min: 10, max: 100, step: 5, state: s, key: 'gap', format: function (v) { return v + ' ms'; } });
+    })();
+    </script>
+
+    <div class="practice" id="practice-metrics">
+      <div class="problem" data-answer="20" data-tolerance="0.5" data-unit="ms">
+        <p>A request is sent at 0 ms. Its first token arrives at 400 ms and its 101st and last at 2,400 ms. One token per output. What is the TPOT?</p>
+        <ol class="steps">
+          <li>Decoding time: 2,400 − 400 = 2,000 ms.</li>
+          <li>Tokens after the first: 101 − 1 = 100.</li>
+          <li class="blank">TPOT: 2,000 ÷ 100 = 20 ms per token.</li>
+        </ol>
+        <div class="solution"><p>(2,400 − 400) ÷ (101 − 1) = <strong>20 ms</strong>: fifty tokens per second for this user.</p></div>
+      </div>
+      <div class="problem" data-answer="25" data-tolerance="0.5" data-unit="ms">
+        <p>A request returns 41 tokens. The first arrives at 250 ms; the remaining 40 arrive in 10 outputs of four tokens each, one output every 100 ms. What is the TPOT?</p>
+        <ol class="steps">
+          <li>End-to-end: 250 + 10 × 100 = 1,250 ms.</li>
+          <li class="blank">Decoding time: 1,250 − 250 = 1,000 ms, for 40 tokens after the first.</li>
+          <li class="blank">TPOT: 1,000 ÷ 40 = 25 ms. (The mean ITL is 100 ms.)</li>
+        </ol>
+        <div class="solution"><p>(1,250 − 250) ÷ (41 − 1) = <strong>25 ms</strong>, a quarter of the ITL, because each output carries four tokens.</p></div>
+      </div>
+      <div class="problem">
+        <p>A team switches on speculative decoding. Their dashboard's mean ITL rises from 30 ms to 55 ms and they conclude users are getting text more slowly. What should they check first?</p>
+        <ul class="options">
+          <li data-why="TTFT is about the prompt; it does not say whether the stream of the answer got faster or slower.">TTFT</li>
+          <li data-correct>TPOT</li>
+          <li data-why="Total throughput mixes all users and the prompt tokens; it cannot show one user's stream.">Total tokens per second of the server</li>
+        </ul>
+        <div class="solution"><p>ITL measures gaps between outputs. With speculation an output can carry several tokens, so longer gaps can come with more text per second. <strong>TPOT</strong> divides by tokens and answers the question; if each output now carries 2.5 tokens on average, 55 ms per output is 22 ms per token, faster than before.</p></div>
+      </div>
+    </div>
+
+    <div class="recall" data-prompt="inference.latency-metrics.itl-or-tpot"></div>
+  </section>
+
+  <section id="goodput">
+    <h2>Goodput: the load you can carry while keeping your promise</h2>
+    <p>Two names. A <span class="term">service-level objective</span> (SLO) is a promise stated in the latency numbers, for instance "TTFT under 1 second and TPOT under 50 ms for 90% of requests". <span class="term">Goodput</span>, in the definition of the DistServe paper, is "the maximum request rate that can be served adhering to the SLO attainment goal (say, 90%) for each GPU provisioned".<a class="cite" href="#src-distserve">distserve</a></p>
+    <p>Throughput and goodput pull apart because of the batching curve of the first chapter. Adding requests to a batch raises total tokens per second, and past the memory-bound region it also lengthens every step, which is every user's TPOT. The highest throughput is reached at a batch size where each user's stream is slowest.</p>
+
+    <h3>Worked example: a server with a promise</h3>
+    <p>A toy server: a step takes 20 ms plus 0.25 ms for each request in the batch. The SLO is a TPOT of at most 50 ms.</p>
+    <ol class="worked">
+      <li><p>At 400 concurrent requests a step takes 20 + 0.25 × 400 = 120 ms.</p>
+        <p class="why">Each request gets one token per step, so the step time is the TPOT everyone sees.</p></li>
+      <li><p>Throughput there: 400 ÷ 0.120 = 3,333 tokens per second.</p>
+        <p class="why">Impressive on a benchmark slide, and every user is at 120 ms per token, more than twice the promise.</p></li>
+      <li><p>The largest batch that keeps the promise: 20 + 0.25 × B = 50, so B = 120.</p>
+        <p class="why">The SLO, not the hardware, sets the operating point.</p></li>
+      <li><p>Throughput at B = 120: 120 ÷ 0.050 = 2,400 tokens per second.</p>
+        <p class="why">That is the goodput of this toy: 72% of the 3,333. The other 28% exists only for users you would be failing.</p></li>
+    </ol>
+
+    <div class="practice" id="practice-goodput">
+      <div class="problem" data-answer="1333" data-tolerance="10" data-unit="tokens/s">
+        <p>Same toy server (step = 20 ms + 0.25 ms per request). The SLO tightens to a TPOT of 30 ms. What is the throughput at the largest batch that meets it?</p>
+        <ol class="steps">
+          <li>Largest batch: 20 + 0.25 × B = 30, so B = 40.</li>
+          <li class="blank">Throughput: 40 ÷ 0.030 ≈ 1,333 tokens per second.</li>
+        </ol>
+        <div class="solution"><p>B = 40 requests and a 30 ms step: 40 ÷ 0.030 = <strong>1,333 tokens per second</strong>. Tightening the promise from 50 ms to 30 ms cost 44% of the goodput.</p></div>
+      </div>
+      <div class="problem" data-answer="3" data-tolerance="0" data-unit="servers">
+        <p>The product must carry 6,000 tokens per second in total while keeping a TPOT of 50 ms. Each toy server has a goodput of 2,400 tokens per second at that SLO. How many servers are needed?</p>
+        <ol class="steps">
+          <li class="blank">6,000 ÷ 2,400 = 2.5.</li>
+          <li class="blank">Servers come whole: round up to 3.</li>
+        </ol>
+        <div class="solution"><p>6,000 ÷ 2,400 = 2.5, so <strong>3 servers</strong>. Sized by peak throughput (3,333) you would have bought 2 and broken the promise.</p></div>
+      </div>
+    </div>
+
+    <div class="recall" data-prompt="inference.goodput.definition"></div>
+
+    <div class="explain" id="explain-goodput">
+      <p class="ask">A vendor's chart shows their engine reaching 30% more tokens per second than a competitor's. Explain why that alone does not tell you which engine is cheaper to run for a chat product.</p>
+      <div class="model">
+        <p>The chart's number is usually taken at whatever batch size maximises it, with a full queue and no latency promise. A chat product must hold TTFT and TPOT under some limit for nearly all users, which forces it to run below that point, and how far below differs between engines: one may schedule prefill so that TTFT stays low under load, the other may not. What you pay for is GPUs per user served within the promise. So the comparison that matters is goodput at your SLO, and it can rank the two engines the other way round.</p>
+      </div>
+    </div>
+
+    <p>The same paper draws the conclusion that links this section to the next: "higher per-GPU goodput directly translates into lower cost per query".<a class="cite" href="#src-distserve">distserve</a> Its own system splits prefill and decode onto different GPUs so that each can be tuned to its own clock, and reports serving 7.4 times more requests within the latency limits than the systems it compared against.<a class="cite" href="#src-distserve">distserve</a></p>
+
+    <div class="recall" data-prompt="inference.goodput.max-throughput-trap"></div>
+  </section>
+
+  <section id="cost">
+    <h2>From dollars per hour to dollars per million tokens</h2>
+    <p>You rent GPUs by the hour and sell (or consume) tokens by the million. The conversion:</p>
+    <p class="math-block">cost per million tokens = <span class="frac"><span>price per hour</span><span>tokens per second × 3,600 × busy share</span></span> × 1,000,000</p>
+    <p>Real inputs, read on 2026-12-10. One H100 with 80 GB rented on demand for between $2.89 and $4.89 per hour on two vendors' price lists, depending on the variant.<a class="cite" href="#src-runpod">runpod</a><a class="cite" href="#src-lambda">lambda</a> A Stanford group measured a 70-billion-parameter Llama on eight H100s under the SGLang engine at 19,170 tokens per second in total, of which 7,387 were output tokens.<a class="cite" href="#src-hazy-tp">hazy-tp</a></p>
+
+    <h3>Worked example: the floor</h3>
+    <ol class="worked">
+      <li><p>Rent: 8 × $4.39 = $35.12 per hour.</p>
+        <p class="why">Eight GPUs at one vendor's list price for the variant it calls H100 SXM. The price and the measurement come from different sources; this is my arithmetic, not a published figure.</p></li>
+      <li><p>Tokens per hour when busy: 19,170 × 3,600 = 69.0 million.</p>
+        <p class="why">3,600 seconds in an hour.</p></li>
+      <li><p>Cost: $35.12 ÷ 69.0 = $0.51 per million tokens, input and output together.</p>
+        <p class="why">If only output tokens are billed: 7,387 × 3,600 = 26.6 million per hour, so $1.32 per million.</p></li>
+      <li><p>This is a floor, not a price.</p>
+        <p class="why">The measurement was a queue of 65,536 prompts processed flat out, with no latency promise.<a class="cite" href="#src-hazy-tp">hazy-tp</a> A real service runs at its goodput, not its peak, and pays for the hours when few users are awake.</p></li>
+    </ol>
+
+    <div class="predict" id="predict-cost" data-for="fig-cost"
+         data-answer="5.1" data-tolerance="0.4" data-min="0.5" data-max="8" data-step="0.1" data-unit="$ per M tokens">
+      <p class="ask">At 100% busy the node costs $0.51 per million tokens. Averaged over a week it is busy 10% of the time. What does a million tokens cost then?</p>
+      <div class="reveal">
+        <p>$5.09: ten times the floor. The rent does not fall when the users go to sleep, so the cost per token is the floor divided by the busy share. The curve is steepest on the left, which is where small services live. Drag the dot to find the busy share at which the node's cost meets the sale price.</p>
+      </div>
+    </div>
+
+    <figure id="fig-cost" data-caption="Cost per million tokens of a rented node against the share of time it is busy (logarithmic vertical axis). The dashed line is a sale price you choose. Defaults: 8 GPUs at $4.39 per hour and 19,170 tokens per second when busy. Drag the dot."></figure>
+    <script>
+    (function () {
+      var s = Viz.state({ u: 0.10, price: 4.39, tps: 19170, sell: 0.80, guess: null });
+      var f = Viz.figure('#fig-cost', { title: 'What idle time does to the cost of a token' });
+      var c = Viz.canvas(f.stage, { height: 330, label: 'Cost per million tokens falling as the busy share of the node rises, with a horizontal sale-price line' });
+      var p = Viz.plot(c, { x: [0, 1], y: [-0.7, 1.7], pad: { l: 44, r: 14, t: 12, b: 40 } });
+      function cost(u) { return 8 * s.price / (s.tps * 3600 * u) * 1e6; }
+      var L = Math.log10 || function (v) { return Math.log(v) / Math.LN10; };
+      c.draw = function () {
+        var t = Viz.theme(), u;
+        var r = p.range();
+        [0, 0.25, 0.5, 0.75, 1].forEach(function (v) { p.line([[v, r.y[0]], [v, r.y[1]]], { color: t.grid, width: 1 }); p.text(v, r.y[0], Math.round(v * 100) + '%', { dy: 12, align: 'center', color: t.muted, size: 11, halo: false }); });
+        p.text(r.x[0], r.y[1], '$ per M tokens', { dx: 6, dy: 8, italic: true });
+        p.text(r.x[1], r.y[0], 'share of time the node is busy', { dx: -4, dy: -10, align: 'right', italic: true });
+        [0.25, 0.5, 1, 2, 5, 10, 20, 50].forEach(function (v) {
+          p.line([[0, L(v)], [1, L(v)]], { color: t.grid, width: 1 });
+          p.text(0, L(v), String(v), { align: 'right', dx: -6, color: t.muted, size: 11, halo: false });
+        });
+        var pts = []; for (u = 0.02; u <= 1.0001; u += 0.01) pts.push([u, Viz.clamp(L(cost(u)), -0.7, 1.7)]);
+        p.line(pts, { color: t.series[0], width: 3 });
+        p.line([[0, L(s.sell)], [1, L(s.sell)]], { color: t.series[2] || t.muted, width: 2, dash: [6, 5] });
+        p.text(1, L(s.sell), 'sale price $' + s.sell.toFixed(2), { align: 'right', dy: -8, color: t.ink, size: 11 });
+        if (s.guess != null) p.dot(0.10, Viz.clamp(L(s.guess), -0.7, 1.7), { r: 7, hollow: true, label: 'your prediction' });
+        p.dot(s.u, Viz.clamp(L(cost(s.u)), -0.7, 1.7), { r: 8, color: t.series[1] });
+        var be = cost(1) / s.sell;
+        f.readout.textContent = 'node $' + (8 * s.price).toFixed(2) + '/h   busy ' + Math.round(s.u * 100) + '%   ' + Viz.fmt(s.tps * 3600 * s.u / 1e6, 1) + ' M tokens/h   cost $' + cost(s.u).toFixed(2) + ' per M   ' + (be <= 1 ? 'pays for itself above ' + Math.round(be * 100) + '% busy' : 'cannot pay for itself at this sale price');
+      };
+      s.$on(c.redraw);
+      Viz.pointer(c, {
+        plot: p,
+        hit: function (x, y, px, py) { return Viz.nearest(p, [{ id: 'd', x: s.u, y: Viz.clamp(L(cost(s.u)), -0.7, 1.7) }], px, py, 32); },
+        drag: function (id, x) { s.u = Math.round(Viz.clamp(x, 0.02, 1) * 100) / 100; }
+      });
+      Viz.slider(f.controls, { label: 'Busy share', min: 0.02, max: 1, step: 0.01, state: s, key: 'u', format: function (v) { return Math.round(v * 100) + '%'; } });
+      Viz.slider(f.controls, { label: 'Price per GPU-hour', min: 1, max: 9, step: 0.05, state: s, key: 'price', format: function (v) { return '$' + v.toFixed(2); } });
+      Viz.slider(f.controls, { label: 'Tokens per second when busy', min: 2000, max: 40000, step: 10, state: s, key: 'tps', format: function (v) { return Viz.fmt(v, 0); } });
+      Viz.slider(f.controls, { label: 'Sale price per M tokens', min: 0.1, max: 5, step: 0.05, state: s, key: 'sell', format: function (v) { return '$' + v.toFixed(2); } });
+      document.getElementById('predict-cost').addEventListener('handbook:predict', function (e) {
+        if (!e.detail.skipped && e.detail.value != null) s.guess = e.detail.value;
+      });
+    })();
+    </script>
+
+    <div class="recall" data-prompt="inference.cost-per-token.formula"></div>
+
+    <p>Now the buyer's side. An API price list has a different shape from the formula, and each of its lines is a chapter of this track:</p>
+    <div class="table-wrap">
+      <table>
+        <thead><tr><th>MiniMax list price per million tokens, 2026-12-10</th><th>Input</th><th>Output</th><th>Cache read</th></tr></thead>
+        <tbody>
+          <tr><td>MiniMax-M4</td><td>$0.80</td><td>$3.10</td><td>$0.05</td></tr>
+          <tr><td>MiniMax-M3.1-Flash</td><td>$0.15</td><td>$0.60</td><td>$0.015</td></tr>
+        </tbody>
+      </table>
+    </div>
+    <p>Output costs about four times input on both lines, which fits what you know: input tokens are prefill, processed in parallel, and output tokens are decode, one step each. Cache reads are cheaper again by a factor of ten or more, which fits prefix caching. And there is a "priority" tier at 1.5 times the standard price for "priority admission":<a class="cite" href="#src-minimax-pricing">minimax-pricing</a> a place nearer the front of the scheduler's queue. One caution about comparing these prices with the worked example: they are for different models on unknown hardware, so the comparison shows scale and nothing more.</p>
+
+    <section class="lab" data-tier="laptop-cpu" data-time="5 min" data-tested="2026-12-10 · i5-8350U, Python 3.12" data-script="labs/inference/cost_per_million.py">
+      <h3>Lab: a cost model you can argue with</h3>
+      <p>Standard library only. The defaults are the worked example; <code>--gpus</code>, <code>--gpu-usd-hour</code>, <code>--tok-s</code>, <code>--out-tok-s</code> and <code>--api-out-usd</code> replace them with your own numbers, for instance from the notebook after this lab.</p>
+      <div class="predict" id="predict-costlab">
+        <p class="ask">Before you run it: output is sold at $0.60 per million tokens and input is free. At what busy share does this node start paying its rent?</p>
+        <ul class="options">
+          <li>About 45%</li>
+          <li>About 90%</li>
+          <li data-correct>Never: it would need to be busy more than 100% of the time</li>
+        </ul>
+        <div class="reveal"><p>At 100% busy an output token already costs $1.32 per million, more than twice $0.60. A provider selling at that price is running a smaller model, better hardware, a faster engine, or all three. The arithmetic tells you that much; it cannot tell you which.</p></div>
+      </div>
+      <pre data-lang="shell"><code>python3 labs/inference/cost_per_million.py</code></pre>
+      <pre data-lang="text" data-nocopy><code><span class="o">node: 8 GPUs x $4.39 = $35.12 per hour
+throughput when busy: 19,170 total tokens/s, 7,387 output tokens/s
+
+ busy  M tokens/hour  $ per M total  $ per M output
+ 100%           69.0           0.51            1.32
+  75%           51.8           0.68            1.76
+  50%           34.5           1.02            2.64
+  25%           17.3           2.04            5.28
+  10%            6.9           5.09           13.21
+
+If input were free and output sold at $0.60 per million, the node would have to be busy
+more than all of the time (220%): at that price this node cannot pay its rent.</span></code></pre>
+      <div class="practice" id="practice-costlab">
+        <div class="problem" data-answer="0.42" data-tolerance="0.01" data-unit="$ per M tokens">
+          <p>After you ran it: the same group's own engine reached 23,468 total tokens per second on the same eight GPUs.<a class="cite" href="#src-hazy-tp">hazy-tp</a> Run the script with <code>--tok-s 23468</code>. What is the cost per million total tokens at 100% busy?</p>
+          <div class="solution"><p>$35.12 ÷ (23,468 × 3,600 ÷ 1,000,000) = <strong>$0.42</strong>. A 22% faster engine is an 18% cheaper token: this is why the low-level work of the last two chapters of this track is worth doing.</p></div>
+        </div>
+      </div>
+    </section>
+
+    <section class="lab" data-tier="colab-g4" data-time="25 min" data-tested="no" data-notebook="labs/inference/vllm_concurrency_sweep.ipynb">
+      <h3>Lab: measure the three clocks on a real server</h3>
+      <p>Untested on Colab. The notebook installs vLLM, serves a 1.5-billion-parameter model, and sends 1, 2, 4, 8, 16 and 32 streaming requests at once, recording when each token arrives. Results go to a CSV after every step, so a disconnect loses at most one step. You complete the TPOT function yourself, then use the same client to time the prefix cache.</p>
+      <div class="predict" id="predict-sweep">
+        <p class="ask">Before you run it: going from 1 to 32 concurrent requests, what happens to total tokens per second and to the median ITL?</p>
+        <ul class="options">
+          <li>Throughput stays flat, ITL rises 32 times</li>
+          <li>Throughput rises about 32 times, ITL stays flat</li>
+          <li>Throughput rises a lot, ITL rises a little</li>
+        </ul>
+        <div class="reveal"><p>The first chapter's bound suggests the third for a small model on a large GPU, and the notebook has not been run by this handbook, so this is recorded, not graded. Your CSV is the answer.</p></div>
+      </div>
+      <div class="practice" id="practice-sweep">
+        <div class="problem">
+          <p>After you ran it: the notebook asks you to compare your median TPOT with your median ITL at each concurrency. With speculative decoding off, what should you find?</p>
+          <ul class="options">
+            <li data-correct>They agree closely</li>
+            <li data-why="That happens when one output carries several tokens, which needs speculative decoding or a client that buffers.">TPOT is a fraction of ITL</li>
+            <li data-why="TPOT can exceed the median ITL slightly if a few gaps are very long, but not by multiples.">TPOT is several times ITL</li>
+          </ul>
+          <div class="solution"><p>vLLM's documentation: "With standard decoding, each streamed output usually contains one token, so ITL and TPOT are typically similar."<a class="cite" href="#src-vllm-bench">vllm-bench</a> <strong>They agree closely</strong>; if yours do not, look for a few very long gaps (a prefill of another request landing in the same step).</p></div>
+        </div>
+      </div>
+    </section>
+
+    <div class="recall" data-prompt="inference.cost-per-token.idle-time"></div>
+  </section>
+
+  <section id="today">
+    <h2>What to ask of any benchmark</h2>
+    <p>The three sections give a checklist. When a number for an engine, a GPU or a model is put in front of you, ask:</p>
+    <ol>
+      <li>Which clock? Tokens per second in total, per user (1 ÷ TPOT), or including prompt tokens? The worked example's 19,170 includes prompt tokens; its output rate is 7,387.</li>
+      <li>At what load and with what promise? Peak throughput with a full queue, or goodput at a stated SLO?</li>
+      <li>On what text? Prompt and answer lengths set the mix of prefill and decode, and with speculative decoding or a prefix cache, the content itself changes the speed.</li>
+      <li>Median or tail? An SLO is written about the slowest tenth or hundredth of requests, which a mean hides.</li>
+    </ol>
+    <aside class="callout">
+      <strong>Read the source</strong>
+      <p>In <code>vllm-project/vllm</code>: <code>docs/benchmarking/cli.md</code>, section "Understanding the Latency Metrics" (the definitions and the bundled-token example used here), and <code>docs/design/metrics.md</code> for the server-side names: <code>vllm:time_to_first_token_seconds</code>, <code>vllm:inter_token_latency_seconds</code>, <code>vllm:request_time_per_output_token_seconds</code>, <code>vllm:request_queue_time_seconds</code>.<a class="cite" href="#src-vllm-metrics">vllm-metrics</a> In <code>ggml-org/llama.cpp</code>: the metrics table of <code>tools/server/README.md</code>.</p>
+    </aside>
+    <p>Everything so far concerned one engine on one node. A product is many nodes and many customers, and the next chapter is about what has to sit in front of the engines.</p>
+  </section>
+
+  <section class="sources" id="sources">
+    <h2>Sources</h2>
+    <ol>
+      <li id="src-vllm-bench"><a href="https://github.com/vllm-project/vllm/blob/main/docs/benchmarking/cli.md">vLLM, docs/benchmarking/cli.md</a>. <span class="where">"Understanding the Latency Metrics". Retrieved 2026-12-10.</span>
+        <span class="extract">research/inference.md § S12</span></li>
+      <li id="src-vllm-metrics"><a href="https://github.com/vllm-project/vllm/blob/main/docs/design/metrics.md">vLLM, docs/design/metrics.md</a>. <span class="where">Metric names. Retrieved 2026-12-10.</span>
+        <span class="extract">research/inference.md § 7.4, S54d</span></li>
+      <li id="src-distserve"><a href="https://arxiv.org/abs/2401.09670">Zhong et al., "DistServe: Disaggregating Prefill and Decoding for Goodput-optimized Large Language Model Serving"</a>. <span class="where">Abstract; section 1, p. 2. Retrieved 2026-12-10.</span>
+        <span class="extract">research/inference.md § S40</span></li>
+      <li id="src-strata-details"><a href="https://github.com/Niko1221/Strata/blob/main/docs/DETAILS.md">Strata, docs/DETAILS.md</a>. <span class="where">Notes under the speed tables. Retrieved 2026-12-10.</span>
+        <span class="extract">research/inference.md § S18</span></li>
+      <li id="src-hazy-tp"><a href="https://hazyresearch.stanford.edu/blog/2025-09-28-tp-llama-main">Hazy Research (Stanford), "We Bought the Whole GPU, So We're Damn Well Going to Use the Whole GPU"</a>. <span class="where">Table 4 and the summary at the top. 2025-09-28. Retrieved 2026-12-10.</span>
+        <span class="extract">research/inference.md § 7.3, S49</span></li>
+      <li id="src-runpod"><a href="https://www.runpod.io/pricing">RunPod, pricing page</a>. <span class="where">GPU cards for H100 SXM and H100 PCIe, list prices on the day. Retrieved 2026-12-10.</span>
+        <span class="extract">research/inference.md § 7.6, S58</span></li>
+      <li id="src-lambda"><a href="https://lambda.com/pricing">Lambda, pricing page</a>. <span class="where">On-demand instances table, 1-GPU H100 SXM row, list price on the day. Retrieved 2026-12-10.</span>
+        <span class="extract">research/inference.md § 7.6, S57</span></li>
+      <li id="src-minimax-pricing"><a href="https://platform.minimax.io/docs/guides/pricing-paygo">MiniMax, pay-as-you-go pricing</a>. <span class="where">LLM price table and the "Priority" note, list prices on the day. Retrieved 2026-12-10.</span>
+        <span class="extract">research/inference.md § S22</span></li>
+    </ol>
+  </section>
+
+</article>
+</body>
+</html>

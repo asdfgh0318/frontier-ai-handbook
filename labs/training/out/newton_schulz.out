@@ -1,0 +1,18 @@
+G is 128x64; singular values from 1 down to 0.001 (condition number 1000)
+
+singular values of X after each Newton-Schulz step (bfloat16 rounding):
+  step   smallest   median   largest   fraction inside [0.5, 1.5]
+     0     0.0004   0.0141    0.4437     0.00
+     1     0.0015   0.0485    1.1462     0.16
+     2     0.0053   0.1664    1.2023     0.34
+     3     0.0184   0.5511    1.2022     0.52
+     4     0.0636   0.7461    1.1993     0.69
+     5     0.2177   0.8412    1.2017     0.88
+
+after 5 steps the singular values lie in [0.218, 1.202] (an exact orthogonalisation would give exactly 1 everywhere)
+cosine similarity between the 5-step result and the exact U @ V.T: 0.9527
+
+timing, float32, 5 Newton-Schulz steps versus a full SVD:
+  256x256: newton-schulz    76.0 ms   svd   284.7 ms
+  512x512: newton-schulz   150.2 ms   svd   238.2 ms
+  768x768: newton-schulz   241.4 ms   svd   617.6 ms

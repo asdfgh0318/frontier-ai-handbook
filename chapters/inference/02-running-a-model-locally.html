@@ -1,0 +1,304 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Running a model on your own machine · Frontier AI Handbook</title>
+<link rel="stylesheet" href="../../assets/style.css">
+<script src="../../assets/core.js"></script>
+<script src="../../data/map-foundations.js"></script>
+<script src="../../data/map-training.js"></script>
+<script src="../../data/map-compression.js"></script>
+<script src="../../data/map-inference.js"></script>
+<script src="../../data/map-harness.js"></script>
+<script src="../../data/map-compute.js"></script>
+<script src="../../assets/viz.js"></script>
+<script src="../../assets/lesson.js"></script>
+<script src="../../assets/chapter.js"></script>
+</head>
+<body>
+<article class="chapter">
+
+  <header>
+    <h1>Running a model on your own machine</h1>
+    <p class="lede">After this chapter you can predict how fast a model will run from where its weights sit, run and benchmark one with llama.cpp, and explain what an engine written for one model family, Strata, does that a general engine does not.</p>
+  </header>
+
+  <section id="question">
+    <h2>A 66 GB model on a 12 GB graphics card</h2>
+    <p>Qwen3.8-Flash-Next is a model with 125 billion parameters. The smallest good-quality compressed version of it is a 66 GB file. A common gaming graphics card has 12 GB of memory. The Strata project reports that on such a card (an RTX 5070), with a six-core desktop CPU and 64 GB of RAM, their engine generates 95 tokens per second with a 2-bit version of the model, at a context of 4,000 tokens.<a class="cite" href="#src-strata-paper">strata-paper</a></p>
+    <p>The previous chapter gave the speed limit for one conversation: memory bandwidth divided by the bytes one token reads. A file five and a half times the size of the card cannot sit in the card.</p>
+    <div class="predict" id="open">
+      <p class="ask">Most of the model must live somewhere slower than the graphics card, yet the engine is fast. What would have to be true about the model, or about the engine, for that to work? One line.</p>
+      <div class="reveal">
+        <p>Keep that answer. The section "An engine built around one model's shape" comes back to it.</p>
+      </div>
+    </div>
+  </section>
+
+  <section id="tiers">
+    <h2>Three memories, and the slow one sets the pace</h2>
+    <p>Two names. <span class="term">VRAM</span> is the memory on a graphics card, next to the GPU. A <span class="term">memory tier</span> is one level of the ladder a PC offers: the Strata authors describe it as VRAM first ("hundreds of GB/s"), then system RAM ("tens of GB/s"), then the SSD, the slowest.<a class="cite" href="#src-strata-paper">strata-paper</a></p>
+    <p>When a model does not fit in the fastest tier, part of what every token reads comes from a slower one. Take a model that reads 10 GB per token, a VRAM of 300 GB/s and a RAM of 30 GB/s (illustrative values inside the ranges just quoted). All in RAM: 10 ÷ 30 = 0.33 s per token, 3 tokens per second. All in VRAM: 10 ÷ 300 = 0.033 s, 30 tokens per second.</p>
+
+    <div class="predict" id="predict-tiers" data-for="fig-tiers"
+         data-answer="5.5" data-tolerance="0.5" data-min="3" data-max="30" data-step="0.5" data-unit="tokens/s">
+      <p class="ask">Now exactly half of the 10 GB sits in VRAM and half in RAM. All in RAM gave 3 tokens per second, all in VRAM 30. How many tokens per second with the half-and-half split?</p>
+      <div class="reveal">
+        <p>5.5, not 16.5. The half in VRAM costs 5 ÷ 300 = 17 ms and the half in RAM costs 5 ÷ 30 = 167 ms: together 183 ms per token. Moving half of the bytes to a memory ten times faster removed less than half of the time. The bar under the plot shows where each token's time goes. Drag the dot to the right and watch how late the curve takes off.</p>
+      </div>
+    </div>
+
+    <figure id="fig-tiers" data-caption="The curve is tokens per second as more of the bytes read per token sit in the fast memory. The dashed line is what you would get if speed grew in proportion. The bar is the time for one token, split by where it was spent. Drag the dot. Speeds are illustrative: slow memory 30 GB/s, 10 GB read per token."></figure>
+    <script>
+    (function () {
+      var G = 10, SLOW = 30;
+      var s = Viz.state({ frac: 0.5, k: 10, guess: null });
+      var f = Viz.figure('#fig-tiers', { title: 'Weights split between a fast and a slow memory (illustrative speeds)' });
+      var c = Viz.canvas(f.stage, { height: 370, label: 'Tokens per second against the share of bytes held in the fast memory, with a bar showing the time per token spent in each memory' });
+      var p = Viz.plot(c, { x: [0, 1], y: [0, 33], pad: { l: 34, r: 14, t: 12, b: 104 } });
+      function nice(hi, n) { var raw = hi / n, mag = Math.pow(10, Math.floor(Math.log(raw) / Math.LN10)), k = raw / mag, st = (k < 1.5 ? 1 : k < 3.5 ? 2 : k < 7.5 ? 5 : 10) * mag, out = [], v; for (v = 0; v <= hi + 1e-9; v += st) out.push(Math.round(v * 1e6) / 1e6); return out; }
+      function frame(p, t, xt, yt, xl, yl, xf, yf) {
+        var r = p.range();
+        yt.forEach(function (v) { p.line([[r.x[0], v], [r.x[1], v]], { color: t.grid, width: 1 }); p.text(r.x[0], v, (yf || String)(v), { dx: -6, align: 'right', color: t.muted, size: 11, halo: false }); });
+        xt.forEach(function (v) { p.line([[v, r.y[0]], [v, r.y[1]]], { color: t.grid, width: 1 }); p.text(v, r.y[0], (xf || String)(v), { dy: 12, align: 'center', color: t.muted, size: 11, halo: false }); });
+        p.text(r.x[0], r.y[1], yl, { dx: 6, dy: 8, italic: true });
+        p.text(r.x[1], r.y[0], xl, { dx: -4, dy: -10, align: 'right', italic: true });
+      }
+      function tFast(fr) { return G * fr / (SLOW * s.k); }
+      function tSlow(fr) { return G * (1 - fr) / SLOW; }
+      function rate(fr) { return 1 / (tFast(fr) + tSlow(fr)); }
+      c.draw = function () {
+        var t = Viz.theme(), ctx = c.ctx;
+        p.y[1] = rate(1) * 1.1;
+        frame(p, t, [0, 0.25, 0.5, 0.75, 1], nice(p.y[1], 5), 'share of bytes in fast memory', 'tokens/s', function (v) { return Math.round(v * 100) + '%'; });
+        p.line([[0, rate(0)], [1, rate(1)]], { color: t.muted, width: 1.5, dash: [5, 5] });
+        p.fn(rate, { color: t.series[0], width: 3 });
+        if (s.guess != null) p.dot(0.5, s.guess, { r: 7, hollow: true, label: 'your prediction' });
+        p.dot(s.frac, rate(s.frac), { r: 8, color: t.series[1] });
+        // the time bar
+        var a = tFast(s.frac), b = tSlow(s.frac), tot = a + b, x0 = 34, w = c.w - 48, y0 = c.h - 58, h = 22;
+        ctx.save();
+        ctx.fillStyle = t.series[0]; ctx.fillRect(x0, y0, w * a / tot, h);
+        ctx.fillStyle = t.series[1]; ctx.fillRect(x0 + w * a / tot, y0, w * b / tot, h);
+        ctx.fillStyle = t.ink; ctx.font = '12px ' + t.font; ctx.textBaseline = 'bottom'; ctx.textAlign = 'left';
+        ctx.fillText('time for one token: ' + Math.round(tot * 1000) + ' ms', x0, y0 - 6);
+        ctx.textBaseline = 'top'; ctx.fillStyle = t.muted;
+        ctx.fillText('fast memory ' + Math.round(a * 1000) + ' ms', x0, y0 + h + 6);
+        ctx.textAlign = 'right';
+        ctx.fillText('slow memory ' + Math.round(b * 1000) + ' ms', x0 + w, y0 + h + 6);
+        ctx.restore();
+        f.readout.textContent = Math.round(s.frac * 100) + '% of ' + G + ' GB in fast memory (' + Viz.fmt(SLOW * s.k, 0) + ' GB/s), rest at ' + SLOW + ' GB/s   ' + Viz.fmt(rate(s.frac), 1) + ' tokens/s   ' + Viz.fmt(rate(s.frac) / rate(0), 2) + '× all-slow';
+      };
+      s.$on(c.redraw);
+      Viz.pointer(c, {
+        plot: p,
+        hit: function (x, y, px, py) { return Viz.nearest(p, [{ id: 'd', x: s.frac, y: rate(s.frac) }], px, py, 30); },
+        drag: function (id, x) { s.frac = Math.round(Viz.clamp(x, 0, 1) * 100) / 100; }
+      });
+      Viz.slider(f.controls, { label: 'Share in fast memory', min: 0, max: 1, step: 0.01, state: s, key: 'frac', format: function (v) { return Math.round(v * 100) + '%'; } });
+      Viz.slider(f.controls, { label: 'Fast memory is this many times faster', min: 2, max: 30, step: 1, state: s, key: 'k', format: function (v) { return v + '×'; } });
+      document.getElementById('predict-tiers').addEventListener('handbook:predict', function (e) {
+        if (!e.detail.skipped && e.detail.value != null) s.guess = e.detail.value;
+      });
+    })();
+    </script>
+
+    <p>The rule: times add, speeds do not. With <span class="math">W<sub>i</sub></span> bytes read per token from a tier of bandwidth <span class="math">BW<sub>i</sub></span>:</p>
+    <p class="math-block">time per token = <span class="frac"><span>W<sub>1</sub></span><span>BW<sub>1</sub></span></span> + <span class="frac"><span>W<sub>2</sub></span><span>BW<sub>2</sub></span></span> + …</p>
+    <pre data-lang="python"><code>def tokens_per_s(tiers):            <span class="c"># tiers: [(GB read per token, GB/s), ...]</span>
+    return 1 / sum(gb / bw for gb, bw in tiers)
+
+print(round(tokens_per_s([(5, 300), (5, 30)]), 1))
+<span class="o">5.5</span></code></pre>
+    <aside class="callout key">
+      <strong>Key idea</strong>
+      <p>The bytes left in the slow memory decide the speed. The last gigabyte you move out of RAM helps more than the first.</p>
+    </aside>
+
+    <div class="recall" data-prompt="inference.memory-tiers.half-moved"></div>
+
+    <h3>Worked example: a split model</h3>
+    <p>A model reads 6 GB per token. 4 GB of that is in VRAM (300 GB/s) and 2 GB in RAM (30 GB/s).</p>
+    <ol class="worked">
+      <li><p>Time in VRAM: 4 ÷ 300 = 13 ms.</p>
+        <p class="why">Each tier is its own pipe; work out each pipe separately.</p></li>
+      <li><p>Time in RAM: 2 ÷ 30 = 67 ms.</p>
+        <p class="why">A third of the bytes, five sixths of the time.</p></li>
+      <li><p>Add: 13 + 67 = 80 ms per token.</p>
+        <p class="why">In this simple model a token needs both parts, one after the other. (An engine can overlap them, which the section on Strata shows; the sum is the starting point.)</p></li>
+      <li><p>Invert: 1 ÷ 0.080 = 12.5 tokens per second.</p>
+        <p class="why">All in VRAM it would have been 50. The 2 GB in RAM cost three quarters of the speed.</p></li>
+    </ol>
+
+    <div class="practice" id="practice-tiers">
+      <div class="problem" data-answer="7.7" data-tolerance="0.15" data-unit="tokens/s">
+        <p>A model reads 8 GB per token: 6 GB from VRAM at 200 GB/s and 2 GB from RAM at 20 GB/s. Tokens per second?</p>
+        <ol class="steps">
+          <li>VRAM: 6 ÷ 200 = 30 ms.</li>
+          <li>RAM: 2 ÷ 20 = 100 ms.</li>
+          <li class="blank">Add and invert: 130 ms, so 1 ÷ 0.13 ≈ 7.7 tokens per second.</li>
+        </ol>
+        <div class="solution"><p>30 ms + 100 ms = 130 ms per token: <strong>7.7 tokens per second</strong>.</p></div>
+      </div>
+      <div class="problem" data-answer="7.1" data-tolerance="0.15" data-unit="tokens/s">
+        <p>A model reads 12 GB per token: 9 GB from VRAM at 450 GB/s and 3 GB from RAM at 25 GB/s. Tokens per second?</p>
+        <ol class="steps">
+          <li>VRAM: 9 ÷ 450 = 20 ms.</li>
+          <li class="blank">RAM: 3 ÷ 25 = 120 ms.</li>
+          <li class="blank">Add and invert: 140 ms, so about 7.1 tokens per second.</li>
+        </ol>
+        <div class="solution"><p>20 ms + 120 ms = 140 ms per token: <strong>7.1 tokens per second</strong>.</p></div>
+      </div>
+      <div class="problem">
+        <p>Back to the worked example (4 GB in VRAM at 300 GB/s, 2 GB in RAM at 30 GB/s, 80 ms per token). You can afford one upgrade. Which gives more speed?</p>
+        <ul class="options">
+          <li data-why="Halving the 13 ms term saves under 7 ms of 80.">A graphics card whose memory is twice as fast (600 GB/s), same size</li>
+          <li data-correct>A graphics card with 1 GB more memory, same speed, so that only 1 GB stays in RAM</li>
+          <li data-why="Work out both: one saves about 7 ms, the other about 30 ms.">They are about equal</li>
+        </ul>
+        <div class="solution"><p>Twice the VRAM bandwidth: 4 ÷ 600 + 2 ÷ 30 = 7 + 67 = 73 ms. One more gigabyte of VRAM: 5 ÷ 300 + 1 ÷ 30 = 17 + 33 = 50 ms. <strong>More memory wins</strong>, because it shrinks the term that dominates.</p></div>
+      </div>
+    </div>
+  </section>
+
+  <section id="llamacpp">
+    <h2>The general-purpose engine: llama.cpp</h2>
+    <p>Two names. <span class="term">llama.cpp</span> is an open-source inference engine written in C and C++; its stated goal is "LLM (and MLLM) inference with minimal setup and state-of-the-art performance on a wide range of hardware - locally and in the cloud".<a class="cite" href="#src-llamacpp">llamacpp</a> <span class="term">GGUF</span> is the file format it loads: "a binary format that is optimized for quick loading and saving of models", in the words of the Hugging Face documentation.<a class="cite" href="#src-hf-gguf">hf-gguf</a> One GGUF file holds one model at one level of compression.</p>
+    <p>The README's quick start is two commands: one opens a chat in the terminal, the other starts a server. <code>-hf</code> names a repository on Hugging Face to fetch the file from.<a class="cite" href="#src-llamacpp">llamacpp</a></p>
+    <pre data-lang="shell"><code>llama cli -hf ggml-org/Qwen3.5-0.8B-GGUF
+llama serve -hf ggml-org/Qwen3.5-0.8B-GGUF</code></pre>
+    <p>Two things decide its speed on a CPU. The first is the bound of the previous chapter, with RAM as the pipe. The second is the thread count. The project's performance notes are blunt about it: "It's extremely important that this parameter is not too large", and the value to use is "the number of the physical CPU cores on your machine".<a class="cite" href="#src-llama-perf">llama-perf</a> The reference laptop's CPU reports 8 threads but <code>lscpu</code> shows 4 cores with 2 threads each, so the number is 4. The notes show what is at stake with a table from one machine (a 30B model, an A6000 GPU and 7 CPU cores): 1.7 tokens per second with a bad setting, 9.1 with a good one.<a class="cite" href="#src-llama-perf">llama-perf</a></p>
+
+    <div class="recall" data-prompt="inference.local-inference.thread-count"></div>
+
+    <p>The tool for measuring is <code>llama-bench</code>. It reports the two phases separately: <code>pp</code> rows are prompt processing and <code>tg</code> rows are text generation.<a class="cite" href="#src-llama-bench">llama-bench</a> Its README's sample for a 7B model on a CUDA GPU shows 2,499 tokens per second for <code>pp 1024</code> and 132 for <code>tg 128</code>, a factor of 19. Its CPU sample at 4 threads shows 23 against 12, a factor of 2.<a class="cite" href="#src-llama-bench">llama-bench</a> That difference is the previous chapter again: a GPU has hundreds of times more arithmetic than a single decode step uses, so prefill can run far ahead; a CPU has little to spare.</p>
+
+    <aside class="callout warn">
+      <strong>Common mistake</strong>
+      <p>Calling llama.cpp a single-user engine. Its server lists "Parallel decoding with multi-user support" and "Continuous batching" among its features, with <code>-np</code> for the number of parallel slots.<a class="cite" href="#src-llama-server">llama-server</a> What separates it from a GPU serving engine such as vLLM is its aim (minimal setup on any hardware), not an inability to serve several requests.</p>
+    </aside>
+
+    <aside class="callout">
+      <strong>Read the source</strong>
+      <p>In <code>ggml-org/llama.cpp</code>: <code>docs/development/token_generation_performance_tips.md</code> (threads, GPU offload, the table quoted here); <code>tools/llama-bench/README.md</code> (every option and sample outputs); <code>tools/server/README.md</code> (the option table: <code>-t</code>, <code>-np</code>, <code>-cb</code>, <code>--metrics</code>).</p>
+    </aside>
+
+    <section class="lab" data-tier="laptop-cpu" data-time="20 min" data-tested="no" data-script="labs/inference/llamacpp_bench.py">
+      <h3>Lab: prefill speed, decode speed and threads on the laptop</h3>
+      <p>A driver around <code>llama-bench</code>. You build llama.cpp yourself (<code>cmake -B build</code>, then <code>cmake --build build --config Release</code><a class="cite" href="#src-llama-build">llama-build</a>) and download a small GGUF file; check its size before you do. The script runs the benchmark with 1, 2, 4 and 8 threads and prints prefill and decode speed side by side. Not tested end to end: llama.cpp is not built on the machine this was written on. Only the parser was run, with <code>--selftest</code>, against the README's sample table.</p>
+      <div class="predict" id="predict-llama">
+        <p class="ask">Before you run it on a CPU with 4 cores and 8 threads: which thread count will generate fastest?</p>
+        <ul class="options">
+          <li>1</li>
+          <li>4</li>
+          <li>8</li>
+        </ul>
+        <div class="reveal"><p>The llama.cpp notes predict 4, the number of physical cores, and warn that more can be slower. This is recorded, not graded: your run is the measurement, and nobody has made it for this handbook yet.</p></div>
+      </div>
+      <pre data-lang="shell"><code>python3 labs/inference/llamacpp_bench.py --selftest
+python3 labs/inference/llamacpp_bench.py --bench ~/llama.cpp/build/bin/llama-bench --model model.gguf</code></pre>
+      <div class="practice" id="practice-llama">
+        <div class="problem" data-answer="19" data-tolerance="0.5">
+          <p>After you ran <code>--selftest</code>: it parses the README's GPU sample and prints the ratio of prompt-processing speed to generation speed, rounded to a whole number. What is it?</p>
+          <div class="solution"><p>2,498.61 ÷ 132.19 ≈ <strong>19</strong>. On your CPU the ratio will be much smaller; the last column of the real run shows it.</p></div>
+        </div>
+      </div>
+    </section>
+
+    <div class="recall" data-prompt="inference.local-inference.bench-rows"></div>
+  </section>
+
+  <section id="strata">
+    <h2>An engine built around one model's shape</h2>
+    <p>Two names. A <span class="term">mixture-of-experts</span> (MoE) model has, in each layer, many small sub-networks called <span class="term">experts</span>, and a router that picks a few of them for each token. The model of the opening question has 24,576 experts and uses 10 of them for each token.<a class="cite" href="#src-strata-how">strata-how</a></p>
+    <p>That is the property the opening question asked for. Your answer was: <span class="echo" data-from="open"></span>. The file is 66 GB, but one token reads only the part every token needs plus its ten experts per layer: the paper counts 125 billion parameters in total and 6 billion active per token.<a class="cite" href="#src-strata-paper">strata-paper</a> The bound cares about the bytes read, so the question becomes which bytes to keep in which tier. Strata's answer, from its own description:<a class="cite" href="#src-strata-how">strata-how</a></p>
+    <div class="table-wrap">
+      <table>
+        <thead><tr><th>Tier</th><th>Holds</th><th>Does</th></tr></thead>
+        <tbody>
+          <tr><td>Graphics card</td><td>The part used for every token, and "the few thousand experts that are asked most often"</td><td>That part's work, for every token; it "keeps learning" which experts are hot</td></tr>
+          <tr><td>RAM and CPU</td><td>Every expert</td><td>The CPU computes an expert the card does not hold, "at the same time as the graphics card, so neither waits for the other"</td></tr>
+          <tr><td>SSD</td><td>"a big lookup table"</td><td>"the model only reads a few small rows of it per word"</td></tr>
+        </tbody>
+      </table>
+    </div>
+    <p>Two details show how far the specialisation goes. For every layer the GPU writes the ten chosen expert numbers into a small block of main memory that the CPU watches in a tight loop, so the CPU starts on the missing experts without waiting for the graphics driver.<a class="cite" href="#src-strata-paper">strata-paper</a> And the design rule the project draws from all this is the one the tiers figure predicts: "More VRAM matters more than a faster GPU: every extra GB holds ~700 more experts, and every expert on the GPU is one the CPU does not have to compute."<a class="cite" href="#src-strata-how">strata-how</a></p>
+
+    <div class="recall" data-prompt="inference.expert-offload.what-stays"></div>
+
+    <div class="explain" id="explain-vram">
+      <p class="ask">For this kind of engine, why does one more gigabyte of VRAM help more than a GPU that computes faster?</p>
+      <div class="model">
+        <p>The time for a token is a sum of the time spent on the fast path (GPU, VRAM) and on the slow path (CPU, RAM). The slow path is the large term, because RAM is roughly ten times slower. A faster GPU shrinks the small term. An extra gigabyte of VRAM moves about 700 experts from the slow path to the fast one, so fewer tokens need the slow path at all: it shrinks the large term. That is the same arithmetic as the last practice problem of the section on tiers.</p>
+      </div>
+    </div>
+
+    <p>Three cautions, from the same sources. First, the numbers are the project's own, measured on an RTX 5070 with a six-core CPU and 64 GB of fast RAM;<a class="cite" href="#src-strata-paper">strata-paper</a> the paper says a general engine such as llama.cpp "leaves most of the machine idle most of the time" in this situation, and I found no measurement of both on one machine. Second, part of the 95 tokens per second comes from guessing several tokens and checking them in one pass, the subject of the chapter on speculative decoding. Third, Strata needs a GPU or an Apple Silicon Mac: its hardware list has graphics cards and Macs and no CPU-only entry, so it will not run on the reference laptop.<a class="cite" href="#src-strata-readme">strata-readme</a> "Big AI models on any consumer hardware" is the repository's description of itself,<a class="cite" href="#src-strata-repo">strata-repo</a> not a tested property.</p>
+
+    <aside class="callout">
+      <strong>Read the source</strong>
+      <p>In <code>Niko1221/Strata</code>: <code>docs/HOW_IT_WORKS.md</code> (the plain-language account quoted here, then the technical one); <code>docs/DETAILS.md</code> (measured speed tables and every engine option, including the KV-cache settings used in the next chapter); <code>docs/paper/Strata-Paper.pdf</code>, section 3.2 (the per-layer hand-off between GPU and CPU).</p>
+    </aside>
+
+    <div class="recall" data-prompt="inference.expert-offload.why-vram"></div>
+  </section>
+
+  <section id="places">
+    <h2>Where models come from, as of December 2026</h2>
+    <p>Running a model locally starts with finding a file that fits. The places the brief for this handbook named, and what each offered when I read it on 2026-12-10:</p>
+    <div class="table-wrap">
+      <table>
+        <thead><tr><th>Place</th><th>What it is good for</th></tr></thead>
+        <tbody>
+          <tr><td><a href="https://huggingface.co/models">Hugging Face models</a></td><td>The largest hub: 3,314,108 models listed that day, sortable by "Trending", with a filter by the app that can run a model (vLLM, llama.cpp, Ollama and others).<a class="cite" href="#src-hf-models">hf-models</a> GGUF files are at <code>hf.co/models?library=gguf</code>.<a class="cite" href="#src-hf-gguf">hf-gguf</a></td></tr>
+          <tr><td><a href="https://www.modelscope.ai/models">ModelScope</a></td><td>A second hub that carries Chinese labs' releases. Its programming interface reported 55,784 models, and each record says which serving engines and minimum versions can deploy the model (for one small Qwen model: vLLM, SGLang and LMDeploy).<a class="cite" href="#src-modelscope">modelscope</a></td></tr>
+          <tr><td><a href="https://www.minimax.io/">MiniMax</a></td><td>A lab that publishes weights for some of its models and sells others by the token. Its model cards say which engines to serve them with.<a class="cite" href="#src-minimax-m3">minimax-m3</a></td></tr>
+          <tr><td>r/LocalLLaMA</td><td>A forum on running models locally, named in the brief. I could not retrieve any of it (the site refuses automated reading), so this handbook makes no claim from it.</td></tr>
+        </tbody>
+      </table>
+    </div>
+    <aside class="callout frontier">
+      <strong>Frontier, as of 2026-12</strong>
+      <p>The frontier of open weights is far beyond a laptop and is built for the tricks of this chapter. MiniMax-M3 has about 428 billion parameters with about 23 billion active per token and a context of a million tokens; its makers recommend SGLang and vLLM to serve it.<a class="cite" href="#src-minimax-m3">minimax-m3</a> The successor shown on the company's home page, M4, is listed at 2.74 trillion total and 66 billion active parameters,<a class="cite" href="#src-minimax-home">minimax-home</a> and no weights for it appear in the company's Hugging Face listing, so on that date it was available through the API only.<a class="cite" href="#src-minimax-m3">minimax-m3</a></p>
+    </aside>
+    <p>The ratio is the thing to notice: total parameters decide what you must store, active parameters decide what each token must read. A model with 428 billion parameters and 23 billion active is a storage problem twenty times larger than it is a bandwidth problem. Strata exploits that on one PC; the serving engines of the following chapters exploit it across several GPUs.</p>
+  </section>
+
+  <section class="sources" id="sources">
+    <h2>Sources</h2>
+    <ol>
+      <li id="src-strata-paper"><a href="https://github.com/Niko1221/Strata/blob/main/docs/paper/Strata-Paper.pdf">Strata paper (project PDF, 8 pages, September 2026)</a>. <span class="where">Abstract; section 1 (memory tiers; the remark on general engines); section 3.2 (the "doorbell"). Retrieved 2026-12-10.</span>
+        <span class="extract">research/inference.md § S20, S20b</span></li>
+      <li id="src-strata-how"><a href="https://github.com/Niko1221/Strata/blob/main/docs/HOW_IT_WORKS.md">Strata, docs/HOW_IT_WORKS.md</a>. <span class="where">"Who does what" and the technical bullets. Retrieved 2026-12-10.</span>
+        <span class="extract">research/inference.md § S17</span></li>
+      <li id="src-strata-readme"><a href="https://github.com/Niko1221/Strata">Strata, README</a>. <span class="where">Section "Hardware". Retrieved 2026-12-10.</span>
+        <span class="extract">research/inference.md § S16</span></li>
+      <li id="src-strata-repo"><a href="https://api.github.com/repos/Niko1221/Strata">GitHub repository metadata for Niko1221/Strata</a>. <span class="where">Field "description". Retrieved 2026-12-10.</span>
+        <span class="extract">research/inference.md § 7.7, S61</span></li>
+      <li id="src-llamacpp"><a href="https://github.com/ggml-org/llama.cpp/tree/master">llama.cpp, README</a>. <span class="where">"Description" and "Quick start". Retrieved 2026-12-10.</span>
+        <span class="extract">research/inference.md § S1 and § 8</span></li>
+      <li id="src-llama-perf"><a href="https://github.com/ggml-org/llama.cpp/blob/master/docs/development/token_generation_performance_tips.md">llama.cpp, docs/development/token_generation_performance_tips.md</a>. <span class="where">"Verifying that the CPU is not oversaturated" and the result table. Retrieved 2026-12-10.</span>
+        <span class="extract">research/inference.md § S4</span></li>
+      <li id="src-llama-bench"><a href="https://github.com/ggml-org/llama.cpp/blob/master/tools/llama-bench/README.md">llama.cpp, tools/llama-bench/README.md</a>. <span class="where">The list of test types; examples "Text generation with different models", "Prompt processing with different batch sizes", "Different numbers of threads". Retrieved 2026-12-10.</span>
+        <span class="extract">research/inference.md § S5 and § 8</span></li>
+      <li id="src-llama-server"><a href="https://github.com/ggml-org/llama.cpp/blob/master/tools/server/README.md">llama.cpp, tools/server/README.md</a>. <span class="where">Feature list and option table. Retrieved 2026-12-10.</span>
+        <span class="extract">research/inference.md § S2</span></li>
+      <li id="src-llama-build"><a href="https://github.com/ggml-org/llama.cpp/blob/master/docs/build.md">llama.cpp, docs/build.md</a>. <span class="where">"CPU Build". Retrieved 2026-12-10.</span>
+        <span class="extract">research/inference.md § S5/S6</span></li>
+      <li id="src-hf-gguf"><a href="https://huggingface.co/docs/hub/gguf">Hugging Face Hub documentation, "GGUF"</a>. <span class="where">Introduction and "Finding GGUF files". Retrieved 2026-12-10.</span>
+        <span class="extract">research/inference.md § 6, S23b</span></li>
+      <li id="src-hf-models"><a href="https://huggingface.co/models">Hugging Face, model listing</a>. <span class="where">Page header (count, sort order, "Apps" filter). Retrieved 2026-12-10.</span>
+        <span class="extract">research/inference.md § S23</span></li>
+      <li id="src-modelscope"><a href="https://www.modelscope.ai/models">ModelScope, model listing</a> (read through the site's JSON interface, because the page itself is a script shell). <span class="where">Listing response, field TotalCount; record of Qwen/Qwen3-0.6B, field BackendSupport. Retrieved 2026-12-10.</span>
+        <span class="extract">research/inference.md § 7.7, S59</span></li>
+      <li id="src-minimax-m3"><a href="https://huggingface.co/MiniMaxAI/MiniMax-M3">MiniMax-M3 model card and the MiniMaxAI organisation listing (Hugging Face)</a>. <span class="where">Card: first paragraph and "inference frameworks"; listing: repository names. Retrieved 2026-12-10.</span>
+        <span class="extract">research/inference.md § 7.7, S60</span></li>
+      <li id="src-minimax-home"><a href="https://www.minimax.io/">MiniMax, home page</a>. <span class="where">Headline figures for the featured model. Retrieved 2026-12-10.</span>
+        <span class="extract">research/inference.md § S21</span></li>
+    </ol>
+  </section>
+
+</article>
+</body>
+</html>

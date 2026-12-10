@@ -1,0 +1,378 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>From CUDA to PTX to SASS: what the GPU really runs · Frontier AI Handbook</title>
+<link rel="stylesheet" href="../../assets/style.css">
+<script src="../../assets/core.js"></script>
+<script src="../../data/map-foundations.js"></script>
+<script src="../../data/map-training.js"></script>
+<script src="../../data/map-compression.js"></script>
+<script src="../../data/map-inference.js"></script>
+<script src="../../data/map-harness.js"></script>
+<script src="../../data/map-compute.js"></script>
+<script src="../../assets/viz.js"></script>
+<script src="../../assets/lesson.js"></script>
+<script src="../../assets/chapter.js"></script>
+</head>
+<body>
+<article class="chapter">
+
+  <header>
+    <h1>From CUDA to PTX to SASS: what the GPU really runs</h1>
+    <p class="lede">After this chapter you can name the parts of a GPU program (kernel, launch, thread block, warp), follow a short PTX listing line by line and say what each register holds, find the same work in the machine code, and say when engineers bother to look this far down.</p>
+  </header>
+
+  <section id="question">
+    <h2>One addition, and everything around it</h2>
+    <p>Every chapter so far treated "a forward pass on the GPU" as a box. Inside the box are programs like this one, the smallest useful GPU function there is. It adds two arrays, element by element, and each GPU thread handles one element:</p>
+    <pre data-lang="cuda"><code>__global__ void add(float* a, float* b, float* c) {
+    int i = blockIdx.x * blockDim.x + threadIdx.x;
+    c[i] = a[i] + b[i];
+}</code></pre>
+    <div class="predict" id="open">
+      <p class="ask">The useful work of one thread is a single addition of two numbers. How many machine instructions do you think one thread executes in total, and what are the others for? One line.</p>
+      <div class="reveal">
+        <p>Keep that answer. You will count them yourself in the section "Reading a PTX listing".</p>
+      </div>
+    </div>
+  </section>
+
+  <section id="model">
+    <h2>The vocabulary of a GPU program</h2>
+    <p>NVIDIA's programming guide defines the terms, and the rest of this track uses them exactly:<a class="cite" href="#src-cuda-guide">cuda-guide</a></p>
+    <div class="table-wrap">
+      <table>
+        <thead><tr><th>Term</th><th>Meaning</th></tr></thead>
+        <tbody>
+          <tr><td><span class="term">Kernel</span></td><td>"a function that is invoked for execution on the GPU is, for historical reasons, called a kernel". Nothing to do with an operating system's kernel.</td></tr>
+          <tr><td><span class="term">Launch</span></td><td>"The act of starting a kernel running". It starts "many threads executing the kernel code in parallel".</td></tr>
+          <tr><td><span class="term">Thread block</span>, grid</td><td>The threads of a launch "are organized into blocks", and the blocks into a grid. In the code above, <code>blockIdx</code> is which block a thread is in, <code>blockDim</code> how many threads a block has, <code>threadIdx</code> its place in the block.</td></tr>
+          <tr><td><span class="term">SM</span></td><td>Streaming multiprocessor: the unit a GPU is built from. A GPU "can be considered to be a collection" of SMs; each has "a local register file", a data cache and arithmetic units. "All threads of a thread block are executed in a single SM."</td></tr>
+          <tr><td><span class="term">Warp</span></td><td>Within a block, threads are "organized into groups of 32 threads called warps". A warp executes the kernel "in a Single-Instruction Multiple-Threads" manner: the same instruction for all 32 at once.</td></tr>
+          <tr><td>Shared memory</td><td>A small scratchpad on each SM, "accessible by all threads in a thread block". Faster than global memory "because shared memory is located on each SM".</td></tr>
+          <tr><td>Global memory</td><td>The large memory of the GPU, where the model's weights are. Its bandwidth is the pipe of the first chapter.</td></tr>
+        </tbody>
+      </table>
+    </div>
+    <p>One consequence matters for the next chapter. The program does not choose where its blocks run: "the scheduler assigns thread blocks to SMs", and which block lands on which SM "cannot be controlled or queried by the application".<a class="cite" href="#src-cuda-guide">cuda-guide</a></p>
+
+    <div class="recall" data-prompt="inference.gpu-execution-model.kernel-launch"></div>
+
+    <p>A model's forward pass, written the ordinary way, is a long series of launches: one kernel for a normalisation, one for a matrix product, one for attention, and so on, layer after layer. One published count for a 1-billion-parameter Llama model is 7 kernel launches per layer over 16 layers.<a class="cite" href="#src-hazy-bubbles">hazy-bubbles</a></p>
+
+    <div class="recall" data-prompt="inference.gpu-execution-model.block-on-sm"></div>
+  </section>
+
+  <section id="pipeline">
+    <h2>Two compilers and a virtual GPU</h2>
+    <p>Two names. <span class="term">PTX</span> is, in NVIDIA's words, "assembly for a virtual GPU architecture": a text language of simple instructions for a GPU that does not exist.<a class="cite" href="#src-nvcc">nvcc</a> <span class="term">SASS</span> is the native assembly of one real GPU generation, the instructions its SMs execute; NVIDIA's tools print it with the option <code>-sass</code>.<a class="cite" href="#src-binutils">binutils</a></p>
+    <p>The reason for the middle step: NVIDIA "cannot guarantee binary compatibility" between GPU generations, so the compiler works in two stages.<a class="cite" href="#src-nvcc">nvcc</a> The first turns your C++ into PTX. The second, a program called <code>ptxas</code>, "optimizes and assembles PTX source modules" into machine code for one specific generation.<a class="cite" href="#src-ptx-isa">ptx-isa</a> The second stage can happen when you build, or be postponed to "application runtime, at which time the target GPU is exactly known".<a class="cite" href="#src-nvcc">nvcc</a></p>
+    <div class="table-wrap">
+      <table>
+        <thead><tr><th>Stage</th><th>Input → output</th><th>Tool</th><th>How to see the output</th></tr></thead>
+        <tbody>
+          <tr><td>1</td><td>CUDA C++ → PTX (text)</td><td><code>nvcc</code>'s GPU compiler</td><td><code>nvcc --ptx x.cu</code> writes <code>x.ptx</code></td></tr>
+          <tr><td>2</td><td>PTX → SASS, in a "cubin" object</td><td><code>ptxas</code></td><td><code>cuobjdump -sass x.o</code></td></tr>
+          <tr><td>both</td><td>one object holding both</td><td></td><td><code>cuobjdump -ptx -sass x.o</code></td></tr>
+        </tbody>
+      </table>
+    </div>
+    <p>The architecture names tell you which is which: <code>compute_90</code> names a virtual architecture (a PTX feature level), <code>sm_90</code> a real one. "A nvcc compilation command always uses two architectures".<a class="cite" href="#src-nvcc">nvcc</a> One binary can carry machine code for several real GPUs "plus PTX code for use by JIT in case a next-generation GPU is encountered".<a class="cite" href="#src-nvcc">nvcc</a></p>
+
+    <div class="recall" data-prompt="inference.ptx.two-stages"></div>
+
+    <p>PTX was designed to be written by people as well as compilers: its stated goals include to "facilitate hand-coding of libraries, performance kernels, and architecture tests".<a class="cite" href="#src-ptx-isa">ptx-isa</a> CUDA C++ lets you drop a PTX instruction into your code with <code>asm()</code>, for instance <code>asm("add.s32 %0, %1, %2;" : "=r"(i) : "r"(j), "r"(k));</code>.<a class="cite" href="#src-inline-ptx">inline-ptx</a></p>
+
+    <div class="recall" data-prompt="inference.ptx.ptxas"></div>
+  </section>
+
+  <section id="reading">
+    <h2>Reading a PTX listing</h2>
+    <p>NVIDIA's documentation of its binary tools prints the PTX and the SASS of exactly the <code>add</code> kernel of the opening section.<a class="cite" href="#src-binutils">binutils</a> You need four facts of grammar:</p>
+    <ul>
+      <li>An instruction reads <code>opcode.type destination, sources;</code>. <code>add.f32 %f3, %f1, %f2;</code> puts <code>%f1 + %f2</code> into <code>%f3</code>, as 32-bit floats.</li>
+      <li>Names with <code>%</code> are registers, a thread's private variables. <code>.reg .f32 %f&lt;4&gt;;</code> declares four of them. PTX registers are virtual: a listing may use as many as it likes.</li>
+      <li>Square brackets mean memory: <code>ld.global.f32 %f1, [%rd8];</code> loads a float from global memory at the address held in <code>%rd8</code>; <code>st</code> stores.</li>
+      <li>Three special registers say who the thread is: <code>%tid</code> is the "thread identifier within a CTA", <code>%ntid</code> the "number of thread IDs per CTA", <code>%ctaid</code> the "CTA identifier within a grid".<a class="cite" href="#src-ptx-isa">ptx-isa</a> CTA is the PTX manual's word for a thread block.</li>
+    </ul>
+
+    <div class="predict" id="predict-ptx" data-for="fig-ptx"
+         data-answer="6" data-tolerance="0" data-min="0" data-max="8" data-step="1" data-unit="(element index)">
+      <p class="ask">The kernel is launched as 2 blocks of 4 threads. Line 10 of the listing is <code>mad.lo.s32 %r4, %r2, %r3, %r1;</code>, which computes <code>%r2 × %r3 + %r1</code>, where <code>%r1</code> is the thread's number in its block, <code>%r2</code> its block's number and <code>%r3</code> the threads per block. For thread 2 of block 1, which array element does <code>%r4</code> select?</p>
+      <div class="reveal">
+        <p>6: block 1 × 4 threads per block + thread 2. That is <code>blockIdx.x * blockDim.x + threadIdx.x</code> from the C++. Step through the listing in the figure and watch <code>%r4</code> appear on line 10, then become a byte offset (24 = 0x18, four bytes per float) on line 11. Then change the thread and block and step again.</p>
+      </div>
+    </div>
+
+    <figure id="fig-ptx" data-caption="NVIDIA's published PTX for the add kernel, executed in your browser for one thread of a launch of blocks of 4 threads. Array a holds 0, 1, 2, … at address 0x1000, b holds 0, 10, 20, … at 0x2000, and c is at 0x3000. Lines already executed show the value they produced. Tap a line or drag down the listing to run to it."></figure>
+    <script>
+    (function () {
+      var NT = 4, A = 0x1000, B = 0x2000, C = 0x3000;
+      var SRC = [
+        ['ld.param.u64 %rd1, [param_0];', 'LDC.64 R2, c[0x0][0x380]', 'the address of a, read from the launch parameters'],
+        ['ld.param.u64 %rd2, [param_1];', 'LDC.64 R4, c[0x0][0x388]', 'the address of b'],
+        ['ld.param.u64 %rd3, [param_2];', 'LDC.64 R6, c[0x0][0x390]', 'the address of c'],
+        ['cvta.to.global.u64 %rd4, %rd3;', '(no instruction)', 'mark c as an address in global memory; no data moves'],
+        ['cvta.to.global.u64 %rd5, %rd2;', '(no instruction)', 'the same for b'],
+        ['cvta.to.global.u64 %rd6, %rd1;', '(no instruction)', 'the same for a'],
+        ['mov.u32 %r1, %tid.x;', 'S2R R9, SR_TID.X', 'which thread am I within my block'],
+        ['mov.u32 %r2, %ctaid.x;', 'S2UR UR6, SR_CTAID.X', 'which block am I in'],
+        ['mov.u32 %r3, %ntid.x;', 'LDC R0, c[0x0][0x360]', 'how many threads a block has'],
+        ['mad.lo.s32 %r4, %r2, %r3, %r1;', 'IMAD R9, R0, UR6, R9', 'element index = block × threads per block + thread'],
+        ['mul.wide.s32 %rd7, %r4, 4;', 'IMAD.WIDE R2, R9, 0x4, R2', 'byte offset = index × 4 bytes per float, as a 64-bit number'],
+        ['add.s64 %rd8, %rd6, %rd7;', '(folded into IMAD.WIDE)', 'address of a[i]'],
+        ['ld.global.f32 %f1, [%rd8];', 'LDG.E R2, desc[UR4][R2.64]', 'load a[i] from global memory'],
+        ['add.s64 %rd9, %rd5, %rd7;', 'IMAD.WIDE R4, R9, 0x4, R4', 'address of b[i]'],
+        ['ld.global.f32 %f2, [%rd9];', 'LDG.E R5, desc[UR4][R4.64]', 'load b[i] from global memory'],
+        ['add.f32 %f3, %f1, %f2;', 'FADD R9, R2, R5', 'the addition the kernel exists for'],
+        ['add.s64 %rd10, %rd4, %rd7;', 'IMAD.WIDE R6, R9, 0x4, R6', 'address of c[i]'],
+        ['st.global.f32 [%rd10], %f3;', 'STG.E desc[UR4][R6.64], R9', 'store the sum to global memory'],
+        ['ret;', 'EXIT', 'this thread is done']
+      ];
+      function hx(v) { return '0x' + v.toString(16); }
+      function run(tid, cta) {
+        var i = cta * NT + tid, off = i * 4;
+        return [hx(A), hx(B), hx(C), hx(C), hx(B), hx(A), String(tid), String(cta), String(NT), String(i), hx(off),
+                hx(A + off), String(i), hx(B + off), String(10 * i), String(11 * i), hx(C + off), 'c[' + i + '] = ' + 11 * i, ''];
+      }
+      var s = Viz.state({ step: 10, tid: 2, cta: 1 });
+      var f = Viz.figure('#fig-ptx', { title: 'One thread, nineteen instructions' });
+      var LH = 17, TOP = 10;
+      var c = Viz.canvas(f.stage, { height: TOP * 2 + LH * SRC.length, label: 'The PTX listing of the add kernel with the current line highlighted and the values computed so far' });
+      c.draw = function () {
+        var t = Viz.theme(), ctx = c.ctx, vals = run(s.tid, s.cta), k;
+        var fs = c.w < 360 ? 10 : 11.5;
+        ctx.save();
+        ctx.font = fs + 'px ' + t.mono; ctx.textBaseline = 'middle';
+        for (k = 0; k < SRC.length; k++) {
+          var y = TOP + k * LH + LH / 2, done = k < s.step, cur = k === s.step - 1;
+          if (cur) { ctx.fillStyle = t.series[1]; ctx.globalAlpha = 0.28; ctx.fillRect(0, y - LH / 2, c.w, LH); ctx.globalAlpha = 1; }
+          ctx.textAlign = 'right'; ctx.fillStyle = t.muted; ctx.fillText(String(k + 1), 20, y);
+          ctx.textAlign = 'left'; ctx.fillStyle = done ? t.ink : t.muted; ctx.fillText(SRC[k][0], 26, y);
+          if (done && vals[k]) { ctx.textAlign = 'right'; ctx.fillStyle = t.series[0]; ctx.fillText(vals[k], c.w - 4, y); }
+        }
+        ctx.restore();
+        if (s.step === 0) f.readout.textContent = 'thread ' + s.tid + ' of block ' + s.cta + '   nothing executed yet: step forward';
+        else { var L = SRC[s.step - 1]; f.readout.textContent = 'thread ' + s.tid + ' of block ' + s.cta + '   line ' + s.step + ': ' + L[2] + (vals[s.step - 1] ? '  →  ' + vals[s.step - 1] : '') + '   SASS: ' + L[1]; }
+      };
+      s.$on(c.redraw);
+      function toStep(py) { return Viz.clamp(Math.floor((py - TOP) / LH) + 1, 0, SRC.length); }
+      Viz.pointer(c, {
+        hit: function (x, y, px, py) { s.step = toStep(py); return 'scrub'; },
+        drag: function (id, x, y, px, py) { s.step = toStep(py); },
+        click: function (px, py) { s.step = toStep(py); }
+      });
+      Viz.stepper(f.controls, { label: 'Line', min: 0, max: SRC.length, step: 1, state: s, key: 'step' });
+      Viz.stepper(f.controls, { label: 'Thread in block (%tid.x)', min: 0, max: NT - 1, step: 1, state: s, key: 'tid' });
+      Viz.stepper(f.controls, { label: 'Block (%ctaid.x)', min: 0, max: 3, step: 1, state: s, key: 'cta' });
+    })();
+    </script>
+
+    <p>Now the opening question. Your answer was: <span class="echo" data-from="open"></span>. One thread executes 19 PTX instructions, and one of them is the addition. Three fetch the array addresses, three label them as global, three ask "who am I", two compute the index and its byte offset, three compute addresses, two load, one stores, one returns. The two loads and the store are the only lines that touch global memory, which makes this kernel a miniature of the first chapter: its speed is set by <code>ld.global</code> and <code>st.global</code>, not by <code>add.f32</code>.</p>
+
+    <h3>Worked example: one line at a time</h3>
+    <p>Thread 3 of block 2, with 8 threads per block, arrays at the same addresses.</p>
+    <ol class="worked">
+      <li><p><code>mad.lo.s32 %r4, %r2, %r3, %r1;</code> gives 2 × 8 + 3 = 19.</p>
+        <p class="why"><code>mad</code> "multiplies two values … and adds a third";<a class="cite" href="#src-ptx-isa">ptx-isa</a> <code>.lo</code> keeps the low 32 bits of the product. This is the element index.</p></li>
+      <li><p><code>mul.wide.s32 %rd7, %r4, 4;</code> gives 19 × 4 = 76 = 0x4c.</p>
+        <p class="why">A float is 4 bytes, so element 19 starts 76 bytes in. <code>.wide</code> makes the result "twice as wide" as the inputs:<a class="cite" href="#src-ptx-isa">ptx-isa</a> a 64-bit offset from a 32-bit index, because addresses are 64-bit.</p></li>
+      <li><p><code>add.s64 %rd8, %rd6, %rd7;</code> gives 0x1000 + 0x4c = 0x104c.</p>
+        <p class="why"><code>%rd6</code> holds the address of <code>a</code>. Base plus offset is the address of <code>a[19]</code>.</p></li>
+      <li><p><code>ld.global.f32 %f1, [%rd8];</code> loads 19.0.</p>
+        <p class="why">The brackets dereference the address; <code>.global</code> says which memory; <code>.f32</code> says how to interpret the 4 bytes found there.</p></li>
+    </ol>
+
+    <div class="practice" id="practice-ptx">
+      <div class="problem" data-answer="13" data-tolerance="0">
+        <p>Blocks of 4 threads. What does <code>mad.lo.s32 %r4, %r2, %r3, %r1;</code> put in <code>%r4</code> for thread 1 of block 3?</p>
+        <ol class="steps">
+          <li><code>%r2</code> = 3 (block), <code>%r3</code> = 4 (threads per block), <code>%r1</code> = 1 (thread).</li>
+          <li class="blank">3 × 4 + 1 = 13.</li>
+        </ol>
+        <div class="solution"><p>3 × 4 + 1 = <strong>13</strong>: this thread handles element 13.</p></div>
+      </div>
+      <div class="problem" data-answer="8244" data-tolerance="0">
+        <p>For the same thread, <code>%rd5</code> holds 0x2000 = 8,192, the address of <code>b</code>. What address, in decimal, does <code>add.s64 %rd9, %rd5, %rd7;</code> produce?</p>
+        <ol class="steps">
+          <li class="blank">Offset from the line before: <code>%rd7</code> = 13 × 4 = 52.</li>
+          <li class="blank">Address: 8,192 + 52 = 8,244.</li>
+        </ol>
+        <div class="solution"><p>13 × 4 = 52 bytes, and 8,192 + 52 = <strong>8,244</strong> (0x2034): where <code>b[13]</code> lives.</p></div>
+      </div>
+      <div class="problem">
+        <p>You are handed the PTX of a kernel that is slower than expected on a model whose weights do not fit in any cache. Which opcodes do you count first?</p>
+        <ul class="options">
+          <li data-why="Arithmetic is rarely the limit in a memory-bound kernel; the add kernel had one arithmetic instruction in nineteen.">add.f32 and mul.f32</li>
+          <li data-correct>ld.global and st.global</li>
+          <li data-why="These read small per-thread facts, not data.">mov from %tid and %ctaid</li>
+        </ul>
+        <div class="solution"><p>Global-memory traffic is what the bandwidth bound limits. <strong>Count the loads and stores to global memory</strong>, and how many bytes each moves, before looking at arithmetic.</p></div>
+      </div>
+    </div>
+
+    <div class="recall" data-prompt="inference.reading-ptx.index-line"></div>
+  </section>
+
+  <section id="sass">
+    <h2>The same kernel in machine code</h2>
+    <p>This is what <code>ptxas</code> made of it for one real generation (<code>sm_100</code>), as NVIDIA's tool prints it, with the encoding columns removed:<a class="cite" href="#src-binutils">binutils</a></p>
+    <pre data-lang="sass" data-nocopy><code>LDC       R1, c[0x0][0x37c] ;
+S2R       R9, SR_TID.X ;
+S2UR      UR6, SR_CTAID.X ;
+LDCU.64   UR4, c[0x0][0x358] ;
+LDC       R0, c[0x0][0x360] ;
+LDC.64    R2, c[0x0][0x380] ;
+LDC.64    R4, c[0x0][0x388] ;
+IMAD      R9, R0, UR6, R9 ;
+LDC.64    R6, c[0x0][0x390] ;
+IMAD.WIDE R2, R9, 0x4, R2 ;
+LDG.E     R2, desc[UR4][R2.64] ;
+IMAD.WIDE R4, R9, 0x4, R4 ;
+LDG.E     R5, desc[UR4][R4.64] ;
+IMAD.WIDE R6, R9, 0x4, R6 ;
+FADD      R9, R2, R5 ;
+STG.E     desc[UR4][R6.64], R9 ;
+EXIT ;</code></pre>
+    <p>The vocabulary, from the instruction tables on the same page: <code>RX</code> is a register, <code>URX</code> a "uniform" register, <code>SRX</code> a special register, <code>c[X][Y]</code> constant memory.<a class="cite" href="#src-binutils">binutils</a></p>
+    <div class="table-wrap">
+      <table>
+        <thead><tr><th>SASS opcode</th><th>NVIDIA's description</th><th>PTX it corresponds to here</th></tr></thead>
+        <tbody>
+          <tr><td><code>LDC</code></td><td>Load Constant</td><td><code>ld.param</code>, and <code>%ntid</code></td></tr>
+          <tr><td><code>S2R</code>, <code>S2UR</code></td><td>Move Special Register to Register / to Uniform Register</td><td><code>mov</code> from <code>%tid</code>, <code>%ctaid</code></td></tr>
+          <tr><td><code>IMAD</code></td><td>Integer Multiply And Add</td><td><code>mad.lo.s32</code>; and <code>mul.wide</code> with <code>add.s64</code></td></tr>
+          <tr><td><code>LDG</code></td><td>Load from Global Memory</td><td><code>ld.global.f32</code></td></tr>
+          <tr><td><code>FADD</code></td><td>FP32 Add</td><td><code>add.f32</code></td></tr>
+          <tr><td><code>STG</code></td><td>Store to Global Memory</td><td><code>st.global.f32</code></td></tr>
+          <tr><td><code>EXIT</code></td><td>Exit Program</td><td><code>ret</code></td></tr>
+        </tbody>
+      </table>
+    </div>
+    <p>The third column is my reading of the two listings side by side; NVIDIA prints them together and does not annotate which line became which. With that caution, three things are visible. The 19 PTX instructions became 17: each "multiply by 4, then add the base address" pair was fused into one <code>IMAD.WIDE</code>, and the three <code>cvta</code> lines left no instruction behind. PTX's unlimited virtual registers (<code>%rd1</code> to <code>%rd10</code>) became a handful of physical ones, reused: <code>R9</code> holds the thread number, then the index, then the sum. (NVIDIA's tables name the <code>UR</code> registers "uniform registers" and say no more about them.)</p>
+
+    <div class="recall" data-prompt="inference.reading-ptx.global-traffic"></div>
+
+    <h3>Registers are the scarce thing</h3>
+    <p>Physical registers are limited, and their number per thread decides how many threads an SM can hold at once. When a kernel needs more values than it has registers, the compiler <span class="term">spills</span>: in the programming guide's words, values "must be written out to global memory and then read back later to make space for other values".<a class="cite" href="#src-cuda-guide">cuda-guide</a> (The compiler's own option text speaks of registers "spilled to local memory";<a class="cite" href="#src-nvcc">nvcc</a> either way it is memory traffic in place of a register.) You can ask for the numbers at build time:</p>
+    <pre data-lang="shell" data-nocopy><code>$ nvcc --resource-usage acos.cu -arch sm_80
+<span class="o">ptxas info    : Function properties for acos_main
+    0 bytes stack frame, 0 bytes spill stores, 0 bytes spill loads
+ptxas info    : Used 6 registers, 1536 bytes smem, 32 bytes cmem[0]</span></code></pre>
+    <p>That sample is NVIDIA's.<a class="cite" href="#src-nvcc">nvcc</a> "Used 6 registers" and "0 bytes spill" are the lines to read first; <code>smem</code> is shared memory.</p>
+
+    <div class="explain" id="explain-why-read">
+      <p class="ask">Compilers are good. Give two concrete reasons, from this section and the previous one, why an engineer working on an inference kernel would still open the PTX or SASS.</p>
+      <div class="model">
+        <p>First, to see memory traffic the source does not show. Whether a value lives in a register or was spilled to memory is decided by the compiler, and a spill inside an inner loop is extra loads and stores in a kernel whose whole cost is loads and stores; the build statistics say that it happened, the listing says where. Second, to use or check instructions that C++ has no spelling for. Newer hardware features are reached through specific PTX instructions, so authors write them with inline <code>asm()</code> and then confirm in the SASS that the intended machine instruction came out. A third, lesser reason is the one this chapter used: counting what a kernel does per element (loads, stores, arithmetic) to predict whether it is bound by memory or by compute.</p>
+      </div>
+    </div>
+
+    <p>Both reasons show up in real inference code. The build file of a Stanford research kernel that fuses a whole model into one function passes <code>-Xptxas=--verbose -Xptxas=--warn-on-spills</code> on every build, and its source contains hand-written PTX such as <code>asm volatile("fence.proxy.async.shared::cta;\n" ::: "memory");</code>.<a class="cite" href="#src-mk-code">mk-code</a> The authors of a 2026 paper targeting the Ada GPU generation write that it "natively lacks TMA hardware support, requiring PTX assembly and hand-crafted software pipelines to emulate asynchronous data movement".<a class="cite" href="#src-adamk">adamk</a></p>
+
+    <section class="lab" data-tier="laptop-cpu" data-time="5 min" data-tested="2026-12-10 · i5-8350U, Python 3.12" data-script="labs/inference/ptx_interp.py">
+      <h3>Lab: a PTX interpreter in a hundred lines</h3>
+      <p>Standard library only, no GPU. It parses NVIDIA's listing and executes it for every thread of a launch of 2 blocks of 4 threads, one thread after another, printing a trace for one of them. It treats memory as one flat space and <code>cvta</code> as a copy, which is a simplification. Reading its <code>step</code> function is the fastest way to make the grammar stick.</p>
+      <div class="predict" id="predict-ptxlab" data-answer="152" data-tolerance="8" data-min="0" data-max="400" data-step="4" data-unit="instructions">
+        <p class="ask">Before you run it: 8 threads each execute the whole listing. How many PTX instructions are executed in total to perform 8 additions?</p>
+        <div class="reveal"><p>8 × 19 = 152. Nineteen instructions per useful addition. In a real launch they do not run one after another: each warp of 32 threads executes each instruction together.</p></div>
+      </div>
+      <pre data-lang="shell"><code>python3 labs/inference/ptx_interp.py</code></pre>
+      <pre data-lang="text" data-nocopy><code><span class="o">grid: 2 blocks x 4 threads; a at 0x1000, b at 0x2000, c at 0x3000
+
+Trace of thread 2 in block 1 (tid.x = 2, ctaid.x = 1):
+   1  ld.param.u64         %rd1 = 0x1000
+   2  ld.param.u64         %rd2 = 0x2000
+   3  ld.param.u64         %rd3 = 0x3000
+   4  cvta.to.global.u64   %rd4 = 0x3000
+   5  cvta.to.global.u64   %rd5 = 0x2000
+   6  cvta.to.global.u64   %rd6 = 0x1000
+   7  mov.u32              %r1 = 2
+   8  mov.u32              %r2 = 1
+   9  mov.u32              %r3 = 4
+  10  mad.lo.s32           %r4 = 6
+  11  mul.wide.s32         %rd7 = 0x18
+  12  add.s64              %rd8 = 0x1018
+  13  ld.global.f32        %f1 = 6
+  14  add.s64              %rd9 = 0x2018
+  15  ld.global.f32        %f2 = 60
+  16  add.f32              %f3 = 66
+  17  add.s64              %rd10 = 0x3018
+  18  st.global.f32        memory[0x3018] = 66
+
+c = [0.0, 11.0, 22.0, 33.0, 44.0, 55.0, 66.0, 77.0]
+8 threads executed 152 instructions in total; per thread: 19 instructions,
+of which 2 load from global memory, 1 stores to it and 1 (add.f32) is the arithmetic the kernel exists for.</span></code></pre>
+      <div class="practice" id="practice-ptxlab">
+        <div class="problem" data-answer="66" data-tolerance="0">
+          <p>After you ran it: what value does the traced thread store, and so what is <code>c[6]</code>?</p>
+          <div class="solution"><p><code>%f1</code> = a[6] = 6 and <code>%f2</code> = b[6] = 60, so it stores <strong>66</strong> at 0x3018.</p></div>
+        </div>
+      </div>
+    </section>
+
+    <section class="lab" data-tier="colab-g4" data-time="10 min" data-tested="no" data-notebook="labs/inference/ptx_sass_reading.ipynb">
+      <h3>Lab: produce the listings yourself</h3>
+      <p>Untested on Colab; it needs <code>nvcc</code> and <code>cuobjdump</code> in the runtime, and stops with a message if they are missing. It compiles the <code>add</code> kernel, a variant with one inline PTX instruction, and a kernel built to need many registers; prints PTX alone, PTX interleaved with source lines (<code>-src-in-ptx</code>), and PTX beside SASS; then caps the registers with <code>-maxrregcount</code> to provoke spills. Nothing large is downloaded.</p>
+      <div class="predict" id="predict-sasslab">
+        <p class="ask">Before you run it: the notebook compiles for the GPU it finds, not for <code>sm_100</code>. Compared with the listings in this chapter, what do you expect?</p>
+        <ul class="options">
+          <li>Identical PTX and identical SASS</li>
+          <li>The same PTX instructions in the body, and SASS that may differ</li>
+          <li>Different PTX and different SASS</li>
+        </ul>
+        <div class="reveal"><p>The design of the two stages suggests the second: PTX is the generation-independent layer, SASS the generation-specific one. Nobody has run this notebook for the handbook, so this is recorded, not graded; compare your <code>.target</code> line and your SASS with the ones printed here.</p></div>
+      </div>
+      <div class="practice" id="practice-sasslab">
+        <div class="problem">
+          <p>After you ran it: in your SASS for <code>add</code>, which opcode did you find twice, once for each input array?</p>
+          <ul class="options">
+            <li data-correct>LDG</li>
+            <li data-why="STG stores to global memory; the kernel writes one element, so it appears once.">STG</li>
+            <li data-why="FADD is the single addition.">FADD</li>
+          </ul>
+          <div class="solution"><p><strong><code>LDG</code></strong>, "Load from Global Memory": one for <code>a[i]</code>, one for <code>b[i]</code>. If your listing differs, you have learned something about your GPU generation that this chapter could not tell you.</p></div>
+        </div>
+      </div>
+    </section>
+
+    <div class="recall" data-prompt="inference.reading-ptx.spill"></div>
+  </section>
+
+  <section id="today">
+    <h2>What this level is for</h2>
+    <p>Nobody writes a serving engine in PTX. This level is a reading skill, used in three situations: checking what a kernel costs per element, finding register spills in large kernels, and reaching hardware features that have instructions before they have library support. The SASS tables list the instructions that the inner loops of inference are built from: tensor-core products (<code>HMMA</code>, "Matrix Multiply and Accumulate"), and asynchronous copies from global to shared memory (<code>LDGSTS</code>, <code>UTMALDG</code>).<a class="cite" href="#src-binutils">binutils</a> The tables give one-line descriptions only; how fast each is, they do not say.</p>
+    <aside class="callout">
+      <strong>Read the source</strong>
+      <p>NVIDIA's "CUDA Binary Utilities" page, section 2.1.1 (the <code>add</code> sample in full) and section 4 (instruction tables per GPU generation). The "Parallel Thread Execution ISA" manual, chapters 4 (syntax), 9 (instructions) and 10 (special registers). In <code>HazyResearch/Megakernels</code>: <code>demos/low-latency-llama/Makefile</code> for the build flags, and <code>include/megakernel.cuh</code> for inline PTX in context.</p>
+    </aside>
+    <p>The next chapter uses all of it: kernels, launches, blocks on SMs and registers are the terms in which the cost of a kernel boundary is counted.</p>
+  </section>
+
+  <section class="sources" id="sources">
+    <h2>Sources</h2>
+    <ol>
+      <li id="src-cuda-guide"><a href="https://docs.nvidia.com/cuda/cuda-programming-guide/">NVIDIA, CUDA Programming Guide (v13.5)</a>. <span class="where">Section 1.2 "Programming Model" (kernel, launch, SM, thread blocks, warps); section 2.3 (scheduling of blocks, shared memory, registers and spilling). Retrieved 2026-12-10.</span>
+        <span class="extract">research/inference.md § 7.1, S53</span></li>
+      <li id="src-nvcc"><a href="https://docs.nvidia.com/cuda/cuda-compiler-driver-nvcc/index.html">NVIDIA, CUDA Compiler Driver NVCC</a>. <span class="where">Sections 5.3, 5.4, 5.6.1, 5.6.2 (two-stage compilation, virtual architectures, JIT, fatbinaries); 4.2.2.10 (<code>--ptx</code>); 4.2.9.1 (ptxas options); 8.4 (code generation statistics). Retrieved 2026-12-10.</span>
+        <span class="extract">research/inference.md § S32 and § 7.2, S32c</span></li>
+      <li id="src-ptx-isa"><a href="https://docs.nvidia.com/cuda/parallel-thread-execution/index.html">NVIDIA, Parallel Thread Execution ISA (version 9.5)</a>. <span class="where">Sections 1.2 (goals), 4.1 (source format, ptxas), 9.7.1.3 (mul), 9.7.1.4 (mad), 10.1, 10.2, 10.6 (special registers). Retrieved 2026-12-10.</span>
+        <span class="extract">research/inference.md § S31 and § 8</span></li>
+      <li id="src-binutils"><a href="https://docs.nvidia.com/cuda/cuda-binary-utilities/index.html">NVIDIA, CUDA Binary Utilities</a>. <span class="where">Section 2.1.1 (the <code>cuobjdump -ptx -sass add.o</code> sample); section 4 "Instruction Set Reference" (operand notation and opcode tables). Retrieved 2026-12-10.</span>
+        <span class="extract">research/inference.md § S33 and § 7.2, S33c</span></li>
+      <li id="src-inline-ptx"><a href="https://docs.nvidia.com/cuda/inline-ptx-assembly/index.html">NVIDIA, Inline PTX Assembly in CUDA</a>. <span class="where">Section 1.1.1 "Parameters". Retrieved 2026-12-10.</span>
+        <span class="extract">research/inference.md § S34</span></li>
+      <li id="src-hazy-bubbles"><a href="https://hazyresearch.stanford.edu/blog/2025-05-27-no-bubbles">Hazy Research (Stanford), "Look Ma, No Bubbles! Designing a Low-Latency Megakernel for Llama-1B"</a>. <span class="where">The paragraph that counts kernels per layer. 2025-05-27. Retrieved 2026-12-10.</span>
+        <span class="extract">research/inference.md § S26</span></li>
+      <li id="src-mk-code"><a href="https://github.com/HazyResearch/Megakernels/blob/main/demos/low-latency-llama/Makefile">HazyResearch/Megakernels, demos/low-latency-llama/Makefile and include/megakernel.cuh</a>. <span class="where">The <code>NVCCFLAGS</code> line; the inline <code>asm</code> statements. Retrieved 2026-12-10.</span>
+        <span class="extract">research/inference.md § 7.2, S51</span></li>
+      <li id="src-adamk"><a href="https://arxiv.org/abs/2605.11581">Dong et al., "Ada-MK: Adaptive MegaKernel Optimization via Automated DAG-based Search for LLM Inference"</a> (arXiv 2605.11581). <span class="where">Section 1. Abstract and introduction read only. Retrieved 2026-12-10.</span>
+        <span class="extract">research/inference.md § 7.2, P1c</span></li>
+    </ol>
+  </section>
+
+</article>
+</body>
+</html>

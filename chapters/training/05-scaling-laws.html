@@ -1,0 +1,293 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Scaling laws · Frontier AI Handbook</title>
+<link rel="stylesheet" href="../../assets/style.css">
+<script src="../../assets/core.js"></script>
+<script src="../../data/map-foundations.js"></script>
+<script src="../../data/map-training.js"></script>
+<script src="../../data/map-compression.js"></script>
+<script src="../../data/map-inference.js"></script>
+<script src="../../data/map-harness.js"></script>
+<script src="../../data/map-compute.js"></script>
+<script src="../../assets/viz.js"></script>
+<script src="../../assets/lesson.js"></script>
+<script src="../../assets/chapter.js"></script>
+</head>
+<body>
+<article class="chapter">
+
+  <header>
+    <h1>Scaling laws</h1>
+    <p class="lede">After this chapter you can say how much loss a tenfold larger model buys, read a power law off a log-log plot, and decide for a given compute budget how to split it between a bigger model and more training text.</p>
+  </header>
+
+  <section id="question">
+    <h2>A budget, and two ways to spend it</h2>
+    <p>The first chapter gave the bill for a run: about 6 · N · D floating-point operations, for N parameters and D training tokens. Turn it around. Your budget C is fixed. Any pair of N and D with the same product costs the same: a model ten times larger trained on a tenth of the text, or the reverse.</p>
+    <div class="predict" id="open">
+      <p class="ask">You are given 100 times more compute than last year. Would you make the model 100 times bigger, train the same model on 100 times more text, or something in between? Write your split and one reason.</p>
+      <div class="reveal"><p>Keep it. In 2020 and in 2022 two well-known papers gave two different answers; the section "Splitting a fixed budget" lets you check yours against a formula fitted to several hundred training runs.</p></div>
+    </div>
+  </section>
+
+  <section id="power-law">
+    <h2>Loss falls as a power of size</h2>
+    <p>One name. A <span class="term">power law</span> is a relation of the form <span class="math">y = a · x<sup>−α</sup></span>: every time <span class="math">x</span> is multiplied by a fixed factor, <span class="math">y</span> is multiplied by a fixed factor too.</p>
+    <p>In 2020 Kaplan and colleagues trained language models over a wide range of sizes and found that the held-out loss "scales as a power-law with model size, dataset size, and the amount of compute used for training, with some trends spanning more than seven orders of magnitude".<a class="cite" href="#src-kaplan">kaplan</a> For a model trained on enough data, their fit is</p>
+    <p class="math-block">L(N) = (N<sub>c</sub> / N)<sup>0.076</sup>,   N<sub>c</sub> ≈ 8.8 × 10<sup>13</sup></p>
+    <p>with <span class="math">N</span> the number of parameters outside the embedding tables.<a class="cite" href="#src-kaplan">kaplan</a> The constants belong to their dataset and tokenizer; the shape is what transfers.</p>
+    <div class="predict" id="predict-power" data-for="fig-power"
+         data-answer="2" data-tolerance="0.1" data-min="0" data-max="3" data-step="0.05" data-unit="nats">
+      <p class="ask">By this fit a model with 1 billion parameters reaches a loss of 2.38. What loss does a model with 10 billion parameters reach?</p>
+      <div class="reveal"><p>1.99. Ten times the parameters multiplies the loss by 10<sup>−0.076</sup> = 0.84: a 16% cut. The curve in the figure looks as if it has flattened out. Now switch on "Logarithmic axes": it is a straight line, falling at the same rate at a trillion parameters as at a million. Drag the marker to read any size.</p></div>
+    </div>
+    <figure id="fig-power" data-caption="Kaplan et al.'s fitted loss against parameter count, from one million to one trillion parameters. Toggle the axes; drag the marker along the curve."></figure>
+    <script>
+    (function () {
+      function L(n) { return Math.pow(8.8e13 / n, 0.076); }
+      var s = Viz.state({ log: false, e: 9 });
+      var f = Viz.figure('#fig-power', { title: 'A power law on linear and on logarithmic axes' });
+      var c = Viz.canvas(f.stage, { height: 290, label: 'Fitted loss against parameter count, with a toggle between linear and logarithmic axes' });
+      var pLin = Viz.plot(c, { x: [-0.06, 1.04], y: [0, 4.4], pad: 10 });          // x in trillions of parameters
+      var pLog = Viz.plot(c, { x: [5.6, 12.4], y: [0.1, 0.68], pad: 10 });          // x = log10 N, y = log10 L
+      function pt(e) { var n = Math.pow(10, e); return s.log ? [e, Math.log10(L(n))] : [n / 1e12, L(n)]; }
+      c.draw = function () {
+        var t = Viz.theme(), p = s.log ? pLog : pLin, pts = [], e;
+        for (e = 6; e <= 12.0001; e += 0.02) pts.push(pt(e));
+        if (s.log) {
+          p.grid({ step: 1 });
+          [6, 7, 8, 9, 10, 11, 12].forEach(function (k) { p.text(k, 0.1, '10' + String(k).split('').map(function (d) { return '⁰¹²³⁴⁵⁶⁷⁸⁹'[+d]; }).join(''), { align: 'center', dy: -8, size: 11, color: t.muted }); });
+          [1.5, 2, 3, 4].forEach(function (v) { p.text(5.6, Math.log10(v), String(v), { dx: 4, size: 11, color: t.muted }); p.line([[5.9, Math.log10(v)], [12.4, Math.log10(v)]], { color: t.grid, width: 1 }); });
+        } else {
+          p.grid({ step: 0.2 }).axes({ xLabel: 'parameters (trillions)', yLabel: 'loss', step: 0.2 });
+        }
+        p.line(pts, { color: t.series[0], width: 2.5 });
+        var q = pt(s.e);
+        p.dot(q[0], q[1], { r: 8, color: t.series[1] });
+        var n = Math.pow(10, s.e);
+        f.readout.textContent = 'parameters ' + n.toExponential(1).replace('e+', ' × 10^') + '   loss ' + L(n).toFixed(3) + '   with twice the parameters ' + L(2 * n).toFixed(3) +
+          ' (× ' + Math.pow(2, -0.076).toFixed(3) + ')   with ten times ' + L(10 * n).toFixed(3) + ' (× ' + Math.pow(10, -0.076).toFixed(3) + ')';
+      };
+      s.$on(c.redraw);
+      Viz.pointer(c, {
+        hit: function (x, y, px, py) { var p = s.log ? pLog : pLin, q = pt(s.e); return Math.hypot(p.X(q[0]) - px, p.Y(q[1]) - py) < 30 ? 'n' : null; },
+        drag: function (id, x, y, px, py) {
+          var p = s.log ? pLog : pLin, v = p.inv(px, py)[0];
+          s.e = s.log ? Viz.clamp(v, 6, 12) : Viz.clamp(Math.log10(Math.max(v, 1e-6) * 1e12), 6, 12);
+        }
+      });
+      Viz.toggle(f.controls, { label: 'Logarithmic axes', state: s, key: 'log' });
+      Viz.slider(f.controls, { label: 'Parameters (power of ten)', min: 6, max: 12, step: 0.1, state: s, key: 'e', format: function (v) { return '10^' + v.toFixed(1); } });
+    })();
+    </script>
+    <p>Taking logarithms of <span class="math">L = (N<sub>c</sub>/N)<sup>α</sup></span> gives <span class="math">log L = α·log N<sub>c</sub> − α·log N</span>: a straight line in <span class="math">log N</span> with slope <span class="math">−α</span>. That is how a power law is found in data, and how its exponent is read off.</p>
+    <div class="recall" data-prompt="training.power-law-scaling.log-log"></div>
+    <h3>Worked example: what a doubling buys</h3>
+    <ol class="worked">
+      <li><p>Double the parameters: the loss is multiplied by 2<sup>−0.076</sup>.</p>
+        <p class="why">In a power law, multiplying <span class="math">N</span> by a factor multiplies <span class="math">L</span> by that factor to the power −α, whatever <span class="math">N</span> was.</p></li>
+      <li><p>2<sup>−0.076</sup> = 0.949: about 5% less loss.</p>
+        <p class="why">The paper states it in the same form: doubling the parameters gives a loss smaller by a factor 0.95.<a class="cite" href="#src-kaplan">kaplan</a></p></li>
+      <li><p>Three doublings (8 times the parameters): 0.949<sup>3</sup> = 0.854, about 15% less.</p>
+        <p class="why">Factors multiply; percentages do not add.</p></li>
+    </ol>
+    <div class="recall" data-prompt="training.power-law-scaling.doubling"></div>
+    <div class="practice" id="practice-power">
+      <div class="problem" data-answer="0.70" data-tolerance="0.02">
+        <p>By what factor does the loss change when the parameter count grows 100-fold, with exponent 0.076?</p>
+        <ol class="steps">
+          <li>The factor is 100<sup>−0.076</sup> = (10<sup>−0.076</sup>)<sup>2</sup>.</li>
+          <li class="blank">10<sup>−0.076</sup> = 0.839, and 0.839<sup>2</sup> = 0.70.</li>
+        </ol>
+        <div class="solution"><p>100<sup>−0.076</sup> ≈ <strong>0.70</strong>: a hundred times the parameters for 30% less loss.</p></div>
+      </div>
+      <div class="problem">
+        <p>With exponent 0.076, how much larger must a model be to halve its loss?</p>
+        <ul class="options">
+          <li data-why="A factor 20 gives 20 to the power −0.076, which is 0.80: a 20% cut.">About 20 times</li>
+          <li data-why="A factor 1,000 gives 0.839 cubed, which is 0.59: not yet a half.">About 1,000 times</li>
+          <li data-correct>About 9,000 times</li>
+        </ul>
+        <div class="solution"><p>Solve <span class="math">k<sup>−0.076</sup> = 0.5</span>: <span class="math">k = 2<sup>1/0.076</sup> = 2<sup>13.2</sup> ≈ 9,100</span>. <strong>About 9,000 times.</strong> Scaling works reliably and slowly, which is why a few percent of loss from a better optimizer or architecture is worth a research program.</p></div>
+      </div>
+    </div>
+    <aside class="callout warn">
+      <strong>Common mistake</strong>
+      <p>Reading loss differences as capability differences. A 5% lower loss is not a 5% better model; it can be the difference between a model that cannot do a task and one that can, or nothing visible at all. The Qwen team reports a case of the second kind from 2026: enlarging one component lowered loss steadily "while downstream accuracy saturates".<a class="cite" href="#src-qwen">qwen</a></p>
+    </aside>
+  </section>
+
+  <section id="split">
+    <h2>Splitting a fixed budget</h2>
+    <p>One name. A training run is <span class="term">compute-optimal</span> when no other split of the same compute between model size and training tokens would have reached a lower loss.</p>
+    <p>Kaplan et al. concluded that the best use of compute "involves training very large models on a relatively modest amount of data": by their fit, when the model grows 8 times the data needs to grow only about 5 times.<a class="cite" href="#src-kaplan">kaplan</a> Two years later Hoffmann and colleagues repeated the study with over 400 models and came to a different result: "model size and the number of training tokens should be scaled in equal proportions". Their conclusion about the large models of the day was that they were "significantly undertrained".<a class="cite" href="#src-chinchilla">chinchilla</a></p>
+    <p>The paper fits a formula for the loss as a function of both quantities:<a class="cite" href="#src-chinchilla">chinchilla</a></p>
+    <p class="math-block">L(N, D) = 1.69 + 406.4 / N<sup>0.34</sup> + 410.7 / D<sup>0.28</sup></p>
+    <p>Three terms: a floor that no model gets under, a penalty for a model that is too small, a penalty for too little data. The figure evaluates this formula along the line of constant compute, <span class="math">D = C / (6N)</span>.</p>
+    <div class="predict" id="predict-split" data-for="fig-split"
+         data-answer="8" data-tolerance="3" data-min="1" data-max="100" data-step="1" data-unit="times">
+      <p class="ask">Your compute grows 100-fold. By what factor does the best model size grow, according to this formula? (1 would mean: all the new compute goes into more data. 100 would mean: all of it goes into a bigger model.)</p>
+      <div class="reveal"><p>About 8, and the token count grows about 12.5-fold. Slide the budget from 10<sup>21</sup> to 10<sup>23</sup> and read "best split" in the readout: 1.8 billion parameters becomes 14.6 billion. The paper's headline rule, from its two other fitting methods, is an even split: 10 and 10. Kaplan's exponents would have given 29 and 3.5. Then drag the marker away from the optimum and watch how little the loss moves at first.</p></div>
+    </div>
+    <figure id="fig-split" data-caption="Loss by the Chinchilla paper's fitted formula for every way of splitting one compute budget between parameters and tokens. Drag the marker to choose a model size; move the slider to change the budget. The default budget is Chinchilla's, computed as 6·N·D, which the paper describes as the same budget as Gopher's."></figure>
+    <script>
+    (function () {
+      var E = 1.69, A = 406.4, B = 410.7;
+      function L(N, D) { return E + A / Math.pow(N, 0.34) + B / Math.pow(D, 0.28); }
+      function opt(C) { return Math.pow(0.34 * A / (0.28 * B) * Math.pow(C / 6, 0.28), 1 / 0.62); }
+      function big(v) {
+        var units = [[1e12, ' trillion'], [1e9, ' billion'], [1e6, ' million']];
+        for (var i = 0; i < units.length; i++) if (v >= units[i][0]) { var q = v / units[i][0]; return (q >= 100 ? q.toFixed(0) : q >= 10 ? q.toFixed(1) : q.toFixed(2)) + units[i][1]; }
+        return v.toFixed(0);
+      }
+      var C0 = Math.log10(5.88e23);
+      var s = Viz.state({ c: C0, n: Math.log10(280e9) });
+      var f = Viz.figure('#fig-split', { title: 'One budget, every split (Chinchilla formula)' });
+      var c = Viz.canvas(f.stage, { height: 310, label: 'Loss against model size at a fixed compute budget, with the optimum marked' });
+      var p = Viz.plot(c, { x: [6.6, 12.6], y: [1.6, 4.4], pad: 10 });
+      c.draw = function () {
+        var t = Viz.theme(), C = Math.pow(10, s.c), pts = [], e;
+        for (e = 7; e <= 12.4; e += 0.02) { var N = Math.pow(10, e); pts.push([e, Math.min(L(N, C / 6 / N), 4.4)]); }
+        p.grid({ step: 1 });
+        [7, 8, 9, 10, 11, 12].forEach(function (k) { p.text(k, 1.6, ['10M', '100M', '1B', '10B', '100B', '1T'][k - 7], { align: 'center', dy: -9, size: 11, color: t.muted }); });
+        [2, 3, 4].forEach(function (v) { p.text(6.6, v, String(v), { dx: 4, size: 11, color: t.muted }); });
+        p.line([[6.6, E], [12.6, E]], { color: t.axis, dash: [4, 4], width: 1 });
+        p.text(12.5, E, 'floor 1.69', { align: 'right', dy: -9, size: 11, color: t.muted });
+        p.line(pts, { color: t.series[0], width: 2.5 });
+        var No = opt(C), Lo = L(No, C / 6 / No);
+        p.dot(Math.log10(No), Lo, { r: 5, color: t.series[2] });
+        p.text(Math.log10(No), Lo, 'best split', { align: 'center', dy: 16, size: 12 });
+        if (Math.abs(s.c - C0) < 0.02) {
+          p.dot(Math.log10(70e9), L(70e9, C / 6 / 70e9), { r: 4, color: t.ink });
+          p.text(Math.log10(70e9), L(70e9, C / 6 / 70e9), 'Chinchilla 70B', { align: 'center', dy: -14, size: 11 });
+          p.text(Math.log10(280e9), L(280e9, C / 6 / 280e9), 'Gopher 280B', { align: 'center', dy: -26, size: 11 });
+        }
+        var N1 = Math.pow(10, s.n), D1 = C / 6 / N1, L1 = L(N1, D1);
+        p.dot(s.n, Math.min(L1, 4.4), { r: 8, color: t.series[1] });
+        f.readout.textContent = 'budget ' + C.toExponential(2).replace('e+', ' × 10^') + ' FLOPs   your split: ' + big(N1) + ' parameters, ' + big(D1) + ' tokens (' +
+          (D1 / N1 >= 10 ? (D1 / N1).toFixed(0) : (D1 / N1).toPrecision(2)) + ' per parameter), loss ' + L1.toFixed(3) +
+          '   best split: ' + big(No) + ' parameters, ' + big(C / 6 / No) + ' tokens (' + (C / 6 / No / No).toFixed(0) + ' per parameter), loss ' + Lo.toFixed(3);
+      };
+      s.$on(c.redraw);
+      Viz.pointer(c, { plot: p,
+        hit: function (x, y, px, py) { var C = Math.pow(10, s.c), N1 = Math.pow(10, s.n); return Viz.nearest(p, [{ id: 'n', x: s.n, y: Math.min(L(N1, C / 6 / N1), 4.4) }], px, py, 32); },
+        drag: function (id, x) { s.n = Viz.clamp(x, 7, 12.4); }
+      });
+      Viz.slider(f.controls, { label: 'Compute budget (FLOPs, power of ten)', min: 18, max: 24, step: 0.01, state: s, key: 'c', format: function (v) { return '10^' + v.toFixed(2); } });
+      Viz.slider(f.controls, { label: 'Model size (power of ten)', min: 7, max: 12.4, step: 0.01, state: s, key: 'n', format: function (v) { return '10^' + v.toFixed(2); } });
+    })();
+    </script>
+    <p>The default view is the paper's own test. Gopher, an earlier large model, had 280 billion parameters and was trained on 300 billion tokens. The authors predicted that for the same compute a model 4 times smaller trained on 4 times more tokens would be better, and trained it: Chinchilla, 70 billion parameters, 1.4 trillion tokens.<a class="cite" href="#src-chinchilla">chinchilla</a> In the abstract's words, Chinchilla "uniformly and significantly outperforms" Gopher.</p>
+    <p>Back to the opening question. Your split was: <span class="echo" data-from="open"></span>. The 2022 answer is: about ten times bigger and about ten times more data.</p>
+    <div class="recall" data-prompt="training.compute-optimal.rule"></div>
+    <div class="recall" data-prompt="training.compute-optimal.what-changed"></div>
+    <h3>Worked example: a model size from a budget</h3>
+    <p>The paper's table of compute-optimal runs lists 400 million parameters with 8.0 billion tokens, 1 billion with 20.2 billion, and 10 billion with 205.1 billion.<a class="cite" href="#src-chinchilla">chinchilla</a> Dividing, each row has about 20 tokens per parameter. (The ratio is this handbook's division; the paper does not state it as a rule.) Take a budget of <span class="math">C = 1.2 × 10<sup>20</sup></span> FLOPs.</p>
+    <ol class="worked">
+      <li><p>Put <span class="math">D = 20·N</span> into <span class="math">C = 6·N·D</span>: <span class="math">C = 120·N<sup>2</sup></span>.</p>
+        <p class="why">The ratio turns the two unknowns into one.</p></li>
+      <li><p><span class="math">N = √(C / 120) = √(10<sup>18</sup>) = 10<sup>9</sup></span>: 1 billion parameters.</p>
+        <p class="why">Model size grows as the square root of compute: that is "equal proportions".</p></li>
+      <li><p><span class="math">D = 20·N = 2 × 10<sup>10</sup></span>: 20 billion tokens.</p>
+        <p class="why">This reproduces the table's middle row (1 billion parameters, 1.21 × 10<sup>20</sup> FLOPs, 20.2 billion tokens).</p></li>
+    </ol>
+    <div class="recall" data-prompt="training.compute-optimal.ratio"></div>
+    <div class="practice" id="practice-split">
+      <div class="problem" data-answer="100" data-tolerance="5" data-unit="million parameters">
+        <p>With the same ratio of 20 tokens per parameter, what model size fits a budget of 1.2 × 10<sup>18</sup> FLOPs? Answer in millions of parameters.</p>
+        <ol class="steps">
+          <li><span class="math">N = √(C / 120)</span>.</li>
+          <li class="blank"><span class="math">C / 120 = 10<sup>16</sup></span>.</li>
+          <li class="blank"><span class="math">N = 10<sup>8</sup></span> = 100 million.</li>
+        </ol>
+        <div class="solution"><p>√(1.2 × 10<sup>18</sup> ÷ 120) = 10<sup>8</sup>: <strong>100</strong> million parameters, with 2 billion tokens. A hundredth of the worked example's budget, a tenth of its model.</p></div>
+      </div>
+      <div class="problem" data-answer="2.5" data-tolerance="0.2" data-unit="billion tokens">
+        <p>By the same ratio, how many training tokens would suit the 124-million-parameter model of the first chapter? Answer in billions.</p>
+        <ol class="steps">
+          <li class="blank">D = 20 × 124 × 10<sup>6</sup> = 2.48 × 10<sup>9</sup>.</li>
+        </ol>
+        <div class="solution"><p>20 × 124 million ≈ <strong>2.5</strong> billion tokens. The baseline run used 10 billion, four times more, and the current speedrun record uses under 0.33 billion, about eight times fewer.<a class="cite" href="#src-mng">mng</a> Neither is a mistake: the next problem is about why.</p></div>
+      </div>
+      <div class="problem">
+        <p>The speedrun trains a 124M-parameter model on about 13% of the tokens the 20-per-parameter ratio suggests. Why is that not a violation of the scaling law?</p>
+        <ul class="options">
+          <li data-why="The law was fitted on models from tens of millions to billions of parameters; 124M is well inside.">The law does not apply to small models</li>
+          <li data-correct>The speedrun minimizes time to one fixed loss with a free choice of method; the law describes the best loss for a budget with the method held fixed</li>
+          <li data-why="Its target, 3.28, is a held-out loss measured on text the model never trained on.">The speedrun measures training loss, the law held-out loss</li>
+        </ul>
+        <div class="solution"><p>The formula was fitted to one architecture, one optimizer and one data pipeline, varied only in size. The speedrun changes all three and asks a different question: the shortest time to 3.28. <strong>A scaling law is a statement about scale with the recipe held fixed.</strong> Change the recipe and the constants move; whether the exponents move is an empirical question each time.</p></div>
+      </div>
+    </div>
+  </section>
+
+  <section id="limits">
+    <h2>What the laws do not tell you</h2>
+    <p>The figure in "Splitting a fixed budget" has a wide, flat bottom. At the Gopher budget the formula puts the best split near 32 billion parameters, yet Chinchilla's 70 billion costs 0.007 of loss more, and a model ten times too large or too small costs about 0.06. Meanwhile the three fitting methods of the same paper disagree about the exponents: 0.50 and 0.50, 0.49 and 0.51, 0.46 and 0.54.<a class="cite" href="#src-chinchilla">chinchilla</a> The honest reading is a rule of proportion (grow both together), not a prescription to two digits.</p>
+    <div class="explain" id="explain-flat">
+      <p class="ask">The loss curve is nearly flat around the optimum. Explain why that makes "which model size is compute-optimal?" a less important question than it sounds, and name one thing that should then decide the size.</p>
+      <div class="model">
+        <p>If being a factor of two away from the optimum costs a few thousandths of loss, then training compute is nearly indifferent over a wide range of sizes, and other costs break the tie. The obvious one is inference: a model is trained once and then run for every user, and the cost of each run grows with the number of parameters. So a lab that expects heavy use should pick the small end of the flat region and train on more data, which is the direction Chinchilla moved in, and the paper itself notes that the smaller model "reduces inference cost considerably". A second is memory: the model has to fit on the hardware it will be served from. A third is the supply of data: the token-heavy end of the range assumes that many high-quality tokens exist.</p>
+      </div>
+    </div>
+    <p>Three more limits, each from a source in this track.</p>
+    <ul>
+      <li><strong>The recipe is held fixed.</strong> Both papers vary scale and nothing else. Muon's authors at Moonshot report about twice the computational efficiency of AdamW in scaling-law experiments: a shift of the whole curve.<a class="cite" href="#src-moonlight">moonlight</a></li>
+      <li><strong>The schedule gets in the way.</strong> A cosine learning-rate schedule has to know the run length in advance, so every point on a scaling curve is a separate run. A 2024 paper argues this made scaling research "needlessly complex" and shows that a constant rate with a short cooldown at the end scales as reliably.<a class="cite" href="#src-hagele">hagele</a></li>
+      <li><strong>Parameters are not all alike.</strong> Kaplan et al. count parameters "excluding embeddings".<a class="cite" href="#src-kaplan">kaplan</a> A table that is looked up, not multiplied, adds parameters without adding compute. Two chapters on, that footnote becomes an architecture.</li>
+    </ul>
+  </section>
+
+  <section id="practice-today">
+    <h2>Where this sits in current practice</h2>
+    <p>The proportions of 2022 are no longer the proportions of the frontier. Llama 3's largest model has 405 billion parameters and was pretrained on 15.6 trillion tokens: about 39 tokens per parameter.<a class="cite" href="#src-llama3">llama3</a> DeepSeek-V3 was pretrained on 14.8 trillion tokens with 671 billion parameters in total, of which 37 billion are active for any one token: 22 tokens per parameter by the first count and 400 by the second.<a class="cite" href="#src-dsv3">dsv3</a></p>
+    <aside class="callout frontier">
+      <strong>Frontier, as of 2026-12</strong>
+      <p>Once a model has parameters that are not all used for every token, "N" in a scaling law stops being one number. The Engram paper treats the split itself as a scaling question: in its experiments, moving roughly 20 to 25% of the sparse parameter budget from experts into a lookup memory gave the best validation loss (1.7109 against 1.7248 with none moved).<a class="cite" href="#src-engram">engram</a> The chapter "Parameters that cost no compute" is about that split.</p>
+    </aside>
+    <aside class="callout">
+      <strong>Watch</strong>
+      <p>Andrej Karpathy, "Deep Dive into LLMs like ChatGPT", 31:09 to 42:52: GPT-2's size and training data against modern ones, and at 33:33 what training it cost in 2019 (about $40,000 by his estimate) and what it costs now.<a class="cite" href="#src-t-deep">t-deep</a> 3Blue1Brown, "Large Language Models explained briefly", 3:18 to 3:46, gives the scale of the computation in one image.<a class="cite" href="#src-3b1b-llm">3b1b-llm</a></p>
+    </aside>
+    <aside class="callout">
+      <strong>Read the source</strong>
+      <p>Hoffmann et al., <a href="https://arxiv.org/abs/2203.15556">"Training Compute-Optimal Large Language Models"</a>: Figure 1, Table 2 (the three sets of exponents) and Table 3 (the compute-optimal runs) carry the whole argument.<a class="cite" href="#src-chinchilla">chinchilla</a> For a scaling experiment small enough to read in full, <code>records/track_1_short/2024-11-04_50Bruns/README.md</code> in <a href="https://github.com/KellerJordan/modded-nanogpt">modded-nanogpt</a> trains the speedrun model on five times more tokens and compares optimizers there.<a class="cite" href="#src-mngrec-50b">mngrec-50b</a></p>
+    </aside>
+  </section>
+
+  <section class="sources" id="sources">
+    <h2>Sources</h2>
+    <ol>
+      <li id="src-kaplan"><a href="https://arxiv.org/abs/2001.08361">Kaplan et al., "Scaling Laws for Neural Language Models"</a>. <span class="where">Abstract, sections 1.1, 1.2 and 2.2. Retrieved 2026-12-10.</span>
+        <span class="extract">research/training.md § KAPLAN (KAPLAN-1, 2, 3, 4, 5, 6) and § 6 (KAPLAN-10)</span></li>
+      <li id="src-chinchilla"><a href="https://arxiv.org/abs/2203.15556">Hoffmann et al., "Training Compute-Optimal Large Language Models"</a>. <span class="where">Abstract, section 1, Tables 1, 2 and 3, appendix D.2 (equation 10). Retrieved 2026-12-10.</span>
+        <span class="extract">research/training.md § CHINCHILLA (CHINCHILLA-1 to 10) and § 6 (CHINCHILLA-11, 12, 13, 14)</span></li>
+      <li id="src-qwen"><a href="https://arxiv.org/abs/2608.30320">Qwen Team, "On the Design of Qwen3.8-Next Architecture: Evaluation, Efficiency, and Training Stability"</a>. <span class="where">Abstract. Retrieved 2026-12-10.</span>
+        <span class="extract">research/training.md § QWEN (QWEN-5)</span></li>
+      <li id="src-mng"><a href="https://github.com/KellerJordan/modded-nanogpt">KellerJordan/modded-nanogpt, README</a>. <span class="where">Introduction. Retrieved 2026-12-10.</span>
+        <span class="extract">research/training.md § MNG (MNG-3)</span></li>
+      <li id="src-moonlight"><a href="https://arxiv.org/abs/2502.16982">Liu et al., "Muon is Scalable for LLM Training"</a>. <span class="where">Abstract. Retrieved 2026-12-10.</span>
+        <span class="extract">research/training.md § MOONLIGHT (MOONLIGHT-1)</span></li>
+      <li id="src-hagele"><a href="https://arxiv.org/abs/2405.18392">Hägele et al., "Scaling Laws and Compute-Optimal Training Beyond Fixed Training Durations"</a>. <span class="where">Abstract. Retrieved 2026-12-10.</span>
+        <span class="extract">research/training.md § HAGELE (HAGELE-1, 2)</span></li>
+      <li id="src-llama3"><a href="https://arxiv.org/abs/2407.21783">Meta, "The Llama 3 Herd of Models"</a>. <span class="where">Section 1. Retrieved 2026-12-10.</span>
+        <span class="extract">research/training.md § LLAMA3 (LLAMA3-2)</span></li>
+      <li id="src-dsv3"><a href="https://arxiv.org/abs/2412.19437">DeepSeek-AI, "DeepSeek-V3 Technical Report"</a>. <span class="where">Abstract. Retrieved 2026-12-10.</span>
+        <span class="extract">research/training.md § DSV3 (DSV3-1, 2)</span></li>
+      <li id="src-engram"><a href="https://github.com/deepseek-ai/Engram/blob/main/Engram_paper.pdf">Cheng et al., "Conditional Memory via Scalable Lookup: A New Axis of Sparsity for Large Language Models"</a>. <span class="where">Section 3.1. Retrieved 2026-12-10.</span>
+        <span class="extract">research/training.md § ENGPAPER (ENGPAPER-17, 18)</span></li>
+      <li id="src-mngrec-50b"><a href="https://github.com/KellerJordan/modded-nanogpt/tree/master/records/track_1_short/2024-11-04_50Bruns">modded-nanogpt, record README "2024-11-04_50Bruns"</a>. <span class="where">Whole file. Retrieved 2026-12-10.</span>
+        <span class="extract">research/training.md § MNGREC (MNGREC-52, 53, 54)</span></li>
+      <li id="src-t-deep"><a href="https://www.youtube.com/watch?v=7xTGNNLPyMI">Andrej Karpathy, "Deep Dive into LLMs like ChatGPT"</a>. <span class="where">Chapter list (31:09 to 42:52) and transcript at 33:33. Retrieved 2026-12-10.</span>
+        <span class="extract">research/training.md § 6 (T_DEEP-4); chapter list in research/karpathy-chapters.txt</span></li>
+      <li id="src-3b1b-llm"><a href="https://www.youtube.com/watch?v=LPZh9BOjkQs">3Blue1Brown, "Large Language Models explained briefly"</a>. <span class="where">Chapter list: 3:18. Retrieved 2026-12-10.</span>
+        <span class="extract">research/3b1b-chapters.txt</span></li>
+    </ol>
+  </section>
+
+</article>
+</body>
+</html>

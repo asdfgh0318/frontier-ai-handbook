@@ -137,6 +137,7 @@ Files are in `/home/adam/ŻYCIE/VIBECODING/FRONTIER/papers/` (some were download
 | P21 | Shazeer 2020, GLU Variants Improve Transformer | https://arxiv.org/abs/2002.05202 | arxiv-2002.05202.pdf / .txt | abstract, section 1 |
 | P22 | Ainslie et al. 2023, GQA: Training Generalized Multi-Query Transformer Models | https://arxiv.org/abs/2305.13245 | arxiv-2305.13245.pdf / .txt | abstract |
 | P23 | Dao et al. 2022, FlashAttention | https://arxiv.org/abs/2205.14135 | flashattention-2205.14135.pdf / .txt | abstract |
+| P24 | Holtzman et al. 2019, The Curious Case of Neural Text Degeneration (nucleus sampling) | https://arxiv.org/abs/1904.09751 | nucleus-1904.09751.pdf / .txt | abstract, introduction, sections 3.1, 3.2 (third pass) |
 
 Colab hardware (which GPU a "G4" or "H100" runtime is, the v6e TPU) is not covered by any source in this track; see `research/compute.md`, which has the Colab and Google Cloud extracts.
 
@@ -955,6 +956,50 @@ Notes for writers: the sum ignores biases and layer norm (the lessons say so); t
 | LLaMA 65B (2023) | K10 | "2,000 GPUs, roughly 21 days of training and a roughly several million dollars"; 1.4 trillion tokens |
 | Share of compute | K10 | pretraining "is 99 percent of the training compute time and also flops" |
 | Rule of thumb | P2 | about 6N FLOPs per training token (N = non-embedding parameters) |
+
+### 2.8 Third-pass additions (made while writing the chapters, 2026-12-10)
+
+Read from the local caption files and papers named in section 1; stamps are caption-cue starts.
+
+**K1 micrograd, numerical derivative (8:08-14:11)** (`transcripts/VMj-3S1tku0.txt`)
+- [9:52] "we take this mathematical expression 3x squared minus 4x plus 5".
+- [11:21] "we can basically evaluate the derivative here numerically by taking a very small h of course the definition would ask us to take h to zero we're just going to pick a very small h 0.001 and let's say we're interested in point 3.0 so we can look at f of x of course as 20".
+- [12:09] "f of x plus h minus f of x this is how much the function responded in the positive direction and we have to normalize by the run so we have the rise over run to get the slope so this of course is just a numerical approximation of the slope".
+- [12:32] "if i'm doing too many zeros at some point i'm gonna get an incorrect answer because we're using floating point arithmetic and the representations of all these numbers in computer memory is finite".
+- [12:50] "at 3 the slope is 14. and you can see that by taking 3x squared minus 4x plus 5 and differentiating it in our head so 3x squared would be 6 x minus 4 and then we plug in x equals 3 so that's 18 minus 4 is 14."
+  Establishes: the worked numbers f(3) = 20, h = 0.001, slope 14, and the warning that h cannot shrink for ever in floating point.
+
+**K1 micrograd, several inputs and the first manual backpropagation (14:11-52:52)**
+- [14:19] "with output variable d that is a function of three scalar inputs a b and c" ... [14:32] "if we just print d we get four". (The notebook's values are a = 2.0, b = -3.0, c = 10.0 and d = a*b + c; the captions give the results: [21:48] "that's value of negative six now" for a times b.)
+- [36:18] "f dot grad we see now is just the value of d which is 4." and "d dot grad is just uh the value of f and so the value of f is negative two".
+- [49:32] "a dot grad turns out to be 6 because that is negative 2 times negative 3 and b dot grad is negative 4 times sorry is negative 2 times 2 which is negative 4."
+  Establishes: the expression L = (a*b + c) * f with a = 2, b = -3, c = 10, f = -2 gives e = -6, d = 4, L = -8 (the last is my arithmetic) and gradients dL/df = 4, dL/dd = -2, dL/da = 6, dL/db = -4, each checked in the video by nudging.
+
+**K1 micrograd, one neuron (52:52-1:17:32)**
+- [61:03] "i'm going to change this bias from 8 to this number 6.88 etc and i'm going to do this for specific reasons because we're about to start back propagation and i want to make sure that our numbers come out nice". [61:32] "0.88 flows into 10 h comes out 0.7 so on". ("10 h" is the caption's tanh.)
+- [77:19] "so we get 0 0.5 negative 1.5 and 1 exactly as we did before but now we've done it through calling that backward".
+  Establishes: for inputs x1 = 2, x2 = 0, weights w1 = -3, w2 = 1 and bias 6.88..., the pre-activation is 0.88, the output tanh is 0.707, and the gradients are w2: 0, x2: 0.5, x1: -1.5, w1: 1 (the assignment of the four numbers to the four leaves is from the notebook's drawing order; it is also plain arithmetic: local derivative 1 - 0.707^2 = 0.5, then times the other factor of each product).
+
+**K2 makemore part 1, broadcasting (36:17-50:14)** (`transcripts/PaCmpygFfXo.txt`)
+- [42:24] "the first condition is each tensor has at least one dimension, which is the case for us. And then when iterating over the dimension sizes starting at the trailing dimension, the dimension sizes must either be equal, one of them is one, or one of them does not exist."
+- [43:14] "what is it that these arrays do when you divide 27 by 27 by 27 by one? What it does is that it takes this dimension one and it stretches it out. It copies it to match 27 here in this case."
+- [48:30] "broadcasting rules, you align on the right and go from right to left, and if dimension doesn't exist, you create it. So, that's where the problem happens." ... [48:51] "because of broadcasting the way it works, this vector of 27 suddenly becomes a row vector. And then this row vector gets replicated vertically".
+  Establishes: the broadcasting rule (align shapes on the right; sizes must be equal, or one of them 1, or missing) and the silent bug of dividing a (27, 27) table by a (27,) vector of row sums.
+
+**R14 nanoGPT `model.py` generate() and `sample.py`** (`repos/nanoGPT.model.py` lines 306-326, `repos/nanoGPT.sample.py` lines 17-18)
+- `logits = logits[:, -1, :] / temperature`, then `if top_k is not None: v, _ = torch.topk(logits, min(top_k, logits.size(-1)))` and `logits[logits < v[:, [-1]]] = -float('Inf')`, then `probs = F.softmax(logits, dim=-1)` and `idx_next = torch.multinomial(probs, num_samples=1)`.
+- `temperature = 0.8 # 1.0 = no change, < 1.0 = less random, > 1.0 = more random, in predictions` and `top_k = 200 # retain only the top_k most likely tokens, clamp others to have 0 probability`.
+  Establishes: temperature divides the logits before softmax; top-k sets every logit below the k-th largest to minus infinity.
+
+**P24 Holtzman et al. 2019, The Curious Case of Neural Text Degeneration (nucleus / top-p sampling)**, https://arxiv.org/abs/1904.09751, `papers/nucleus-1904.09751.pdf` / `.txt` (abstract, introduction, sections 3.1 and 3.2 read)
+- Abstract: "we propose Nucleus Sampling, a simple but effective method to draw considerably higher quality text out of neural language models than previous decoding strategies. Our approach avoids text degeneration by truncating the unreliable tail of the probability distribution, sampling from the dynamic nucleus of tokens containing the vast majority of the probability mass."
+- Section 3.1: "Given a distribution P(x|x1:i−1), we define its top-p vocabulary V(p) ⊂ V as the smallest set such that" the probabilities of its members sum to at least p (the displayed inequality, in words).
+- Section 3.2: "Nucleus Sampling and top-k both sample from truncated Neural LM distributions, differing only in the strategy of where to truncate." and "if k is small, in some contexts there is a risk of generating bland or generic text, while if k is large the top-k vocabulary will include inappropriate candidates which will have their probability of being sampled increased by the renormalization. Under Nucleus Sampling, the number of candidates considered rises and falls dynamically".
+  Establishes: top-p keeps the smallest set of most-likely tokens whose probabilities add up to at least p, then renormalises; top-k keeps a fixed number.
+
+**Colab G4 runtime**: not a foundations source. The one fact used in the foundations chapters (what the "G4 GPU" runtime is) is quoted in `research/compute.md` § S35 (Colab release notes, entry 2026-03-25).
+
+**Measured in this repository (not a source; the labs' own output)**: every number the chapters introduce with "I measured" or "the lab prints" comes from running the scripts in `labs/foundations/` on the reference laptop (i5-8350U, Python 3.12) on 2026-12-10; the output is reproduced in the chapter next to the lab card and in `labs/foundations/README.md`.
 
 ---
 

@@ -1,0 +1,340 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Optimizers and schedules · Frontier AI Handbook</title>
+<link rel="stylesheet" href="../../assets/style.css">
+<script src="../../assets/core.js"></script>
+<script src="../../data/map-foundations.js"></script>
+<script src="../../data/map-training.js"></script>
+<script src="../../data/map-compression.js"></script>
+<script src="../../data/map-inference.js"></script>
+<script src="../../data/map-harness.js"></script>
+<script src="../../data/map-compute.js"></script>
+<script src="../../assets/viz.js"></script>
+<script src="../../assets/lesson.js"></script>
+<script src="../../assets/chapter.js"></script>
+</head>
+<body>
+<article class="chapter">
+
+  <header>
+    <h1>Optimizers and schedules</h1>
+    <p class="lede">After this chapter you can compute an Adam step by hand, read the optimizer line of a training recipe (learning rate, warmup, decay, weight decay) and say what each number is for, and explain what Muon, the optimizer behind the fastest small-model training runs, does to a weight matrix's update.</p>
+  </header>
+
+  <section id="question">
+    <h2>One learning rate for a hundred million different numbers</h2>
+    <p>Plain <a class="node" data-node="foundations.gradient-descent"></a> has one knob: the learning rate. Every parameter moves by the learning rate times its own gradient. A GPT has weight matrices deep inside its layers, an embedding table in which most rows are not touched in a given batch, and a few stray scalars. Their gradients differ in size by orders of magnitude.</p>
+    <div class="predict" id="open">
+      <p class="ask">You must pick one learning rate for all of them. What goes wrong for the parameters with the largest gradients, and what for those with the smallest?</p>
+      <div class="reveal"><p>Hold on to both halves of your answer. The first figure of the next section shows the conflict in two dimensions, and the way out that almost every language model since 2015 has used.</p></div>
+    </div>
+  </section>
+
+  <section id="adam">
+    <h2>Adam: divide every step by the size of its own gradient</h2>
+    <p>Two names. <span class="term">Momentum</span> means stepping along a running average of recent gradients instead of the latest gradient alone: directions that keep agreeing build up, directions that flip sign cancel. <span class="term">Adam</span> adds a second running average per parameter, of the <em>squared</em> gradient, and divides the step by its square root.<a class="cite" href="#src-adam">adam</a></p>
+    <p>The figure is a loss with two parameters, <span class="math">L = ½(x<sup>2</sup> + k·y<sup>2</sup>)</span> (illustrative: no model has this loss). It is a valley that is <span class="math">k</span> times steeper across (<span class="math">y</span>) than along (<span class="math">x</span>). Gradient descent has to choose its learning rate for the steep direction, or it flies out; here it uses 90% of the largest stable value. Adam runs with its learning rate fixed at 0.5.</p>
+    <div class="predict" id="predict-valley" data-for="fig-valley">
+      <p class="ask">Make the valley 100 times steeper across than along. Gradient descent must then cut its learning rate 100-fold to stay stable, and crawls along the floor. What happens to Adam's path?</p>
+      <ul class="options">
+        <li>It slows down by about the same factor</li>
+        <li data-correct>It does not change at all</li>
+        <li>It becomes unstable and leaves the picture</li>
+      </ul>
+      <div class="reveal"><p>It does not change: drag "Steepness k" from 1 to 100 and Adam's dots stay where they are while the contours squeeze around them. Adam divides the gradient in each coordinate by that coordinate's own typical gradient size, so multiplying one coordinate's gradient by 100 cancels out. Gradient descent, at k = 100, is still 3.9 away from the bottom after 40 steps. Look also at what Adam does near the bottom: it overshoots and rattles, because its steps stay about one learning rate long. The section "A learning rate that changes" deals with that.</p></div>
+    </div>
+    <figure id="fig-valley" data-caption="Paths of gradient descent and Adam from the same start, on a valley k times steeper in y than in x (illustrative loss). Drag the steepness and the number of steps."></figure>
+    <script>
+    (function () {
+      var X0 = -8, Y0 = 1.5;
+      function paths(k, steps) {
+        var gd = [[X0, Y0]], ad = [[X0, Y0]], x = X0, y = Y0, lr = 1.8 / k, i, j;
+        for (i = 0; i < steps; i++) { x -= lr * x; y -= lr * k * y; gd.push([x, y]); }
+        var m = [0, 0], v = [0, 0], q = [X0, Y0], a = 0.5;
+        for (i = 1; i <= steps; i++) {
+          var g = [q[0], k * q[1]];
+          for (j = 0; j < 2; j++) {
+            m[j] = 0.9 * m[j] + 0.1 * g[j];
+            v[j] = 0.999 * v[j] + 0.001 * g[j] * g[j];
+            q[j] -= a * (m[j] / (1 - Math.pow(0.9, i))) / (Math.sqrt(v[j] / (1 - Math.pow(0.999, i))) + 1e-8);
+          }
+          ad.push([q[0], q[1]]);
+        }
+        return { gd: gd, ad: ad };
+      }
+      var s = Viz.state({ k: 100, n: 40 });
+      var f = Viz.figure('#fig-valley', { title: 'Gradient descent and Adam on a steep valley (illustrative)' });
+      var c = Viz.canvas(f.stage, { height: 300, label: 'Contour plot of a valley with the paths of gradient descent and Adam' });
+      var p = Viz.plot(c, { x: [-9, 3], y: [-2.2, 2.2] });
+      c.draw = function () {
+        var t = Viz.theme(), r = paths(s.k, s.n), k = s.k;
+        p.contour(function (x, y) { return 0.5 * (x * x + k * y * y); }, [0.5, 2, 8, 18, 32], { res: 6 });
+        p.axes({ xLabel: 'x (shallow)', yLabel: 'y (steep)', ticks: false });
+        p.line(r.gd, { color: t.series[0], width: 1.5 });
+        r.gd.forEach(function (q) { p.dot(q[0], q[1], { r: 2.5, color: t.series[0], ring: false }); });
+        p.line(r.ad, { color: t.series[1], width: 1.5 });
+        r.ad.forEach(function (q) { p.dot(q[0], q[1], { r: 2.5, color: t.series[1], ring: false }); });
+        var ge = r.gd[s.n], ae = r.ad[s.n];
+        p.dot(ge[0], ge[1], { r: 6, color: t.series[0] }); p.text(ge[0], ge[1], 'gradient descent', { dy: 16, align: 'center', size: 12 });
+        p.dot(ae[0], ae[1], { r: 6, color: t.series[1] }); p.text(ae[0], ae[1], 'Adam', { dy: -16, align: 'center', size: 12 });
+        p.dot(X0, Y0, { r: 4, color: t.ink }); p.text(X0, Y0, 'start', { dx: 8, dy: -10, size: 12 });
+        f.readout.textContent = 'k = ' + s.k + '   gradient descent: learning rate ' + (1.8 / s.k).toPrecision(2) + ', distance to the bottom after ' + s.n + ' steps ' +
+          Viz.fmt(Math.hypot(ge[0], ge[1]), 2) + '   Adam: learning rate 0.5, distance ' + Viz.fmt(Math.hypot(ae[0], ae[1]), 2);
+      };
+      s.$on(c.redraw);
+      Viz.slider(f.controls, { label: 'Steepness k', min: 1, max: 100, step: 1, state: s, key: 'k', format: function (v) { return String(v); } });
+      Viz.slider(f.controls, { label: 'Steps', min: 1, max: 80, step: 1, state: s, key: 'n', format: function (v) { return String(v); } });
+    })();
+    </script>
+    <p>That is the answer to the opening question. You wrote: <span class="echo" data-from="open"></span>. With one learning rate, the parameters with the largest gradients set the limit (any more and they diverge) and the ones with small gradients then barely move. Adam gives every parameter its own effective step size. The Adam paper states the property directly: the size of its updates is "invariant to rescaling of the gradient" and approximately bounded by the learning rate.<a class="cite" href="#src-adam">adam</a></p>
+    <p>The update, with <span class="math">g</span> the gradient of one parameter, <span class="math">α</span> the learning rate, and two decay constants <span class="math">β<sub>1</sub></span>, <span class="math">β<sub>2</sub></span> (published defaults 0.001, 0.9 and 0.999):<a class="cite" href="#src-adam">adam</a></p>
+    <pre data-lang="python"><code>m = beta1 * m + (1 - beta1) * g        <span class="c"># running average of the gradient (momentum)</span>
+v = beta2 * v + (1 - beta2) * g * g    <span class="c"># running average of the squared gradient</span>
+m_hat = m / (1 - beta1 ** t)           <span class="c"># both start at zero; this undoes the bias of the first steps</span>
+v_hat = v / (1 - beta2 ** t)
+w = w - lr * m_hat / (sqrt(v_hat) + eps)</code></pre>
+    <div class="recall" data-prompt="training.momentum-and-adam.two-averages"></div>
+    <h3>Worked example: the first Adam step</h3>
+    <p>One parameter, gradient <span class="math">g = 0.02</span>, learning rate 0.001, <span class="math">β<sub>1</sub> = 0.9</span>, <span class="math">β<sub>2</sub> = 0.999</span>, step <span class="math">t = 1</span>, both averages starting at 0.</p>
+    <ol class="worked">
+      <li><p><span class="math">m = 0.1 × 0.02 = 0.002</span>.</p>
+        <p class="why">The average starts at zero, so after one step it holds only a tenth of the gradient.</p></li>
+      <li><p><span class="math">v = 0.001 × 0.02<sup>2</sup> = 4 × 10<sup>−7</sup></span>.</p>
+        <p class="why">The same for the squared gradient, with the slower constant.</p></li>
+      <li><p>Correct the bias: <span class="math">m̂ = 0.002 ÷ (1 − 0.9) = 0.02</span> and <span class="math">v̂ = 4 × 10<sup>−7</sup> ÷ (1 − 0.999) = 4 × 10<sup>−4</sup></span>.</p>
+        <p class="why">Dividing by <span class="math">1 − β<sup>t</sup></span> turns the under-filled averages back into estimates of <span class="math">g</span> and <span class="math">g<sup>2</sup></span>.</p></li>
+      <li><p>Step: <span class="math">0.001 × 0.02 ÷ √(4 × 10<sup>−4</sup>) = 0.001 × 0.02 ÷ 0.02 = 0.001</span>. The parameter moves down by 0.001.</p>
+        <p class="why">The gradient's size cancelled. The first Adam step is exactly one learning rate long, in the direction against the gradient, whatever the gradient's magnitude.</p></li>
+    </ol>
+    <div class="practice" id="practice-adam">
+      <div class="problem" data-answer="0.001" data-tolerance="0.00005">
+        <p>Same settings, but the gradient is <span class="math">g = −50</span>. By how much does the parameter change on the first step? (Positive means it increases.)</p>
+        <ol class="steps">
+          <li>After bias correction, <span class="math">m̂ = −50</span> and <span class="math">v̂ = 2500</span>.</li>
+          <li><span class="math">m̂ ÷ √v̂ = −50 ÷ 50 = −1</span>.</li>
+          <li class="blank">Change: <span class="math">−0.001 × (−1) = +0.001</span>.</li>
+        </ol>
+        <div class="solution"><p>The ratio is −1, so the parameter changes by −0.001 × (−1) = <strong>+0.001</strong>. A gradient 2,500 times larger than in the worked example, and a step of the same length.</p></div>
+      </div>
+      <div class="problem" data-answer="0.01" data-tolerance="0.0005">
+        <p>Learning rate 0.01, first step, gradient <span class="math">g = 3 × 10<sup>−6</sup></span>. How far does the parameter move (give the size, without sign)?</p>
+        <ol class="steps">
+          <li class="blank">After bias correction, <span class="math">m̂ = 3 × 10<sup>−6</sup></span> and <span class="math">√v̂ = 3 × 10<sup>−6</sup></span>.</li>
+          <li class="blank">Step size: <span class="math">0.01 × 1 = 0.01</span>.</li>
+        </ol>
+        <div class="solution"><p>The ratio is 1, so the step is one learning rate: <strong>0.01</strong>. A parameter with a tiny gradient still moves at full speed. (The small constant <code>eps</code> in the denominator exists to stop this when the gradient is truly zero.)</p></div>
+      </div>
+      <div class="problem">
+        <p>A parameter's gradient alternates +1, −1, +1, −1 for hundreds of steps. How long are Adam's steps for it, compared with the learning rate?</p>
+        <ul class="options">
+          <li data-why="That holds when the gradient keeps its sign. Here the first average is averaging +1 and −1.">About one learning rate, as always</li>
+          <li data-correct>Much shorter than one learning rate</li>
+          <li data-why="The second average is of the squared gradient, which is 1 at every step, so the denominator stays near 1.">Much longer, because the denominator shrinks</li>
+        </ul>
+        <div class="solution"><p>The average of the gradient, <span class="math">m</span>, hovers near zero (about ±0.05 with β<sub>1</sub> = 0.9) because consecutive gradients cancel. The average of the square, <span class="math">v</span>, is 1. The step is the learning rate times about 0.05: <strong>much shorter</strong>. Adam's step is at most about one learning rate, and shrinks when the gradient is mostly noise.</p></div>
+      </div>
+    </div>
+    <div class="recall" data-prompt="training.momentum-and-adam.step-size"></div>
+  </section>
+
+  <section id="schedule">
+    <h2>A learning rate that changes, and a pull towards zero</h2>
+    <p>Two names. A <span class="term">learning-rate schedule</span> makes the learning rate a function of the step number; the part at the start where it rises from near zero is the <span class="term">warmup</span>. <span class="term">Weight decay</span> multiplies each weight by a number slightly below 1 at every step, pulling it towards zero.</p>
+    <p>The 124M baseline run from the first chapter is a complete example. Its optimizer line reads: peak learning rate 0.0006; ramp up linearly from 0 over the first 700 steps; decay to 0 by the end of training; weight decay 0.1, applied to the 2D weight matrices only.<a class="cite" href="#src-llmc">llmc</a> Karpathy's GPT-2 reproduction follows the GPT-3 recipe: warmup, then a cosine-shaped decay to 10% of the peak, and gradients clipped to a total norm of 1.0 so that one bad batch cannot throw the weights.<a class="cite" href="#src-t-gpt2">t-gpt2</a></p>
+    <pre data-lang="python"><code>def lr_at(step, peak=6e-4, warmup=700, total=19_000, floor=0.1):
+    if step &lt; warmup:
+        return peak * (step + 1) / warmup                    <span class="c"># linear ramp</span>
+    t = (step - warmup) / (total - warmup)                   <span class="c"># 0 at the end of warmup, 1 at the end of the run</span>
+    return peak * (floor + (1 - floor) * 0.5 * (1 + cos(pi * t)))   <span class="c"># cosine down to floor * peak</span></code></pre>
+    <div class="recall" data-prompt="training.lr-schedule.shape"></div>
+    <p>Why decay? The valley figure in "Adam: divide every step by the size of its own gradient" showed it: Adam's steps stay about one learning rate long, so near a minimum it rattles around at that distance. Shrinking the learning rate shrinks the rattle. Why warm up? At step 0 the weights are random and Adam's averages hold one sample each; full-size steps in those first directions can put the weights somewhere it takes a long time to recover from. The lab on this page measures both effects on a small model.</p>
+    <div class="recall" data-prompt="training.lr-schedule.warmup"></div>
+    <p>Weight decay has a subtlety that gave AdamW its name. With plain gradient descent, adding a penalty on the squared weights to the loss and shrinking the weights directly are the same thing. With Adam they are not, because the penalty's gradient would get divided by the running gradient size like everything else. AdamW applies the shrink separately from the Adam step ("decoupled").<a class="cite" href="#src-adamw">adamw</a> In code it is one extra line before the update: <code>w = w - lr * weight_decay * w</code>.</p>
+    <div class="recall" data-prompt="training.weight-decay.what"></div>
+    <section class="lab" data-tier="laptop-cpu" data-time="2 min" data-tested="2026-12-10 · i5-8350U, Python 3.12, numpy 2.5" data-script="labs/training/tiny_lm_optimizers.py">
+      <h3>Lab: four update rules, with and without a schedule</h3>
+      <p>Trains a small character-level model (4 characters of context, one hidden layer, backpropagation written out in numpy) on <code>labs/training/corpus.txt</code> with SGD, momentum, Adam and AdamW, each with a constant learning rate and with warmup plus cosine decay, three seeds each. Needs numpy (<code>pip install numpy</code> in a virtual environment); downloads nothing; about 95 seconds.</p>
+      <div class="predict" id="predict-lab-opt">
+        <p class="ask">Adam with learning rate 0.003 reaches a held-out loss of about 2.45. Raise the learning rate tenfold to 0.03. Which of these will you see?</p>
+        <ul class="options">
+          <li>Worse with a constant rate, and still worse with warmup and decay</li>
+          <li data-correct>Much worse with a constant rate, but the best result of all with warmup and decay</li>
+          <li>Better either way: a higher rate just learns faster</li>
+        </ul>
+        <div class="reveal"><p>Constant 0.03 ends at 2.96, far worse than 0.003. The same peak rate with 100 steps of warmup and a cosine decay ends at 2.35, the best of the nine configurations. The schedule is what makes the high rate usable. Notice too what the table does not show: on this toy, well-tuned SGD is as good as Adam at its default-like rate. Differences between optimizers that matter at scale do not have to show on a three-layer model.</p></div>
+      </div>
+      <pre data-lang="shell"><code>python3 labs/training/tiny_lm_optimizers.py</code></pre>
+      <pre data-lang="text" data-nocopy><code><span class="o">update rule  peak lr  schedule   train loss   held-out (mean of 3 seeds +- sd)
+sgd           0.500  constant        2.278                2.414 +- 0.006
+momentum      0.050  constant        2.278                2.412 +- 0.033
+adam          0.003  constant        2.256                2.448 +- 0.012
+adam          0.003    cosine        2.360                2.471 +- 0.019
+adamw         0.003    cosine        2.405                2.487 +- 0.016
+adam          0.030  constant        2.828                2.960 +- 0.061
+adam          0.030    cosine        2.048                2.349 +- 0.010</span></code></pre>
+      <p>An excerpt of what I measured on the reference laptop (full output in <code>labs/training/out/tiny_lm_optimizers.out</code>).</p>
+      <div class="practice" id="practice-lab-opt">
+        <div class="problem" data-answer="2.35" data-tolerance="0.03">
+          <p>After you ran it: what held-out loss did Adam reach with peak rate 0.030 and the cosine schedule?</p>
+          <div class="solution"><p><strong>2.349</strong> on the reference laptop (the third decimal may differ with another numpy build). Compare the row above it: the same rate held constant gives 2.960.</p></div>
+        </div>
+      </div>
+    </section>
+  </section>
+
+  <section id="muon">
+    <h2>Muon: make every direction of a matrix move equally</h2>
+    <p>Two names. A weight matrix acts on a vector by rotating it, stretching it along a set of perpendicular axes, and rotating again (see <a class="node" data-node="foundations.matrices"></a>). The stretch factors are the matrix's <span class="term">singular values</span>. To <span class="term">orthogonalize</span> a matrix is to keep its two rotations and set every stretch factor to 1.</p>
+    <p>Adam treats a weight matrix as a bag of unrelated numbers. Muon treats it as a matrix. Its author observed that the updates which SGD with momentum and Adam produce for transformer weight matrices are "almost low-rank": a few directions, with large singular values, dominate.<a class="cite" href="#src-muon-blog">muon-blog</a> Muon takes the momentum update of each 2D weight matrix and orthogonalizes it before applying it, so the weak directions get the same step as the strong ones. The author's explanation of why this helps is offered as speculation: rare directions may be small in the update and still important for learning.<a class="cite" href="#src-muon-blog">muon-blog</a></p>
+    <p>Computing the rotations exactly needs a singular value decomposition, which is far too slow to run on every matrix at every step.<a class="cite" href="#src-mng">mng</a> Muon gets there with a polynomial instead. First it divides the update by its overall size, so every singular value is at most 1. Then it applies, five times, a step that keeps the rotations and sends each singular value <span class="math">s</span> to</p>
+    <p class="math-block">s ↦ 3.4445·s − 4.7750·s<sup>3</sup> + 2.0315·s<sup>5</sup></p>
+    <p>with those three coefficients taken from the repository's code.<a class="cite" href="#src-mng">mng</a> The figure applies that map to one singular value of your choice.</p>
+    <div class="predict" id="predict-ns" data-for="fig-ns"
+         data-answer="0.17" data-tolerance="0.02" data-min="0" data-max="0.5" data-step="0.01">
+      <p class="ask">A singular value starts at 0.05. Where is it after one application of the map? (For a number this small, the cubic and fifth-power terms are tiny.)</p>
+      <div class="reveal"><p>About 0.172: for small <span class="math">s</span> the map is nearly multiplication by 3.4445. Small singular values grow about 3.4-fold per step until they get near 1, where the higher powers take over and bend the curve back. Your prediction is the hollow marker. Now follow the staircase: after five steps 0.05 has arrived in the shaded band. Drag the handle on the horizontal axis, or use the slider to try 0.001.</p></div>
+    </div>
+    <figure id="fig-ns" data-caption="The curve is Muon's Newton-Schulz map; the staircase applies it repeatedly to one singular value. Drag the handle on the horizontal axis, or use the slider for very small starting values. The shaded band is 0.68 to 1.13."></figure>
+    <script>
+    (function () {
+      var A = 3.4445, B = -4.7750, C = 2.0315;
+      function ns(x) { return A * x + B * x * x * x + C * Math.pow(x, 5); }
+      var s = Viz.state({ e: Math.log10(0.05), k: 5, guess: null });
+      var f = Viz.figure('#fig-ns', { title: 'Five steps of Newton-Schulz on one singular value' });
+      var c = Viz.canvas(f.stage, { height: 320, label: 'Graph of the Newton-Schulz polynomial with the iteration drawn as a staircase' });
+      var p = Viz.plot(c, { x: [-0.06, 1.3], y: [-0.08, 1.3], pad: 10 });
+      c.draw = function () {
+        var t = Viz.theme(), s0 = Math.pow(10, s.e), i, x = s0, seq = [s0], path = [[s0, 0]];
+        p.poly([[0, 0.68], [1.3, 0.68], [1.3, 1.13], [0, 1.13]], { fill: t.series[2], fillAlpha: 0.16 });
+        p.grid({ step: 0.2 }).axes({ xLabel: 'singular value before a step', yLabel: 'after', step: 0.2 });
+        p.line([[0, 0], [1.3, 1.3]], { color: t.axis, dash: [4, 4], width: 1 });
+        p.fn(function (v) { return v >= 0 ? ns(v) : NaN; }, { color: t.series[0], width: 2.5 });
+        for (i = 0; i < s.k; i++) { var y = ns(x); path.push([x, y]); path.push([y, y]); x = y; seq.push(y); }
+        p.line(path, { color: t.series[1], width: 1.5 });
+        for (i = 1; i < seq.length; i++) p.dot(seq[i - 1], seq[i], { r: 3.5, color: t.series[1] });
+        p.text(1.28, 0.9, 'band 0.68 to 1.13', { align: 'right', size: 12, color: t.muted });
+        if (s.guess != null) p.dot(0.05, s.guess, { r: 7, hollow: true, label: 'your prediction' });
+        p.dot(s0, 0, { r: 8, color: t.series[1] });
+        f.readout.textContent = seq.map(function (v, j) { return (j ? '' : 'start ') + (v < 0.01 ? v.toPrecision(2) : v.toFixed(3)); }).join(' → ') +
+          '   (' + s.k + ' steps; in the band: ' + (seq[s.k] >= 0.68 && seq[s.k] <= 1.135 ? 'yes' : 'no') + ')';
+      };
+      s.$on(c.redraw);
+      Viz.pointer(c, { plot: p,
+        hit: function (x, y, px, py) { return Viz.nearest(p, [{ id: 's0', x: Math.pow(10, s.e), y: 0 }], px, py, 28); },
+        drag: function (id, x) { s.e = Math.log10(Viz.clamp(x, 0.001, 1.25)); }
+      });
+      Viz.slider(f.controls, { label: 'Starting value', min: -3, max: 0.09, step: 0.01, state: s, key: 'e', format: function (v) { var q = Math.pow(10, v); return q < 0.01 ? q.toPrecision(2) : q.toFixed(3); } });
+      Viz.stepper(f.controls, { label: 'Steps', min: 1, max: 8, step: 1, state: s, key: 'k' });
+      document.getElementById('predict-ns').addEventListener('handbook:predict', function (e) {
+        if (!e.detail.skipped) s.guess = e.detail.value;
+      });
+    })();
+    </script>
+    <p>Two things to see. Starting values from about 0.002 upward end in the band after five steps; smaller ones need more steps, because 3.44<sup>5</sup> ≈ 480 is all the growth five steps can give. And the map never settles at exactly 1: inside the band a value keeps hopping around. That is by design. The README explains that the coefficients were chosen for a steep slope at zero, and that the result "rapidly converges to the range 0.68, 1.13 upon repeated application, rather than converging more slowly to 1".<a class="cite" href="#src-mng">mng</a></p>
+    <div class="recall" data-prompt="training.muon.what"></div>
+    <div class="explain" id="explain-coeffs">
+      <p class="ask">A polynomial that converges to exactly 1 exists (for example 1.5·s − 0.5·s<sup>3</sup>). Why would Muon prefer coefficients that only reach "somewhere between 0.68 and 1.13"?</p>
+      <div class="model">
+        <p>What limits the method is the small singular values: after normalization the weak directions of an update can be a hundredth or a thousandth of the strongest. Each step multiplies a small value by the polynomial's slope at zero. With 1.5·s − 0.5·s<sup>3</sup> that slope is 1.5, so five steps give a growth of 1.5<sup>5</sup> ≈ 7.6; with Muon's coefficients it is 3.4445<sup>5</sup> ≈ 480. Every extra step is two more matrix multiplications on every weight matrix at every training step. And an exact 1 is not needed: the goal is that all directions move by a similar amount, and the author reports that deviations of up to about 0.3 from 1 do not harm the loss curve.<a class="cite" href="#src-muon-blog">muon-blog</a> So the coefficients trade exactness, which is not needed, for speed, which is.</p>
+      </div>
+    </div>
+    <pre data-lang="python"><code><span class="c"># G: the momentum update of one weight matrix (more columns than rows; transpose otherwise)</span>
+X = G / (norm(G) + 1e-7)                  <span class="c"># now every singular value is at most 1</span>
+for _ in range(5):
+    A = X @ X.T
+    B = b * A + c * A @ A                 <span class="c"># a, b, c = 3.4445, -4.7750, 2.0315</span>
+    X = a * X + B @ X                     <span class="c"># each singular value s becomes a*s + b*s**3 + c*s**5</span>
+W = W - lr * X</code></pre>
+    <details class="deeper">
+      <summary>Going deeper: why a polynomial of the matrix acts on each singular value</summary>
+      <p>Write the update as <span class="math"><b>X</b> = <b>U</b><b>S</b><b>V</b><sup>ᵀ</sup></span>: rotation <span class="math"><b>V</b><sup>ᵀ</sup></span>, stretches <span class="math"><b>S</b></span> (a diagonal matrix of singular values), rotation <span class="math"><b>U</b></span>. Then <span class="math"><b>X</b><b>X</b><sup>ᵀ</sup><b>X</b> = <b>U</b><b>S</b><b>V</b><sup>ᵀ</sup><b>V</b><b>S</b><b>U</b><sup>ᵀ</sup><b>U</b><b>S</b><b>V</b><sup>ᵀ</sup> = <b>U</b><b>S</b><sup>3</sup><b>V</b><sup>ᵀ</sup></span>, because a rotation times its transpose is the identity. In the same way <span class="math">(<b>X</b><b>X</b><sup>ᵀ</sup>)<sup>2</sup><b>X</b> = <b>U</b><b>S</b><sup>5</sup><b>V</b><sup>ᵀ</sup></span>. So <span class="math">a<b>X</b> + b<b>X</b><b>X</b><sup>ᵀ</sup><b>X</b> + c(<b>X</b><b>X</b><sup>ᵀ</sup>)<sup>2</sup><b>X</b></span> has the same two rotations and the stretches <span class="math">a·s + b·s<sup>3</sup> + c·s<sup>5</sup></span>. Only odd powers appear, and that is why the rotations survive.</p>
+    </details>
+    <div class="recall" data-prompt="training.muon.why-not-svd"></div>
+    <section class="lab" data-tier="laptop-cpu" data-time="1 min" data-tested="2026-12-10 · i5-8350U, Python 3.12, numpy 2.5" data-script="labs/training/newton_schulz.py">
+      <h3>Lab: orthogonalize a real matrix and time it against the SVD</h3>
+      <p>Builds a 128 × 64 matrix whose singular values run from 1 down to 0.001, applies the five-step iteration with 16-bit rounding imitated in numpy, prints the singular values after every step, and times the iteration against <code>numpy.linalg.svd</code>. Needs numpy; downloads nothing; about a second.</p>
+      <div class="predict" id="predict-lab-ns">
+        <p class="ask">After the division by the matrix's overall size, the smallest of the 64 singular values is 0.0004. Before you run it: where will the 64 values be after five steps?</p>
+        <ul class="options">
+          <li>All of them between 0.68 and 1.13</li>
+          <li data-correct>Most of them near 1, the smallest ones still well below</li>
+          <li>Still spread over three orders of magnitude</li>
+        </ul>
+        <div class="reveal"><p>88% of them end between 0.5 and 1.5; the smallest is at 0.22. A value that starts at 0.0004 can grow at most 480-fold in five steps. The result is still close to the exact answer: its cosine similarity with <span class="math"><b>U</b><b>V</b><sup>ᵀ</sup></span> from a real SVD is 0.95. "Approximately orthogonal" is the honest description of what Muon applies.</p></div>
+      </div>
+      <pre data-lang="shell"><code>python3 labs/training/newton_schulz.py</code></pre>
+      <pre data-lang="text" data-nocopy><code><span class="o">  step   smallest   median   largest   fraction inside [0.5, 1.5]
+     0     0.0004   0.0141    0.4437     0.00
+     1     0.0015   0.0485    1.1462     0.16
+     3     0.0184   0.5511    1.2022     0.52
+     5     0.2177   0.8412    1.2017     0.88
+cosine similarity between the 5-step result and the exact U @ V.T: 0.9527
+  768x768: newton-schulz    79.8 ms   svd   385.5 ms</span></code></pre>
+      <p>An excerpt of what I measured on the reference laptop CPU (full output in <code>labs/training/out/newton_schulz.out</code>; the timings vary from run to run and say nothing about a GPU, where the gap is the reason Muon exists).</p>
+      <div class="practice" id="practice-lab-ns">
+        <div class="problem" data-answer="0.52" data-tolerance="0.02">
+          <p>After you ran it: what fraction of the singular values is inside [0.5, 1.5] after step 3?</p>
+          <div class="solution"><p><strong>0.52</strong>: about half have arrived after three steps, 88% after five.</p></div>
+        </div>
+      </div>
+    </section>
+    <div class="recall" data-prompt="training.muon.which-params"></div>
+  </section>
+
+  <section id="practice-today">
+    <h2>Where this sits in current practice</h2>
+    <p>AdamW with warmup and decay is still the default recipe, and the place to start. Muon is the first challenger to have been adopted at scale. In the speedrun it was record 3 (4 October 2024), which cut the time from 31.4 to 24.9 minutes; its README reports about 1.5 times better sample efficiency than Adam at under 2% extra wall-clock time.<a class="cite" href="#src-mng">mng</a> Muon is applied only to the 2D matrices of the hidden layers; embeddings, the output layer and scalars stay on Adam, a split the speedrun found "empirically optimal" and has kept since.<a class="cite" href="#src-muon-blog">muon-blog</a><a class="cite" href="#src-mngrec-opt">mngrec-opt</a></p>
+    <aside class="callout frontier">
+      <strong>Frontier, as of 2026-12</strong>
+      <p>Moonshot AI trained a mixture-of-experts model with 16B parameters on 5.7 trillion tokens with Muon and reports about 2 times the computational efficiency of AdamW in its scaling experiments. It needed two changes to get there: adding weight decay and adjusting the update scale per matrix shape.<a class="cite" href="#src-moonlight">moonlight</a> The Engram paper trains all its models with Muon, and the Qwen team's paper on its Qwen3.8-Next architecture (September 2026) names Muon as its main optimizer, with an eight-step "Polar Express" coefficient schedule in place of the fixed five-step polynomial.<a class="cite" href="#src-engram">engram</a><a class="cite" href="#src-qwen">qwen</a></p>
+    </aside>
+    <p>Three cautions from the same sources. An optimizer comparison is as fair as the tuning each side received: the speedrun's comparison states that each optimizer got "the best ones I could find in around 20 attempts", and lists four other optimizers the author could not make beat Adam.<a class="cite" href="#src-mngrec-opt">mngrec-opt</a> Fewer steps is not the same as less time: another optimizer, SOAP, reached the target in fewer tokens than Muon and was no wall-clock record, at 363 ms per step.<a class="cite" href="#src-mngrec-soap">mngrec-soap</a> And what helps depends on scale: zero weight decay was best in the short speedrun, while the same repository's larger GPT-2 Medium track gained from standard weight decay.<a class="cite" href="#src-mngrec-opt">mngrec-opt</a><a class="cite" href="#src-mng">mng</a></p>
+    <p>The speedrun has kept refining the idea: a better polynomial (Polar Express, record 38, ten fewer steps), a per-neuron normalization of the orthogonalized update (NorMuon, record 41), and in the current record an optimizer called ANVIL that blends a fast and a slow momentum average before orthogonalizing.<a class="cite" href="#src-mngrec-later">mngrec-later</a> The chapter on the speedrun puts these in order.</p>
+    <aside class="callout">
+      <strong>Watch</strong>
+      <p>Andrej Karpathy, "Let's reproduce GPT-2 (124M)", 2:14:55 to 2:34:09: AdamW, gradient clipping, the warmup-plus-cosine schedule and weight decay added to a real training script one at a time, with the step time after each.<a class="cite" href="#src-t-gpt2">t-gpt2</a> If gradient descent itself is hazy: 3Blue1Brown, "Gradient descent, how neural networks learn", 6:55 to 13:01.<a class="cite" href="#src-3b1b-gd">3b1b-gd</a></p>
+    </aside>
+    <aside class="callout">
+      <strong>Read the source</strong>
+      <p><a href="https://github.com/KellerJordan/modded-nanogpt">modded-nanogpt</a>, README section "Muon": the whole Newton-Schulz function is printed there. Then <code>records/track_1_short/2024-10-29_Optimizers/README.md</code>: Adam, SOAP and Muon compared on one task, with the hyperparameters of each and the list of optimizers that did not work.<a class="cite" href="#src-mngrec-opt">mngrec-opt</a> Keller Jordan's post <a href="https://kellerjordan.github.io/posts/muon/">"Muon: An optimizer for hidden layers in neural networks"</a> gives the design reasoning.<a class="cite" href="#src-muon-blog">muon-blog</a></p>
+    </aside>
+  </section>
+
+  <section class="sources" id="sources">
+    <h2>Sources</h2>
+    <ol>
+      <li id="src-adam"><a href="https://arxiv.org/abs/1412.6980">Kingma and Ba, "Adam: A Method for Stochastic Optimization"</a>. <span class="where">Section 1 and Algorithm 1. Retrieved 2026-12-10.</span>
+        <span class="extract">research/training.md § ADAM (ADAM-1) and § 6, ADAM additions (ADAM-2 to 5)</span></li>
+      <li id="src-adamw"><a href="https://arxiv.org/abs/1711.05101">Loshchilov and Hutter, "Decoupled Weight Decay Regularization"</a>. <span class="where">Abstract. Retrieved 2026-12-10.</span>
+        <span class="extract">research/training.md § ADAMW (ADAMW-1, 2)</span></li>
+      <li id="src-llmc"><a href="https://github.com/karpathy/llm.c/discussions/481">Andrej Karpathy, "Reproducing GPT-2 (124M) in llm.c in 90 minutes for $20", llm.c discussion #481</a>. <span class="where">Argument guide. Retrieved 2026-12-10.</span>
+        <span class="extract">research/training.md § LLMC (LLMC-9, 10, 11, 12)</span></li>
+      <li id="src-t-gpt2"><a href="https://www.youtube.com/watch?v=l8pRSuU81PU">Andrej Karpathy, "Let's reproduce GPT-2 (124M)"</a>. <span class="where">Transcript at 2:17:19 and 2:19:54; chapter list 2:14:55 to 2:34:09. Retrieved 2026-12-10.</span>
+        <span class="extract">research/training.md § T_GPT2 (T_GPT2-5, 6, 7); chapter list in research/karpathy-chapters.txt</span></li>
+      <li id="src-mng"><a href="https://github.com/KellerJordan/modded-nanogpt">KellerJordan/modded-nanogpt, README</a>. <span class="where">Sections "Muon", "World record history" and "Speedrun track 2". Retrieved 2026-12-10.</span>
+        <span class="extract">research/training.md § MNG (MNG-30, 31, 64, 65, 66, 67, 68, 70, 80)</span></li>
+      <li id="src-muon-blog"><a href="https://kellerjordan.github.io/posts/muon/">Keller Jordan, "Muon: An optimizer for hidden layers in neural networks"</a>. <span class="where">Sections "Definition" and "Design". Retrieved 2026-12-10.</span>
+        <span class="extract">research/training.md § MUONBLOG (MUONBLOG-1, 2, 4, 5, 6, 9, 10)</span></li>
+      <li id="src-mngrec-opt"><a href="https://github.com/KellerJordan/modded-nanogpt/tree/master/records/track_1_short/2024-10-29_Optimizers">modded-nanogpt, record README "2024-10-29_Optimizers"</a>. <span class="where">Whole file. Retrieved 2026-12-10.</span>
+        <span class="extract">research/training.md § MNGREC (MNGREC-41, 42, 43, 46, 47)</span></li>
+      <li id="src-mngrec-soap"><a href="https://github.com/KellerJordan/modded-nanogpt/tree/master/records/track_1_short/2024-10-09_SOAP">modded-nanogpt, record README "2024-10-09_SOAP"</a>. <span class="where">Whole file. Retrieved 2026-12-10.</span>
+        <span class="extract">research/training.md § MNGREC (MNGREC-48, 49)</span></li>
+      <li id="src-mngrec-later"><a href="https://github.com/KellerJordan/modded-nanogpt/tree/master/records/track_1_short">modded-nanogpt, record READMEs "2025-09-29_PolarExpress", "2025-12-11_NorMuonOptimsAndFixes" and "2026-08-30_ANVIL2"</a>. <span class="where">Opening paragraphs of each. Retrieved 2026-12-10.</span>
+        <span class="extract">research/training.md § MNGREC (MNGREC-30, 31, 96, 124) and § MNG (MNG-42, 43)</span></li>
+      <li id="src-moonlight"><a href="https://arxiv.org/abs/2502.16982">Liu et al., "Muon is Scalable for LLM Training"</a>. <span class="where">Abstract and section 2.2. Retrieved 2026-12-10.</span>
+        <span class="extract">research/training.md § MOONLIGHT (MOONLIGHT-1, 3, 4, 5)</span></li>
+      <li id="src-engram"><a href="https://github.com/deepseek-ai/Engram/blob/main/Engram_paper.pdf">Cheng et al., "Conditional Memory via Scalable Lookup: A New Axis of Sparsity for Large Language Models"</a>. <span class="where">Section 4.1 and Table 5. Retrieved 2026-12-10.</span>
+        <span class="extract">research/training.md § ENGPAPER (ENGPAPER-32, 47)</span></li>
+      <li id="src-qwen"><a href="https://arxiv.org/abs/2608.30320">Qwen Team, "On the Design of Qwen3.8-Next Architecture: Evaluation, Efficiency, and Training Stability"</a>. <span class="where">Section 3.1. Retrieved 2026-12-10.</span>
+        <span class="extract">research/training.md § QWEN (QWEN-16, 17)</span></li>
+      <li id="src-3b1b-gd"><a href="https://www.youtube.com/watch?v=IHZwWFHWa-w">3Blue1Brown, "Gradient descent, how neural networks learn | Deep Learning Chapter 2"</a>. <span class="where">Chapter list: 6:55 to 13:01. Retrieved 2026-12-10.</span>
+        <span class="extract">research/3b1b-chapters.txt</span></li>
+    </ol>
+  </section>
+
+</article>
+</body>
+</html>

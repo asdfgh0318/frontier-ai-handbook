@@ -2612,3 +2612,68 @@ Strata README models section today (S16, `strata-readme.md` lines 28-107) lists 
 -> Establishes: resolves "whether MiniMax models are open-weight; no model card opened". MiniMax publishes weights for M3 and M3.1-Flash on Hugging Face under a custom licence (`license: other`, `license_name: minimax-community` in the card header; the licence text was not read). M3: about 428B total / 23B active parameters (the HF API reports 427,040,140,160 parameters, almost all BF16, and about 1.7 TB of stored files), 1M context. The vendor's recommended serving engines are SGLang and vLLM (then Transformers, KTransformers, Unsloth, ATOM for M3; SGLang, vLLM and TokenSpeed for M3.1-Flash). The MiniMaxAI org listing on 2026-12-10 contains MiniMax-H3, M2, M2.1, M2.5, M2.7, M3, M3-MXFP8, M3.1-Flash, H3-Image, Music3 and older M1/Text-01 repos, and **no MiniMax-M4**: the homepage's featured M4 (S21, 2.74T total / 66B active) has no weights repo in that listing, so treat M4 as API-only as of this date. This is the chat's point in miniature: a frontier open-weight model is a 428B-parameter MoE that one serves with vLLM or SGLang on a multi-GPU node, not on a laptop.
 
 **r/LocalLLaMA**: still not retrievable (HTTP 403 for `old.reddit.com/r/LocalLLaMA/.rss` and the HTML listing; `www.reddit.com` stub as before). No claims.
+
+## 8. Extracts added by the chapter-writing pass (third pass, 2026-12-10)
+
+Added while writing `chapters/inference/01` to `09`. Each quote was copied from the local copy named with it. "Establishes" lines are my reading.
+
+**S31c - NVIDIA PTX ISA, 9.7.1.3 "Integer Arithmetic Instructions: mul"** (`research/inference-src/ptx-isa.txt`, line 4735 on)
+
+> If .wide is specified, then d is twice as wide as a and b to receive the full result of the multiplication.
+
+-> Establishes: `mul.wide.s32 d, a, b` multiplies two 32-bit values into a 64-bit result. In the `add` listing (S33c) it turns the element index into a 64-bit byte offset (`mul.wide.s32 %rd7, %r4, 4`).
+
+**S31c - same, 9.7.1.4 "Integer Arithmetic Instructions: mad"**
+
+> Multiplies two values, optionally extracts the high or low half of the intermediate result, and adds a third value. Writes the result into a destination register.
+
+-> Establishes: `mad.lo.s32 d, a, b, c` computes the low 32 bits of a*b, plus c. In the listing: `mad.lo.s32 %r4, %r2, %r3, %r1` = ctaid.x * ntid.x + tid.x.
+
+**S31c - same, 9.7.10.23 "Data Movement and Conversion Instructions: cvta"**
+
+> Convert a const, Kernel Function Parameters (.param), global, local, or shared address to a generic address, or vice-versa.
+
+-> Establishes: `cvta.to.global.u64 p, a` converts a generic address to a global-state-space address; it moves no data. The lab interpreter (`labs/inference/ptx_interp.py`) treats it as a copy, which is a simplification of mine (one flat address space).
+
+**S31c - same, 10.1, 10.2, 10.6 Special Registers**
+
+> Thread identifier within a CTA.
+
+> Number of thread IDs per CTA.
+
+> CTA identifier within a grid.
+
+-> Establishes: `%tid` = thread index inside its block, `%ntid` = threads per block, `%ctaid` = block index in the grid. "CTA" (cooperative thread array, PTX ISA section 2.2.1) is the PTX manual's name for what the CUDA guide calls a thread block (S53 1.2.2.1); the identification of the two is the standard reading and is how the CUDA built-ins `threadIdx`, `blockDim`, `blockIdx` appear in compiled PTX (my statement; the listing S33c shows only the PTX side).
+
+**V16 (foundations track's source table) - 3Blue1Brown, "Attention in transformers, step-by-step", Deep Learning chapter 6, YouTube eMlx5fFNoYc, transcript [7:47]-[8:16]** (`research/transcripts/eMlx5fFNoYc.txt`, auto-captions, timestamps removed)
+
+> associated with this is a second Matrix called the key Matrix which you also multiply by every one of the embeddings this produces a second sequence of vectors that we call the keys
+
+-> Establishes: each token position gets a key vector (and, at [14:07] on, a value vector) computed from its embedding. Used only for the "watch" box of chapter 3; the KV-cache argument itself is S8.
+
+**Measurements made in this repository (not sources; "I measured" in the chapters refers to these).** Reference laptop i5-8350U, Python 3.12, numpy 2.5.5, 2026-12-10, machine not idle (other jobs running), so timings vary by tens of percent between runs.
+
+- `labs/inference/decode_bandwidth.py`: one 4096 x 4096 float32 matrix-vector product 2.85 ms (weights pass at 23.5 GB/s, 11.8 GFLOP/s); 2048 x 2048 matrix product 131 GFLOP/s; batched step 7.33 ms at B=4, 7.51 ms at B=8, 9.47 ms at B=16, 13.31 ms at B=32, 18.83 ms at B=64. An earlier run the same hour gave 2.46 ms and 228 GFLOP/s.
+- `labs/inference/batching_sim.py`, `paged_kv_sim.py`, `spec_decode_sim.py`, `kv_cache_calc.py`, `token_budget_sim.py`, `cost_per_million.py`, `autoscale_toy.py`, `kernel_boundaries.py`, `ptx_interp.py`: deterministic; outputs are quoted in the chapters as printed.
+
+**Arithmetic of mine used in chapter 1 (not from a source).** A dense layer does one multiply and one add per weight per token, so a decode step costs about 2 FLOP per parameter and a batch of B costs 2 x P x B. With peak arithmetic F and bandwidth BW, the batch size at which arithmetic time equals weight-read time is B* = F x (bytes per parameter) / (2 x BW). With S50's "939 TFLOPS" and S26's 3.35 TB/s at 2 bytes per parameter: B* = 939e12 x 2 / (2 x 3.35e12) = about 280. With S42's v6e figures (918 TFLOPs, 1,638 GB/s): about 560. This is an idealised model (it ignores attention over the KV cache, activations and everything that is not a weight read); S39's "Only at a very large batch size of 256, the decode phase starts becoming compute-intensive" is the same order of magnitude, measured on different hardware.
+
+### 8.x Leviathan et al. (arXiv 2211.17192), further extracts for the speculative-decoding chapter  [papers/specdec-leviathan-2211.17192.pdf, read with pdftotext 2026-12-10]
+
+**Sec 3.2, pdf p. 3-4**
+
+> Corollary 3.6. α = 1 − E(DLK (p, q)) = E(min(p, q))
+
+-> Establishes: the acceptance rate is the expected overlap of the two distributions (the sum over tokens of min(p, q), averaged over positions). The sum sign is dropped by pdftotext; Lemma 3.3 on the same page reads "DLK (p, q) = 1 − Σx min(p(x), q(x))".
+
+**Sec 3.4, pdf p. 4 (two columns interleaved by pdftotext; the fraction is stacked)**
+
+> Corollary 3.9. If α > c, there exists γ for which we'll get an improvement, and the improvement factor will be at least 1+α / 1+c .
+
+-> Establishes: speculation pays whenever the acceptance rate exceeds the relative cost of a draft run; lower bound (1+α)/(1+c).
+
+**Sec 4.1, pdf p. 6**
+
+> We measure walltime improvements with a batch size of 1 on a single TPU-v4 for both argmax sampling (temp=0) and standard sampling (temp=1).
+
+-> Establishes: the paper's measurements are at batch size 1. Table 2's individual rows were NOT transcribed (pdftotext scatters the columns); no row values are claimed in the chapter.

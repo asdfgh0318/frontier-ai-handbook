@@ -1,0 +1,381 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Megakernels: the whole forward pass as one GPU program · Frontier AI Handbook</title>
+<link rel="stylesheet" href="../../assets/style.css">
+<script src="../../assets/core.js"></script>
+<script src="../../data/map-foundations.js"></script>
+<script src="../../data/map-training.js"></script>
+<script src="../../data/map-compression.js"></script>
+<script src="../../data/map-inference.js"></script>
+<script src="../../data/map-harness.js"></script>
+<script src="../../data/map-compute.js"></script>
+<script src="../../assets/viz.js"></script>
+<script src="../../assets/lesson.js"></script>
+<script src="../../assets/chapter.js"></script>
+</head>
+<body>
+<article class="chapter">
+
+  <header>
+    <h1>Megakernels: the whole forward pass as one GPU program</h1>
+    <p class="lede">After this chapter you can say what a boundary between two GPU kernels costs and compute how much speed a pass of a hundred kernels loses to it, explain what CUDA Graphs and Programmatic Dependent Launch recover and what they cannot, and describe how a megakernel removes the boundaries and where that pays.</p>
+  </header>
+
+  <section id="question">
+    <h2>Half of the pipe is unused</h2>
+    <p>The first chapter computed a ceiling: an H100 reads 3.35 TB per second, a 1-billion-parameter Llama in 16-bit weights is 2.48 GB, so one conversation can get at most about 1,350 forward passes per second. In May 2025 a group at Stanford measured the two best-known serving engines on exactly this task and found that they "are only able to use at most 50% of available GPU bandwidth".<a class="cite" href="#src-hazy-bubbles">hazy-bubbles</a></p>
+    <div class="predict" id="open">
+      <p class="ask">The weights are in GPU memory, the kernels are well written, and nothing else is running. From what you know about kernels and launches, where could half of the memory bandwidth be going? One line.</p>
+      <div class="reveal">
+        <p>Keep that answer. The next section names three places, and they are all the same place.</p>
+      </div>
+    </div>
+  </section>
+
+  <section id="boundaries">
+    <h2>What a kernel boundary costs</h2>
+    <p>One name. A <span class="term">kernel boundary</span> is the moment between the end of one kernel and the start of the next. The same post says engines split a forward pass "into around a hundred separate kernels", each a few operations.<a class="cite" href="#src-hazy-bubbles">hazy-bubbles</a> So a pass has about a hundred boundaries, and at each one the GPU stops reading weights. The post calls these stops "memory pipeline bubbles" and names three causes.<a class="cite" href="#src-hazy-bubbles">hazy-bubbles</a></p>
+
+    <h3>Cause 1: waiting for stragglers</h3>
+    <p>Kernels on a stream run in strict order: "a thread block in one kernel can't start until all thread blocks in previous kernels have completely finished".<a class="cite" href="#src-hazy-bubbles">hazy-bubbles</a> And blocks are placed in waves: when every SM is occupied, "the scheduler will wait until the SMs complete previously assigned thread blocks".<a class="cite" href="#src-cuda-guide">cuda-guide</a></p>
+
+    <div class="predict" id="predict-waves" data-for="fig-waves"
+         data-answer="80" data-tolerance="6" data-min="0" data-max="120" data-step="2" data-unit="idle SMs">
+      <p class="ask">A kernel has 512 thread blocks and the GPU has 148 SMs. Suppose each SM runs one block at a time and all blocks take equally long. The blocks go through in waves of 148. During the last wave, how many SMs have nothing to do?</p>
+      <div class="reveal">
+        <p>80. Three full waves use 444 blocks, leaving 68 for the fourth, so 148 − 68 = 80 SMs sit idle while the stragglers finish, and the next kernel may not start. This is the post's own example (a projection in the small Llama, on a B200).<a class="cite" href="#src-hazy-bubbles">hazy-bubbles</a> Drag across the grid to change the number of blocks: the waste swings between none and almost everything.</p>
+      </div>
+    </div>
+
+    <figure id="fig-waves" data-caption="Each cell is one SM during the last wave of a kernel: filled if it has a thread block to run, empty if it is idle waiting for the others. Simplified model: one block per SM at a time, all blocks equally long. Drag across the grid to change the number of blocks."></figure>
+    <script>
+    (function () {
+      var s = Viz.state({ blocks: 512, sms: 148 });
+      var f = Viz.figure('#fig-waves', { title: 'The last wave of a kernel' });
+      var c = Viz.canvas(f.stage, { height: 250, label: 'Grid of streaming multiprocessors, filled where a thread block runs in the last wave and empty where the SM idles' });
+      function calc() {
+        var waves = Math.ceil(s.blocks / s.sms), last = s.blocks - (waves - 1) * s.sms;
+        return { waves: waves, last: last, idle: s.sms - last };
+      }
+      c.draw = function () {
+        var t = Viz.theme(), ctx = c.ctx, r = calc(), cols = 20, size = Math.min(17, Math.floor((c.w - 8) / cols)), x0 = Math.round((c.w - cols * size) / 2), i;
+        ctx.save();
+        ctx.font = '600 13px ' + t.font; ctx.fillStyle = t.ink; ctx.textAlign = 'left'; ctx.textBaseline = 'bottom';
+        ctx.fillText('wave ' + r.waves + ' of ' + r.waves + ': ' + r.last + ' blocks on ' + s.sms + ' SMs', x0, 22);
+        for (i = 0; i < s.sms; i++) {
+          var x = x0 + (i % cols) * size, y = 30 + Math.floor(i / cols) * size;
+          if (i < r.last) { ctx.fillStyle = t.series[0]; ctx.fillRect(x, y, size - 2, size - 2); }
+          else { ctx.strokeStyle = t.axis; ctx.lineWidth = 1; ctx.strokeRect(x + 0.5, y + 0.5, size - 3, size - 3); }
+        }
+        // slider track for dragging
+        var ty = c.h - 26, tw = c.w - 28;
+        ctx.fillStyle = t.grid; ctx.fillRect(14, ty, tw, 6);
+        ctx.fillStyle = t.series[1]; ctx.beginPath(); ctx.arc(14 + tw * (s.blocks - 1) / 1023, ty + 3, 8, 0, 6.2832); ctx.fill();
+        ctx.fillStyle = t.muted; ctx.font = '11px ' + t.font; ctx.textBaseline = 'top'; ctx.textAlign = 'left'; ctx.fillText('1 block', 14, ty + 12);
+        ctx.textAlign = 'right'; ctx.fillText('1,024 blocks', 14 + tw, ty + 12);
+        ctx.restore();
+        f.readout.textContent = s.blocks + ' blocks on ' + s.sms + ' SMs   ' + r.waves + (r.waves === 1 ? ' wave' : ' waves') + '   last wave: ' + r.last + ' busy, ' + r.idle + ' idle (' + Math.round(100 * r.idle / s.sms) + '% of the GPU waiting)';
+      };
+      s.$on(c.redraw);
+      Viz.pointer(c, {
+        hit: function (x, y, px) { s.blocks = Math.round(Viz.clamp(1 + 1023 * (px - 14) / (c.w - 28), 1, 1024)); return 'b'; },
+        drag: function (id, x, y, px) { s.blocks = Math.round(Viz.clamp(1 + 1023 * (px - 14) / (c.w - 28), 1, 1024)); },
+        click: function (px) { s.blocks = Math.round(Viz.clamp(1 + 1023 * (px - 14) / (c.w - 28), 1, 1024)); }
+      });
+      Viz.stepper(f.controls, { label: 'Thread blocks', min: 1, max: 1024, step: 1, state: s, key: 'blocks' });
+      Viz.slider(f.controls, { label: 'SMs on the GPU (148 on a B200)', min: 16, max: 160, step: 1, state: s, key: 'sms', format: function (v) { return String(Math.round(v)); } });
+    })();
+    </script>
+
+    <div class="recall" data-prompt="inference.kernel-boundaries.stragglers"></div>
+
+    <h3>Cause 2: the launch itself</h3>
+    <p>Starting a kernel is work for the driver, "an overhead cost which must be paid for each kernel that is issued", and "for a GPU kernel with a short execution time, this overhead cost can be a significant fraction" of the total.<a class="cite" href="#src-cuda-guide">cuda-guide</a> The Stanford group timed a dummy kernel on an H100 at "about 2.1 microseconds" per launch.<a class="cite" href="#src-hazy-bubbles">hazy-bubbles</a> Other groups report other figures from other setups: a 2026 compiler paper writes of "5–10 µs" per launch,<a class="cite" href="#src-eventtensor">eventtensor</a> and a profile of a small model in another paper counted 1,655,550 launches taking about 3.3 seconds, 14.6% of the run.<a class="cite" href="#src-adamk">adamk</a> These were measured differently and should not be averaged; the common point is "microseconds, per launch, hundreds of times per token".</p>
+
+    <h3>Cause 3: the pipe has to be refilled</h3>
+    <p>"Even after we start the next kernel, we still have to wait to load weights and activations before any compute can start", which leaves "the GPU sitting idle for thousands of cycles".<a class="cite" href="#src-hazy-bubbles">hazy-bubbles</a> A kernel cannot begin fetching its weights before it exists, and its predecessor cannot fetch them for it.</p>
+
+    <h3>Worked example: what the bubbles add up to</h3>
+    <p>The post's own estimate, step by step.<a class="cite" href="#src-hazy-bubbles">hazy-bubbles</a></p>
+    <ol class="worked">
+      <li><p>Time to read the weights once: 2.48 GB ÷ 3.35 TB/s = 740 µs.</p>
+        <p class="why">This part cannot be removed: it is the bound of the first chapter, 1 ÷ 740 µs ≈ 1,350 passes per second.</p></li>
+      <li><p>Kernels per pass: 7 per layer × 16 layers = 112.</p>
+        <p class="why">Their count for this model.</p></li>
+      <li><p>Stall per kernel: "an optimistic 5 us", so 112 × 5 = 560 µs per pass.</p>
+        <p class="why">Stragglers, launch and load latency together. Nothing is read from memory during a stall.</p></li>
+      <li><p>Pass time: 740 + 560 = 1,300 µs, so 1 ÷ 1,300 µs ≈ 770 passes per second.</p>
+        <p class="why">57% of the bound. The work did not change; only the gaps were added.</p></li>
+    </ol>
+    <pre data-lang="python"><code>def passes_per_s(weight_gb, bw_gb_s, kernels, stall_us):
+    read_us = weight_gb / bw_gb_s * 1e6
+    return 1e6 / (read_us + kernels * stall_us)
+
+print(round(passes_per_s(2.48, 3350, 112, 5)))
+<span class="o">769</span></code></pre>
+    <p>Your answer to the opening question was: <span class="echo" data-from="open"></span>. The three causes are one thing seen three ways: at a boundary, the SMs are not loading from memory.</p>
+
+    <div class="predict" id="predict-bubbles" data-for="fig-bubbles">
+      <p class="ask">With 112 kernels and 5 µs of stall each, the model runs at 769 passes per second. An engineer halves the stall to 2.5 µs per kernel. What is the new rate?</p>
+      <ul class="options">
+        <li>About 1,540: half the stall, twice the speed</li>
+        <li data-correct>About 980</li>
+        <li>About 1,350: the bound is reached</li>
+      </ul>
+      <div class="reveal">
+        <p>740 + 112 × 2.5 = 1,020 µs per pass, so about 980 per second. Halving the stall removed 280 µs of 1,300: a 27% gain, not a doubling, because the 740 µs of reading stay. And 2.5 µs is still far from zero. Drag the dot down to the launch costs the post measured (2.1 and 1.3 µs), then raise the kernel count to the 280 another group counted.</p>
+      </div>
+    </div>
+
+    <figure id="fig-bubbles" data-caption="Forward passes per second for a model whose weights take 740 µs to read, against the stall at each kernel boundary. The dashed line is the memory bound. The three ticks on the right are engine results on an H100 read by eye from the post's published bar chart (about ±15). Drag the dot."></figure>
+    <script>
+    (function () {
+      var READ = 2.48 / 3350 * 1e6;   // microseconds
+      var s = Viz.state({ stall: 2.5, kernels: 112 });
+      var f = Viz.figure('#fig-bubbles', { title: 'Speed lost to kernel boundaries' });
+      var c = Viz.canvas(f.stage, { height: 320, label: 'Forward passes per second falling as the stall per kernel boundary grows, below a dashed memory bound' });
+      var p = Viz.plot(c, { x: [0, 10], y: [0, 1600], pad: { l: 44, r: 16, t: 12, b: 40 } });
+      function nice(hi, n) { var raw = hi / n, mag = Math.pow(10, Math.floor(Math.log(raw) / Math.LN10)), k = raw / mag, st = (k < 1.5 ? 1 : k < 3.5 ? 2 : k < 7.5 ? 5 : 10) * mag, out = [], v; for (v = 0; v <= hi + 1e-9; v += st) out.push(Math.round(v * 1e6) / 1e6); return out; }
+      function frame(p, t, xt, yt, xl, yl, xf, yf) {
+        var r = p.range();
+        yt.forEach(function (v) { p.line([[r.x[0], v], [r.x[1], v]], { color: t.grid, width: 1 }); p.text(r.x[0], v, (yf || String)(v), { dx: -6, align: 'right', color: t.muted, size: 11, halo: false }); });
+        xt.forEach(function (v) { p.line([[v, r.y[0]], [v, r.y[1]]], { color: t.grid, width: 1 }); p.text(v, r.y[0], (xf || String)(v), { dy: 12, align: 'center', color: t.muted, size: 11, halo: false }); });
+        p.text(r.x[0], r.y[1], yl, { dx: 6, dy: 8, italic: true });
+        p.text(r.x[1], r.y[0], xl, { dx: -4, dy: -10, align: 'right', italic: true });
+      }
+      function rate(st) { return 1e6 / (READ + s.kernels * st); }
+      c.draw = function () {
+        var t = Viz.theme();
+        frame(p, t, [0, 2, 4, 6, 8, 10], [0, 250, 500, 750, 1000, 1250, 1500], 'stall per kernel boundary, µs', 'passes/s');
+        p.line([[0, rate(0)], [10, rate(0)]], { color: t.muted, width: 1.5, dash: [5, 5] });
+        p.text(10, rate(0), 'memory bound, 1,351', { align: 'right', dx: -4, dy: -9, color: t.muted, size: 11 });
+        p.fn(rate, { color: t.series[0], width: 3 });
+        [[1010, 'megakernel'], [690, 'SGLang'], [480, 'vLLM']].forEach(function (m) {
+          p.line([[9.4, m[0]], [10, m[0]]], { color: t.ink, width: 2 });
+          p.text(9.3, m[0], m[1] + ' ~' + m[0], { align: 'right', color: t.muted, size: 11 });
+        });
+        p.dot(s.stall, rate(s.stall), { r: 8, color: t.series[1] });
+        var lost = s.kernels * s.stall;
+        f.readout.textContent = s.kernels + ' kernels × ' + s.stall.toFixed(1) + ' µs = ' + Math.round(lost) + ' µs of stall per pass   read ' + Math.round(READ) + ' µs   ' + Math.round(rate(s.stall)) + ' passes/s   ' + Math.round(100 * rate(s.stall) / rate(0)) + '% of the bound';
+      };
+      s.$on(c.redraw);
+      Viz.pointer(c, {
+        plot: p,
+        hit: function (x, y, px, py) { return Viz.nearest(p, [{ id: 'd', x: s.stall, y: rate(s.stall) }], px, py, 34); },
+        drag: function (id, x) { s.stall = Math.round(Viz.clamp(x, 0, 10) * 10) / 10; }
+      });
+      Viz.slider(f.controls, { label: 'Stall per kernel', min: 0, max: 10, step: 0.1, state: s, key: 'stall', format: function (v) { return v.toFixed(1) + ' µs'; } });
+      Viz.slider(f.controls, { label: 'Kernels per pass', min: 1, max: 448, step: 1, state: s, key: 'kernels', format: function (v) { return String(Math.round(v)); } });
+    })();
+    </script>
+
+    <div class="practice" id="practice-bubbles">
+      <div class="problem" data-answer="1025" data-tolerance="12" data-unit="passes/s">
+        <p>Same model (740 µs to read), 112 kernels. Suppose the only stall were the 2.1 µs launch cost measured on a CUDA stream. How many passes per second?</p>
+        <ol class="steps">
+          <li>Stall per pass: 112 × 2.1 = 235 µs.</li>
+          <li>Pass time: 740 + 235 = 975 µs.</li>
+          <li class="blank">Rate: 1,000,000 ÷ 975 ≈ 1,025 passes per second.</li>
+        </ol>
+        <div class="solution"><p>1 ÷ 975 µs ≈ <strong>1,025</strong> passes per second, 76% of the bound: launch cost alone, with no stragglers and no load latency, already takes a quarter.</p></div>
+      </div>
+      <div class="problem" data-answer="769" data-tolerance="8" data-unit="passes/s">
+        <p>Another group counted 280 kernel launches per decoded token in such engines.<a class="cite" href="#src-forge">forge</a> Assume, as an illustration, 2 µs of stall at each. Same 740 µs of reading. Passes per second?</p>
+        <ol class="steps">
+          <li>Stall per pass: 280 × 2 = 560 µs.</li>
+          <li class="blank">Pass time: 740 + 560 = 1,300 µs.</li>
+          <li class="blank">Rate: 1,000,000 ÷ 1,300 ≈ 769.</li>
+        </ol>
+        <div class="solution"><p>The same 560 µs as the worked example, reached another way: <strong>769</strong> passes per second. What counts is the product of kernels and stall. (The 2 µs is my assumption for the exercise, not that paper's number.)</p></div>
+      </div>
+      <div class="problem">
+        <p>The same engine now runs a model with 70 times more weights, at batch size 1, with a similar number of kernels and the same stall per kernel. What happens to the share of time lost at boundaries?</p>
+        <ul class="options">
+          <li data-why="The stall time is the same number of microseconds; it is the reading time that grew.">It grows 70 times</li>
+          <li data-why="The stall is unchanged in microseconds, but as a share of a much longer pass it shrinks.">It stays the same</li>
+          <li data-correct>It becomes small</li>
+        </ul>
+        <div class="solution"><p>Reading takes about 70 × 740 µs ≈ 52 ms; the stalls are still about 0.56 ms, roughly 1% of the pass. <strong>It becomes small.</strong> Boundaries hurt most when each kernel is short: small models, single conversations, fast GPUs. A compiler paper reports the same trend from its measurements: improvements "are most significant for smaller models and newer GPU generations".<a class="cite" href="#src-mpk">mpk</a></p></div>
+      </div>
+    </div>
+
+    <div class="recall" data-prompt="inference.kernel-boundaries.three-costs"></div>
+  </section>
+
+  <section id="partial">
+    <h2>Three repairs that keep the boundaries</h2>
+    <p>Before anyone removed kernel boundaries, three techniques reduced their cost. All three are in production engines today.</p>
+    <p><span class="term">Kernel fusion</span> merges neighbouring operations into one kernel, so that intermediate results stay on the chip instead of travelling to memory and back. vLLM applies "a set of kernel/operator fusions at compile time": for example a normalisation fused with the step after it, each worth between 1% and 20% end to end by its own table, with the note that "speedup depends heavily on the exact model, batch size, and hardware".<a class="cite" href="#src-vllm-fusions">vllm-fusions</a> Fusion of this kind "generally merges just two or three operations".<a class="cite" href="#src-hazy-bubbles">hazy-bubbles</a></p>
+    <aside class="callout">
+      <strong>Watch</strong>
+      <p>Andrej Karpathy, "Let's reproduce GPT-2 (124M)", 1:50:01 to 1:55:30: what a compiler gains by seeing a chain of element-wise operations as a whole, doing "a single trip" to memory instead of one round trip per operation.<a class="cite" href="#src-karpathy-gpt2">karpathy-gpt2</a></p>
+    </aside>
+    <p><span class="term">CUDA Graphs</span> attack the launch cost. A graph is "a series of operations such as kernel launches, data movement, etc., connected by dependencies", and it "is defined separately from its execution", so it can "be defined once and then launched repeatedly" with "CPU launch costs … reduced".<a class="cite" href="#src-cuda-guide">cuda-guide</a> In the Stanford measurement the launch cost fell from about 2.1 to "around 1.3 microseconds".<a class="cite" href="#src-hazy-bubbles">hazy-bubbles</a> Two limits: graphs "preserve kernel boundaries",<a class="cite" href="#src-eventtensor">eventtensor</a> so stragglers and refills remain; and they are "largely static", so a change of shapes or control flow needs a new or modified graph.<a class="cite" href="#src-mpk">mpk</a> vLLM's default is to replay a full CUDA graph for batches that only decode and piecewise graphs for the rest.<a class="cite" href="#src-vllm-cudagraphs">vllm-cudagraphs</a></p>
+
+    <div class="recall" data-prompt="inference.cuda-graphs-pdl.what-graphs-keep"></div>
+
+    <p><span class="term">Programmatic Dependent Launch</span> (PDL) attacks the refill. It lets the next kernel start early and run its preamble while the previous one finishes: the previous kernel calls <code>cudaTriggerProgrammaticLaunchCompletion()</code> when the next may begin, and the next calls <code>cudaGridDependencySynchronize()</code> before touching results it depends on.<a class="cite" href="#src-cuda-guide">cuda-guide</a> The guide adds that the overlap "is opportunistic and not guaranteed". The Stanford group found that PDL "still introduces unnecessary stalls because the PDL synchronization mechanism … is very coarse":<a class="cite" href="#src-hazy-bubbles">hazy-bubbles</a> the second kernel waits for the whole of the first. NVIDIA's current guide documents a finer scheme in which the second kernel checks the data for a marker value and consumes each part as it is written;<a class="cite" href="#src-cuda-guide">cuda-guide</a> I found no measurement of how much of the gap that closes.</p>
+
+    <div class="explain" id="explain-graphs">
+      <p class="ask">A colleague says: "We already use CUDA Graphs, so kernel launch overhead is solved and a megakernel has nothing left to win." Which part of that is right, and what does it miss?</p>
+      <div class="model">
+        <p>Right: a graph removes most of the CPU-side cost of issuing each kernel, and that was one of the three causes. Missed: a replayed graph is still a sequence of separate kernels. Each must wait for the last straggler block of the one before, and each starts with an empty pipe, fetching its weights only after it has begun. Those two causes are untouched. Even the launch itself did not go to zero in the one measurement we have (2.1 to 1.3 µs for a dummy kernel). So graphs lower the cost of a boundary; they do not remove boundaries, and the worked example's 5 µs of stall was mostly not launch cost.</p>
+      </div>
+    </div>
+
+    <div class="recall" data-prompt="inference.cuda-graphs-pdl.pdl-overlap"></div>
+  </section>
+
+  <section id="megakernel">
+    <h2>One kernel that never ends</h2>
+    <p>One name. A <span class="term">megakernel</span> is, in the definition of a 2026 paper, "a large monolithic kernel that fuses multiple kernels/operators into a single persistent kernel".<a class="cite" href="#src-onemk">onemk</a> The whole forward pass is one launch. With no second kernel, there is no boundary.</p>
+    <p>The difficulty is everything the boundaries were doing for free: deciding what runs where, keeping operations in order, and sharing scarce on-chip memory. The Stanford design for the small Llama answers each one:<a class="cite" href="#src-hazy-bubbles">hazy-bubbles</a></p>
+    <div class="table-wrap">
+      <table>
+        <thead><tr><th>Problem</th><th>With separate kernels</th><th>In the megakernel</th></tr></thead>
+        <tbody>
+          <tr><td>What runs where</td><td>NVIDIA's scheduler places blocks on SMs; the program has no say</td><td>An interpreter on every SM "receives a sequence of instructions … and executes them". The sequences are planned in advance in Python and reused for hundreds of passes</td></tr>
+          <tr><td>Order</td><td>The boundary: nothing starts until everything before has finished</td><td>Counters in global memory: an instruction increments one when it completes, and a later one waits "for some of these counters to reach a target value"</td></tr>
+          <tr><td>On-chip memory</td><td>Each kernel has all of shared memory to itself</td><td>Shared memory is cut into 13 pages of 16 KiB that instructions "request and release"</td></tr>
+        </tbody>
+      </table>
+    </div>
+    <p>An "instruction" here is a large fused step, such as normalisation plus the query, key and value products plus position encoding; the model needs seven kinds.<a class="cite" href="#src-mk-code">mk-code</a> What the design buys is stated in one sentence: "our interpreter will start loading the model weights for an instruction as soon as it can, even if a previous instruction is still finishing up".<a class="cite" href="#src-hazy-bubbles">hazy-bubbles</a> The pipe stays full across what used to be a boundary. Order can also be finer than a boundary allows: one projection's input is produced and consumed "in four chunks, each with their own counter", so the consumer of the first chunk starts while the others are still being written.<a class="cite" href="#src-hazy-bubbles">hazy-bubbles</a></p>
+
+    <div class="recall" data-prompt="inference.megakernel.definition"></div>
+
+    <p>Inside each SM's thread block, the warps of the previous chapter take fixed jobs for the life of the kernel: in the released code, 16 "consumer" warps compute and four others load weights, store results, launch, and control (fetch and decode the next instruction).<a class="cite" href="#src-mk-code">mk-code</a> The kernel's entry point is a single <code>__global__</code> function named <code>mk</code>.</p>
+    <p>The reported result on an H100: 78% of memory bandwidth used, where the engines used at most 50%, and a forward pass "in under one millisecond".<a class="cite" href="#src-hazy-bubbles">hazy-bubbles</a> The figure in the previous section marks the three bars of the post's chart. Where the rest goes, by the authors' own breakdown of a 600 µs pass on a B200:<a class="cite" href="#src-hazy-bubbles">hazy-bubbles</a></p>
+    <div class="table-wrap">
+      <table>
+        <thead><tr><th>Part of a 600 µs pass (B200)</th><th>Time</th></tr></thead>
+        <tbody>
+          <tr><td>Storing activations, awaiting consistency, loading them</td><td>250 µs</td></tr>
+          <tr><td>Arithmetic (normalisation and matrix-vector products)</td><td>200 µs</td></tr>
+          <tr><td>Setup and other overheads</td><td>80 µs</td></tr>
+          <tr><td>Synchronising warps</td><td>40 µs</td></tr>
+          <tr><td>Waiting for weights from global memory</td><td>30 µs</td></tr>
+        </tbody>
+      </table>
+    </div>
+    <p>Only 30 µs waiting for weights: the bubbles are gone. The largest item is now the hand-off of intermediate results between instructions, which the counters make safe at a price.</p>
+
+    <div class="recall" data-prompt="inference.megakernel.ordering"></div>
+
+    <section class="lab" data-tier="laptop-cpu" data-time="2 min" data-tested="2026-12-10 · i5-8350U, Python 3.12" data-script="labs/inference/kernel_boundaries.py">
+      <h3>Lab: the arithmetic of bubbles</h3>
+      <p>Standard library only, no GPU. It reproduces the straggler example and the post's 1,350 and 770, then asks what the measured launch costs alone would cost, and what another paper's kernel counts would mean under an assumed stall. Each row says which numbers are a source's and which are assumptions.</p>
+      <div class="predict" id="predict-kblab" data-answer="147" data-tolerance="3" data-min="0" data-max="148" data-step="1" data-unit="idle SMs">
+        <p class="ask">Before you run it: a kernel with 149 thread blocks on 148 SMs. How many SMs are idle in its last wave?</p>
+        <div class="reveal"><p>147. One block too many forces a second wave with a single block in it. Kernel authors choose block counts to fit the SM count for this reason, and a different GPU has a different count.</p></div>
+      </div>
+      <pre data-lang="shell"><code>python3 labs/inference/kernel_boundaries.py</code></pre>
+      <pre data-lang="text" data-nocopy><code><span class="o">1. Waves of thread blocks on streaming multiprocessors (SMs)
+ blocks   SMs  waves  blocks in last wave  SMs idle in last wave
+    512   148      4                   68                     80
+    148   148      1                  148                      0
+    149   148      2                    1                    147
+    296   148      2                  148                      0
+    512   100      6                   12                     88
+
+2. Llama-1B on an H100: forward passes per second
+   memory bound: 2.48 GB / 3.35 TB/s -> 740 us per pass -> 1351 passes/s
+ kernels per pass  stall per kernel  lost per pass  passes/s  of the bound
+                0            0.0 us           0 us      1351         100%
+              112            1.3 us         146 us      1129          84%
+              112            2.1 us         235 us      1025          76%
+              112            5.0 us         560 us       769          57%
+              280            2.0 us         560 us       769          57%
+              448            2.0 us         896 us       611          45%
+
+3. Launch cost per kernel in a profile of a small model [ada]
+   1,655,550 launches took about 3.3 s -> 2.0 us per launch</span></code></pre>
+      <p>(The script's explanatory notes under each table are left out here.)</p>
+      <div class="practice" id="practice-kblab">
+        <div class="problem" data-answer="84" data-tolerance="1" data-unit="%">
+          <p>After you ran it: with 112 kernels and only the 1.3 µs CUDA-graph launch cost as stall, what percentage of the memory bound is reached?</p>
+          <div class="solution"><p><strong>84%</strong>. The megakernel's reported 78% is below this, which says that even with every boundary removed, other costs (the table of the 600 µs pass) remain.</p></div>
+        </div>
+      </div>
+    </section>
+
+    <section class="lab" data-tier="colab-h100" data-time="60 min" data-tested="no" data-notebook="labs/inference/megakernel_demo.ipynb">
+      <h3>Lab: build and run the megakernel</h3>
+      <p>Untested on Colab, and the authors call their repository research code. The notebook clones <code>HazyResearch/Megakernels</code>, prints its README and Makefile for you to read first, installs it, builds the kernel for the H100, and generates 100 tokens in three modes: plain PyTorch, <code>pyvm</code> (the same instruction schedule interpreted in Python) and <code>mk</code> (the megakernel). Each stage leaves a marker file, so after a disconnect it resumes where it stopped. An H100 is needed because the Makefile has build targets for a few GPUs and none for the G4 runtime's. The default model may need an accepted licence and a Hugging Face token, which the notebook reads from Colab's Secrets and never prints.</p>
+      <div class="predict" id="predict-mklab">
+        <p class="ask">Before you run it: the bound for this model on an H100 is about 1,350 tokens per second. Which mode do you expect to come closest, and will any reach 90% of it?</p>
+        <ul class="options">
+          <li>PyTorch comes closest; yes</li>
+          <li>The megakernel comes closest; no</li>
+          <li>The megakernel comes closest; yes</li>
+        </ul>
+        <div class="reveal"><p>The post's chart suggests the second (about 1,010 of 1,350). Nobody has run this notebook for the handbook, so your numbers are the result; the notebook's fifth section turns them into a share of the bound.</p></div>
+      </div>
+      <div class="practice" id="practice-mklab">
+        <div class="problem" data-answer="0.75" data-tolerance="0.02">
+          <p>After you ran it (or using the post's chart if the build failed): a mode that generates 1,010 tokens per second reaches what fraction of the 1,350 bound?</p>
+          <div class="solution"><p>1,010 ÷ 1,350 ≈ <strong>0.75</strong>, in line with the post's "78% of memory bandwidth" given that the 1,010 is read from a chart by eye.</p></div>
+        </div>
+      </div>
+    </section>
+
+    <div class="recall" data-prompt="inference.megakernel.where-it-pays"></div>
+  </section>
+
+  <section id="today">
+    <h2>From a demo to a research field, 2025 to 2026</h2>
+    <p>The May 2025 kernel handled one conversation on one GPU, and its authors said so: "we focus narrowly on designing a megakernel for low-latency, batch-size one LLM inference".<a class="cite" href="#src-hazy-bubbles">hazy-bubbles</a> What followed, in order:</p>
+    <ul>
+      <li><strong>Throughput and many GPUs (September 2025).</strong> The same group released a megakernel for a 70-billion-parameter Llama on eight H100s with batching, mixed prefill and decode and a paged KV cache, integrated into an inference engine, and reported it "can outperform SGLang by &gt;22% on end-to-end throughput". Their warning deserves quoting in full: "this really is research code; it is sensitive to compiler versions, GPU setup, and sometimes even being looked at the wrong way".<a class="cite" href="#src-hazy-tp">hazy-tp</a> They list "register spills" among its remaining problems, which is the previous chapter's subject.</li>
+      <li><strong>Compilers (December 2025 on).</strong> Mirage Persistent Kernel describes itself as "the first compiler and runtime system that automatically transforms multiGPU model inference into a single high-performance megakernel", and reports 1.0 to 1.7 times better single-batch performance than the engines it compared with.<a class="cite" href="#src-mpk">mpk</a> To serve real traffic it had to rebuild continuous batching and paged attention inside the kernel.</li>
+    </ul>
+    <aside class="callout frontier">
+      <strong>Frontier, as of 2026-12</strong>
+      <p>Eight megakernel papers from 2026 were downloaded for this track; only their abstracts and introductions were read, so everything here is "the authors report". Generators: ForgeMegakernel reports megakernels written by coding agents reaching 50.5 to 85.9% of memory bandwidth and a mean 1.21 times over one SGLang version;<a class="cite" href="#src-forge">forge</a> Event Tensor targets dynamic shapes and data-dependent control.<a class="cite" href="#src-eventtensor">eventtensor</a> Deployment: Ada-MK reports "the first industrial deployment of MegaKernel in a commercial online advertising system", with gains of up to 23.6% over one baseline at batch 1.<a class="cite" href="#src-adamk">adamk</a> And two results that cut the other way: AutoMegaKernel reports that its generated kernels trail the vendor library on A100 and H100, "the honest boundary, which we disclose rather than hide";<a class="cite" href="#src-automk">automk</a> and a paper from NVIDIA authors titled "One Megakernel is Not Enough" reports a model for which the best choice is four megakernels up to batch 32 and none from batch 48, "where the same cuts make it slower".<a class="cite" href="#src-onemk">onemk</a></p>
+    </aside>
+    <p>The balanced reading: boundaries are a real cost, largest where kernels are short (small models, batch 1, fast GPUs), and removing them is worth tens of percent there. At large batch the arithmetic dominates and the gain shrinks or reverses. The price is complexity: the Stanford group names "tremendous complexity in both designing these custom instruction sets, and coordinating (and especially debugging) synchronization patterns".<a class="cite" href="#src-hazy-tp">hazy-tp</a> The mainstream engine's documented approach on the day of writing remains CUDA graphs plus small fusions.<a class="cite" href="#src-vllm-cudagraphs">vllm-cudagraphs</a><a class="cite" href="#src-vllm-fusions">vllm-fusions</a></p>
+    <aside class="callout">
+      <strong>Read the source</strong>
+      <p>In <code>HazyResearch/Megakernels</code>: <code>include/megakernel.cuh</code> (the <code>mk</code> entry point and the switch that assigns warps their roles), <code>include/config.cuh</code> (page and warp counts), <code>include/controller/controller.cuh</code> (the fetch-and-decode loop, with numbered comments), <code>megakernels/demos/latency/instructions.py</code> (the seven instructions as Python classes). The kernels are written with <code>HazyResearch/ThunderKittens</code>. For the compiler approach: <code>mirage-project/mirage</code>, branch <code>mpk</code>. Two talks on this subject (GPU MODE lecture 112 and a vLLM talk) could not be transcribed for this handbook and are not cited.</p>
+    </aside>
+    <p>This is the bottom of the track. From here the chain runs back up without a gap: instructions that load weights, kernels and their boundaries, a forward pass bounded by memory bandwidth, batches that share the pass, a cache that limits the batch, a scheduler that fills it, latency promises that cap it, and a gateway that spreads users over replicas.</p>
+  </section>
+
+  <section class="sources" id="sources">
+    <h2>Sources</h2>
+    <ol>
+      <li id="src-hazy-bubbles"><a href="https://hazyresearch.stanford.edu/blog/2025-05-27-no-bubbles">Hazy Research (Stanford), "Look Ma, No Bubbles! Designing a Low-Latency Megakernel for Llama-1B"</a>. <span class="where">Introduction; "Separate Kernels Kill the Vibe"; the three "Issue" sections; "Putting it all together" (results, B200 breakdown); Figure 1 (values read from the image). 2025-05-27. Retrieved 2026-12-10.</span>
+        <span class="extract">research/inference.md § S26 and § 7.3, S52, S26b</span></li>
+      <li id="src-hazy-tp"><a href="https://hazyresearch.stanford.edu/blog/2025-09-28-tp-llama-main">Hazy Research (Stanford), "We Bought the Whole GPU, So We're Damn Well Going to Use the Whole GPU"</a>, with its introduction post "How Many Llamas Can Dance in the Span of a Kernel?". <span class="where">Summary at the top; closing section on remaining problems. 2025-09-28. Retrieved 2026-12-10.</span>
+        <span class="extract">research/inference.md § 7.3, S48/S49</span></li>
+      <li id="src-mk-code"><a href="https://github.com/HazyResearch/Megakernels">HazyResearch/Megakernels, source files</a>. <span class="where"><code>include/megakernel.cuh</code>, <code>include/config.cuh</code>, <code>megakernels/demos/latency/instructions.py</code>, <code>demos/low-latency-llama/Makefile</code>, README. Retrieved 2026-12-10.</span>
+        <span class="extract">research/inference.md § S27 and § 7.3, S51</span></li>
+      <li id="src-cuda-guide"><a href="https://docs.nvidia.com/cuda/cuda-programming-guide/">NVIDIA, CUDA Programming Guide (v13.5)</a>. <span class="where">Section 2.3 (scheduling of thread blocks); 4.2 "CUDA Graphs"; 4.5 "Programmatic Dependent Launch". Retrieved 2026-12-10.</span>
+        <span class="extract">research/inference.md § 7.1, S53</span></li>
+      <li id="src-mpk"><a href="https://arxiv.org/abs/2512.22219">Cheng et al., "MPK: A Compiler and Runtime for Mega-Kernelizing Tensor Programs"</a> (arXiv 2512.22219v2). <span class="where">Abstract; section 1; sections 6.1 and 6.2, p. 10. Retrieved 2026-12-10.</span>
+        <span class="extract">research/inference.md § S30</span></li>
+      <li id="src-vllm-cudagraphs"><a href="https://github.com/vllm-project/vllm/blob/main/docs/design/cuda_graphs.md">vLLM, docs/design/cuda_graphs.md</a>. <span class="where">The list of CUDA graph modes. Retrieved 2026-12-10.</span>
+        <span class="extract">research/inference.md § 7.3, S54a</span></li>
+      <li id="src-vllm-fusions"><a href="https://github.com/vllm-project/vllm/blob/main/docs/design/fusions.md">vLLM, docs/design/fusions.md</a>. <span class="where">Introduction and the Quick Reference table. Retrieved 2026-12-10.</span>
+        <span class="extract">research/inference.md § 7.3, S54a</span></li>
+      <li id="src-karpathy-gpt2"><a href="https://www.youtube.com/watch?v=l8pRSuU81PU">Andrej Karpathy, "Let's reproduce GPT-2 (124M)"</a> (video). <span class="where">Transcript 1:50:01 to 1:55:30. Retrieved 2026-12-10.</span>
+        <span class="extract">research/inference.md § 6, S46</span></li>
+      <li id="src-eventtensor"><a href="https://arxiv.org/abs/2604.13327">Jin et al., "Event Tensor: A Unified Abstraction for Compiling Dynamic Megakernel"</a> (MLSys 2026). <span class="where">Abstract and introduction only. Retrieved 2026-12-10.</span>
+        <span class="extract">research/inference.md § 7.3, P1a</span></li>
+      <li id="src-adamk"><a href="https://arxiv.org/abs/2605.11581">Dong et al., "Ada-MK: Adaptive MegaKernel Optimization via Automated DAG-based Search for LLM Inference"</a> (arXiv 2605.11581). <span class="where">Abstract and introduction only. Retrieved 2026-12-10.</span>
+        <span class="extract">research/inference.md § 7.3, P1c</span></li>
+      <li id="src-automk"><a href="https://arxiv.org/abs/2606.09682">Jaber and Jaber, "AutoMegaKernel: A Statically-Checked Agent Harness for Self-Retargeting Megakernel Synthesis"</a> (arXiv 2606.09682). <span class="where">Abstract and introduction only. Retrieved 2026-12-10.</span>
+        <span class="extract">research/inference.md § 7.3, P1d</span></li>
+      <li id="src-forge"><a href="https://arxiv.org/abs/2609.12379">Li et al., "ForgeMegakernel: A General Framework for Efficient Auto-Regressive Model Decode Megakernels"</a> (arXiv 2609.12379). <span class="where">Abstract and introduction only. Retrieved 2026-12-10.</span>
+        <span class="extract">research/inference.md § 7.3, P1e</span></li>
+      <li id="src-onemk"><a href="https://arxiv.org/abs/2610.35336">Chatterjee et al., "One Megakernel is Not Enough: Predicting Where to Cut for Streaming Inference"</a> (arXiv 2610.35336). <span class="where">Abstract and introduction only. Retrieved 2026-12-10.</span>
+        <span class="extract">research/inference.md § 7.3, P1g</span></li>
+    </ol>
+  </section>
+
+</article>
+</body>
+</html>

@@ -1,0 +1,432 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Where the gigabytes go · Frontier AI Handbook</title>
+<link rel="stylesheet" href="../../assets/style.css">
+<script src="../../assets/core.js"></script>
+<script src="../../data/map-foundations.js"></script>
+<script src="../../data/map-training.js"></script>
+<script src="../../data/map-compression.js"></script>
+<script src="../../data/map-inference.js"></script>
+<script src="../../data/map-harness.js"></script>
+<script src="../../data/map-compute.js"></script>
+<script src="../../assets/viz.js"></script>
+<script src="../../assets/lesson.js"></script>
+<script src="../../assets/chapter.js"></script>
+</head>
+<body>
+<article class="chapter">
+
+  <header>
+    <h1>Where the gigabytes go</h1>
+    <p class="lede">After this chapter you can turn a parameter count and a precision into a size in gigabytes, read a figure such as "3.25 bits per weight", and say exactly which tensors a claim like "70 GB down to 14 GB" counts and which it leaves out.</p>
+  </header>
+
+  <section id="question">
+    <h2>A 69 GB model on a 16 GB card</h2>
+    <p>In December 2026 a research group published a version of the open model Qwen4-35B-A3B whose weights take 14.03 GB of graphics memory. The same weights in the original release take 69.06 GB. On five benchmarks the small version scored a task average of 76.08; the original, measured by the same people in the same way, scored 75.91.<a class="cite" href="#src-gguf-card">gguf-card</a></p>
+    <p>The small version is not a different, smaller model. It is the same network with the same 40 layers, saved differently.</p>
+
+    <div class="predict" id="open">
+      <p class="ask">Four fifths of the bytes are gone and the scores did not move. What do you think was thrown away? Say it in a few words.</p>
+      <div class="reveal">
+        <p>Keep that answer. The section "The byte budget of one real model" does the arithmetic, and the rest of this track explains how the scores survive.</p>
+      </div>
+    </div>
+  </section>
+
+  <section id="size">
+    <h2>Size is a count times a precision</h2>
+
+    <p>Two names. A <span class="term">weight</span> (or parameter) is one of the numbers a model learned; a model is a long list of them, grouped into matrices. <span class="term">Bits per weight</span>, written bpw, is how many bits of storage one weight gets on average.</p>
+
+    <p>A concrete case first. The video card in a desktop PC might have 16 GB of memory. A weight stored as a 16-bit float takes 2 bytes, so 16 GB holds 8 billion weights and no more. A model with 35 billion weights does not fit, by a factor of more than four.</p>
+
+    <p>The general rule has no subtlety in it:</p>
+    <p class="math-block"><span class="rm">bytes</span> = <span class="frac"><span><span class="rm">weights</span> × <span class="rm">bits per weight</span></span><span>8</span></span></p>
+
+    <pre data-lang="python"><code>def gigabytes(weights, bits_per_weight):
+    return weights * bits_per_weight / 8 / 1e9      <span class="c"># GB = 10**9 bytes</span>
+
+print(gigabytes(34.53e9, 16))
+<span class="o">69.06</span></code></pre>
+
+    <p>There are only two ways to make the result smaller: fewer weights, or fewer bits for each. This track is almost entirely about the second, which is called <span class="term">quantization</span>. The first (removing weights, or training a smaller model to imitate a large one) appears at the end, in <a class="node" data-node="compression.pruning-and-distillation"></a>.</p>
+
+    <h3>Worked example: from a parameter count to gigabytes</h3>
+    <p>The llama.cpp documentation lists Llama 3.1 with 8 billion parameters at 32.1 GB "original size".<a class="cite" href="#src-quantize-readme">quantize-readme</a> Check it. ("8B" is a rounded name: 32.1 GB at 4 bytes each is 8.03 billion weights.)</p>
+    <ol class="worked">
+      <li><p>Find the precision the figure assumes. 32.1 GB for 8 billion weights is about 4 bytes each, so 32 bits per weight.</p>
+        <p class="why">A size means nothing until you know the bits per weight behind it. "Original" here is 32-bit floats, not the 16-bit floats most checkpoints are published in.</p></li>
+      <li><p>Multiply: 8.03 × 10<sup>9</sup> weights × 32 bits = 2.57 × 10<sup>11</sup> bits.</p>
+        <p class="why">Total bits is the only quantity that adds up across tensors with different precisions.</p></li>
+      <li><p>Divide by 8 for bytes: 3.21 × 10<sup>10</sup> bytes = 32.1 GB.</p>
+        <p class="why">Eight bits to the byte. Dividing by 10<sup>9</sup> gives GB; some tools divide by 2<sup>30</sup> and call the result GiB, which is 7% smaller as a number.</p></li>
+      <li><p>Now at 4.89 bits per weight (what the same document measures for its "Q4_K_M" file): 8.03 × 10<sup>9</sup> × 4.89 / 8 = 4.9 GB.</p>
+        <p class="why">The table says 4.9 GB. The formula works for any average precision, whole number or not.</p></li>
+    </ol>
+
+    <div class="recall" data-prompt="compression.bits-per-weight.size-formula"></div>
+
+    <div class="practice" id="practice-size">
+      <div class="problem" data-answer="17.5" data-tolerance="0.2" data-unit="GB">
+        <p>A model has 70 billion weights. How many gigabytes do they take at 2 bits per weight?</p>
+        <ol class="steps">
+          <li>Total bits: 70 × 10<sup>9</sup> × 2 = 140 × 10<sup>9</sup>.</li>
+          <li class="blank">Bytes: 140 × 10<sup>9</sup> / 8 = 17.5 × 10<sup>9</sup> = 17.5 GB.</li>
+        </ol>
+        <div class="solution"><p>70 × 10<sup>9</sup> × 2 / 8 = <strong>17.5 GB</strong>. The QuIP# paper states the same thing as "Llama 2 70B only requires &lt; 20GB of memory when quantized to 2 bits".<a class="cite" href="#src-quip">quip</a></p></div>
+      </div>
+      <div class="problem" data-answer="8" data-tolerance="0.1" data-unit="billion">
+        <p>A graphics card has 16 GB of memory. How many billion weights fit at 16 bits per weight?</p>
+        <ol class="steps">
+          <li class="blank">Bytes per weight: 16 / 8 = 2.</li>
+          <li class="blank">Weights: 16 × 10<sup>9</sup> bytes / 2 = 8 × 10<sup>9</sup>.</li>
+        </ol>
+        <div class="solution"><p>Two bytes per weight, so 16 GB holds <strong>8</strong> billion weights (before any room for the computation itself).</p></div>
+      </div>
+      <div class="problem" data-answer="3.24" data-tolerance="0.06" data-unit="bits">
+        <p>You must fit 34.53 billion weights into 14 GB. What average bits per weight can you afford?</p>
+        <div class="solution"><p>Turn the formula round: bits per weight = bytes × 8 / weights = 14 × 10<sup>9</sup> × 8 / 34.53 × 10<sup>9</sup> = <strong>3.24</strong>. The release in the opening question is labeled 3.25.</p></div>
+      </div>
+    </div>
+  </section>
+
+  <section id="floats">
+    <h2>Sixteen bits, two ways to spend them</h2>
+
+    <p>Before anything is compressed, a published checkpoint already made a choice about precision, and the "before" number depends on it. Two names: <span class="term">FP16</span> (IEEE half precision) and <span class="term">BF16</span> (bfloat16) are both 16-bit floating-point formats. A float stores a sign, an <em>exponent</em> (which power of two the number is near) and a <em>fraction</em> (where it sits between that power of two and the next). The two formats split the 16 bits differently (see <a class="node" data-node="foundations.floating-point"></a> for floats in general).</p>
+
+    <div class="table-wrap">
+      <table>
+        <thead><tr><th>Format</th><th class="num">Sign</th><th class="num">Exponent bits</th><th class="num">Fraction bits</th><th>Consequence</th></tr></thead>
+        <tbody>
+          <tr><td>FP16</td><td class="num">1</td><td class="num">5</td><td class="num">10</td><td>Fine steps, small range: largest value 65,504</td></tr>
+          <tr><td>BF16</td><td class="num">1</td><td class="num">8</td><td class="num">7</td><td>Coarse steps, the range of a 32-bit float</td></tr>
+        </tbody>
+      </table>
+    </div>
+    <p>The layouts are from the format definitions.<a class="cite" href="#src-fp16">fp16</a><a class="cite" href="#src-bf16">bf16</a> A BF16 number is the top 16 bits of a 32-bit float, so converting back just pads zeros.<a class="cite" href="#src-bf16">bf16</a></p>
+
+    <div class="predict" id="predict-floats" data-for="fig-floats">
+      <p class="ask">A typical weight is a small number such as 0.0123. Which format stores it with the smaller error?</p>
+      <ul class="options">
+        <li data-correct>FP16</li>
+        <li>BF16</li>
+        <li>Both store it equally well: they have the same number of bits</li>
+      </ul>
+      <div class="reveal">
+        <p>FP16: it has three more fraction bits, so its steps are 8 times finer anywhere both formats can reach. In the figure the upper row of ticks is FP16 and the lower row BF16. Now drag the value up past 65,504, then down below 0.00000006: FP16 runs out of exponent and returns infinity or zero, while BF16 keeps going with the same relative error of at most about 0.4%.</p>
+      </div>
+    </div>
+
+    <figure id="fig-floats" data-caption="The vertical line is the number you want to store. Ticks are the numbers each format can represent near it; the dot is the one it picks. Drag the slider to change the number."></figure>
+    <script>
+    (function () {
+      var s = Viz.state({ e: Math.log10(0.0123) });
+      var f = Viz.figure('#fig-floats', { title: 'One number, two 16-bit formats' });
+      var c = Viz.canvas(f.stage, { height: 250, label: 'Representable values of FP16 and BF16 around a chosen number' });
+      var f32 = new Float32Array(1), u32 = new Uint32Array(f32.buffer);
+      function bf16(x) {
+        f32[0] = x; var u = u32[0], low = u & 0xFFFF; u = u >>> 16;
+        if (low > 0x8000 || (low === 0x8000 && (u & 1))) u += 1;
+        u32[0] = (u << 16) >>> 0; return f32[0];
+      }
+      function stepOf(x, fracBits, minExp) { return Math.pow(2, Math.max(Math.floor(Math.log2(x)), minExp) - fracBits); }
+      function fp16(x) {
+        if (x >= 65520) return Infinity;
+        var st = stepOf(x, 10, -14);
+        return Math.round(x / st) * st;
+      }
+      function sci(v) { return !isFinite(v) ? '∞ (overflow)' : v === 0 ? '0 (underflow)' : v.toPrecision(6); }
+      c.draw = function () {
+        var t = Viz.theme(), ctx = c.ctx, x = Math.pow(10, s.e);
+        var a = fp16(x), b = bf16(x);
+        var span = x * 0.012, x0 = x - span, x1 = x + span, L = 14, R = c.w - 14;
+        function px(v) { return L + (v - x0) / (x1 - x0) * (R - L); }
+        function row(y, st, col, name, pick, ok) {
+          ctx.strokeStyle = t.axis; ctx.lineWidth = 1; ctx.beginPath(); ctx.moveTo(L, y); ctx.lineTo(R, y); ctx.stroke();
+          ctx.fillStyle = t.ink; ctx.font = '600 13px ' + t.font; ctx.textAlign = 'left'; ctx.textBaseline = 'bottom';
+          ctx.fillText(name, L, y - 30);
+          if (!ok) { ctx.fillStyle = t.muted; ctx.font = '13px ' + t.font; ctx.fillText('no representable value here: ' + sci(pick), L, y - 10); return; }
+          ctx.strokeStyle = col; ctx.lineWidth = 1.5; ctx.beginPath();
+          var v = Math.ceil(x0 / st) * st, n = 0;
+          for (; v <= x1 && n < 400; v += st, n++) { ctx.moveTo(px(v), y - 9); ctx.lineTo(px(v), y + 9); }
+          ctx.stroke();
+          ctx.beginPath(); ctx.arc(px(pick), y, 7, 0, 6.2832); ctx.fillStyle = col; ctx.fill();
+        }
+        var okA = isFinite(a) && a > 0;
+        row(78, stepOf(x, 10, -14), t.series[0], 'FP16: 5 exponent bits, 10 fraction bits', a, okA);
+        row(158, stepOf(x, 7, -126), t.series[1], 'BF16: 8 exponent bits, 7 fraction bits', b, true);
+        ctx.strokeStyle = t.ink; ctx.lineWidth = 1.5; ctx.setLineDash([4, 4]); ctx.beginPath(); ctx.moveTo(px(x), 30); ctx.lineTo(px(x), 180); ctx.stroke(); ctx.setLineDash([]);
+        ctx.fillStyle = t.ink; ctx.font = '13px ' + t.font; ctx.textAlign = 'center'; ctx.textBaseline = 'bottom';
+        ctx.fillText('wanted: ' + x.toPrecision(5), Viz.clamp(px(x), 70, c.w - 70), 24);
+        // range strip, log scale from 1e-40 to 1e40
+        var y = 222; function lx(v) { return L + (Math.log10(v) + 40) / 80 * (R - L); }
+        ctx.lineWidth = 6; ctx.lineCap = 'butt';
+        ctx.strokeStyle = t.series[1]; ctx.beginPath(); ctx.moveTo(lx(1e-38), y + 5); ctx.lineTo(lx(3e38), y + 5); ctx.stroke();
+        ctx.strokeStyle = t.series[0]; ctx.beginPath(); ctx.moveTo(lx(5.96e-8), y - 5); ctx.lineTo(lx(65504), y - 5); ctx.stroke();
+        ctx.fillStyle = t.ink; ctx.beginPath(); ctx.moveTo(lx(x), y - 12); ctx.lineTo(lx(x) - 5, y - 21); ctx.lineTo(lx(x) + 5, y - 21); ctx.closePath(); ctx.fill();
+        ctx.fillStyle = t.muted; ctx.font = '11px ' + t.font; ctx.textAlign = 'left'; ctx.textBaseline = 'top';
+        ctx.fillText('range of each format (log scale): 10⁻³⁸', L, y + 12); ctx.textAlign = 'right'; ctx.fillText('3×10³⁸', R, y + 12);
+        var ea = okA ? (Math.abs(a - x) / x * 100).toFixed(3) + '%' : 'lost', eb = (Math.abs(b - x) / x * 100).toFixed(3) + '%';
+        f.readout.textContent = 'wanted ' + x.toPrecision(6) + '\nFP16 stores ' + sci(a) + '   error ' + ea + '\nBF16 stores ' + sci(b) + '   error ' + eb;
+      };
+      s.$on(c.redraw);
+      Viz.slider(f.controls, { label: 'Number to store (power of ten)', min: -10, max: 7, step: 0.01, state: s, key: 'e',
+        format: function (v) { return Math.pow(10, v).toPrecision(3); } });
+      Viz.button(f.controls, '0.0123', function () { s.e = Math.log10(0.0123); });
+      Viz.button(f.controls, '100,000', function () { s.e = 5; });
+      Viz.button(f.controls, '0.00000001', function () { s.e = -8; });
+    })();
+    </script>
+
+    <p>The base checkpoint of the model in the opening question stores 56.82 billion parameters as BF16.<a class="cite" href="#src-hf-api">hf-api</a> That makes 16 bits per weight the starting line for everything that follows: "16 bpw" in a results table means "untouched".</p>
+
+    <div class="recall" data-prompt="compression.sixteen-bit-floats.split"></div>
+
+    <aside class="callout">
+      <strong>Watch</strong>
+      <p>Tales Of Tensors, <a href="https://www.youtube.com/watch?v=WmvZwR4rKJg&amp;t=520s">"LLM Quantization Explained: GPTQ, AWQ, QLoRA, GGUF and More"</a>, 8:40 to 9:21: the two 16-bit formats side by side, including what happens when 100,000 is pushed through FP16.<a class="cite" href="#src-tales">tales</a></p>
+    </aside>
+  </section>
+
+  <section id="moe">
+    <h2>What "35B-A3B" counts</h2>
+
+    <p>The model's name carries two parameter counts, and they answer different questions. Two names. A <span class="term">mixture-of-experts</span> (MoE) layer replaces the one large feed-forward network of a transformer block (the MLP of <a class="node" data-node="foundations.transformer-block"></a>) with many small ones, called <span class="term">experts</span>, plus a tiny <em>router</em> that picks a few of them for each token.</p>
+
+    <p>For Qwen4-35B-A3B the model card gives the numbers: 256 experts in each of 40 layers, of which 8 routed experts and 1 shared expert are activated, and "35B with 3B activated" parameters.<a class="cite" href="#src-base-card">base-card</a> A video on MoE models gives the two counts their usual names: the <em>sparse parameters</em> are everything that has to be loaded, the <em>active parameters</em> are the ones a single token actually passes through.<a class="cite" href="#src-moe-video">moe-video</a></p>
+
+    <div class="predict" id="predict-moe" data-for="fig-moe"
+         data-answer="204" data-tolerance="25" data-min="8" data-max="256" data-step="4">
+      <p class="ask">One layer has 256 experts and each token uses 8 of them. Suppose the router's choices were spread evenly. After only 50 tokens, how many of the 256 experts have been used at least once?</p>
+      <div class="reveal">
+        <p>About 204. Each token misses a given expert with probability 248/256; fifty tokens all miss it with probability (248/256)<sup>50</sup> ≈ 0.20; so four in five experts have been needed. Press "Next token" in the figure and watch the used cells fill in. That is why the whole 35B must be in memory: you cannot know which expert the next token wants.</p>
+      </div>
+    </div>
+
+    <figure id="fig-moe" data-caption="One MoE layer with 256 experts (illustrative: the router here picks 8 at random; a real router computes its choice from the token). Bright cells are the 8 used by the current token; marked cells have been used by some earlier token."></figure>
+    <script>
+    (function () {
+      var seed = 12345;
+      function rnd() { seed = (seed * 1664525 + 1013904223) >>> 0; return seed / 4294967296; }
+      var used = [], now = [], s = Viz.state({ tokens: 0 });
+      function reset() { used = []; now = []; for (var i = 0; i < 256; i++) used.push(0); s.tokens = 0; s.$touch(); }
+      function next(n) {
+        for (var k = 0; k < n; k++) {
+          now = [];
+          while (now.length < 8) { var j = Math.floor(rnd() * 256); if (now.indexOf(j) < 0) now.push(j); }
+          now.forEach(function (j) { used[j]++; });
+        }
+        s.tokens += n;
+      }
+      var f = Viz.figure('#fig-moe', { title: 'Loaded versus used' });
+      var c = Viz.canvas(f.stage, { aspect: 1.6, maxHeight: 300, label: 'A 16 by 16 grid of experts; eight are active for the current token' });
+      c.draw = function () {
+        var t = Viz.theme(), ctx = c.ctx, cols = 32, rows = 8;
+        if (c.w < 520) { cols = 16; rows = 16; }
+        var size = Math.min((c.w - 8) / cols, (c.h - 8) / rows), x0 = (c.w - size * cols) / 2, y0 = (c.h - size * rows) / 2;
+        for (var i = 0; i < 256; i++) {
+          var x = x0 + (i % cols) * size, y = y0 + Math.floor(i / cols) * size;
+          ctx.fillStyle = now.indexOf(i) >= 0 ? t.series[1] : used[i] ? t.series[0] : t.grid;
+          ctx.globalAlpha = now.indexOf(i) >= 0 ? 1 : used[i] ? 0.55 : 1;
+          ctx.fillRect(x + 1, y + 1, size - 2, size - 2);
+        }
+        ctx.globalAlpha = 1;
+        var n = used.filter(function (u) { return u > 0; }).length;
+        f.readout.textContent = 'tokens so far: ' + s.tokens + '\nexperts used by this token: ' + now.length + ' of 256 (' + (now.length / 2.56).toFixed(1) + '%)\nexperts used at least once: ' + n + ' of 256';
+      };
+      s.$on(c.redraw);
+      reset();
+      Viz.button(f.controls, 'Next token', function () { next(1); }).classList.add('viz-btn-primary');
+      Viz.button(f.controls, '+10 tokens', function () { next(10); });
+      Viz.button(f.controls, 'Reset', reset);
+    })();
+    </script>
+
+    <p>So the two counts split the two costs. Memory follows the total. The arithmetic per token follows the active part, which is why such a model can be both large and fast. The idea of a trainable gate choosing a sparse set of expert sub-networks goes back to a 2017 paper.<a class="cite" href="#src-shazeer">shazeer</a></p>
+
+    <div class="recall" data-prompt="compression.active-parameters.why-load-all"></div>
+
+    <aside class="callout warn">
+      <strong>Common mistake</strong>
+      <p>Reading "A3B" as a precise count. The card and the official quantized release say 3B active;<a class="cite" href="#src-base-card">base-card</a><a class="cite" href="#src-ggml-org-card">ggml-org-card</a> the Hugging Face blog post about the same model says "~3.8B active parameters per token".<a class="cite" href="#src-hf-blog">hf-blog</a> No source I retrieved defines the suffix or explains the gap. My own count from the tensor shapes is about 3.3B (it is in the lab at the end of this chapter). Treat the suffix as "about three billion".</p>
+    </aside>
+
+    <div class="recall" data-prompt="compression.active-parameters.which-count"></div>
+
+    <aside class="callout">
+      <strong>Watch</strong>
+      <p>Maarten Grootendorst, <a href="https://www.youtube.com/watch?v=sOPDGQjFcuM&amp;t=630s">"A Visual Guide to Mixture of Experts (MoE) in LLMs"</a>, 10:30 to 13:01: sparse versus active parameters, with a full count for an older model (47 billion loaded, about 13 billion active).<a class="cite" href="#src-moe-video">moe-video</a></p>
+    </aside>
+  </section>
+
+  <section id="budget">
+    <h2>The byte budget of one real model</h2>
+
+    <p>Now the opening question can be answered with a ledger. These are the tensors of Qwen4-35B-A3B, grouped by what happens to them at run time. The counts come from the model's Hugging Face record, the quantized release's card and the tensor table of one released file.<a class="cite" href="#src-hf-api">hf-api</a><a class="cite" href="#src-gguf-card">gguf-card</a><a class="cite" href="#src-gguf-header">gguf-header</a></p>
+
+    <div class="table-wrap">
+      <table>
+        <thead><tr><th>Part</th><th class="num">Weights</th><th class="num">At BF16</th><th>Where it lives when the model runs</th></tr></thead>
+        <tbody>
+          <tr><td>Routed experts</td><td class="num">32.21 B</td><td class="num">64.42 GB</td><td>GPU</td></tr>
+          <tr><td>Everything else that is counted (attention, shared experts, output head, …)</td><td class="num">2.32 B</td><td class="num">4.63 GB</td><td>GPU</td></tr>
+          <tr><td>Token embedding</td><td class="num">0.51 B</td><td class="num">1.02 GB</td><td>System RAM</td></tr>
+          <tr><td>N-gram embedding table</td><td class="num">20.48 B</td><td class="num">40.96 GB</td><td>Disk, read row by row</td></tr>
+          <tr><td>Whole checkpoint (also holds modules not itemized here, such as the multi-token-prediction head used for speculative decoding)</td><td class="num">56.82 B</td><td class="num">113.65 GB</td><td></td></tr>
+        </tbody>
+      </table>
+    </div>
+
+    <p>The first two rows add up to 34.53 billion weights, and 34.53 × 10<sup>9</sup> × 16 / 8 = 69.06 GB. That is the "about 70 GB". The card defines its bits per weight over exactly those weights: "the average bit-width over every tensor of the model except the token embedding", with the n-gram table and one more small module also not counted.<a class="cite" href="#src-gguf-card">gguf-card</a> The token embedding and the n-gram table are lookup tables: one row is read per token and neither is ever multiplied as a matrix, so the runtime keeps the first in system memory and leaves the second on disk.<a class="cite" href="#src-gguf-card">gguf-card</a></p>
+
+    <div class="predict" id="predict-budget" data-for="fig-budget"
+         data-answer="3.25" data-tolerance="0.25" data-min="1" data-max="8" data-step="0.25" data-unit="bits">
+      <p class="ask">The 34.53 billion counted weights take 69.06 GB at 16 bits each. What average number of bits per weight brings them to 14 GB?</p>
+      <div class="reveal">
+        <p>3.25 bits: 34.53 × 10<sup>9</sup> × 3.25 / 8 = 14.03 GB. The figure opens at the setting of the real release: the routed experts at about 3 bits, the small remainder at about 6.6. Drag "everything else" up to 16 bits and watch how little the total moves; then drag the experts up by one bit.</p>
+      </div>
+    </div>
+
+    <figure id="fig-budget" data-caption="Top bar: the original at 16 bits per weight. Bottom bar: your setting. The dashed line is a 16 GB graphics card. The n-gram table (41 GB, on disk) and the token embedding (1 GB, in RAM) are not drawn: they are the same in both."></figure>
+    <script>
+    (function () {
+      var EXP = 32.212254720e9, REST = 34.529047680e9 - 32.212254720e9;
+      var s = Viz.state({ be: 3.01, br: 6.6, guess: null });
+      var f = Viz.figure('#fig-budget', { title: 'GPU bytes of Qwen4-35B-A3B' });
+      var c = Viz.canvas(f.stage, { height: 220, label: 'Stacked bars of gigabytes for the routed experts and the other counted weights' });
+      c.draw = function () {
+        var t = Viz.theme(), ctx = c.ctx, L = 12, R = c.w - 12, max = 72;
+        function X(gb) { return L + gb / max * (R - L); }
+        function bar(y, be, br, name) {
+          var ge = EXP * be / 8e9, gr = REST * br / 8e9;
+          ctx.fillStyle = t.series[0]; ctx.fillRect(X(0), y, X(ge) - X(0), 34);
+          ctx.fillStyle = t.series[1]; ctx.fillRect(X(ge), y, Math.max(1, X(ge + gr) - X(ge)), 34);
+          ctx.fillStyle = t.ink; ctx.font = '600 13px ' + t.font; ctx.textAlign = 'left'; ctx.textBaseline = 'bottom';
+          ctx.fillText(name + ': ' + (ge + gr).toFixed(2) + ' GB', L, y - 5);
+          return ge + gr;
+        }
+        bar(34, 16, 16, 'Original, 16 bits per weight');
+        var tot = bar(118, s.be, s.br, 'Your setting');
+        ctx.strokeStyle = t.ink; ctx.setLineDash([5, 4]); ctx.lineWidth = 1.5; ctx.beginPath(); ctx.moveTo(X(16), 18); ctx.lineTo(X(16), 176); ctx.stroke(); ctx.setLineDash([]);
+        ctx.fillStyle = t.muted; ctx.font = '11px ' + t.font; ctx.textAlign = 'left'; ctx.textBaseline = 'top'; ctx.fillText('16 GB card', X(16) + 4, 160);
+        ctx.fillStyle = t.series[0]; ctx.fillRect(L, 196, 12, 12); ctx.fillStyle = t.series[1]; ctx.fillRect(L + 150, 196, 12, 12);
+        ctx.fillStyle = t.ink; ctx.font = '12px ' + t.font; ctx.textBaseline = 'middle';
+        ctx.fillText('routed experts (93.3%)', L + 17, 202); ctx.fillText('everything else', L + 167, 202);
+        if (s.guess != null) {
+          var gg = 34.529047680e9 * s.guess / 8e9;
+          ctx.strokeStyle = t.ink; ctx.lineWidth = 2.5; ctx.beginPath(); ctx.arc(X(Math.min(gg, max)), 135, 7, 0, 6.2832); ctx.fillStyle = t.surface; ctx.fill(); ctx.stroke();
+        }
+        var avg = (EXP * s.be + REST * s.br) / (EXP + REST);
+        f.readout.textContent = 'experts ' + s.be.toFixed(2) + ' bits × 32.21 B   everything else ' + s.br.toFixed(2) + ' bits × 2.32 B\naverage ' + avg.toFixed(3) + ' bits per weight   total ' + tot.toFixed(2) + ' GB' +
+          (s.guess != null ? '\nyour prediction (hollow marker): ' + s.guess + ' bits = ' + (34.529047680e9 * s.guess / 8e9).toFixed(2) + ' GB' : '');
+      };
+      s.$on(c.redraw);
+      Viz.slider(f.controls, { label: 'Bits per weight, routed experts', min: 1, max: 16, step: 0.01, state: s, key: 'be' });
+      Viz.slider(f.controls, { label: 'Bits per weight, everything else', min: 1, max: 16, step: 0.05, state: s, key: 'br' });
+      document.getElementById('predict-budget').addEventListener('handbook:predict', function (e) { if (!e.detail.skipped) s.guess = e.detail.value; });
+    })();
+    </script>
+
+    <p>Here is the answer to the opening question. Your answer was: <span class="echo" data-from="open"></span>. No weight was thrown away. Every one of the 34.53 billion counted weights is still in the file; each is stored with about 3 bits instead of 16, so what was discarded is precision. And the reason so few bits can be enough for the total is in the first row of the table: 93.3% of the counted weights are routed experts, so their precision is the whole budget, while the 2.32 billion other weights can stay at 4 to 8 bits for the price of about one gigabyte.</p>
+
+    <div class="explain" id="explain-average">
+      <p class="ask">The released file is labeled "3.25 bits per weight", yet no tensor in it is stored at 3.25 bits. Explain how both can be true, and why the label alone cannot tell you how any particular tensor is stored.</p>
+      <div class="model">
+        <p>Bits per weight is total bits divided by total weights over a chosen set of tensors. A file can hold some tensors at 2 bits, some at 3.4 and a few at 8.5, and the average comes out at 3.25. Many different mixtures give the same average, so the number fixes the size and nothing else. It also depends on which tensors were put in the denominator: leave the 16-bit token embedding out and the average drops.</p>
+      </div>
+    </div>
+
+    <div class="recall" data-prompt="compression.bits-per-weight.fractional"></div>
+    <div class="recall" data-prompt="compression.size-accounting.what-is-counted"></div>
+  </section>
+
+  <section id="practice-today">
+    <h2>Why people pay for small: memory and speed</h2>
+
+    <p>Size decides whether a model loads at all, and it also decides speed. Generating one token means reading every active weight from memory once, and for a large model that reading, not the arithmetic, is what takes the time. The AWQ paper says it directly: quantizing only the weights "not only reduces the hardware barrier (requiring a smaller memory size) but also speeds up token generation (remedies memory-bound workload)".<a class="cite" href="#src-awq">awq</a> The llama.cpp documentation shows the effect on one 8-billion-parameter model: 29.17 tokens per second at 16 bits, 50.93 at about 8.5 bits and 71.93 at about 4.9 bits (the hardware is not stated in that table).<a class="cite" href="#src-quantize-readme">quantize-readme</a> The inference track explains the bandwidth argument in full.</p>
+
+    <aside class="callout frontier">
+      <strong>Frontier, as of 2026-12</strong>
+      <p>The release this chapter opened with offers four sizes of Qwen4-35B-A3B, from 11.88 GB (2.75 bpw) to 15.11 GB (3.50 bpw) of GPU memory, against 69.06 GB for the original. A complete installation also needs the 1.02 GB token embedding in RAM and a 40.96 GB n-gram file on disk (or a 21.76 GB version of it that the authors say they have not benchmarked).<a class="cite" href="#src-gguf-card">gguf-card</a> The honest "before" for the whole checkpoint is 113.65 GB.<a class="cite" href="#src-hf-api">hf-api</a></p>
+    </aside>
+
+    <section class="lab" data-tier="laptop-cpu" data-time="1 min" data-tested="2026-12-10 · i5-8350U, Python 3.12" data-script="labs/compression/bits-and-bytes.py">
+      <h3>Lab: redo the arithmetic of this chapter</h3>
+      <p>The script stores a list of numbers in FP16 and BF16 and prints what comes back, then recomputes every size in the ledger from the parameter counts, and finally counts how many weights one token passes through. Standard library only; it downloads nothing.</p>
+      <div class="predict" id="predict-lab-bits">
+        <p class="ask">Before you run it: the script stores 100,000 in both formats. What does FP16 give back?</p>
+        <ul class="options">
+          <li>99,840 (the nearest value it can represent)</li>
+          <li>65,504 (its largest value)</li>
+          <li data-correct>Infinity</li>
+        </ul>
+        <div class="reveal"><p>Infinity. IEEE rounding does not stop at the largest finite value: anything past 65,520 overflows. BF16 returns 99,840, an error of 0.16%.</p></div>
+      </div>
+      <pre data-lang="shell"><code>python3 labs/compression/bits-and-bytes.py</code></pre>
+      <pre data-lang="text" data-nocopy><code><span class="o">         value |     FP16 gives   rel.err |     BF16 gives   rel.err
+           0.1 |   0.0999755859    0.024% |    0.100097656    0.098%
+        0.0123 |    0.012298584    0.012% |   0.0123291016    0.237%
+        100000 |            inf  overflow |          99840    0.160%
+         1e-08 |              0  100.000% | 1.00117177e-08    0.117%
+...
+  whole checkpoint at BF16         56,823,261,808 weights x 16 bit =  113.65 GB
+  the weights the card counts      34,529,047,680 weights x 16 bit =   69.06 GB   ("about 70 GB")
+    the same weights at 3.25 bits per weight                  =   14.03 GB
+  routed experts: 32,212,254,720 of the 34,529,047,680 counted weights = 93.3%
+    so about 3.3 billion of the 34.5 billion counted weights take part in one token (my arithmetic)</span></code></pre>
+      <div class="practice" id="practice-lab-bits">
+        <div class="problem" data-answer="11.87" data-tolerance="0.02" data-unit="GB">
+          <p>After you ran it: how many GB does the script print for the counted weights at 2.75 bits per weight?</p>
+          <div class="solution"><p><strong>11.87</strong> GB (34,529,047,680 × 2.75 / 8 bytes). The card lists 11.88 GB for that build: its measured average is 2.7505 bits, not exactly 2.75.</p></div>
+        </div>
+      </div>
+    </section>
+
+    <aside class="callout">
+      <strong>Read the source</strong>
+      <p>The model card of <a href="https://huggingface.co/Qwen/Qwen4-35B-A3B">Qwen/Qwen4-35B-A3B</a>, section "Model Overview": ten lines that give every count used in this chapter. Then the section "Available files" of the <a href="https://huggingface.co/ISTA-DASLab/Qwen4-35B-A3B-GSQ-RCO-GGUF">quantized release's card</a>, where each size is split into "On GPU" and "Embedding" and the definition of bpw is spelled out.</p>
+    </aside>
+  </section>
+
+  <section class="sources" id="sources">
+    <h2>Sources</h2>
+    <ol>
+      <li id="src-gguf-card"><a href="https://huggingface.co/ISTA-DASLab/Qwen4-35B-A3B-GSQ-RCO-GGUF">ISTA-DASLab, "Qwen4-35B-A3B-GSQ-RCO-GGUF" model card</a>. <span class="where">Sections "Overview", "Available files", "Token embedding and n-gram table", "Results". Retrieved 2026-12-10.</span>
+        <span class="extract">research/compression.md § S2-b, S2-d, S2-e, S2-f, S2-g</span></li>
+      <li id="src-base-card"><a href="https://huggingface.co/Qwen/Qwen4-35B-A3B">Qwen, "Qwen4-35B-A3B" model card</a>. <span class="where">Section "Model Overview". Retrieved 2026-12-10.</span>
+        <span class="extract">research/compression.md § S1-a</span></li>
+      <li id="src-hf-api"><a href="https://huggingface.co/api/models/Qwen/Qwen4-35B-A3B">Hugging Face API record of Qwen/Qwen4-35B-A3B</a>. <span class="where">Field "safetensors.parameters"; file sizes from the repository tree. Retrieved 2026-12-10.</span>
+        <span class="extract">research/compression.md § S39-a</span></li>
+      <li id="src-gguf-header"><a href="https://huggingface.co/ISTA-DASLab/Qwen4-35B-A3B-GSQ-RCO-GGUF/tree/main">Header of Qwen4-35B-A3B-GSQ-RCO-IQ3_XXS-00001-of-00002.gguf</a>. <span class="where">Tensor table, read by HTTP Range request and parsed. Retrieved 2026-12-10.</span>
+        <span class="extract">research/compression.md § S36-d, S57</span></li>
+      <li id="src-hf-blog"><a href="https://huggingface.co/blog/qwen4">Hugging Face blog, "Qwen4"</a>. <span class="where">Paragraph introducing the 35B-A3B model. Retrieved 2026-12-10.</span>
+        <span class="extract">research/compression.md § S40-a</span></li>
+      <li id="src-ggml-org-card"><a href="https://huggingface.co/ggml-org/Qwen4-35B-A3B-GGUF">ggml-org, "Qwen4-35B-A3B-GGUF" model card</a>. <span class="where">Section "Notes". Retrieved 2026-12-10.</span>
+        <span class="extract">research/compression.md § S42</span></li>
+      <li id="src-fp16"><a href="https://en.wikipedia.org/wiki/Half-precision_floating-point_format">Wikipedia, "Half-precision floating-point format"</a>. <span class="where">Section "IEEE 754 half-precision binary floating-point format: binary16". Retrieved 2026-12-10.</span>
+        <span class="extract">research/compression.md § S27</span></li>
+      <li id="src-bf16"><a href="https://en.wikipedia.org/wiki/Bfloat16_floating-point_format">Wikipedia, "bfloat16 floating-point format"</a>. <span class="where">Sections "bfloat16 floating-point format" and "Rounding and conversion". Retrieved 2026-12-10.</span>
+        <span class="extract">research/compression.md § S26</span></li>
+      <li id="src-moe-video"><a href="https://www.youtube.com/watch?v=sOPDGQjFcuM">Maarten Grootendorst, "A Visual Guide to Mixture of Experts (MoE) in LLMs"</a>. <span class="where">Video, 10:30 to 13:01 (auto captions). Retrieved 2026-12-10.</span>
+        <span class="extract">research/compression.md § S22-a, S22-b</span></li>
+      <li id="src-shazeer"><a href="https://arxiv.org/abs/1701.06538">Shazeer et al., "Outrageously Large Neural Networks: The Sparsely-Gated Mixture-of-Experts Layer"</a>. <span class="where">Abstract and Section 2.1. Retrieved 2026-12-10.</span>
+        <span class="extract">research/compression.md § S50-a</span></li>
+      <li id="src-quantize-readme"><a href="https://github.com/ggml-org/llama.cpp/blob/master/tools/quantize/README.md">llama.cpp, tools/quantize/README.md</a>. <span class="where">Memory table and the table of quantization types for Llama-3.1-8B. Retrieved 2026-12-10.</span>
+        <span class="extract">research/compression.md § S9-d, S9-e</span></li>
+      <li id="src-awq"><a href="https://arxiv.org/abs/2306.00978">Lin et al., "AWQ: Activation-aware Weight Quantization for On-Device LLM Compression and Acceleration"</a>. <span class="where">Section 1, p. 2. Retrieved 2026-12-10.</span>
+        <span class="extract">research/compression.md § S12-b</span></li>
+      <li id="src-quip"><a href="https://arxiv.org/abs/2402.04396">Tseng et al., "QuIP#: Even Better LLM Quantization with Hadamard Incoherence and Lattice Codebooks"</a>. <span class="where">Abstract. Retrieved 2026-12-10.</span>
+        <span class="extract">research/compression.md § S51-a</span></li>
+      <li id="src-tales"><a href="https://www.youtube.com/watch?v=WmvZwR4rKJg">Tales Of Tensors, "LLM Quantization Explained: GPTQ, AWQ, QLoRA, GGUF and More"</a>. <span class="where">Video, 8:40 to 9:21 (auto captions). Retrieved 2026-12-10.</span>
+        <span class="extract">research/compression.md § S28-g</span></li>
+    </ol>
+  </section>
+
+</article>
+</body>
+</html>

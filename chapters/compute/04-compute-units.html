@@ -1,0 +1,258 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Compute units, session limits and the rules · Frontier AI Handbook</title>
+<link rel="stylesheet" href="../../assets/style.css">
+<script src="../../assets/core.js"></script>
+<script src="../../data/map-foundations.js"></script>
+<script src="../../data/map-training.js"></script>
+<script src="../../data/map-compression.js"></script>
+<script src="../../data/map-inference.js"></script>
+<script src="../../data/map-harness.js"></script>
+<script src="../../data/map-compute.js"></script>
+<script src="../../assets/viz.js"></script>
+<script src="../../assets/lesson.js"></script>
+<script src="../../assets/chapter.js"></script>
+</head>
+<body>
+<article class="chapter">
+
+  <header>
+    <h1>Compute units, session limits and the rules</h1>
+    <p class="lede">After this chapter you can budget a lab in Colab's own currency, find the one number Google does not publish, say how long a session can run and what ends it, and tell which uses of a runtime are forbidden on every plan.</p>
+  </header>
+
+  <section id="question">
+    <h2>How many hours is a hundred units?</h2>
+    <p>Colab sells time on its machines in <em>compute units</em>. The smallest pack is 100 of them. You want to run the labs of this handbook on a G4 runtime (chapter 3: <a class="node" data-node="compute.g4"></a>).</p>
+    <div class="predict" id="open">
+      <p class="ask">You have 100 compute units. How many hours of G4 will they buy? If you cannot say, write which number you are missing and where you would expect to find it.</p>
+      <div class="reveal"><p>Keep your answer. The section "The number Google does not publish" says where that number is and is not.</p></div>
+    </div>
+  </section>
+
+  <section id="units">
+    <h2>A prepaid credit that expires</h2>
+    <p>One name. A <span class="term">compute unit</span> is Colab's prepaid credit. You hold a balance of units; while a runtime is assigned to you, units drain from the balance. Colab's pricing page defines it only loosely: "Compute units give you the ability to run your notebook on powerful Google Cloud VMs. The amount of access a compute unit gives you depends on the configuration of your VM and use of specialized accelerators like TPUs or GPUs."<a class="cite" href="#src-colab-pricing">colab-pricing</a></p>
+    <p>Units reach your balance in three ways, and they all land in the same pot:</p>
+    <div class="table-wrap">
+      <table>
+        <thead><tr><th>Source</th><th class="num">Units</th><th>Source of the figure</th></tr></thead>
+        <tbody>
+          <tr><td>Pay As You Go pack (no subscription)</td><td class="num">100 or 500, once</td><td><a class="cite" href="#src-colab-pricing">colab-pricing</a></td></tr>
+          <tr><td>Colab Pro</td><td class="num">100 per month</td><td><a class="cite" href="#src-colab-pricing">colab-pricing</a></td></tr>
+          <tr><td>Colab Pro+</td><td class="num">600 per month</td><td><a class="cite" href="#src-colab-pricing">colab-pricing</a></td></tr>
+          <tr><td>Google AI Plus / Pro / Ultra 5x / Ultra 20x</td><td class="num">50 / 200 / 1,000 / 2,000 per month</td><td><a class="cite" href="#src-google-ai-plans">google-ai-plans</a></td></tr>
+        </tbody>
+      </table>
+    </div>
+    <p>"Anyone can purchase compute units via Pay As You Go; no subscription is required."<a class="cite" href="#src-colab-pro">colab-pro</a> A Google AI plan and a Colab subscription can be held together, "and the compute units from each are added to the same balance."<a class="cite" href="#src-colab-faq">colab-faq</a></p>
+    <div class="recall" data-prompt="compute.compute-units.what"></div>
+    <p>Two properties decide how you buy. First, units do not keep: "Compute units expire after 90 days. Purchase more as you need them." Second, there is no way back: units "are not refundable and not transferable".<a class="cite" href="#src-colab-pricing">colab-pricing</a> So the right amount to hold is what you will burn in the next three months, not more.</p>
+    <p>What a unit costs in money depends on where you are: the pricing page shows prices in the visitor's local terms. The copy retrieved for this handbook, from an address in an EU country, showed one price for both "100 Compute Units" and a month of Pro, and one price, about five times higher, for both "500 Compute Units" and a month of Pro+.<a class="cite" href="#src-colab-pricing">colab-pricing</a> Two things follow that do not depend on the country. A subscription month costs the same as the pack of its size. And Pro+ gives 600 units for the price of 500. For the actual figure, open the pricing page yourself.</p>
+    <div class="recall" data-prompt="compute.compute-units.expiry"></div>
+  </section>
+
+  <section id="rate">
+    <h2>The number Google does not publish</h2>
+    <p>One name. The <span class="term">burn rate</span> of a runtime is how many compute units it consumes per hour.</p>
+    <p>To turn units into hours you need the burn rate of the runtime you want, and no official page gives it. The pricing page, the FAQ and the release notes were all read for this chapter; none contains a table of units per hour per accelerator. A user who opened an issue about rates on Colab's tracker in December 2026 put it this way: "There is no official rate table, and users only discover the current consumption rate <em>after</em> connecting to a runtime."<a class="cite" href="#src-issue-rates">issue-rates</a></p>
+    <p>What Colab does give you is the live figure, in three places:</p>
+    <ul>
+      <li>the notebook's resource monitor: "You can view your compute unit balance in the resource monitor"<a class="cite" href="#src-colab-pricing">colab-pricing</a>;</li>
+      <li>the official command-line tool, whose <code>colab usage</code> command is documented as "Show account compute-unit usage rate and balance" and prints lines of the form <code>Current balance: … compute units</code> and <code>Usage rate: {rate}/hr</code><a class="cite" href="#src-colab-cli">colab-cli</a>;</li>
+      <li>the status bar of Colab's VS Code extension, which shows "Usage rate: approximately ${rate} per hour".<a class="cite" href="#src-colab-vscode">colab-vscode</a></li>
+    </ul>
+    <p>The rate is one number for your whole account. The extension's source describes it as "The current rate of consumption of the user's CCUs (paid or free) based on all assigned VMs."<a class="cite" href="#src-colab-vscode">colab-vscode</a> Two runtimes open at once burn at the sum of their rates.</p>
+    <div class="recall" data-prompt="compute.compute-units.find-rate"></div>
+    <p>So the procedure is: start the runtime, read the rate, then decide. As an example of the size of the numbers, the same user reported what they saw on their own account: for G4, "the consumption rate was 11.2 CU/hour (up from ~8 CU/hour a month ago)", and for an A100, "13.1 CU/hour".<a class="cite" href="#src-issue-rates">issue-rates</a> That is one person's reading on two days. No reading at all was found for the H100 or the v6e-1 runtime.</p>
+    <p>Rates move in both directions, and Colab announces the moves only as percentages. The release note of 2025-10-14 reads: "we've lowered costs for our most popular accelerators. CPU runtime costs were increased slightly to match costs", listing "GPUs (A100, L4, T4) up to 13% cost reduction" and "TPUs (V28, V5E1, V6E1) up to 10% cost reduction".<a class="cite" href="#src-colab-relnotes">colab-relnotes</a> Note the last part of the first sentence: CPU-only runtimes consume units too.</p>
+    <div class="predict" id="predict-budget" data-for="fig-budget"
+         data-answer="8.9" data-tolerance="0.4" data-min="0" data-max="40" data-step="0.1" data-unit="hours">
+      <p class="ask">Take that user's reading of 11.2 units per hour for G4. How many hours does a 100-unit pack last at that rate?</p>
+      <div class="reveal"><p>100 / 11.2 = 8.9 hours: less than a single session of maximum length. The figure spreads those hours over the 90 days the units live. It opens at two hours a week, which empties the balance in a month. Drag the end of the line to the right edge and upwards to see the other way of losing units: not using them.</p></div>
+    </div>
+    <figure id="fig-budget" data-caption="A balance of compute units over the 90 days before it expires. Drag the dot at the end of the line: along the bottom to choose the day the units run out, up the right edge to leave units unspent at expiry. The burn rate is a control because it is yours to read from your own runtime; 11.2 is one user's report for G4, not a published rate."></figure>
+    <script>
+    (function () {
+      var s = Viz.state({ units: 100, rate: 11.2, hpw: 2 });
+      var f = Viz.figure('#fig-budget', { title: 'Units, hours and the 90-day clock' });
+      var c = Viz.canvas(f.stage, { height: 280, label: 'Compute-unit balance falling over 90 days at a chosen number of hours per week, with any remainder expiring on day 90' });
+      var p = Viz.plot(c, { x: [0, 96], y: [0, 640], pad: { l: 40, r: 12, t: 12, b: 28 } });
+      function end() {
+        var perDay = s.rate * s.hpw / 7, out = perDay > 0 ? s.units / perDay : Infinity;
+        return out <= 90 ? { x: out, y: 0, left: 0 } : { x: 90, y: s.units - perDay * 90, left: s.units - perDay * 90 };
+      }
+      c.draw = function () {
+        var t = Viz.theme(), e = end();
+        p.y[1] = s.units * 1.12;
+        [0, 30, 60, 90].forEach(function (d) {
+          p.line([[d, 0], [d, p.y[1]]], { color: t.grid, width: 1 });
+          p.text(d, 0, 'day ' + d, { dy: 13, align: 'center', color: t.muted, size: 11, halo: false });
+        });
+        [0, 0.5, 1].forEach(function (k) {
+          p.line([[0, s.units * k], [90, s.units * k]], { color: t.grid, width: 1 });
+          p.text(0, s.units * k, String(Math.round(s.units * k)), { dx: -6, align: 'right', color: t.muted, size: 11, halo: false });
+        });
+        p.poly([[90, 0], [96, 0], [96, p.y[1]], [90, p.y[1]]], { fill: t.axis, fillAlpha: 0.18 });
+        p.text(90, p.y[1], 'expired', { dx: -4, dy: 10, align: 'right', size: 12, color: t.muted });
+        p.line([[0, s.units], [e.x, e.y]], { color: t.series[0], width: 3.5 });
+        if (e.left > 0.5) {
+          p.line([[90, e.y], [90, 0]], { color: t.series[1], width: 3.5, dash: [5, 4] });
+          p.text(90, e.y / 2, Math.round(e.left) + ' units expire unused', { dx: -8, align: 'right', bold: true, size: 13 });
+        } else {
+          p.text(e.x, 0, 'empty on day ' + Math.round(e.x), { dx: e.x > 55 ? -10 : 10, dy: -14, align: e.x > 55 ? 'right' : 'left', bold: true, size: 13 });
+        }
+        p.dot(e.x, e.y, { r: 9, color: t.series[0] });
+        var hours = s.units / s.rate;
+        f.readout.textContent = Viz.fmt(s.units, 0) + ' units ÷ ' + Viz.fmt(s.rate, 1) + ' per hour = ' + Viz.fmt(hours, 1) + ' hours in all · at ' +
+          Viz.fmt(s.hpw, 1) + ' h per week you use ' + Viz.fmt(Math.min(hours, s.hpw * 90 / 7), 1) + ' of them in 90 days' +
+          (e.left > 0.5 ? ' and ' + Math.round(e.left) + ' units expire' : '');
+      };
+      s.$on(c.redraw);
+      function place(x, y) {
+        var hpw;
+        if (x >= 88 && y > 0) hpw = (s.units - Viz.clamp(y, 0, s.units)) / (s.rate * 90 / 7);
+        else hpw = s.units / (s.rate * Viz.clamp(x, 2, 90) / 7);
+        s.hpw = Math.round(Viz.clamp(hpw, 0, 40) * 10) / 10;
+      }
+      Viz.pointer(c, { plot: p,
+        hit: function (x, y, px, py) { var e = end(); return Math.hypot(p.X(e.x) - px, p.Y(e.y) - py) < 34 ? 'end' : null; },
+        drag: function (h, x, y) { place(x, y); } });
+      Viz.select(f.controls, { label: 'Starting balance', options: [{ value: 100, label: '100 units (pack, or Pro month)' }, { value: 500, label: '500 units (pack)' }, { value: 600, label: '600 units (Pro+ month)' }], state: s, key: 'units' });
+      s.$on(function () { if (typeof s.units === 'string') s.units = parseFloat(s.units); });
+      Viz.slider(f.controls, { label: 'Burn rate you read', min: 1, max: 30, step: 0.1, state: s, key: 'rate', format: function (v) { return Viz.fmt(v, 1) + ' units/h'; } });
+      Viz.slider(f.controls, { label: 'Hours per week', min: 0, max: 40, step: 0.1, state: s, key: 'hpw', format: function (v) { return Viz.fmt(v, 1) + ' h'; } });
+    })();
+    </script>
+    <p>That is the answer to the opening question, and your answer was: <span class="echo" data-from="open"></span>. The honest reply is "about nine hours if one user's December reading still holds, and I will know the real figure one minute after I connect". The missing number is the burn rate, and it lives in the product, not in any document.</p>
+  </section>
+
+  <section id="budget">
+    <h2>Budget a lab before you start it</h2>
+    <p>Units, a rate and hours make a three-step calculation. Do it once the runtime is up and before the long cell starts.</p>
+    <ol class="worked">
+      <li><p>Connect to the runtime and read its rate. Say <code>colab usage</code> prints <code>Usage rate: 11.2/hr</code>.</p>
+        <p class="why">Rates change without notice; a number from last month, or from this page, may be stale.</p></li>
+      <li><p>Multiply by the hours the lab needs: 3 h × 11.2 = 33.6 units.</p>
+        <p class="why">Units are hours times rate; nothing else enters.</p></li>
+      <li><p>Add a margin for the time you will spend not computing: setup, a failed first attempt, reading output. A quarter more: 42 units.</p>
+        <p class="why">The meter runs while the runtime is assigned to you, whether or not the accelerator is busy.</p></li>
+      <li><p>Compare with your balance and its age. 100 units bought last week: fine. 45 units that expire in three days: do it now or lose them anyway.</p>
+        <p class="why">Expiry turns unspent units into zero, so the oldest units are the cheapest to spend.</p></li>
+    </ol>
+    <div class="practice" id="practice-budget">
+      <div class="problem" data-answer="40" data-tolerance="0.5" data-unit="units">
+        <p>Your runtime shows a rate of 8 units per hour and the job needs 5 hours of it. How many units is that, before any margin?</p>
+        <ol class="steps">
+          <li>Rate: 8 units per hour.</li>
+          <li class="blank">Units: 5 × 8 = 40.</li>
+        </ol>
+        <div class="solution"><p>5 h × 8 units/h = <strong>40</strong> units.</p></div>
+      </div>
+      <div class="problem" data-answer="7.6" data-tolerance="0.15" data-unit="hours">
+        <p>You hold 100 units and the runtime you just started shows 13.1 units per hour. How many hours can it stay up?</p>
+        <ol class="steps">
+          <li class="blank">Hours = balance ÷ rate.</li>
+          <li class="blank">100 ÷ 13.1 = 7.6.</li>
+        </ol>
+        <div class="solution"><p>100 / 13.1 = <strong>7.6</strong> hours. When the balance reaches zero the runtime is taken away: "You can expect to experience backend termination if you exhaust your available compute units".<a class="cite" href="#src-colab-faq">colab-faq</a></p></div>
+      </div>
+      <div class="problem">
+        <p>You get 600 units a month from Pro+ and expect to use about 150 over the next three months. A friend suggests buying a 500-unit pack as well, "to be safe". What is the flaw?</p>
+        <ul class="options">
+          <li data-why="Units from packs and from subscriptions are added to the same balance.">Pack units cannot be combined with subscription units</li>
+          <li data-correct>The extra units would expire before you could use them</li>
+          <li data-why="Nothing in the pricing text ties the rate to how many units you hold.">A larger balance makes runtimes burn faster</li>
+        </ul>
+        <div class="solution"><p>Units expire 90 days after you get them and are not refundable, so anything beyond three months of real use <strong>expires unused</strong>. Colab says as much on the pricing page: "In order to prevent you from acquiring compute units you may not use, we restrict the purchase of compute units if you already have a substantial compute unit balance."<a class="cite" href="#src-colab-pricing">colab-pricing</a></p></div>
+      </div>
+    </div>
+  </section>
+
+  <section id="limits">
+    <h2>How long a session lasts, and what ends it</h2>
+    <p>Two names. A runtime is <span class="term">idle</span> when no code is executing on it. <span class="term">Background execution</span> is a paid feature that keeps a running notebook going after you close the browser tab.</p>
+    <p>Three clocks can end a session, apart from an empty balance.</p>
+    <p><strong>The lifetime clock.</strong> "In general, notebooks can run for at most 12 hours, depending on availability and your usage patterns." The FAQ says this after naming Pro, Pro+ and Pay As You Go, so paying does not lift it. One plan stretches it: "Colab Pro+ supports continuous code execution for up to 24 hours if you have sufficient compute units."<a class="cite" href="#src-colab-faq">colab-faq</a></p>
+    <div class="recall" data-prompt="compute.session-limits.ceiling"></div>
+    <p><strong>The idle clock.</strong> "Colab prioritizes interactive compute. Runtimes will time out if you are idle."<a class="cite" href="#src-colab-faq">colab-faq</a> How long "idle" has to last is one of the limits Colab does not publish. Background execution does not stop this clock once your code has finished: "Background execution only applies during an execution state: idle times will still result in VM deletion."<a class="cite" href="#src-colab-pricing">colab-pricing</a> A job that ends at 3 a.m. and leaves its results on the VM's disk has left them on a machine that is about to be deleted.</p>
+    <p><strong>The "are you using it" check.</strong> A GPU runtime that is not using its GPU draws a warning, and the FAQ's advice is to give the accelerator back: "we recommend switching to a standard runtime if you are not utilizing the GPU."<a class="cite" href="#src-colab-faq">colab-faq</a></p>
+    <aside class="callout warn">
+      <strong>Common mistake</strong>
+      <p>Topping up units in the middle of a long run. The pricing page warns: "After your purchase, we may not be able to preserve your current runtime and may assign a fresh one. Please save your work."<a class="cite" href="#src-colab-pricing">colab-pricing</a> Buy before you start.</p>
+    </aside>
+    <aside class="callout key">
+      <strong>Key idea</strong>
+      <p>Plan every job as if the machine will vanish: at twelve hours, when it goes idle, or when the units run out. Anything worth keeping leaves the VM before the last cell finishes. Chapter 8 shows how.</p>
+    </aside>
+    <div class="recall" data-prompt="compute.session-limits.idle"></div>
+    <details class="deeper">
+      <summary>Going deeper: the way out of every limit</summary>
+      <p>The FAQ names it: "You can purchase guaranteed resources without Colab-enforced usage limitations via GCP Marketplace or Colab Enterprise or use your own compute via a local runtime you control. Note that Google Drive mounting on the runtime filesystem will not work with these approaches."<a class="cite" href="#src-colab-faq">colab-faq</a> That is a different product with cloud pricing. For scale, Google's list prices on 2026-12-10 for renting the same chips directly were $4.49993 per hour for a Compute Engine machine with one RTX PRO 6000 and $2.70 per chip-hour for a TPU v6e in one US region.<a class="cite" href="#src-gce-pricing">gce-pricing</a><a class="cite" href="#src-tpu-pricing">tpu-pricing</a> Those are not what Colab charges.</p>
+    </details>
+  </section>
+
+  <section id="rules">
+    <h2>What a runtime may not be used for</h2>
+    <p>Colab's FAQ has two lists of prohibited uses, and the difference between them matters for the serving labs of this handbook.</p>
+    <p>The first list applies to everyone: "The following are disallowed from all managed Colab runtimes". It includes "file hosting, media serving, or other web service offerings not related to interactive compute with Colab", "mining cryptocurrency" and "using multiple accounts to work around access or resource usage restrictions".<a class="cite" href="#src-colab-faq">colab-faq</a></p>
+    <p>The second list applies only to runtimes "running free of charge, without a positive Colab compute unit balance". It includes "remote control such as SSH shells, remote desktops" and "bypassing the notebook UI to interact primarily via a web UI". Of this list the FAQ says: "You can remove these types of restrictions by purchasing one of our paid plans here and maintaining a positive compute unit balance."<a class="cite" href="#src-colab-faq">colab-faq</a></p>
+    <p>Put together, for a lab that starts a model server: with units in your balance you may run the server on the runtime and talk to it from cells of the same notebook or over SSH. On no plan may you turn the runtime into a service for other people. The inference track's serving labs are written that way: the client is always inside the session.</p>
+    <div class="recall" data-prompt="compute.session-limits.forbidden"></div>
+    <div class="explain" id="explain-no-table">
+      <p class="ask">Suppose I had connected to all three runtimes this morning and printed their burn rates in a table here. Explain why you should still not plan with that table.</p>
+      <div class="model">
+        <p>The rate is set by Colab and changes without a published schedule: the release notes announce changes only as percentages ("up to 13% cost reduction"), and one user saw the G4 rate go from about 8 to 11.2 units per hour within a month. A printed table is a photograph of one account on one day. The live figure costs nothing to read once the runtime is up, so the reliable procedure is to read it there and decide then. A table would give you confidence in a number that has no reason to still be true.</p>
+      </div>
+    </div>
+  </section>
+
+  <section id="today">
+    <h2>Habits that follow, and where the terms stand</h2>
+    <p>The economics push toward one working style, which Colab's own FAQ recommends: "avoid opting for GPUs or extra memory when it is not needed for your work", and "Consider closing your Colab tabs when you are done".<a class="cite" href="#src-colab-faq">colab-faq</a> In this handbook that becomes: write and debug on the laptop or a CPU runtime, attach the accelerator for the measured run, release it when the run ends. Chapter 9 turns it into a procedure.</p>
+    <aside class="callout frontier">
+      <strong>Frontier, as of 2026-12</strong>
+      <p>Since 2026-09-22 Colab units also come bundled with Google's general AI subscriptions: "Google AI subscribers get premium Google Colab benefits, including priority access to faster accelerators and more powerful machines. Google AI Ultra subscribers also unlock uninterrupted background execution and Premium GPU access".<a class="cite" href="#src-gblog-ai-plan">gblog-ai-plan</a> The post does not say which GPUs "Premium" covers, and no official page retrieved for this handbook states which plans may currently select G4 or H100.</p>
+    </aside>
+    <aside class="callout">
+      <strong>Read the source</strong>
+      <p>What <code>colab usage</code> reads is thirty lines of Python: in <code>googlecolab/google-colab-cli</code>, the file <code>src/colab_cli/consumption.py</code> defines the three fields the server returns (<code>currentBalance</code>, <code>consumptionRateHourly</code>, <code>assignmentsCount</code>) and the three lines it prints.<a class="cite" href="#src-colab-cli-src">colab-cli-src</a> There is no field for a price list, which is the plainest evidence that none is exposed.</p>
+    </aside>
+  </section>
+
+  <section class="sources" id="sources">
+    <h2>Sources</h2>
+    <ol>
+      <li id="src-colab-pricing"><a href="https://colab.research.google.com/signup">Google Colab, pricing and sign-up page</a>. <span class="where">Plan cards, the Pay As You Go buttons and the notes under them, as carried in the page's HTML attributes and its script. Prices are localised to the visitor's country. Retrieved 2026-12-10.</span>
+        <span class="extract">research/compute.md § S36</span></li>
+      <li id="src-google-ai-plans"><a href="https://one.google.com/intl/en_us/about/google-ai-plans/">Google One, "Google AI plans"</a>. <span class="where">Plan comparison table, row "Google Colab". The page carries no date. Retrieved 2026-12-10.</span>
+        <span class="extract">research/compute.md § S37</span></li>
+      <li id="src-colab-pro"><a href="https://colab.research.google.com/notebooks/pro.ipynb">Google Colab, notebook "Making the Most of your Colab Subscription"</a>. <span class="where">Section on compute units. Retrieved 2026-12-10.</span>
+        <span class="extract">research/compute.md § S39</span></li>
+      <li id="src-colab-faq"><a href="https://research.google.com/colaboratory/faq.html">Google Colab, "Frequently Asked Questions"</a>. <span class="where">Sections "Resource Limits" (session length, prohibited uses, GPU utilisation) and the Google AI plan answers. The page carries no date. Retrieved 2026-12-10.</span>
+        <span class="extract">research/compute.md § S1 and "S1 addendum"</span></li>
+      <li id="src-colab-cli"><a href="https://github.com/googlecolab/google-colab-cli">googlecolab/google-colab-cli, README and docs</a>. <span class="where">Command table (colab usage) and docs/04_automation_and_utility.md (output format). Retrieved 2026-12-10.</span>
+        <span class="extract">research/compute.md § S6</span></li>
+      <li id="src-colab-cli-src"><a href="https://github.com/googlecolab/google-colab-cli/blob/main/src/colab_cli/consumption.py">googlecolab/google-colab-cli, src/colab_cli/consumption.py</a>. <span class="where">Class CcuInfo and the format function. Retrieved 2026-12-10.</span>
+        <span class="extract">research/compute.md § "S6 addendum and S46/S47"</span></li>
+      <li id="src-colab-vscode"><a href="https://github.com/googlecolab/colab-vscode">googlecolab/colab-vscode</a>. <span class="where">src/colab/consumption/status-bar.ts and the API type comments in src/colab/client. Retrieved 2026-12-10.</span>
+        <span class="extract">research/compute.md § S48</span></li>
+      <li id="src-issue-rates"><a href="https://github.com/googlecolab/colabtools/issues/6379">googlecolab/colabtools, issue #6379</a>. <span class="where">Opening post, 2026-12-03. A user report, not a statement by Google. Retrieved 2026-12-10.</span>
+        <span class="extract">research/compute.md § S8</span></li>
+      <li id="src-colab-relnotes"><a href="https://colab.research.google.com/notebooks/relnotes.ipynb">Google Colab, release notes notebook</a>. <span class="where">Entry 2025-10-14 (cost changes). Retrieved 2026-12-10.</span>
+        <span class="extract">research/compute.md § S35</span></li>
+      <li id="src-gblog-ai-plan"><a href="https://developers.googleblog.com/colab-is-now-part-of-your-google-ai-plan">Google Developers Blog, "Colab is now part of your Google AI plan"</a>. <span class="where">First two paragraphs. Dated 2026-09-22. Retrieved 2026-12-10.</span>
+        <span class="extract">research/compute.md § S45</span></li>
+      <li id="src-gce-pricing"><a href="https://cloud.google.com/products/compute/pricing/accelerator-optimized">Google Cloud, Compute Engine pricing, accelerator-optimized machines</a>. <span class="where">G4 table, row g4-standard-48, on-demand price in the default region. Compute Engine prices, not Colab's. Retrieved 2026-12-10.</span>
+        <span class="extract">research/compute.md § S52</span></li>
+      <li id="src-tpu-pricing"><a href="https://cloud.google.com/tpu/pricing">Google Cloud, "Cloud TPU pricing"</a>. <span class="where">Trillium row for us-east1, on-demand column. The page carries no date. Retrieved 2026-12-10.</span>
+        <span class="extract">research/compute.md § S17/S18</span></li>
+    </ol>
+  </section>
+
+</article>
+</body>
+</html>

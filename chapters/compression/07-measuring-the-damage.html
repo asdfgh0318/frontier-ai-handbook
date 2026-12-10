@@ -1,0 +1,487 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Measuring the damage · Frontier AI Handbook</title>
+<link rel="stylesheet" href="../../assets/style.css">
+<script src="../../assets/core.js"></script>
+<script src="../../data/map-foundations.js"></script>
+<script src="../../data/map-training.js"></script>
+<script src="../../data/map-compression.js"></script>
+<script src="../../data/map-inference.js"></script>
+<script src="../../data/map-harness.js"></script>
+<script src="../../data/map-compute.js"></script>
+<script src="../../assets/viz.js"></script>
+<script src="../../assets/lesson.js"></script>
+<script src="../../assets/chapter.js"></script>
+</head>
+<body>
+<article class="chapter">
+
+  <header>
+    <h1>Measuring the damage</h1>
+    <p class="lede">After this chapter you can compute a perplexity and a KL divergence by hand, say which of the common quality measures notices a small change first, and judge whether a difference between two benchmark scores is larger than chance.</p>
+  </header>
+
+  <section id="question">
+    <h2>A copy that scores higher than the original</h2>
+    <p>The results table of the release this track follows has a row for the original model, stored at 16 bits per weight, with a task average of 75.91 over five benchmarks. The row for the 3.25-bit build says 76.08, and in the last column: "Recovery 100.2%".<a class="cite" href="#src-gguf-card">gguf-card</a></p>
+
+    <div class="predict" id="open">
+      <p class="ask">Did throwing away four fifths of the bits make the model better? Write what you think that 100.2% means, and what you would want to know before believing it.</p>
+      <div class="reveal">
+        <p>Keep that answer. The section "Benchmarks are coin flips" gives you the tool to decide.</p>
+      </div>
+    </div>
+  </section>
+
+  <section id="perplexity">
+    <h2>Perplexity: how surprised is the model by real text?</h2>
+
+    <p>One name. A language model assigns a probability to every possible next token (<a class="node" data-node="foundations.language-model"></a>). Run it over a text and note, at each position, the probability it gave to the token that actually came next. <span class="term">Perplexity</span> is the average of those, taken the right way: the exponential of the mean of −log p. It is the cross-entropy loss of <a class="node" data-node="foundations.cross-entropy"></a> turned back into "an effective number of choices". A model that is always certain and right has perplexity 1. llama.cpp's documentation: "Perplexity measures how well the model can predict the next token with lower values being better."<a class="cite" href="#src-perplexity-readme">perplexity-readme</a></p>
+
+    <h3>Worked example: perplexity of four predictions</h3>
+    <p>A model reads a five-token text. The probabilities it gave to the four real next tokens were 0.5, 0.25, 0.125 and 0.5.</p>
+    <ol class="worked">
+      <li><p>Take −ln of each: 0.693, 1.386, 2.079, 0.693.</p>
+        <p class="why">−ln p is the "surprise": 0 for a certain prediction, large for a token the model thought unlikely.</p></li>
+      <li><p>Average: (0.693 + 1.386 + 2.079 + 0.693) / 4 = 1.213.</p>
+        <p class="why">This is the cross-entropy loss of the model on this text, the number training minimizes.</p></li>
+      <li><p>Exponentiate: e<sup>1.213</sup> = 3.36.</p>
+        <p class="why">Undoing the logarithm turns the loss into a count. The model was, on average, as unsure as if it were choosing evenly among 3.36 tokens.</p></li>
+    </ol>
+
+    <div class="practice" id="practice-ppl">
+      <div class="problem" data-answer="4" data-tolerance="0.02">
+        <p>A model gives probability 0.25 to each of two real next tokens. What is its perplexity on this text?</p>
+        <ol class="steps">
+          <li>−ln 0.25 = 1.386, twice.</li>
+          <li>Mean: 1.386.</li>
+          <li class="blank">e<sup>1.386</sup> = 4.</li>
+        </ol>
+        <div class="solution"><p><strong>4</strong>. When every prediction has the same probability p, the perplexity is simply 1/p.</p></div>
+      </div>
+      <div class="problem" data-answer="256" data-tolerance="0.5">
+        <p>A model with a vocabulary of 256 tokens has learned nothing and gives every token the same probability at every position. What is its perplexity?</p>
+        <ol class="steps">
+          <li class="blank">Every p is 1/256, so every −ln p is ln 256.</li>
+          <li class="blank">e<sup>ln 256</sup> = 256.</li>
+        </ol>
+        <div class="solution"><p><strong>256</strong>, the size of the vocabulary. That is the ceiling for a model that at least knows the vocabulary; a useful model is far below it.</p></div>
+      </div>
+      <div class="problem">
+        <p>Model A has perplexity 6.2 on a text and model B, from a different family with a different tokenizer, has 9.1 on the same text. What can you conclude?</p>
+        <ul class="options">
+          <li data-why="The two models cut the same text into different tokens, so they are answering different sequences of questions.">A is the better model</li>
+          <li data-correct>Nothing reliable: the numbers are not comparable across tokenizers</li>
+          <li data-why="Lower is better within one model family; and across tokenizers the comparison is not valid in either direction.">B is the better model</li>
+        </ul>
+        <div class="solution"><p><strong>Nothing reliable.</strong> llama.cpp's documentation warns that perplexity "is not directly comparable between models, especially if they use different tokenizers", and says its main use is "to judge the quality loss from e.g. quantized models vs. FP16": the same model, the same tokens, before and after.<a class="cite" href="#src-perplexity-readme">perplexity-readme</a></p></div>
+      </div>
+    </div>
+
+    <div class="recall" data-prompt="compression.perplexity.definition"></div>
+    <div class="recall" data-prompt="compression.perplexity.compare"></div>
+  </section>
+
+  <section id="kl">
+    <h2>KL divergence: compare with the original, not with the text</h2>
+
+    <p>Perplexity asks how well a model predicts a text. When the question is "did quantization change this model?", there is a more direct thing to compare with: the original model's own predictions.</p>
+
+    <p>One name. The <span class="term">Kullback–Leibler divergence</span> (KL divergence) from a distribution P to a distribution Q is</p>
+    <p class="math-block"><span class="rm">KL</span>(P ‖ Q) = <span class="big">∑</span><sub>tokens</sub> P(token) · ln <span class="frac"><span>P(token)</span><span>Q(token)</span></span></p>
+    <p>Here P is the original model's next-token distribution at one position and Q the quantized model's. In the words of a video on the subject, it is the cross-entropy minus its smallest possible value, "zero when both of them are the same, but it grows as they differ", and it is not symmetric.<a class="cite" href="#src-3b1b">3b1b</a> Averaged over all positions of a text it gives one number for the whole model.</p>
+
+    <div class="predict" id="predict-kl" data-for="fig-kl">
+      <p class="ask">The original model gives its top token 60% and the runner-up 20%. After quantization they get 50% and 30%; nothing else changes, and the top token is still the top token. What is the KL divergence at this position?</p>
+      <ul class="options">
+        <li>Exactly 0: the model's first choice did not change</li>
+        <li data-correct>Small but above 0</li>
+        <li>Large, above 1</li>
+      </ul>
+      <div class="reveal">
+        <p>0.028: small, and not zero. KL divergence registers every shift of probability, including the many that do not change which token ranks first. Press "Shift 0.1 from first to second" in the figure, then drag the bars further and watch for the moment the "same top token" line flips.</p>
+      </div>
+    </div>
+
+    <figure id="fig-kl" data-caption="Next-token probabilities at one position. Left bar of each pair: the original model (fixed). Right bar: the quantized model. Drag a right bar up or down; the others rescale so that the total stays 1."></figure>
+    <script>
+    (function () {
+      var NAMES = ['the', 'a', 'this', 'his', 'one', 'other'];
+      var P = [0.60, 0.20, 0.10, 0.05, 0.03, 0.02];
+      var q = P.slice(), s = Viz.state({ n: 0 });
+      var f = Viz.figure('#fig-kl', { title: 'Two models, one position' });
+      var c = Viz.canvas(f.stage, { height: 260, label: 'Paired bars of next-token probabilities for the original and the quantized model' });
+      var p = Viz.plot(c, { x: [0, 6], y: [0, 0.8], pad: { l: 8, r: 8, t: 10, b: 26 } });
+      function setQ(i, v) {
+        v = Viz.clamp(v, 0.005, 0.95);
+        var rest = 0, k; for (k = 0; k < 6; k++) if (k !== i) rest += q[k];
+        for (k = 0; k < 6; k++) if (k !== i) q[k] = q[k] / rest * (1 - v);
+        q[i] = v; s.$touch();
+      }
+      function argmax(a) { var b = 0; a.forEach(function (v, k) { if (v > a[b]) b = k; }); return b; }
+      c.draw = function () {
+        var t = Viz.theme(), kl = 0, k;
+        for (k = 0; k < 6; k++) {
+          p.poly([[k + 0.12, 0], [k + 0.12, P[k]], [k + 0.48, P[k]], [k + 0.48, 0]], { fill: t.series[0], fillAlpha: 0.9 });
+          p.poly([[k + 0.52, 0], [k + 0.52, q[k]], [k + 0.88, q[k]], [k + 0.88, 0]], { fill: t.series[1], fillAlpha: 0.9 });
+          p.dot(k + 0.70, q[k], { r: 7, color: t.series[1] });
+          p.text(k + 0.5, 0, NAMES[k], { align: 'center', dy: 13, size: 12 });
+          kl += P[k] * Math.log(P[k] / q[k]);
+        }
+        p.line([[0, 0], [6, 0]], { color: t.axis, width: 1 });
+        var same = argmax(P) === argmax(q);
+        f.readout.textContent = 'KL(original ‖ quantized) = ' + Math.max(0, kl).toFixed(4) + ' nats\n' +
+          'same top token: ' + (same ? 'yes' : 'NO (top-1 disagreement)') + '\n' +
+          'if the real next token is "the": surprise −ln p goes from ' + (-Math.log(P[0])).toFixed(3) + ' to ' + (-Math.log(q[0])).toFixed(3);
+      };
+      s.$on(c.redraw);
+      Viz.pointer(c, { plot: p,
+        hit: function (x, y) { var k = Math.floor(x); return k >= 0 && k < 6 && y > -0.1 ? k : null; },
+        drag: function (k, x, y) { setQ(k, y); } });
+      Viz.button(f.controls, 'Shift 0.1 from first to second', function () { q = P.slice(); q[0] = 0.5; q[1] = 0.3; s.$touch(); });
+      Viz.button(f.controls, 'Reset (identical models)', function () { q = P.slice(); s.$touch(); });
+    })();
+    </script>
+
+    <p>llama.cpp's perplexity tool computes this in two passes: first it records the original model's outputs over a text into a file (which "will be very large, 11 GiB for LLaMA 2 or 37 GiB for LLaMA 3" for the standard test text), then it runs the quantized model against that file.<a class="cite" href="#src-perplexity-readme">perplexity-readme</a> The same report includes a coarser measure, the <span class="term">top-1 agreement</span>: the percentage of positions at which both models put the same token first.<a class="cite" href="#src-perplexity-readme">perplexity-readme</a> And it carries a useful diagnostic: look at how the probability of the correct token changed, position by position. "If the percentiles are symmetric then the quantization is essentially just adding noise. If the negative values are significantly larger than the positive values then this indicates that the model is actually becoming worse".<a class="cite" href="#src-perplexity-readme">perplexity-readme</a></p>
+
+    <p>The three measures notice damage at different times. I quantized a small next-token model at 8 down to 2 bits and scored each copy on held-out text (lab at the end of the chapter):</p>
+    <div class="table-wrap">
+      <table>
+        <thead><tr><th class="num">Bits</th><th class="num">Perplexity (original 40.141)</th><th class="num">Change</th><th class="num">Mean KL</th><th class="num">Top-1 agreement</th></tr></thead>
+        <tbody>
+          <tr><td class="num">8</td><td class="num">40.142</td><td class="num">+0.00%</td><td class="num">0.00007</td><td class="num">100%</td></tr>
+          <tr><td class="num">6</td><td class="num">40.175</td><td class="num">+0.08%</td><td class="num">0.00125</td><td class="num">100%</td></tr>
+          <tr><td class="num">4</td><td class="num">41.155</td><td class="num">+2.53%</td><td class="num">0.02505</td><td class="num">100%</td></tr>
+          <tr><td class="num">3</td><td class="num">45.753</td><td class="num">+13.98%</td><td class="num">0.13234</td><td class="num">90.50%</td></tr>
+          <tr><td class="num">2</td><td class="num">155.874</td><td class="num">+288.32%</td><td class="num">1.36592</td><td class="num">37.16%</td></tr>
+        </tbody>
+      </table>
+    </div>
+    <p>Top-1 agreement says "100%" down to 4 bits and sees nothing. Perplexity moves by 0.08% at 6 bits; on five different texts of 5,000 tokens the original model's own perplexity ranged from 39.63 to 40.26, so that movement is far inside the variation from one text to another. The KL divergence is 0.00125 on every one of those five texts (0.00125 to 0.00127). It measures the difference between the two models directly, position by position, so the difficulty of the text cancels out.</p>
+
+    <p>The same pattern is in llama.cpp's published scoreboard for one 8-billion-parameter model:<a class="cite" href="#src-perplexity-readme">perplexity-readme</a></p>
+    <div class="table-wrap">
+      <table>
+        <thead><tr><th>File type</th><th class="num">Size (GiB)</th><th class="num">Perplexity</th><th class="num">KL divergence</th></tr></thead>
+        <tbody>
+          <tr><td>f16</td><td class="num">14.97</td><td class="num">6.2332 ± 0.0378</td><td class="num">0.00055</td></tr>
+          <tr><td>q8_0</td><td class="num">7.96</td><td class="num">6.2343 ± 0.0379</td><td class="num">0.00136</td></tr>
+          <tr><td>q6_K</td><td class="num">6.14</td><td class="num">6.2534 ± 0.0381</td><td class="num">0.00545</td></tr>
+          <tr><td>q5_K_M</td><td class="num">5.33</td><td class="num">6.2886 ± 0.0383</td><td class="num">0.01076</td></tr>
+          <tr><td>q4_K_M</td><td class="num">4.58</td><td class="num">6.4071 ± 0.0391</td><td class="num">0.03127</td></tr>
+        </tbody>
+      </table>
+    </div>
+    <p>From f16 to q6_K the perplexity moves by 0.02, half of its own ± 0.038. The KL divergence grows tenfold over the same three rows and its uncertainty in the source table is in the sixth decimal place.</p>
+
+    <div class="explain" id="explain-kl">
+      <p class="ask">Why can the KL divergence to the original model detect a change that perplexity on the same text cannot? Use the lab's five-texts result.</p>
+      <div class="model">
+        <p>Perplexity compares each model with the text. Most of its value, and most of its variation, comes from the text: some passages are simply harder to predict, so the original model alone ranges from 39.6 to 40.3 across five texts. A change of 0.03 to 0.09 caused by quantization is buried in that. The KL divergence compares the quantized model with the original at every position on the same context, so whatever makes a position hard affects both models equally and drops out. What remains is only the difference between the models, and it comes out the same (0.00125) on every text. The price is that you need the original model's outputs, which means running the original at least once.</p>
+      </div>
+    </div>
+
+    <div class="recall" data-prompt="compression.kl-divergence.what"></div>
+    <div class="recall" data-prompt="compression.kl-divergence.vs-top1"></div>
+  </section>
+
+  <section id="benchmarks">
+    <h2>Benchmarks are coin flips</h2>
+
+    <p>People do not use a model to predict Wikipedia; they ask it to solve problems. So releases also report task benchmarks: sets of problems, each passed or failed, scored as the percentage passed. Here is the full table from the card of the release this track follows.<a class="cite" href="#src-gguf-card">gguf-card</a></p>
+
+    <div class="table-wrap">
+      <table>
+        <thead><tr><th>Variant</th><th class="num">bpw</th><th class="num">On GPU</th><th class="num">AIME25</th><th class="num">GPQA-D</th><th class="num">LCB v6</th><th class="num">TB 2.1</th><th class="num">DeepSWE 1.1</th><th class="num">Task avg</th><th class="num">Recovery</th></tr></thead>
+        <tbody>
+          <tr><td>Base (BF16)</td><td class="num">16</td><td class="num">69.06 GB</td><td class="num">95.33</td><td class="num">88.72</td><td class="num">70.86</td><td class="num">61.8</td><td class="num">62.8</td><td class="num">75.91</td><td class="num">100.0%</td></tr>
+          <tr><td>IQ2_S</td><td class="num">2.75</td><td class="num">11.88 GB</td><td class="num">92.33</td><td class="num">86.03</td><td class="num">68.38</td><td class="num">57.3</td><td class="num">57.5</td><td class="num">72.31</td><td class="num">95.3%</td></tr>
+          <tr><td>Q2_K_XL</td><td class="num">3.00</td><td class="num">12.96 GB</td><td class="num">92.67</td><td class="num">87.54</td><td class="num">68.95</td><td class="num">55.1</td><td class="num">60.2</td><td class="num">72.88</td><td class="num">96.0%</td></tr>
+          <tr><td>IQ3_XXS</td><td class="num">3.25</td><td class="num">14.03 GB</td><td class="num">95.00</td><td class="num">87.54</td><td class="num">71.24</td><td class="num">62.9</td><td class="num">63.7</td><td class="num">76.08</td><td class="num">100.2%</td></tr>
+          <tr><td>IQ3_S</td><td class="num">3.50</td><td class="num">15.11 GB</td><td class="num">94.33</td><td class="num">86.20</td><td class="num">72.19</td><td class="num">59.6</td><td class="num">61.1</td><td class="num">74.67</td><td class="num">98.4%</td></tr>
+        </tbody>
+      </table>
+    </div>
+    <p>Higher is better in every score column. "Recovery" is the task average divided by the base model's. The card states how each number was produced: AIME25 averaged over 10 runs, GPQA-Diamond and LiveCodeBench v6 over 3 runs each, and Terminal-Bench 2.1 (89 tasks) and DeepSWE 1.1 (113 tasks) run once.<a class="cite" href="#src-gguf-card">gguf-card</a></p>
+
+    <p>One name. The <span class="term">standard error</span> of a score is how much it would typically move if you ran the whole benchmark again. A benchmark of <span class="math">n</span> pass-or-fail tasks behaves like <span class="math">n</span> flips of a coin that lands "pass" with the model's true pass rate <span class="math">p</span>, and for that the standard error, in points out of 100, is</p>
+    <p class="math-block">100 × <span class="big">√</span>( p (1 − p) / n )</p>
+    <p>For 89 tasks at a pass rate near 62% that is 5.1 points. One run of that benchmark locates the model's true pass rate only to within about ±10 points.</p>
+
+    <div class="predict" id="predict-noise" data-for="fig-noise"
+         data-answer="70" data-tolerance="8" data-min="0" data-max="100" data-step="1" data-unit="%">
+      <p class="ask">Take two copies of exactly the same model (true pass rate 61.8%). Run each once on 89 tasks. In what percentage of such experiments do the two scores differ by 3.3 points or more, that is, by three tasks or more?</p>
+      <div class="reveal">
+        <p>About 70%. Identical models differ by three tasks or more in seven experiments out of ten, and by ten points or more in one out of five. Press "Run 200 experiments" in the figure and read the percentage; then set a true gap of 3 points and see how often the worse model wins.</p>
+      </div>
+    </div>
+
+    <figure id="fig-noise" data-caption="Each experiment runs model A and model B once on the same number of tasks and records B's score minus A's. The bars count how often each difference occurred. With a true gap of 0 the two models are identical."></figure>
+    <script>
+    (function () {
+      var s = Viz.state({ n: 89, gap: 0, runs: 0, guess: null });
+      var diffs = [];
+      var f = Viz.figure('#fig-noise', { title: 'Score of B minus score of A' });
+      var c = Viz.canvas(f.stage, { height: 260, label: 'Histogram of differences between two benchmark scores' });
+      var p = Viz.plot(c, { x: [-30, 30], y: [0, 1], pad: { l: 8, r: 8, t: 12, b: 24 } });
+      function score(n, pr) { var k = 0; for (var i = 0; i < n; i++) if (Math.random() < pr) k++; return 100 * k / n; }
+      function run(times) { var n = +s.n; for (var i = 0; i < times; i++) diffs.push(score(n, 0.618 - s.gap / 100) - score(n, 0.618)); s.runs = diffs.length; }
+      function clear() { diffs = []; s.runs = 0; s.$touch(); }
+      c.draw = function () {
+        var t = Viz.theme(), bins = [], k, W = 2, NB = 30;
+        for (k = 0; k < NB; k++) bins.push(0);
+        diffs.forEach(function (d) { var j = Math.floor((d + 30) / W); if (j >= 0 && j < NB) bins[j]++; });
+        var peak = Math.max(1, Math.max.apply(null, bins));
+        bins.forEach(function (v, j) { var x = -30 + j * W; if (v) p.poly([[x + 0.1, 0], [x + 0.1, v / peak * 0.95], [x + W - 0.1, v / peak * 0.95], [x + W - 0.1, 0]], { fill: t.series[0], fillAlpha: 0.85 }); });
+        p.line([[-30, 0], [30, 0]], { color: t.axis, width: 1 });
+        p.line([[0, 0], [0, 1]], { color: t.muted, width: 1, dash: [4, 4] });
+        p.line([[-s.gap, 0], [-s.gap, 1]], { color: t.series[1], width: 2 });
+        [-30, -20, -10, 0, 10, 20, 30].forEach(function (v) { p.text(v, 0, (v > 0 ? '+' : '') + v, { align: 'center', dy: 12, size: 11, color: t.muted }); });
+        var big = 0, win = 0, tie = 0;
+        diffs.forEach(function (d) { if (Math.abs(d) >= 3.3) big++; if (d > 1e-9) win++; else if (Math.abs(d) <= 1e-9) tie++; });
+        var N = Math.max(1, diffs.length), se = 100 * Math.sqrt(0.618 * 0.382 / +s.n);
+        f.readout.textContent = s.runs + ' experiments, ' + s.n + ' tasks each; true gap ' + s.gap.toFixed(1) + ' points (solid line); standard error of one score ' + se.toFixed(1) + '\n' +
+          'scores differ by 3.3 points or more: ' + (big / N * 100).toFixed(1) + '%\n' +
+          (s.gap > 0 ? 'the truly worse model B scored higher: ' + (win / N * 100).toFixed(1) + '%, tied: ' + (tie / N * 100).toFixed(1) + '%' : 'B scored higher: ' + (win / N * 100).toFixed(1) + '% (the models are identical)') +
+          (s.guess != null ? '\nyour prediction: ' + s.guess + '%' : '');
+      };
+      s.$on(c.redraw);
+      Viz.button(f.controls, 'Run 1 experiment', function () { run(1); });
+      Viz.button(f.controls, 'Run 200 experiments', function () { run(200); }).classList.add('viz-btn-primary');
+      Viz.button(f.controls, 'Clear', clear);
+      Viz.select(f.controls, { label: 'Tasks in the benchmark', options: [{ value: 89, label: '89' }, { value: 113, label: '113' }, { value: 500, label: '500' }, { value: 2000, label: '2,000' }], state: s, key: 'n' });
+      Viz.slider(f.controls, { label: 'True gap (points B is worse)', min: 0, max: 10, step: 0.5, state: s, key: 'gap' });
+      var last = { n: s.n, gap: s.gap };
+      s.$on(function () { if (s.n !== last.n || s.gap !== last.gap) { last = { n: s.n, gap: s.gap }; diffs = []; s.runs = 0; } });
+      document.getElementById('predict-noise').addEventListener('handbook:predict', function (e) { if (!e.detail.skipped) s.guess = e.detail.value; });
+    })();
+    </script>
+
+    <p>Now the opening question. You wrote: <span class="echo" data-from="open"></span>. The 3.25-bit build did not become better than the original. Its task average is 0.17 points above the base model's, and two of the five benchmarks behind that average were run once on about a hundred tasks, where rerunning the <em>same</em> model moves a score by several points. The card says this itself: the difference between its two largest builds "is noise", because "one AIME25 answer is worth 0.33 points, the standard errors are about 2 points on AIME25 and GPQA-Diamond, and Terminal-Bench 2.1 and DeepSWE 1.1 ran with one seed, where a single task is worth about one point".<a class="cite" href="#src-gguf-card">gguf-card</a> A member of the lab writes in the release's discussion forum that they "couldn't afford to run them with more than one seed, so the results are pretty noisy".<a class="cite" href="#src-discussions">discussions</a> What the table supports is: at 3.25 and 3.50 bits the builds are indistinguishable from the original on these tests, and at 2.75 and 3.00 bits they are a few points lower.</p>
+
+    <aside class="callout warn">
+      <strong>Common mistake</strong>
+      <p>Ranking two quantized files by a single benchmark run. In the lab's simulation, a model that is truly 3 points worse scores <em>higher</em> than the better one in 31% of single runs on 89 tasks. It takes about 2,000 tasks before the worse model loses 98% of the time.</p>
+    </aside>
+
+    <div class="recall" data-prompt="compression.benchmark-noise.standard-error"></div>
+    <div class="recall" data-prompt="compression.benchmark-noise.recovery"></div>
+  </section>
+
+  <section id="which-metric">
+    <h2>Which measure can see what</h2>
+
+    <div class="table-wrap">
+      <table>
+        <thead><tr><th>Measure</th><th>Needs</th><th>Good at</th><th>Blind to</th></tr></thead>
+        <tbody>
+          <tr><td>KL divergence to the original</td><td>The original model's outputs on some text</td><td>Small changes; comparing two quantizations of one model</td><td>Whether a change matters for any task</td></tr>
+          <tr><td>Perplexity</td><td>A text</td><td>A cheap check that nothing is broken</td><td>Small changes; anything across different tokenizers</td></tr>
+          <tr><td>Top-1 agreement</td><td>The original model's outputs</td><td>An intuitive percentage</td><td>Everything that does not change the first choice</td></tr>
+          <tr><td>Task benchmarks</td><td>Hours of generation, many tasks and seeds</td><td>What users care about</td><td>Differences smaller than a few standard errors</td></tr>
+        </tbody>
+      </table>
+    </div>
+
+    <p>An easy benchmark can also be blind. A sibling release from the same group, for a 27-billion-parameter model, reports perplexity, an average over easy multiple-choice tests, and three hard tasks side by side. Perplexity rises steadily as the bits fall (7.05 for the original, 7.07 at 3.5 bits, 7.69 at 2.5 bits). The multiple-choice "recovery" is above 100% for every one of its builds, including the 2.5-bit one. The hard coding benchmark is the one that separates them: 85.71 for the original and the 3.5-bit build, 76.57 at 2.5 bits.<a class="cite" href="#src-sibling-card">sibling-card</a></p>
+
+    <p>Three more cautions that the sources themselves raise. The GSQ paper observes that "quantized models tend to produce more tokens for the final answer", so equal accuracy can hide a higher cost per answer.<a class="cite" href="#src-gsq">gsq</a> The release's evaluation guide says "we usually dequantize the GGUF weights and save them as a Hugging Face BF16 checkpoint" for faster evaluation, which uses the same weight values and a different inference program from the one you would run; the card does not state which path produced its table.<a class="cite" href="#src-eval-readme">eval-readme</a> And for this release no KL divergence or top-1 agreement figures are published; a user asked for them in the forum and there was no reply as of 2026-12-10.<a class="cite" href="#src-discussions">discussions</a> All the published quality numbers come from the people who made the files. I found no independent replication.</p>
+
+    <div class="recall" data-prompt="compression.benchmark-noise.easy-tests"></div>
+  </section>
+
+  <section id="practice-today">
+    <h2>Evaluation in current practice, and four labs</h2>
+
+    <p>llama.cpp's quantization documentation names the two standard measures in one sentence: accuracy loss "is usually measured in Perplexity (ppl) and/or Kullback–Leibler Divergence".<a class="cite" href="#src-quantize-readme">quantize-readme</a> Its automatic bit allocator was validated with KL divergence across 34 models.<a class="cite" href="#src-target-bpw">target-bpw</a> Research releases add task benchmarks, with the noise described in this chapter.</p>
+
+    <aside class="callout frontier">
+      <strong>Frontier, as of 2026-12</strong>
+      <p>For Qwen4-35B-A3B at about 3 bits per weight the only published quality evidence is the card's table of five task benchmarks, measured by the quantizers at one reasoning setting ("xhigh"); a member of the lab says other settings were not benchmarked.<a class="cite" href="#src-gguf-card">gguf-card</a><a class="cite" href="#src-discussions">discussions</a> Reports from users in the release's forum go in both directions and are anecdotes. Read "nearly lossless at 3.25 bits" as "no loss detected by these tests at their noise level".</p>
+    </aside>
+
+    <section class="lab" data-tier="laptop-cpu" data-time="1 min" data-tested="2026-12-10 · i5-8350U, Python 3.12, numpy 2.5" data-script="labs/compression/kl-and-perplexity.py">
+      <h3>Lab: perplexity, KL divergence and top-1 agreement on one model</h3>
+      <p>The script invents a small language (256 tokens), fits a real next-token model with 12,288 weights to it, quantizes the model at 8 to 2 bits and scores every copy three ways on held-out text. It is a toy: the numbers say nothing about any real model. The order in which the three measures react is the point.</p>
+      <div class="predict" id="predict-lab-kl">
+        <p class="ask">Before you run it: at 4 bits the model's perplexity is 2.5% worse and its mean KL divergence is 0.025. What will the top-1 agreement with the original be?</p>
+        <ul class="options">
+          <li data-correct>100%</li>
+          <li>About 97.5%</li>
+          <li>About 90%</li>
+        </ul>
+        <div class="reveal"><p>100.00%. Every first choice survives, while the probabilities behind them have visibly moved. Top-1 agreement only starts to fall at 3 bits.</p></div>
+      </div>
+      <pre data-lang="shell"><code>.venv/bin/python labs/compression/kl-and-perplexity.py</code></pre>
+      <pre data-lang="text" data-nocopy><code><span class="o">synthetic language: 256 tokens; the source itself has perplexity 28.007 on the held-out text
+model: logits = E[token] @ U with E 256x24 and U 24x256 (12,288 weights); held-out perplexity 40.141
+
+ bits      bpw | perplexity    change |    mean KL |  top-1 agree | change in p(true token): 1% / median / 99%
+    8    8.583 |     40.142    +0.00% |    0.00007 |      100.00% | -0.0049 / +0.0000 / +0.0042
+...
+    6    6.583 |     40.175    +0.08% |    0.00125 |      100.00% | -0.0210 / -0.0000 / +0.0181
+...
+    4    4.583 |     41.155    +2.53% |    0.02505 |      100.00% | -0.0887 / -0.0000 / +0.0848
+    3    3.583 |     45.753   +13.98% |    0.13234 |       90.50% | -0.1641 / -0.0003 / +0.1996
+    2    2.583 |    155.874  +288.32% |    1.36592 |       37.16% | -0.2963 / -0.0079 / +0.4802
+
+Seed check: perplexity on five different held-out texts of 5,000 tokens, original vs 6-bit
+  text 10: original 40.261   6-bit 40.337   difference +0.075   mean KL 0.00125
+...
+  text 12: original 39.630   6-bit 39.657   difference +0.027   mean KL 0.00127
+...
+  text 14: original 39.885   6-bit 39.971   difference +0.086   mean KL 0.00125</span></code></pre>
+      <div class="practice" id="practice-lab-kl">
+        <div class="problem">
+          <p>After you ran it: look at the last column for 4 bits, "−0.0887 / −0.0000 / +0.0848". What does it tell you about the 4-bit model?</p>
+          <ul class="options">
+            <li data-correct>The changes are nearly symmetric: quantization is mostly adding noise</li>
+            <li data-why="A systematic loss would show a much larger negative side than positive side, and a negative median.">The model has become systematically worse at the true token</li>
+            <li data-why="The 1st and 99th percentiles are nine points apart; the probabilities did move.">Nothing changed</li>
+          </ul>
+          <div class="solution"><p><strong>Mostly noise.</strong> In 1% of positions the true token lost 0.089 or more, in 1% it gained 0.085 or more, and the median change is zero. This is llama.cpp's reading rule for the same statistic. At 2 bits the median is negative (−0.0079): the model has become worse, not just noisier.</p></div>
+        </div>
+      </div>
+    </section>
+
+    <section class="lab" data-tier="laptop-cpu" data-time="1 min" data-tested="2026-12-10 · i5-8350U, Python 3.12" data-script="labs/compression/benchmark-noise.py">
+      <h3>Lab: how much of a benchmark difference is luck?</h3>
+      <p>The script simulates pass-or-fail benchmarks with the task counts of the card (89 and 113) and larger ones, 20,000 times each. It uses one simplifying assumption: every task is passed independently with the same probability. Real tasks differ in difficulty and two models see the same tasks, which makes real differences somewhat less noisy than this; take the numbers as the right order of magnitude. Standard library only; about half a minute.</p>
+      <div class="predict" id="predict-lab-noise">
+        <p class="ask">Before you run it: both models are identical and each is run once on 89 tasks. "Recovery" is one score divided by the other. What range will the middle 95% of recovery values cover?</p>
+        <ul class="options">
+          <li>99% to 101%</li>
+          <li>95% to 105%</li>
+          <li data-correct>About 80% to 125%</li>
+        </ul>
+        <div class="reveal"><p>79.4% to 126.7%, for two copies of the same model. A recovery figure from one run of one small benchmark carries almost no information. Averages over several benchmarks and several runs, as on the card, are much tighter than this; how tight, the card does not compute and neither have I.</p></div>
+      </div>
+      <pre data-lang="shell"><code>python3 labs/compression/benchmark-noise.py</code></pre>
+      <pre data-lang="text" data-nocopy><code><span class="o">Part 1. One model, one benchmark, run again and again (true pass rate 61.8%)
+   tasks |  simulated      formula | middle 95% of scores
+      89 |      5.16         5.15  | 51.7 to 71.9
+     113 |      4.55         4.57  | 53.1 to 70.8
+     300 |      2.79         2.81  | 56.3 to 67.3
+    1000 |      1.55         1.54  | 58.7 to 64.8
+   10000 |      0.49         0.49  | 60.8 to 62.7
+
+Part 2. Two IDENTICAL models (true pass rate 61.8%), 89 tasks, one seed each
+...
+  they differ by  3.3 points or more in  70.1% of the experiments
+...
+  they differ by 10.0 points or more in  19.2% of the experiments
+
+Part 3. A model that is truly 3 points worse (58.8% vs 61.8%): how often does the benchmark show it as worse?
+   tasks  seeds | worse model scores lower / the two tie / worse model scores HIGHER
+      89      1 |  63.2% /  5.4% /  31.4%
+      89      5 |  81.2% /  1.6% /  17.1%
+...
+    2000      1 |  98.2% /  0.0% /   1.8%
+
+Part 4. "Recovery" = quantized score / base score, when both are measured once on 89 tasks and the models are identical
+  middle 95% of recovery values: 79.4% to 126.7% (the true value is 100.0%)</span></code></pre>
+      <div class="practice" id="practice-lab-noise">
+        <div class="problem" data-answer="2.3" data-tolerance="0.15" data-unit="points">
+          <p>After you ran it: use the formula from part 1 to compute the standard error of one run on 89 tasks repeated with 5 seeds (445 task attempts in all) at a pass rate of 61.8%.</p>
+          <div class="solution"><p>100 × √(0.618 × 0.382 / 445) = 100 × √0.000530 = <strong>2.3</strong> points. Five seeds cut the 5.15 points of a single run by √5. Part 3 shows what that buys: the truly worse model is caught 81% of the time instead of 63%.</p></div>
+        </div>
+      </div>
+    </section>
+
+    <section class="lab" data-tier="laptop-cpu" data-time="30 min, plus building llama.cpp" data-tested="no" data-script="labs/compression/llamacpp-quant-sweep.py">
+      <h3>Lab: size against KL divergence on a real small model, with llama.cpp</h3>
+      <p>This is the real version of the first lab. It is a driver script: you build llama.cpp yourself and convert a small model (well under a billion parameters) to GGUF, and the script calls <code>llama-quantize</code> for several types and <code>llama-perplexity</code> with <code>--kl-divergence-base</code> and <code>--kl-divergence</code>, then prints a table of size, perplexity and KL divergence. <strong>Untested:</strong> it was written from the two llama.cpp READMEs and has not been run: no llama.cpp build was available when this page was written. Start with <code>--dry-run</code>, which only prints the commands.</p>
+      <div class="predict" id="predict-lab-sweep">
+        <p class="ask">Before you run it: you quantize a small model to Q8_0, Q4_K_M and Q2_K. Between which two neighbors do you expect the larger jump in KL divergence?</p>
+        <ul class="options">
+          <li>Q8_0 to Q4_K_M</li>
+          <li data-correct>Q4_K_M to Q2_K</li>
+          <li>The two jumps will be about equal</li>
+        </ul>
+        <div class="reveal"><p>Q4_K_M to Q2_K, if your model behaves like every table in this track: error grows fourfold per bit removed, and small models suffer more than large ones. This lab is untested, so your table is the evidence; if it disagrees, that is worth understanding.</p></div>
+      </div>
+      <pre data-lang="shell"><code>python3 labs/compression/llamacpp-quant-sweep.py --dry-run \
+    --bin ~/llama.cpp/build/bin --model model-bf16.gguf --text wiki.test.raw \
+    --types Q8_0 Q4_K_M Q3_K_M Q2_K</code></pre>
+      <div class="practice" id="practice-lab-sweep">
+        <div class="problem">
+          <p>After you ran it: your table has a perplexity and a KL divergence for each type. Which column should you use to decide between two types whose perplexities differ by less than the "±" that llama-perplexity prints?</p>
+          <ul class="options">
+            <li data-why="Within its own uncertainty the perplexity cannot order the two.">Perplexity: it is the standard measure</li>
+            <li data-correct>KL divergence: it compares each file with the original position by position</li>
+            <li data-why="Size tells you the cost, not the damage.">File size</li>
+          </ul>
+          <div class="solution"><p><strong>KL divergence.</strong> It is the measure whose uncertainty is small enough to separate neighbors, as in llama.cpp's own scoreboard.</p></div>
+        </div>
+      </div>
+    </section>
+
+    <section class="lab" data-tier="colab-g4" data-time="20 min" data-tested="no" data-notebook="labs/compression/ptq-perplexity-sweep-g4.ipynb">
+      <h3>Lab: round-to-nearest on a real 125M model, measured in perplexity</h3>
+      <p>The notebook loads the 125-million-parameter OPT model used in the GPTQ paper, replaces the weights of its linear layers with round-to-nearest versions at 8, 6, 4, 3 and 2 bits (in PyTorch, keeping 16-bit storage: this measures quality, not size), and computes perplexity on WikiText-2 after each. One cell is left for you: add a zero point and compare. Results are saved to Google Drive after every bit width, so a disconnected session resumes where it stopped. <strong>Untested on Colab.</strong></p>
+      <div class="predict" id="predict-lab-ptq">
+        <p class="ask">Before you run it: the GPTQ paper reports perplexity 27.65 for this model at 16 bits and 37.28 with round-to-nearest at 4 bits. What does it report for round-to-nearest at 3 bits?</p>
+        <ul class="options">
+          <li>About 50</li>
+          <li>About 150</li>
+          <li data-correct>About 1,300</li>
+        </ul>
+        <div class="reveal"><p>1.3 × 10<sup>3</sup>.<a class="cite" href="#src-gptq">gptq</a> The model stops working between 4 and 3 bits. The notebook's grid is not identical to the paper's (the paper uses an asymmetric grid per row), so expect the same cliff and different digits.</p></div>
+      </div>
+      <div class="practice" id="practice-lab-ptq">
+        <div class="problem">
+          <p>After you ran it: you filled in the asymmetric quantizer and reran 4 bits. The perplexity improved. Which earlier idea explains why a zero point can help weights that are roughly symmetric around zero?</p>
+          <ul class="options">
+            <li data-why="A zero point does not change how many codes there are.">It adds one more bit per weight</li>
+            <li data-correct>Each group's grid can sit on the range that group actually occupies, which is rarely symmetric for a small group</li>
+            <li data-why="Clipping is decided by where the grid ends; a min-max asymmetric grid clips nothing.">It clips more outliers</li>
+          </ul>
+          <div class="solution"><p>A whole matrix is symmetric around zero; <strong>one row or one group of it usually is not</strong>: its smallest and largest values differ in size, and a symmetric grid wastes codes on the empty side. That is the same effect as in the one-sided figure of the chapter on rounding, on a smaller scale.</p></div>
+        </div>
+      </div>
+    </section>
+
+    <aside class="callout">
+      <strong>Watch</strong>
+      <p>3Blue1Brown, <a href="https://www.youtube.com/watch?v=GlYgs6v2YfU&amp;t=1895s">"Cross-entropy: Compression ratios as loss functions"</a>, 31:35 to 32:41: KL divergence as the gap between cross-entropy and its minimum, in one minute.<a class="cite" href="#src-3b1b">3b1b</a></p>
+    </aside>
+
+    <aside class="callout">
+      <strong>Read the source</strong>
+      <p><a href="https://github.com/ggml-org/llama.cpp/blob/master/tools/perplexity/README.md">llama.cpp, <code>tools/perplexity/README.md</code></a>: the list of statistics the tool prints, with one line of explanation each, and below it the scoreboard this chapter quoted. Then the section "Results" of the <a href="https://huggingface.co/ISTA-DASLab/Qwen4-35B-A3B-GSQ-RCO-GGUF">release's card</a>: read the two paragraphs under the table before the table.</p>
+    </aside>
+  </section>
+
+  <section class="sources" id="sources">
+    <h2>Sources</h2>
+    <ol>
+      <li id="src-gguf-card"><a href="https://huggingface.co/ISTA-DASLab/Qwen4-35B-A3B-GSQ-RCO-GGUF">ISTA-DASLab, "Qwen4-35B-A3B-GSQ-RCO-GGUF" model card</a>. <span class="where">Section "Results": table and the paragraphs on protocol and noise. Retrieved 2026-12-10.</span>
+        <span class="extract">research/compression.md § S2-g, S2-h</span></li>
+      <li id="src-discussions"><a href="https://huggingface.co/ISTA-DASLab/Qwen4-35B-A3B-GSQ-RCO-GGUF/discussions">Qwen4-35B-A3B-GSQ-RCO-GGUF, repository discussions</a>. <span class="where">Thread #17 "Agentic Benchmarks" (reply by a member of the lab); thread #23 (title, unanswered); user reports. Retrieved 2026-12-10.</span>
+        <span class="extract">research/compression.md § S43-d, S43-e</span></li>
+      <li id="src-perplexity-readme"><a href="https://github.com/ggml-org/llama.cpp/blob/master/tools/perplexity/README.md">llama.cpp, tools/perplexity/README.md</a>. <span class="where">Introduction; KL divergence workflow; list of statistics; scoreboard for LLaMA 3 8B. Retrieved 2026-12-10.</span>
+        <span class="extract">research/compression.md § S24-a, S24-b, S24-c, S24-d</span></li>
+      <li id="src-quantize-readme"><a href="https://github.com/ggml-org/llama.cpp/blob/master/tools/quantize/README.md">llama.cpp, tools/quantize/README.md</a>. <span class="where">Introduction. Retrieved 2026-12-10.</span>
+        <span class="extract">research/compression.md § S9-a</span></li>
+      <li id="src-target-bpw"><a href="https://github.com/ggml-org/llama.cpp/pull/15550">llama.cpp pull request #15550, "--target-bpw"</a>. <span class="where">Pull request body. Retrieved 2026-12-10.</span>
+        <span class="extract">research/compression.md § S33-a</span></li>
+      <li id="src-3b1b"><a href="https://www.youtube.com/watch?v=GlYgs6v2YfU">3Blue1Brown, "Cross-entropy: Compression ratios as loss functions | Compression is Intelligence, part 2"</a>. <span class="where">Video, 31:35 to 32:41 (captions). Retrieved 2026-12-10.</span>
+        <span class="extract">research/compression.md § S56-c</span></li>
+      <li id="src-sibling-card"><a href="https://huggingface.co/ISTA-DASLab/Qwen3.8-27B-GSQ-RCO-GGUF">ISTA-DASLab, "Qwen3.8-27B-GSQ-RCO-GGUF" model card</a>. <span class="where">Results table. Retrieved 2026-12-10.</span>
+        <span class="extract">research/compression.md § S44-c</span></li>
+      <li id="src-gsq"><a href="https://arxiv.org/abs/2604.18556">Dadgarnia et al., "GSQ: Highly-Accurate Low-Precision Scalar Quantization for LLMs via Gumbel-Softmax Sampling"</a>. <span class="where">Section 4.4. Retrieved 2026-12-10.</span>
+        <span class="extract">research/compression.md § S3-j</span></li>
+      <li id="src-eval-readme"><a href="https://github.com/IST-DASLab/GSQ-RCO-eval">IST-DASLab/GSQ-RCO-eval, README</a>. <span class="where">Line on dequantizing GGUF weights for evaluation. Retrieved 2026-12-10.</span>
+        <span class="extract">research/compression.md § S7, S45</span></li>
+      <li id="src-gptq"><a href="https://arxiv.org/abs/2210.17323">Frantar et al., "GPTQ: Accurate Post-Training Quantization for Generative Pre-trained Transformers"</a>. <span class="where">Table 3. Retrieved 2026-12-10.</span>
+        <span class="extract">research/compression.md § S11-f</span></li>
+    </ol>
+  </section>
+
+</article>
+</body>
+</html>

@@ -1,0 +1,303 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>What Colab's G4, H100 and v6e runtimes are · Frontier AI Handbook</title>
+<link rel="stylesheet" href="../../assets/style.css">
+<script src="../../assets/core.js"></script>
+<script src="../../data/map-foundations.js"></script>
+<script src="../../data/map-training.js"></script>
+<script src="../../data/map-compression.js"></script>
+<script src="../../data/map-inference.js"></script>
+<script src="../../data/map-harness.js"></script>
+<script src="../../data/map-compute.js"></script>
+<script src="../../assets/viz.js"></script>
+<script src="../../assets/lesson.js"></script>
+<script src="../../assets/chapter.js"></script>
+</head>
+<body>
+<article class="chapter">
+
+  <header>
+    <h1>What Colab's G4, H100 and v6e runtimes are</h1>
+    <p class="lede">After this chapter you can say which chip is behind each of the three names in Colab's runtime menu, what Google does and does not publish about them, whether a given model fits on each, and how to make a notebook refuse to run on the wrong machine.</p>
+  </header>
+
+  <section id="question">
+    <h2>Three names in a menu</h2>
+    <p>Google Colab is a hosted notebook: you write Python in a browser and it runs on a machine Google lends you. Under Runtime &gt; Change runtime type there is a list of hardware accelerators. Three entries on it are what this track is about: "G4 GPU", "H100 GPU" and "v6e-1 TPU". The menu shows names and nothing else: no memory size, no price.</p>
+    <div class="predict" id="open">
+      <p class="ask">The conversation that started this handbook asked how to shrink a model with about 70 GB of weights to 12 to 15 GB. Before you read on: on which of the three runtimes do you expect the 70 GB original to fit? And what would you print in a notebook's first cell to be sure you were given the machine you picked?</p>
+      <div class="reveal"><p>Keep both answers. The section "What fits where" settles the first with a figure, and "Never trust the menu" the second.</p></div>
+    </div>
+  </section>
+
+  <section id="runtime">
+    <h2>A runtime is a borrowed machine</h2>
+    <p>One name. A Colab <span class="term">runtime</span> is a virtual machine (VM) that Colab starts for your notebook: some CPU cores, some RAM, a disk, and optionally one accelerator (chapter 1 explained what that is: <a class="node" data-node="compute.device-memory"></a>). Your code runs there, not in the browser.</p>
+    <p>Three things about it are stated plainly in Colab's FAQ, and they shape every lab in this handbook.</p>
+    <p><strong>It is not guaranteed.</strong> "Colab resources are not guaranteed and not unlimited, and usage limits sometimes fluctuate." The hardware list itself moves: "The types of GPUs and TPUs that are available in Colab vary over time."<a class="cite" href="#src-colab-faq">colab-faq</a></p>
+    <p><strong>Its limits are not published.</strong> "Colab does not publish these limits, in part because they can vary over time."<a class="cite" href="#src-colab-faq">colab-faq</a> That sentence covers idle timeouts, maximum lifetime and which GPUs you may get.</p>
+    <p><strong>It does not last.</strong> "Virtual machines are deleted when idle for a while, and have a maximum lifetime enforced by the Colab service."<a class="cite" href="#src-colab-faq">colab-faq</a> Everything on the VM's disk goes with it. Chapter 8 is about living with that.</p>
+    <div class="recall" data-prompt="compute.colab-runtime.what"></div>
+    <p>What the accelerator list contains today can be read from Colab itself. The configuration that the Colab web page serves to every visitor included, on 2026-12-10, the line <code>"user_visible_accelerator_models": ["T4", "A100", "G4", "H100", "L4", "V5E1", "V6E1"]</code>: five GPUs and two TPUs.<a class="cite" href="#src-colab-config">colab-config</a> The free tier gets the oldest of them: "The free of charge version of Colab grants access to Nvidia's T4 GPUs subject to quota restrictions and availability", and the others need a paid plan: "You can access premium GPUs subject to availability by purchasing one of our paid plans".<a class="cite" href="#src-colab-pro">colab-pro</a><a class="cite" href="#src-colab-faq">colab-faq</a> Chapter 4 covers what the plans cost.</p>
+    <p>The accelerator also decides the software. Colab keeps separate machine images for GPU and TPU runtimes. As of the release note of 2026-12-07, GPU runtimes have CUDA 13.0 and PyTorch 2.14.1 built for it; TPU runtimes have JAX 0.11.2 and TorchTPU 0.2.0, with a CPU-only build of PyTorch underneath.<a class="cite" href="#src-colab-relnotes">colab-relnotes</a><a class="cite" href="#src-backend-info">backend-info</a> A notebook written for one image does not run unchanged on the other; chapters 5 to 7 explain the TPU side.</p>
+  </section>
+
+  <section id="three">
+    <h2>What Google has said about each of the three</h2>
+    <p>The place where Colab describes its hardware is its release notes, a notebook you can open from Help &gt; Release notes. Here is everything it says about the three runtimes, with the date of each entry.</p>
+    <h3>G4</h3>
+    <blockquote>
+      <p>Added support for Nvidia RTX Pro 6000 Blackwell Server Edition GPUs on G4 machines. With a peak rating of 960 BF16 TFLOPs (~50% more than the A100-80G) and 96 GB of VRAM (20% more than the A100-80G), it's the most efficient high-performance GPU we've ever offered. Select "G4 GPU" in the runtime type menu.</p>
+      <footer>Colab release notes, entry 2026-03-25 <a class="cite" href="#src-colab-relnotes">colab-relnotes</a></footer>
+    </blockquote>
+    <p>So the <a class="node" data-node="compute.g4"></a> is one NVIDIA RTX PRO 6000 Blackwell Server Edition. "G4" is the name of the Google Cloud machine family built around that card.<a class="cite" href="#src-gce-accel">gce-accel</a> NVIDIA's own table gives it 96 GB of GDDR7 memory read at 1,597 GB/s.<a class="cite" href="#src-nvidia-rtx">nvidia-rtx</a></p>
+    <div class="recall" data-prompt="compute.g4.memory"></div>
+    <h3>H100</h3>
+    <blockquote>
+      <p>H100 is being rolled out for more users.</p>
+      <footer>Colab release notes, entry 2026-01-20 <a class="cite" href="#src-colab-relnotes">colab-relnotes</a></footer>
+    </blockquote>
+    <p>That one sentence is all Colab has published about its <a class="node" data-node="compute.h100"></a>. It names NVIDIA's H100 and gives no memory size. NVIDIA's table for the H100 SXM lists 80 GB of memory read at 3.35 TB/s, and Google Cloud's own H100 machines are listed with "80 GB HBM3".<a class="cite" href="#src-nvidia-h100">nvidia-h100</a><a class="cite" href="#src-gce-accel">gce-accel</a> Treat 80 GB as what to expect, and let the device check in this chapter confirm it.</p>
+    <div class="recall" data-prompt="compute.h100.advantage"></div>
+    <h3>v6e-1</h3>
+    <blockquote>
+      <p>Launched Colab's fastest deep learning accelerator: v6e-1 (Trillium) TPUs!! 2x the high bandwidth memory as v5e-1 (32GB) and a whopping peak rating of 918 BF16 TFLOPS (nearly 3x A100)!</p>
+      <footer>Colab release notes, entry 2025-05-12 <a class="cite" href="#src-colab-relnotes">colab-relnotes</a></footer>
+    </blockquote>
+    <p>The <a class="node" data-node="compute.v6e-1"></a> is one chip of Google's sixth-generation TPU, code name Trillium; the "-1" is the chip count. Google Cloud's page for the chip adds a detail you will see in every tool: "On TPU v6e, usable HBM is 31.25 GiB out of 32 GiB of physical HBM per chip."<a class="cite" href="#src-tpu-v6e">tpu-v6e</a> One chip is one device to JAX. Tutorials written for older eight-device TPU runtimes refuse to start on it, and the JAX team's own GPT tutorial says of Colab's other one-chip TPU, the v5e-1, that it "can no longer support SPMD", the technique of spreading one program over several devices.<a class="cite" href="#src-colab-tpu-nb">colab-tpu-nb</a><a class="cite" href="#src-jaxstack-minigpt">jaxstack-minigpt</a></p>
+    <div class="recall" data-prompt="compute.v6e-1.memory"></div>
+    <div class="table-wrap">
+      <table>
+        <thead><tr><th></th><th>G4</th><th>H100</th><th>v6e-1</th></tr></thead>
+        <tbody>
+          <tr><td>Chip</td><td>NVIDIA RTX PRO 6000 Blackwell Server Edition</td><td>NVIDIA H100</td><td>Google TPU v6e, one chip</td></tr>
+          <tr><td>Device memory</td><td class="num">96 GB</td><td class="num">80 GB (NVIDIA's figure)</td><td class="num">31.25 GiB usable</td></tr>
+          <tr><td>Memory bandwidth</td><td class="num">1,597 GB/s</td><td class="num">3,350 GB/s</td><td class="num">1,638 GB/s</td></tr>
+          <tr><td>Programmed through</td><td>CUDA 13.0, PyTorch 2.14.1</td><td>the same GPU image</td><td>JAX 0.11.2, TorchTPU 0.2.0</td></tr>
+          <tr><td>Machine shapes offered</td><td>one</td><td>one</td><td>one</td></tr>
+          <tr><td>Host RAM, CPU count, disk</td><td>not published</td><td>not published</td><td>not published</td></tr>
+        </tbody>
+      </table>
+    </div>
+    <p>The "one shape" row comes from Colab's command-line tool, whose documentation says of its high-memory flag: "Single-shape runtimes (G4, L4, H100, v5e1, v6e1) ignore this flag."<a class="cite" href="#src-colab-cli">colab-cli</a> The last row is honest ignorance: no Colab page states the host RAM, CPU count or disk size of these three runtimes. The lab in this chapter prints them.</p>
+    <div class="recall" data-prompt="compute.v6e-1.one-device"></div>
+    <div class="explain" id="explain-sparsity">
+      <p class="ask">NVIDIA's page lists the H100 at 1,979 teraFLOPS for bfloat16. Chapter 2's table put 990 next to the TPU's 918. Explain why the smaller number is the fair one to compare, using what chapter 2 said about that footnote.</p>
+      <div class="model">
+        <p>NVIDIA marks its Tensor Core rows "With sparsity", so 1,979 is not the figure for an ordinary dense matrix product, which is what a transformer layer does. For dense work the Scaling Book uses half of it, 990. The TPU's 918 is a plain peak figure with no such footnote. Putting 1,979 next to 918 would set a special case on one chip against the general case on the other and suggest a twofold gap in arithmetic that the sources do not support.</p>
+      </div>
+    </div>
+  </section>
+
+  <section id="fit">
+    <h2>What fits where</h2>
+    <p>One name. <span class="term">Working memory</span> is everything a job keeps on the device besides the weights: intermediate results, caches, the framework's own buffers. Its size depends on the job, so you measure it; you do not look it up.</p>
+    <p>The procedure for "does it fit" is short, and it is the first thing to do before choosing a runtime.</p>
+    <ol class="worked">
+      <li><p>Weights in bytes: parameters × bytes per parameter. 35 billion × 2 bytes = 70 GB.</p>
+        <p class="why">The same model is a different number of bytes in a different number format (see <a class="node" data-node="foundations.parameters-and-memory"></a>).</p></li>
+      <li><p>Add the working memory. Say 8 GB here, an assumed figure for the example: 78 GB.</p>
+        <p class="why">A model that fits with nothing to spare cannot process a single token.</p></li>
+      <li><p>Put the device memory in the same unit. The TPU's 31.25 GiB is 31.25 × 1.074 = 33.6 GB.</p>
+        <p class="why">A GiB is 2<sup>30</sup> bytes and a GB is 10<sup>9</sup>; mixing them is a 7% error, enough to flip a close call.</p></li>
+      <li><p>Compare: 78 &gt; 33.6 (v6e-1), 78 &lt; 80 (H100, 2 GB spare), 78 &lt; 96 (G4, 18 GB spare).</p>
+        <p class="why">The spare room matters as much as the yes or no: 2 GB is not a margin you can plan a job around.</p></li>
+    </ol>
+    <div class="predict" id="predict-fit" data-for="fig-fit">
+      <p class="ask">Now shrink the model the way the thread asked: 14 GB of weights, with the same 8 GB of working memory. Besides the three Colab runtimes the figure has a fourth row, the 23 GB of RAM in the reference laptop. On how many of the four rows does the job fit?</p>
+      <ul class="options">
+        <li>Two: G4 and H100</li>
+        <li>Three: all the Colab runtimes, not the laptop</li>
+        <li data-correct>All four</li>
+      </ul>
+      <div class="reveal"><p>14 + 8 = 22 GB, under every row, including the laptop's 23 GB (by 1 GB on paper; the operating system wants some of that, and it would be slow, but it is within reach). That is the practical meaning of the thread's compression question: at 70 GB the model needs one of two rented GPUs; at 14 GB it runs anywhere. The figure opens at 70 GB. Drag the line down to 14 and watch the rows change one by one.</p></div>
+    </div>
+    <figure id="fig-fit" data-caption="Each row is the memory a model must fit into. The line is the size of the weights and the shaded band after it is the working memory. Drag the line. Device memories are the published figures from the table in this chapter; the working memory is yours to set."></figure>
+    <script>
+    (function () {
+      var ROWS = [
+        { name: 'Laptop RAM', gb: 23, bw: null },
+        { name: 'TPU v6e-1', gb: 31.25 * 1.073741824, bw: 1638 },
+        { name: 'H100', gb: 80, bw: 3350 },
+        { name: 'G4', gb: 96, bw: 1597 }
+      ];
+      var s = Viz.state({ w: 70, extra: 8 });
+      var f = Viz.figure('#fig-fit', { title: 'Weights plus working memory against device memory' });
+      var c = Viz.canvas(f.stage, { height: 300, label: 'Four horizontal bars for the memory of a laptop, a TPU v6e-1, an H100 and a G4, with a draggable line marking the bytes a model needs' });
+      var p = Viz.plot(c, { x: [0, 112], y: [0, 4.75], pad: { l: 10, r: 10, t: 8, b: 22 } });
+      c.draw = function () {
+        var t = Viz.theme(), need = s.w + s.extra;
+        [0, 20, 40, 60, 80, 100].forEach(function (x) {
+          p.line([[x, 0.1], [x, 4.3]], { color: t.grid, width: 1 });
+          p.text(x, 0.1, x + (x === 100 ? ' GB' : ''), { dy: 12, align: 'center', color: t.muted, size: 11, halo: false });
+        });
+        var parts = [];
+        ROWS.forEach(function (r, i) {
+          var y = 3.55 - i * 1.05, fits = need <= r.gb;
+          p.poly([[0, y - 0.2], [r.gb, y - 0.2], [r.gb, y + 0.2], [0, y + 0.2]], { fill: fits ? t.series[0] : t.axis, fillAlpha: fits ? 0.85 : 0.35 });
+          p.text(0, y + 0.47, r.name + ' · ' + Viz.fmt(r.gb, r.gb % 1 ? 1 : 0) + ' GB', { dx: 2, size: 12 });
+          var status = fits ? 'fits, ' + Viz.fmt(r.gb - need, r.gb - need < 10 ? 1 : 0) + ' GB spare'
+                            : (s.w <= r.gb ? 'weights only' : 'too small by ' + Viz.fmt(need - r.gb, 0) + ' GB');
+          p.text(112, y + 0.47, status, { align: 'right', size: 12, bold: fits, color: fits ? t.ink : t.muted });
+          parts.push(r.name + ': ' + (fits ? 'fits' + (r.bw ? ', one stream ≥ ' + Viz.fmt(s.w / r.bw * 1000, 1) + ' ms/token' : '') : 'no'));
+        });
+        p.poly([[s.w, 0.1], [need, 0.1], [need, 4.3], [s.w, 4.3]], { fill: t.series[1], fillAlpha: 0.22 });
+        p.line([[s.w, 0.1], [s.w, 4.45]], { color: t.series[1], width: 3 });
+        p.dot(s.w, 4.45, { r: 9, color: t.series[1] });
+        p.text(s.w, 4.45, Viz.fmt(s.w, 0) + ' GB weights', { dx: s.w > 70 ? -14 : 14, align: s.w > 70 ? 'right' : 'left', size: 12, bold: true });
+        f.readout.textContent = 'needs ' + Viz.fmt(need, 0) + ' GB · ' + parts.join(' · ');
+      };
+      s.$on(c.redraw);
+      function setW(x) { s.w = Math.round(Viz.clamp(x, 1, 110)); }
+      Viz.pointer(c, { plot: p,
+        hit: function (x, y, px) { return Math.abs(p.X(s.w) - px) < 30 ? 'w' : null; },
+        drag: function (h, x) { setW(x); },
+        click: function (x) { setW(x); } });
+      Viz.slider(f.controls, { label: 'Weights', min: 1, max: 110, step: 1, state: s, key: 'w', format: function (v) { return v + ' GB'; } });
+      Viz.slider(f.controls, { label: 'Working memory (yours to set)', min: 0, max: 30, step: 1, state: s, key: 'extra', format: function (v) { return v + ' GB'; } });
+    })();
+    </script>
+    <p>Back to the first half of the opening question. You wrote: <span class="echo" data-from="open"></span>. By weights alone the 70 GB model fits on two of the three, G4 and H100, and not on the v6e-1, whose usable memory is less than half of what is needed. With any realistic working memory the H100 is a squeeze and the G4 is the runtime with room. The readout also shows the other budget from chapter 2: where the model fits on both GPUs, the H100's floor on time per token is half the G4's.</p>
+    <div class="practice" id="practice-fit">
+      <div class="problem" data-answer="20" data-tolerance="0.2" data-unit="GB">
+        <p>A model has 8 billion parameters stored at 2 bytes each, and the job needs 4 GB of working memory. How many GB must the device have?</p>
+        <ol class="steps">
+          <li>Weights: 8 × 10<sup>9</sup> × 2 bytes = 16 GB.</li>
+          <li class="blank">Add working memory: 16 + 4 = 20 GB.</li>
+        </ol>
+        <div class="solution"><p>16 GB of weights plus 4 GB = <strong>20</strong> GB. It fits on a v6e-1 (33.6 GB) with 13.6 GB spare, and on the laptop with 3 GB spare.</p></div>
+      </div>
+      <div class="problem" data-answer="23.5" data-tolerance="0.2" data-unit="GB">
+        <p>35 billion parameters stored at 4 bits each (half a byte), with 6 GB of working memory. How many GB must the device have?</p>
+        <ol class="steps">
+          <li class="blank">Weights: 35 × 10<sup>9</sup> × 0.5 bytes = 17.5 GB.</li>
+          <li class="blank">Add working memory: 17.5 + 6 = 23.5 GB.</li>
+        </ol>
+        <div class="solution"><p>17.5 + 6 = <strong>23.5</strong> GB. That misses the laptop's 23 GB by half a gigabyte and fits a v6e-1 with 10 GB spare. Close calls like this are why step 3 of the procedure insists on one unit.</p></div>
+      </div>
+      <div class="problem">
+        <p>On a G4 runtime you load a model with 2 GB of weights in JAX and run one operation. <code>nvidia-smi</code> now reports about 72 GB of the 96 GB in use. What is the most likely reason?</p>
+        <ul class="options">
+          <li data-why="A leak grows over time; this number appeared after a single operation.">A memory leak in your code</li>
+          <li data-why="2 GB of weights cannot need 70 GB of working memory after one operation.">The model's working memory is much larger than you assumed</li>
+          <li data-correct>JAX reserved most of the GPU's memory up front</li>
+        </ul>
+        <div class="solution"><p>JAX's documentation says: "JAX will preallocate 75% of the total GPU memory when the first JAX operation is run".<a class="cite" href="#src-jax-gpu-memory">jax-gpu-memory</a> 75% of 96 GB is 72 GB. So the answer is <strong>preallocation</strong>: what <code>nvidia-smi</code> shows is a reservation, not the size of your model. Setting the environment variable <code>XLA_PYTHON_CLIENT_PREALLOCATE=false</code> before starting turns it off. Measure working memory from inside the framework, not from the outside.</p></div>
+      </div>
+    </div>
+  </section>
+
+  <section id="check">
+    <h2>Never trust the menu</h2>
+    <p>One name. A <span class="term">device check</span> is a first notebook cell that prints which accelerator is attached and stops the notebook if it is not the one the notebook was written for.</p>
+    <p>It is needed because choosing a runtime in the menu is a request, not a guarantee. A user report on Colab's public issue tracker from December 2026 describes what can happen: when capacity for a high-tier accelerator "is temporarily unavailable, Colab automatically falls back / routes the session to a much lower-tier runtime (e.g., L4 or T4)", after which "Workloads designed for 80–96 GB VRAM ... immediately OOM" (run out of memory).<a class="cite" href="#src-issue-fallback">issue-fallback</a> This is a report by a user, not a statement by Google, and I could not test it. The remedy costs four lines either way.</p>
+    <p>On a GPU runtime, Colab's own subscription notebook uses <code>!nvidia-smi</code>, a command-line tool that prints the GPU's model and memory.<a class="cite" href="#src-colab-pro">colab-pro</a> From Python:</p>
+<pre data-lang="python"><code>import torch
+name = torch.cuda.get_device_name(0)
+gb = torch.cuda.get_device_properties(0).total_memory / 1e9
+print(name, f"{gb:.0f} GB")
+assert gb &gt; 90, f"expected the 96 GB G4, got {name} with {gb:.0f} GB: stop here"</code></pre>
+    <p>On the TPU runtime PyTorch's CUDA functions are no help, because the PyTorch installed there is a CPU build.<a class="cite" href="#src-backend-info">backend-info</a> Ask JAX, then ask <code>tpu-info</code>, the tool Colab's release notes name for the purpose ("TPU memory usage and utilization can now be checked with <code>!tpu-info</code>").<a class="cite" href="#src-colab-relnotes">colab-relnotes</a></p>
+<pre data-lang="python"><code>import jax
+print(jax.devices())               <span class="c"># expect one device whose name starts with TpuDevice</span>
+assert jax.devices()[0].platform == "tpu", "not a TPU runtime: stop here"
+(jax.numpy.ones((256, 256)) @ jax.numpy.ones((256, 256))).block_until_ready()
+!tpu-info                          <span class="c"># expect "TPU v6e chip" and a total of 31.25 GiB</span></code></pre>
+    <p>The line before <code>!tpu-info</code> is there because the tool reads its numbers from a running workload: its documentation says that "to access libtpu utilization metrics, you must have a workload running with a supported ML framework".<a class="cite" href="#src-tpu-info">tpu-info</a> Its sample output for this chip shows the two strings to look for: "TPU v6e chip" and "18.45 GiB / 31.25 GiB".<a class="cite" href="#src-tpu-info">tpu-info</a></p>
+    <p>For the host, Colab's notebook reads RAM with <code>psutil.virtual_memory().total</code>, and <code>!df -h /content</code> shows the disk.<a class="cite" href="#src-colab-pro">colab-pro</a> Write those numbers down the first time you use a runtime: they are the row of the table that nobody publishes.</p>
+    <aside class="callout warn">
+      <strong>Common mistake</strong>
+      <p>Checking only that <em>a</em> GPU is present (<code>torch.cuda.is_available()</code>). A T4 passes that test. Assert on the memory size, which is what your job was sized against.</p>
+    </aside>
+    <p>That answers the second half of the opening question: print the device's name and its memory, and assert on the memory.</p>
+    <div class="recall" data-prompt="compute.device-check.why"></div>
+  </section>
+
+  <section id="lab">
+    <h2>Meet your GPU runtime</h2>
+    <section class="lab" data-tier="colab-g4" data-time="10 min" data-tested="no" data-notebook="labs/compute/gpu-roofline.ipynb">
+      <h3>Lab: device check, host facts, and the roofline measured</h3>
+      <p><strong>Untested on Colab.</strong> I had no access to a Colab runtime; only the notebook's Python syntax was checked, and the 10 minutes are a guess. It runs on the G4 runtime, and also on H100 if you want the comparison. Its second cell is the device check from this chapter and stops on a smaller GPU. Then it records the host's RAM, CPU count and disk, measures how fast the GPU reads a 512 MiB weight matrix, and repeats one matrix product at batch sizes from 1 to 4,096, which is chapter 2's figure measured instead of computed. Every measurement is written to a results file at once and skipped on a rerun, so a disconnect loses nothing. It downloads nothing. Two cells are yours: one line to complete (the critical batch from your own numbers) and one plot to write.</p>
+      <div class="predict" id="predict-lab-gpu">
+        <p class="ask">Before you run it: at batch 1 the notebook reports how fast the weights were read, in GB/s. The G4's specification says 1,597. What do you expect to measure?</p>
+        <ul class="options">
+          <li>Close to the specification, within 10% or so</li>
+          <li>Roughly half of it</li>
+          <li>Less than a quarter of it</li>
+        </ul>
+        <div class="reveal"><p>Nobody has run this notebook for the handbook yet, so there is no right answer to show you: whatever you measure is the answer, and it is worth more than the specification. The specification is a ceiling for the memory system; a real matrix product through a real library can fall well short of it. Write your number into your notes next to the 1,597.</p></div>
+      </div>
+      <div class="practice" id="practice-lab-gpu">
+        <div class="problem">
+          <p>After you ran it: look at the sweep table from top to bottom. Over the first rows (batch 1, 2, 4, 8), which column stays roughly constant?</p>
+          <ul class="options">
+            <li data-why="Tokens per second is the batch divided by the time; if the time is flat it doubles with every row.">tokens/s</li>
+            <li data-correct>ms/step</li>
+            <li data-why="The arithmetic done per step doubles with the batch while the time stays flat, so this column doubles too.">TFLOPS used</li>
+          </ul>
+          <div class="solution"><p><strong>ms/step</strong>. At small batch the step is waiting for its weights, so its time does not depend on how many tokens ride along; tokens per second and FLOPs per second both double from row to row. If your table does not look like that, you have found something this chapter's model leaves out, and that is worth a note.</p></div>
+        </div>
+      </div>
+    </section>
+  </section>
+
+  <section id="today">
+    <h2>How this moves, and how to keep up</h2>
+    <p>Everything in this chapter has a date on it because Colab changes under you. Three recent movements show the kind of thing to expect.</p>
+    <p><strong>Access.</strong> In August 2026 a comment on Colab's issue tracker, from an account that writes as a member of the Colab team (GitHub does not show its affiliation), said: "H100 and G4(RTX Pro 6000) runtimes are only available to Pro+ users for the time being. The H100 change is likely permanent, but we are looking to bring back G4 to Pro users in the near future."<a class="cite" href="#src-issue-gating">issue-gating</a> No official page states the current rule. Whether the option is greyed out in your own menu is the only reliable test.</p>
+    <p><strong>Software.</strong> The release note of 2026-12-07 says "TorchTPU 0.2.0 is now pre-installed on TPU runtimes, replacing torch-xla" and that the "GPU runtime upgraded from CUDA 12.8 to CUDA 13.0".<a class="cite" href="#src-colab-relnotes">colab-relnotes</a> A notebook that imported <code>torch_xla</code> stopped working on the default TPU runtime that week.</p>
+    <p><strong>Plans.</strong> Since September 2026 a Google AI subscription also carries Colab benefits: "Colab is now part of your Google AI plan, giving subscribers priority access to faster GPUs, more powerful machines, and background execution on Ultra."<a class="cite" href="#src-colab-relnotes">colab-relnotes</a></p>
+    <aside class="callout frontier">
+      <strong>Frontier, as of 2026-12</strong>
+      <p>Colab has started to be driven without a browser. The same 2026-12-07 note announces that "The Google Colab API and hosted MCP endpoint let developers and agents create runtimes and run code in Colab without a browser."<a class="cite" href="#src-colab-relnotes">colab-relnotes</a> I could not retrieve the post that describes it, so this handbook says nothing more about it; chapter 8 covers the command-line tool, which is documented.</p>
+    </aside>
+    <aside class="callout">
+      <strong>Read the source</strong>
+      <p>Two things to re-read before any paid session. The release notes notebook, newest entry first (in Colab: Help &gt; Release notes).<a class="cite" href="#src-colab-relnotes">colab-relnotes</a> And, in the repository <code>googlecolab/backend-info</code>, the files <code>pip-freeze.gpu.txt</code> and <code>pip-freeze.tpu.txt</code>: the exact package versions in each image, updated by Colab's own team.<a class="cite" href="#src-backend-info">backend-info</a></p>
+    </aside>
+  </section>
+
+  <section class="sources" id="sources">
+    <h2>Sources</h2>
+    <ol>
+      <li id="src-colab-faq"><a href="https://research.google.com/colaboratory/faq.html">Google Colab, "Frequently Asked Questions"</a>. <span class="where">Sections "Resource Limits" and "How long can notebooks run in Colab?". The page carries no date. Retrieved 2026-12-10.</span>
+        <span class="extract">research/compute.md § S1</span></li>
+      <li id="src-colab-relnotes"><a href="https://colab.research.google.com/notebooks/relnotes.ipynb">Google Colab, release notes notebook</a>. <span class="where">Entries 2025-05-12 (v6e-1), 2024-08-20 (tpu-info), 2026-01-20 (H100), 2026-03-25 (G4), 2026-09-16 (Google AI plan), 2026-12-07 (TorchTPU, CUDA 13.0, API). Retrieved 2026-12-10.</span>
+        <span class="extract">research/compute.md § S35</span></li>
+      <li id="src-colab-config"><a href="https://colab.research.google.com/notebooks/relnotes.ipynb">Google Colab web app, configuration embedded in every notebook page</a>. <span class="where">Field "user_visible_accelerator_models". Retrieved 2026-12-10.</span>
+        <span class="extract">research/compute.md § S38</span></li>
+      <li id="src-colab-pro"><a href="https://colab.research.google.com/notebooks/pro.ipynb">Google Colab, notebook "Making the Most of your Colab Subscription"</a>. <span class="where">Sections "Faster GPUs" and "More memory". Retrieved 2026-12-10.</span>
+        <span class="extract">research/compute.md § S39</span></li>
+      <li id="src-backend-info"><a href="https://github.com/googlecolab/backend-info">googlecolab/backend-info</a>. <span class="where">Files pip-freeze.gpu.txt and pip-freeze.tpu.txt, latest commit 2026-12-08. Retrieved 2026-12-10.</span>
+        <span class="extract">research/compute.md § S44</span></li>
+      <li id="src-colab-cli"><a href="https://github.com/googlecolab/google-colab-cli">googlecolab/google-colab-cli, README</a>. <span class="where">Command reference, the note under "colab new". Retrieved 2026-12-10.</span>
+        <span class="extract">research/compute.md § S6</span></li>
+      <li id="src-nvidia-rtx"><a href="https://www.nvidia.com/en-us/data-center/rtx-pro-6000-blackwell-server-edition/">NVIDIA, "RTX PRO 6000 Blackwell Server Edition" product page</a>. <span class="where">Specifications table, rows "GPU Memory" and "Memory Bandwidth". Retrieved 2026-12-10.</span>
+        <span class="extract">research/compute.md § S51</span></li>
+      <li id="src-nvidia-h100"><a href="https://www.nvidia.com/en-us/data-center/h100/">NVIDIA, "H100" product page</a>. <span class="where">Specification table, column H100 SXM. Retrieved 2026-12-10.</span>
+        <span class="extract">research/compute.md § S50</span></li>
+      <li id="src-gce-accel"><a href="https://docs.cloud.google.com/compute/docs/accelerator-optimized-machines">Google Cloud, Compute Engine, "Accelerator-optimized machine family"</a>. <span class="where">GPU comparison table, row "NVIDIA H100". These are Compute Engine figures, not Colab's. Retrieved 2026-12-10.</span>
+        <span class="extract">research/compute.md § S20</span></li>
+      <li id="src-tpu-v6e"><a href="https://docs.cloud.google.com/tpu/docs/v6e">Google Cloud, "TPU v6e"</a>. <span class="where">The note on usable HBM under the specification table. Page last updated 2026-12-03. Retrieved 2026-12-10.</span>
+        <span class="extract">research/compute.md § S10</span></li>
+      <li id="src-colab-tpu-nb"><a href="https://colab.research.google.com/notebooks/tpu.ipynb">Google Colab, notebook "TPUs in Colab"</a>. <span class="where">The warning cell "The notebook requires 8 devices to run". Retrieved 2026-12-10.</span>
+        <span class="extract">research/compute.md § S41</span></li>
+      <li id="src-jaxstack-minigpt"><a href="https://docs.jaxstack.ai/en/latest/JAX_for_LLM_pretraining.html">JAX AI Stack, "Train a miniGPT language model with JAX"</a>. <span class="where">The note on Colab's one-chip TPU in the setup section. Retrieved 2026-12-10.</span>
+        <span class="extract">research/compute.md § S41 (second quotation) and S59</span></li>
+      <li id="src-jax-gpu-memory"><a href="https://docs.jax.dev/en/latest/gpu_memory_allocation.html">JAX documentation, "GPU memory allocation"</a>. <span class="where">First paragraph and the list of environment variables. Retrieved 2026-12-10.</span>
+        <span class="extract">research/compute.md § S57</span></li>
+      <li id="src-tpu-info"><a href="https://github.com/AI-Hypercomputer/cloud-accelerator-diagnostics/tree/main/tpu_info">AI-Hypercomputer/cloud-accelerator-diagnostics, tpu_info/README.md</a>. <span class="where">Introduction and the sample output under "Usage". Retrieved 2026-12-10.</span>
+        <span class="extract">research/compute.md § S10/S53</span></li>
+      <li id="src-issue-fallback"><a href="https://github.com/googlecolab/colabtools/issues/6392">googlecolab/colabtools, issue #6392</a>. <span class="where">Opening post, 2026-12-04. A user report, not a statement by Google. Retrieved 2026-12-10.</span>
+        <span class="extract">research/compute.md § S9</span></li>
+      <li id="src-issue-gating"><a href="https://github.com/googlecolab/colabtools/issues/6076">googlecolab/colabtools, issue #6076</a>. <span class="where">Comment of 2026-08-10 by the account spencersgoogle. Retrieved 2026-12-10.</span>
+        <span class="extract">research/compute.md § S7</span></li>
+    </ol>
+  </section>
+
+</article>
+</body>
+</html>

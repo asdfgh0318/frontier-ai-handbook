@@ -1854,3 +1854,124 @@ Things I expected, or that the brief implies, that no retrieved source supports.
 21. **ARC-AGI-3 scoring.** TUFA-18 gives the formula as Tufa implements it. The official statement of the metric on arcprize.org was not extracted in this track.
 22. **Milestone-1 score.** The Tufa blog says 1.6002 +/- 0.4475 on the 25 public games; the interview says "1.2%" (T_ARC2-2). Possibly public versus hidden set; not resolved.
 23. **AI systems as record authors.** The main README's contributor column credits systems such as hiverge.ai, Locus, Aster, The Station and Recursive for some records (MNGREC-80, 106, 111, 130). How autonomous each was is not stated in the passages read; the ShortWindow README embeds an agent-written paper. Do not claim "fully autonomous" for any of them.
+
+## 6. Third pass: extracts added while writing the chapters (2026-12-10)
+
+Added by the chapter writer. Each quote was read in the local file named; locations are line-level sections of the pdftotext output. These complete sources already in the table of section 1, plus one new source (BF16WIKI).
+
+### KAPLAN (additions)
+
+Local: papers/arxiv-2001.08361.txt
+
+- **[KAPLAN-7]** (Section 1.3, Notation) "C ≈ 6N BS – an estimate of the total non-embedding training compute, where B is the batch size, and S is the number of training steps (ie parameter updates)."
+  - Establishes: The compute estimate used throughout scaling-law work: about 6 floating-point operations per parameter per training token (B·S is the number of tokens processed when B is counted in tokens).
+- **[KAPLAN-8]** (Section 2.1) "Accounting for the backwards pass (approximately twice the compute as the forwards pass), we then define the estimated non-embedding compute as C ≈ 6N floating point operators per training token."
+  - Establishes: Where the 6 comes from: 2N for the forward pass (one multiply and one add per parameter) and twice that for the backward pass. Agrees with the practitioner's count in MNGREC-70.
+- **[KAPLAN-9]** (Section 1.3, Notation) "L – the cross entropy loss in nats."
+  - Establishes: The unit of the losses quoted in this track (3.28 in the speedrun is nats per token).
+
+### ADAM (additions)
+
+Local: papers/adam-1412.6980.txt, Algorithm 1 on page 2.
+
+- **[ADAM-2]** (Algorithm 1 caption) "Good default settings for the tested machine learning problems are α = 0.001, β1 = 0.9, β2 = 0.999"
+  - Establishes: Adam's published defaults (the caption continues with ε = 10^−8).
+- **[ADAM-3]** (Algorithm 1) "mt ← β1 · mt−1 + (1 − β1 ) · gt (Update biased first moment estimate)"
+  - Establishes: The first running average: of the gradient itself.
+- **[ADAM-4]** (Algorithm 1) "vt ← β2 · vt−1 + (1 − β2 ) · gt2 (Update biased second raw moment estimate)"
+  - Establishes: The second running average: of the squared gradient. The parameter step is the bias-corrected first average divided by the square root of the bias-corrected second (next lines of Algorithm 1).
+- **[ADAM-5]** (Section 1) "the magnitudes of parameter updates are invariant to rescaling of the gradient, its stepsizes are approximately bounded by the stepsize hyperparameter"
+  - Establishes: The property that makes Adam easy to tune: the size of a step is set by the learning rate, not by the size of the gradient.
+
+### MIXPREC (additions)
+
+Local: papers/arxiv-1710.03740.txt, section 3.1.
+
+- **[MIXPREC-4]** (Section 3.1) "This can happen when the magnitude of a normalized weight value is at least 2048 times larger that of the weight update."
+  - Establishes: The lost-update failure in FP16: an update more than 2^11 times smaller than the weight is shifted out when the two are added. ("larger that" is the paper's wording.)
+- **[MIXPREC-5]** (Section 3.1) "Since FP16 has 10 bits of mantissa"
+  - Establishes: FP16 precision: 10 stored mantissa bits (11 significant bits with the implicit leading 1).
+- **[MIXPREC-6]** (Section 3.1) "Using a single-precision copy for the updates allows us to overcome this problem and recover the accuracy."
+  - Establishes: The remedy, in the authors' words.
+
+### DISTILL (addition)
+
+Local: papers/arxiv-1503.02531.txt, section 2.
+
+- **[DISTILL-4]** (Section 2) "where T is a temperature that is normally set to 1. Using a higher value for T produces a softer probability distribution over classes."
+  - Establishes: Equation 1 of the paper is the softmax with every logit divided by T; the quote is the sentence that follows it.
+- **[DISTILL-5]** (Section 2) "The same high temperature is used when training the distilled model, but after it has been trained it uses a temperature of 1."
+  - Establishes: Temperature is a training-time device in distillation.
+
+### BF16WIKI: Wikipedia, "bfloat16 floating-point format"
+
+https://en.wikipedia.org/wiki/Bfloat16_floating-point_format (wikitext fetched 2026-12-10 with action=raw; local: research/training/wikipedia-bfloat16.wiki). A tertiary source, used only for the bit layout of the format.
+
+- **[BF16WIKI-1]** (lead section) "Bfloat16 is designed to maintain the number range from the 32-bit [[Single-precision floating-point format|IEEE 754 single-precision floating-point format]] (binary32), while reducing the precision from 24 bits to 8 bits."
+  - Establishes: bfloat16 keeps float32's exponent range and has 8 significant bits (float32 has 24). So the spacing between neighbouring bfloat16 values just above 1.0 is 2^−7, against 2^−10 for FP16 (MIXPREC-5) and 2^−23 for float32.
+
+### Lab runs by the chapter writer (2026-12-10, i5-8350U, Python 3.12.3, numpy 2.5.5 in .venv)
+
+All seven laptop scripts in labs/training/ were run end to end; their outputs are in labs/training/out/<name>.out and are quoted in the chapters as "I measured". The two notebooks were not run.
+
+- The 80 validation losses in labs/training/seed_noise.py are copied from research/training/mng/records_track_1_short_2025-01-04_SoftCap_README.md (the `accs` list, MNGREC-12, MNGREC-35); the README's own comment prints `# p=0.0001`, which the script reproduces without scipy.
+- The record table drawn in chapter 6 (92 rows: record number, minutes, description, date) is copied from the "World record history" table of research/raw/modded-nanogpt-README.md (MNG-29 to MNG-50 and MNG-73 to MNG-75 are rows of that table).
+- The tiny Shakespeare file used by labs/training/small-gpt-precision-g4.ipynb is at https://raw.githubusercontent.com/karpathy/char-rnn/master/data/tinyshakespeare/input.txt (HTTP 200, 1,115,394 bytes on 2026-12-10; not stored in the repo).
+
+### MOE: Shazeer et al., "Outrageously Large Neural Networks: The Sparsely-Gated Mixture-of-Experts Layer" (arXiv 1701.06538)
+
+https://arxiv.org/abs/1701.06538 (local: papers/arxiv-1701.06538.txt, downloaded by an earlier pass; abstract read)
+
+- **[MOE-1]** (Abstract) "We introduce a Sparsely-Gated Mixture-of-Experts layer (MoE), consisting of up to thousands of feed-forward sub-networks. A trainable gating network determines a sparse combination of these experts to use for each example."
+  - Establishes: What a mixture-of-experts layer is: many feed-forward blocks, of which a learned gate (router) selects a few per input.
+- **[MOE-2]** (Abstract) "Conditional computation, where parts of the network are active on a per-example basis, has been proposed in theory as a way of dramatically increasing model capacity without a proportional increase in computation."
+  - Establishes: The purpose: capacity (parameters) without proportional compute.
+
+### ENGPAPER (addition)
+
+- **[ENGPAPER-54]** (3.1 Optimal Allocation Ratio) "𝑃act : activated parameters per token. This quantity determines the training cost (FLOPs)."
+  - Establishes: The paper's definition of activated parameters and why they, not total parameters, set the cost.
+
+### CHINCHILLA (addition)
+
+Local: papers/arxiv-2203.15556.txt, Appendix D.2, equation 10.
+
+- **[CHINCHILLA-11]** (Appendix D.2) "with 𝐸 = 1.69, 𝐴 = 406.4, 𝐵 = 410.7."
+  - Establishes: The constants of the paper's fitted loss formula. Equation 10, printed on the line above in the PDF, is L(N, D) = E + A / N^0.34 + B / D^0.28 (the extraction splits the fraction over several lines, so it is not quoted as one string). The interactive figure in chapter 5 evaluates this formula; nothing in it is invented.
+
+### LORA (addition)
+
+- **[LORA-8]** (Section 4.2) "we do not need to store the optimizer states for the frozen parameters."
+  - Establishes: The source of LoRA's training-memory saving, in the paper's words (the same sentence gives "up to 2/3" for a large Transformer trained with Adam).
+
+### Video titles (yt-dlp --print title, 2026-12-10)
+
+- AKI9uF1UUsw: "ARC Prize 2026 (ARC-AGI-2) Grand Prize Yi-Chia Chen @ Fields Model", 1,990 s.
+- dXFE6g606UM: "ARC Prize 2026 (ARC-AGI-3) 1st Place Tufa Labs", 2,573 s.
+- 7xTGNNLPyMI: "Deep Dive into LLMs like ChatGPT", 12,683 s. zduSFxRajkE: "Let's build the GPT Tokenizer", 8,014 s.
+- Chapter timestamps for the Karpathy and 3Blue1Brown videos are in research/karpathy-chapters.txt and research/3b1b-chapters.txt.
+- **[CHINCHILLA-12]** (Table 3 caption) "we show the projections from Approach 1 of how many FLOPs and training tokens would be needed to train compute-optimal models."
+  - Establishes: Table 3's rows (CHINCHILLA-9) come from Approach 1. The parametric fit of equation 10 (Approach 3, CHINCHILLA-11) puts the optimum at somewhat smaller models with more tokens per parameter (my evaluation of the formula: about 34 tokens per parameter at 1.92e19 FLOPs, about 65 at 1.23e22), consistent with its exponents 0.46 and 0.54 (CHINCHILLA-8).
+
+### T_GPT2, T_TOK, MNG (additions, third pass)
+
+- **[T_GPT2-9]** ([56:08] to [56:15], research/transcripts/l8pRSuU81PU.txt) "that is the loss we expect at initialization and we covered this in previous videos so I would expect something around 10.82"
+  - Establishes: The expected first loss of GPT-2: −ln(1/50257) ≈ 10.82. The vocabulary size 50257 is said at [55:29] to [55:31] ("our vocabulary size is 50257").
+- **[T_TOK-4]** ([79:20] to [79:28], research/transcripts/zduSFxRajkE.txt) "there are 256 raw bite token tokens and then opena actually did 50,000 merges"
+  - Establishes: GPT-2's 50,257 = 256 byte tokens + 50,000 merges + 1 special token (the transcript goes on to ask "what is the 57th token"). Auto-caption spelling kept.
+- **[MNG-81]** (World record history) "Note: The 3.28 target was selected to match [Andrej Karpathy's GPT-2 (small) reproduction](https://github.com/karpathy/llm.c/discussions/481)."
+  - Establishes: Where the speedrun's 3.28 comes from.
+- **[T_GPT2-10]** ([102:13] to [102:21], research/transcripts/l8pRSuU81PU.txt) "then they came out with bf16 and the Ampere and they made it much simpler because we're just truncating manessa we have the exact same range and we do not need gradient scalers"
+  - Establishes: bfloat16 keeps float32's range, so the gradient (loss) scaling that FP16 needs is not needed. Auto-caption spelling kept.
+- **[LLMC-15]** (llm.c discussion #481, opening paragraph and training log; research/raw/llmc481.txt lines 110 and 183) "With llm.c, which is quite efficient at up to ~60% model flops utilization" and "step   80/18865 | train loss 7.577051 | norm 1.1461 | lr 6.86e-05 | 2950.68 ms | 49.0% A100 fp16 MFU | 177968 tok/s"
+  - Establishes: llm.c prints MFU on every log line; the quoted log shows about 49%, the text says up to about 60%.
+- **[MNGREC-134]** (2026-08-30_ANVIL2, "Where the 34 seconds come from: per-mechanism ablation study") "Every mechanism below was removed individually from the shipped trainer (reverted to record #89's corresponding code, verbatim) and re-run: 26 removal legs interleaved with 7 champion anchor legs on one 8×H100-80GB node" and "Most rows are n=2."
+  - Establishes: How the per-mechanism seconds were measured: leave-one-out from the final recipe, mostly two runs per row.
+- **[CHINCHILLA-13]** (Table 1; papers/arxiv-2203.15556.txt lines 116 to 124) "Gopher (Rae et al., 2021) 280 Billion 300 Billion" and "Chinchilla 70 Billion 1.4 Trillion" (columns: model, size in parameters, training tokens). Section 1 (lines 97 to 99): "we predict that for the compute budget used to train Gopher, an optimal model should be 4 times smaller, while being training on 4 times more tokens."
+  - Establishes: Gopher: 280B parameters, 300B tokens. Chinchilla: 70B parameters, 1.4T tokens. ("while being training" is the paper's wording.)
+- **[KAPLAN-10]** (Section 2.2; papers/arxiv-2001.08361.txt line 340) "We train language models on WebText2, an extended version of the WebText [RWC+ 19] dataset, tokenized"
+  - Establishes: Kaplan's constants were fitted on one dataset (WebText2) with one tokenizer; the absolute loss values of the fit do not transfer to other data.
+- **[T_DEEP-4]** ([33:33] to [33:51], research/transcripts/7xTGNNLPyMI.txt) "the cost of training gpd2 in 2019 what was estimated to be approximately $40,000 but today you can do significantly better than that and in particular here it took about one day and about $600 uh but this wasn't even trying too hard I think you could really bring this down to about $100 today"
+  - Establishes: Karpathy's cost comparison for GPT-2 in the Deep Dive video (chapter "GPT-2: training and inference", 31:09 to 42:52). Auto-caption spelling kept.
+- **[CHINCHILLA-14]** (Abstract and section 1; papers/arxiv-2203.15556.txt lines 14, 24, 92, 101) "By training over 400 language models ranging from 70 million to over 16 billion parameters"; "Chinchilla uniformly and significantly outperforms Gopher (280B)"; "its reduced model size reduces inference cost considerably"
+  - Establishes: Size of the study; the headline comparison; the inference-cost remark.

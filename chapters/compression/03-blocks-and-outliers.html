@@ -1,0 +1,363 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Blocks, outliers and the true cost per weight · Frontier AI Handbook</title>
+<link rel="stylesheet" href="../../assets/style.css">
+<script src="../../assets/core.js"></script>
+<script src="../../data/map-foundations.js"></script>
+<script src="../../data/map-training.js"></script>
+<script src="../../data/map-compression.js"></script>
+<script src="../../data/map-inference.js"></script>
+<script src="../../data/map-harness.js"></script>
+<script src="../../data/map-compute.js"></script>
+<script src="../../assets/viz.js"></script>
+<script src="../../assets/lesson.js"></script>
+<script src="../../assets/chapter.js"></script>
+</head>
+<body>
+<article class="chapter">
+
+  <header>
+    <h1>Blocks, outliers and the true cost per weight</h1>
+    <p class="lede">After this chapter you can explain why a "4-bit" file costs 4.5 bits per weight, compute the bits per weight of a storage format from its layout, and read the block structures in llama.cpp's source.</p>
+  </header>
+
+  <section id="question">
+    <h2>A "4-bit" file that costs 4.5 bits</h2>
+    <p>The llama.cpp documentation measures its quantized files. The type named Q4_K_M comes out at 4.89 bits per weight on an 8-billion-parameter model, Q8_0 at 8.50, and Q2_K at 3.16.<a class="cite" href="#src-quantize-readme">quantize-readme</a> None of them matches the number in its name.</p>
+
+    <div class="predict" id="open">
+      <p class="ask">If every weight is stored as a 4-bit code, where could an extra half bit per weight come from? Write down your guess.</p>
+      <div class="reveal">
+        <p>Keep that answer. The section "The price of a scale" counts the bits one by one.</p>
+      </div>
+    </div>
+  </section>
+
+  <section id="outliers">
+    <h2>One large weight ruins a shared scale</h2>
+
+    <p>One name. An <span class="term">outlier</span> is a weight far larger than the others that share its scale. The previous chapter set the scale from the largest weight (<a class="node" data-node="compression.uniform-quantization"></a>), so one outlier sets the step for everyone.</p>
+
+    <p>A concrete case: 64 weights of ordinary size (around ±1), 4 bits, one scale. Then one of them grows. The paper that introduced integer quantization for phones lists this as one of the two classic ways rounding fails: "outlier weight values that make all remaining weights less precise after quantization".<a class="cite" href="#src-jacob">jacob</a></p>
+
+    <div class="predict" id="predict-outlier" data-for="fig-outlier">
+      <p class="ask">One of the 64 weights grows from 3 to 12 (four times larger). All 64 share one 4-bit scale. What happens to the error power of the other 63 weights?</p>
+      <ul class="options">
+        <li>It stays the same: they did not change</li>
+        <li>It grows about 4 times</li>
+        <li data-correct>It grows about 20 times</li>
+      </ul>
+      <div class="reveal">
+        <p>From 0.014 to 0.29, about twenty times. The step is proportional to the largest weight, and the error power to the step squared, so four times the outlier means roughly sixteen times the error, and a little more here because 39 of the 63 ordinary weights are now rounded to exactly zero. Drag the large dot up and down, then set "Weights per group" to 16: only the group that contains the outlier still suffers.</p>
+      </div>
+    </div>
+
+    <figure id="fig-outlier" data-caption="Dots: 64 original weights. Short bars: what each is rebuilt as. Vertical lines separate groups; each group has its own scale. Drag the large dot (the outlier) up or down."></figure>
+    <script>
+    (function () {
+      var seed = 77;
+      function rnd() { seed = (seed * 1664525 + 1013904223) >>> 0; return (seed + 0.5) / 4294967296; }
+      function gauss() { return Math.sqrt(-2 * Math.log(rnd())) * Math.cos(6.283185307 * rnd()); }
+      var W = [], OUT = 21, i;
+      for (i = 0; i < 64; i++) W.push(gauss());
+      var s = Viz.state({ out: 3, bits: 4, group: 64 });
+      var f = Viz.figure('#fig-outlier', { title: 'One outlier, shared scales' });
+      var c = Viz.canvas(f.stage, { height: 280, label: 'Sixty-four weights, their rebuilt values, and group boundaries' });
+      function quant() {
+        var w = W.slice(), half = 1 << (s.bits - 1), reb = [], e = 0, zeros = 0, g, k, G = +s.group;
+        w[OUT] = s.out;
+        for (g = 0; g < 64; g += G) {
+          var m = 0;
+          for (k = g; k < g + G; k++) m = Math.max(m, Math.abs(w[k]));
+          var sc = m / (half - 1);
+          for (k = g; k < g + G; k++) {
+            var q = Math.max(-half, Math.min(half - 1, Math.round(w[k] / sc)));
+            reb.push(q * sc);
+            if (k !== OUT) { e += (q * sc - w[k]) * (q * sc - w[k]); if (q === 0) zeros++; }
+          }
+        }
+        return { w: w, reb: reb, err: e / 63, zeros: zeros };
+      }
+      var plot;
+      c.draw = function () {
+        var t = Viz.theme(), r = quant(), top = Math.max(4, s.out * 1.12), g, k, G = +s.group;
+        plot = Viz.plot(c, { x: [-1, 64], y: [-top * 0.5, top], pad: { l: 8, r: 8, t: 12, b: 12 } });
+        plot.line([[-1, 0], [64, 0]], { color: t.axis, width: 1 });
+        for (g = G; g < 64; g += G) plot.line([[g - 0.5, -top * 0.5], [g - 0.5, top]], { color: t.grid, width: 1.5 });
+        for (k = 0; k < 64; k++) {
+          plot.line([[k - 0.42, r.reb[k]], [k + 0.42, r.reb[k]]], { color: t.series[1], width: 3 });
+          if (k !== OUT) plot.dot(k, r.w[k], { r: 2.5, color: t.series[0] });
+        }
+        plot.dot(OUT, s.out, { r: 10, color: t.series[0] });
+        var gb = s.bits + 16 / G;
+        f.readout.textContent = 'outlier ' + s.out.toFixed(1) + '   ' + s.bits + ' bits   ' + (64 / G) + ' group' + (G < 64 ? 's' : '') + ' of ' + G + '\n' +
+          'error power of the 63 ordinary weights: ' + r.err.toFixed(4) + '   rounded to zero: ' + r.zeros + ' of 63\n' +
+          'cost: ' + s.bits + ' + 16/' + G + ' = ' + gb.toFixed(3) + ' bits per weight';
+      };
+      s.$on(c.redraw);
+      Viz.pointer(c, {
+        hit: function (x, y) { return Math.abs(x - plot.X(OUT)) < 30 && Math.abs(y - plot.Y(s.out)) < 30 ? 'out' : null; },
+        drag: function (id, x, y) { s.out = Viz.clamp(Math.round(plot.inv(x, y)[1] * 10) / 10, 1, 12); }
+      });
+      Viz.slider(f.controls, { label: 'Outlier size', min: 1, max: 12, step: 0.1, state: s, key: 'out' });
+      Viz.select(f.controls, { label: 'Weights per group', options: [{ value: 64, label: '64 (one scale)' }, { value: 32, label: '32' }, { value: 16, label: '16' }, { value: 8, label: '8' }], state: s, key: 'group' });
+      Viz.stepper(f.controls, { label: 'Bits', min: 3, max: 6, state: s, key: 'bits' });
+    })();
+    </script>
+
+    <p>The repair is in the figure's second control. One name: a <span class="term">group</span> (llama.cpp says <em>block</em>) is a run of consecutive weights that share one scale. Cut the row into groups, give each its own scale, and an outlier can only damage its own group. The names in use, from coarse to fine: one scale per tensor, one per row or channel, one per group of 128 or 32 or 16 weights.<a class="cite" href="#src-tales">tales</a></p>
+
+    <p>The lab at the end of the chapter measures the effect on a 256 × 4096 matrix, using the <span class="term">signal-to-noise ratio</span>: 10 × log<sub>10</sub>(weight power / error power), in decibels (dB). Ten dB more means ten times less error power.</p>
+
+    <div class="table-wrap">
+      <table>
+        <thead><tr><th>4 bits, symmetric</th><th class="num">Clean weights</th><th class="num">With 256 outliers of size 30 (0.024% of the weights)</th><th class="num">Bits per weight</th></tr></thead>
+        <tbody>
+          <tr><td>One scale per row of 4096</td><td class="num">16.05 dB</td><td class="num">3.06 dB</td><td class="num">4.004</td></tr>
+          <tr><td>One scale per group of 128</td><td class="num">18.60 dB</td><td class="num">14.80 dB</td><td class="num">4.125</td></tr>
+          <tr><td>One scale per group of 32</td><td class="num">20.27 dB</td><td class="num">18.83 dB</td><td class="num">4.500</td></tr>
+        </tbody>
+      </table>
+    </div>
+
+    <p>Two things to read off. One weight in four thousand cost the per-row quantizer 13 dB, a factor of twenty in error; groups of 32 lose 1.4 dB. And groups help even without outliers (16.05 → 20.27 dB), because every group gets a scale that fits its own largest weight. The last column is the bill.</p>
+
+    <div class="recall" data-prompt="compression.outliers-and-groups.why-groups"></div>
+  </section>
+
+  <section id="true-bpw">
+    <h2>The price of a scale</h2>
+
+    <p>Every group stores its scale next to its codes. A 16-bit scale shared by <span class="math">g</span> weights adds 16/<span class="math">g</span> bits to each of them:</p>
+    <p class="math-block"><span class="rm">bits per weight</span> = b + <span class="frac"><span><span class="rm">bits of constants per group</span></span><span>g</span></span></p>
+
+    <p>That is the answer to the opening question. Your guess was: <span class="echo" data-from="open"></span>. The extra half bit is the scale: llama.cpp's Q4_0 type stores 4-bit codes in blocks of 32, each with one 16-bit scale, and 16/32 = 0.5.</p>
+
+    <h3>Worked example: the bits per weight of Q4_0, from its source</h3>
+    <p>This is the block as llama.cpp declares it.<a class="cite" href="#src-ggml-common">ggml-common</a></p>
+    <pre data-lang="c"><code>#define QK4_0 32
+typedef struct {
+    ggml_half d;           <span class="c">// delta</span>
+    uint8_t qs[QK4_0 / 2]; <span class="c">// nibbles / quants</span>
+} block_q4_0;</code></pre>
+    <ol class="worked">
+      <li><p>Count the weights one block covers: <code>QK4_0</code> = 32.</p>
+        <p class="why">Bits per weight is a ratio, so first fix the denominator.</p></li>
+      <li><p>Count the bytes of codes: <code>qs</code> has 32 / 2 = 16 bytes, which is 128 bits, 4 bits for each of 32 weights.</p>
+        <p class="why">Two 4-bit codes ("nibbles") are packed into each byte.</p></li>
+      <li><p>Count the bytes of constants: <code>d</code> is a <code>ggml_half</code>, a 16-bit float: 2 bytes. There is no offset, so this is a scale-only ("type-0") block.</p>
+        <p class="why">"delta" is the scale: the distance between two neighboring grid values.</p></li>
+      <li><p>Divide: (16 + 2) bytes × 8 / 32 weights = 144 / 32 = 4.5 bits per weight.</p>
+        <p class="why">Total bits of the block over the weights it holds. The name says 4; the file pays 4.5.</p></li>
+    </ol>
+
+    <div class="practice" id="practice-bpw">
+      <div class="problem" data-answer="8.5" data-tolerance="0.01" data-unit="bits">
+        <p>llama.cpp's <code>block_q8_0</code> holds a <code>ggml_half d</code> and <code>int8_t qs[32]</code> for 32 weights. How many bits per weight?</p>
+        <ol class="steps">
+          <li>Codes: 32 bytes. Constants: 2 bytes.</li>
+          <li class="blank">(32 + 2) × 8 / 32 = 8.5.</li>
+        </ol>
+        <div class="solution"><p>34 bytes for 32 weights: <strong>8.5</strong> bits per weight. The documentation measures 8.5008 on a real model.<a class="cite" href="#src-quantize-readme">quantize-readme</a></p></div>
+      </div>
+      <div class="problem" data-answer="3.125" data-tolerance="0.006" data-unit="bits">
+        <p>A research quantizer stores 3-bit codes in groups of 128 weights, each group with one 16-bit scale and no offset. How many bits per weight?</p>
+        <ol class="steps">
+          <li class="blank">Constants per weight: 16 / 128 = 0.125.</li>
+          <li class="blank">Total: 3 + 0.125 = 3.125.</li>
+        </ol>
+        <div class="solution"><p><strong>3.125</strong>. This is the GSQ paper's setting (group size 128, one scale per group), and its results table lists the 3-bit models at 3.13 and the 2-bit models at 2.13 bits per weight.<a class="cite" href="#src-gsq">gsq</a></p></div>
+      </div>
+      <div class="problem" data-answer="5" data-tolerance="0.01" data-unit="bits">
+        <p>You want 4-bit codes in blocks of 32 with a scale <em>and</em> an offset (zero point), both stored as 16-bit floats. How many bits per weight?</p>
+        <div class="solution"><p>4 + (16 + 16) / 32 = <strong>5.0</strong>. A full bit per weight goes to constants: a fifth of the file. The next section is about getting that bit back.</p></div>
+      </div>
+    </div>
+
+    <div class="recall" data-prompt="compression.outliers-and-groups.true-bpw"></div>
+  </section>
+
+  <section id="superblocks">
+    <h2>Quantizing the scales themselves</h2>
+
+    <p>Small groups protect against outliers and cost constants. llama.cpp's second generation of formats, the <span class="term">k-quants</span>, cuts that cost with one more level. A <span class="term">super-block</span> is 256 weights, split into 8 or 16 small blocks. Each small block still has its own scale (and, in "type-1" formats, its own minimum), but those are stored as 4-bit or 6-bit integers, and the super-block stores one or two 16-bit floats that say what those integers mean. The constants are quantized by the same method as the weights.</p>
+
+    <p>The pull request that introduced them describes Q4_K as "'type-1' 4-bit quantization in super-blocks containing 8 blocks, each block having 32 weights. Scales and mins are quantized with 6 bits. This ends up using 4.5 bpw."<a class="cite" href="#src-kquants-pr">kquants-pr</a></p>
+
+    <div class="predict" id="predict-superblock" data-for="fig-budget"
+         data-answer="2.625" data-tolerance="0.07" data-min="2" data-max="4" data-step="0.125" data-unit="bits">
+      <p class="ask">Q2_K stores 2-bit codes. One super-block of 256 weights has 16 blocks; each block has a 4-bit scale and a 4-bit minimum; the super-block adds two 16-bit floats. How many bits per weight is that in total?</p>
+      <div class="reveal">
+        <p>2.625. Codes: 256 × 2 = 512 bits. Block constants: 16 × (4 + 4) = 128 bits. Super-block: 32 bits. Sum 672 bits over 256 weights. Press the "Q2_K" preset in the figure to see the split, then compare "Q4_0" with "Q4_K": the same 4.5 bits, but Q4_K also has a minimum for every block.</p>
+      </div>
+    </div>
+
+    <figure id="fig-budget" data-caption="The bits of one run of 256 weights, split into codes (left), per-block constants (middle) and per-super-block constants (right). Change the layout or press a preset; presets reproduce the layouts declared in llama.cpp's source."></figure>
+    <script>
+    (function () {
+      var s = Viz.state({ bits: 4, block: 32, cbits: 6, mins: true, two: true, guess: null });
+      var f = Viz.figure('#fig-budget', { title: 'Bit budget of 256 weights' });
+      var c = Viz.canvas(f.stage, { height: 150, label: 'A bar split into code bits, block constants and super-block constants' });
+      function parts() {
+        var B = +s.block, CB = +s.cbits, nb = 256 / B, codes = 256 * s.bits;
+        var blockc = s.two ? nb * CB * (s.mins ? 2 : 1) : nb * 16 * (s.mins ? 2 : 1);
+        var sup = s.two ? 16 * (s.mins ? 2 : 1) : 0;
+        return { codes: codes, blockc: blockc, sup: sup, total: codes + blockc + sup, nb: nb };
+      }
+      c.draw = function () {
+        var t = Viz.theme(), ctx = c.ctx, p = parts(), L = 12, R = c.w - 12, max = 256 * 7.2, x = L;
+        function seg(bits, col, alpha) { var w = bits / max * (R - L); ctx.globalAlpha = alpha; ctx.fillStyle = col; ctx.fillRect(x, 40, Math.max(bits ? 2 : 0, w), 44); ctx.globalAlpha = 1; x += w; }
+        seg(p.codes, t.series[0], 1); seg(p.blockc, t.series[1], 1); seg(p.sup, t.series[2], 1);
+        ctx.fillStyle = t.ink; ctx.font = '600 13px ' + t.font; ctx.textAlign = 'left'; ctx.textBaseline = 'bottom';
+        ctx.fillText(p.total + ' bits for 256 weights = ' + (p.total / 256).toFixed(4) + ' bits per weight', L, 32);
+        if (s.guess != null) { var gx = L + s.guess * 256 / max * (R - L); ctx.strokeStyle = t.ink; ctx.lineWidth = 2.5; ctx.beginPath(); ctx.arc(gx, 62, 7, 0, 6.2832); ctx.fillStyle = t.surface; ctx.fill(); ctx.stroke(); }
+        var y = 104, items = [[t.series[0], 'codes ' + p.codes], [t.series[1], 'block constants ' + p.blockc], [t.series[2], 'super-block ' + p.sup]], lx = L;
+        ctx.font = '12px ' + t.font; ctx.textBaseline = 'middle';
+        items.forEach(function (it) {
+          var w = ctx.measureText(it[1]).width + 26;
+          if (lx + w > R) { lx = L; y += 20; }
+          ctx.fillStyle = it[0]; ctx.fillRect(lx, y - 6, 12, 12); ctx.fillStyle = t.ink; ctx.fillText(it[1], lx + 17, y); lx += w;
+        });
+        f.readout.textContent = p.nb + ' blocks of ' + (+s.block) + ' weights, ' + s.bits + '-bit codes, ' + (s.mins ? 'scale and minimum (type-1)' : 'scale only (type-0)') + '\n' +
+          (s.two ? 'block constants stored as ' + s.cbits + '-bit integers; ' + (s.mins ? 'two 16-bit floats' : 'one 16-bit float') + ' per super-block' : 'block constants stored as 16-bit floats, no super-block') + '\n' +
+          'overhead ' + ((p.total / 256) - s.bits).toFixed(4) + ' bits per weight (' + ((p.total - p.codes) / p.total * 100).toFixed(1) + '% of the file)';
+      };
+      s.$on(c.redraw);
+      Viz.stepper(f.controls, { label: 'Code bits', min: 2, max: 6, state: s, key: 'bits' });
+      Viz.select(f.controls, { label: 'Block size', options: [{ value: 16, label: '16 weights' }, { value: 32, label: '32 weights' }], state: s, key: 'block' });
+      Viz.toggle(f.controls, { label: 'Store a minimum too (type-1)', state: s, key: 'mins' });
+      Viz.toggle(f.controls, { label: 'Two levels (super-block)', state: s, key: 'two' });
+      Viz.select(f.controls, { label: 'Bits per block constant', options: [{ value: 4, label: '4' }, { value: 6, label: '6' }, { value: 8, label: '8' }], state: s, key: 'cbits' });
+      function preset(name, o) { Viz.button(f.controls, name, function () { s.bits = o[0]; s.block = o[1]; s.mins = o[2]; s.two = o[3]; s.cbits = o[4]; }); }
+      preset('Q4_0', [4, 32, false, false, 6]);
+      preset('Q2_K', [2, 16, true, true, 4]);
+      preset('Q4_K', [4, 32, true, true, 6]);
+      preset('Q6_K', [6, 16, false, true, 8]);
+      document.getElementById('predict-superblock').addEventListener('handbook:predict', function (e) { if (!e.detail.skipped) s.guess = e.detail.value; });
+    })();
+    </script>
+
+    <p>The header file states the result of each layout in a comment, and the arithmetic on the declared fields agrees.<a class="cite" href="#src-ggml-common">ggml-common</a></p>
+
+    <div class="table-wrap">
+      <table>
+        <thead><tr><th>Type</th><th>Layout of one super-block of 256 weights</th><th class="num">Bytes</th><th class="num">Bits per weight</th></tr></thead>
+        <tbody>
+          <tr><td>Q2_K</td><td>16 blocks of 16; scales and mins at 4 bits; two 16-bit floats</td><td class="num">84</td><td class="num">2.625</td></tr>
+          <tr><td>Q3_K</td><td>scales at 6 bits; one 16-bit float</td><td class="num">110</td><td class="num">3.4375</td></tr>
+          <tr><td>Q4_K</td><td>8 blocks of 32; scales and mins at 6 bits; two 16-bit floats</td><td class="num">144</td><td class="num">4.5</td></tr>
+          <tr><td>Q5_K</td><td>5-bit codes</td><td class="num">176</td><td class="num">5.5</td></tr>
+          <tr><td>Q6_K</td><td>16 blocks of 16; scales at 8 bits, no mins; one 16-bit float</td><td class="num">210</td><td class="num">6.5625</td></tr>
+        </tbody>
+      </table>
+    </div>
+
+    <aside class="callout warn">
+      <strong>Common mistake</strong>
+      <p>Trusting one document for a format's size. The original pull request says Q2_K "ends up effectively using 2.5625 bits per weight";<a class="cite" href="#src-kquants-pr">kquants-pr</a> the current header says "Effectively 2.625 bits per weight" and its fields add up to 84 bytes, which is 2.625.<a class="cite" href="#src-ggml-common">ggml-common</a> When prose and the struct disagree, count the struct.</p>
+    </aside>
+
+    <div class="explain" id="explain-superblock">
+      <p class="ask">Q4_0 and Q4_K both cost 4.5 bits per weight. Explain what Q4_K buys for the same price, and where the bits for it came from.</p>
+      <div class="model">
+        <p>Q4_0 spends its half bit on one 16-bit scale per block of 32, and has no offset, so its grid must be centered on zero. Q4_K stores each block's scale and minimum as 6-bit integers (12 bits per block instead of 16) and adds two 16-bit floats shared by all 8 blocks of the super-block: 8 × 12 + 32 = 128 bits of constants per 256 weights, exactly the 0.5 bit that Q4_0 spends. For that price each block of 32 gets an offset as well as a scale, so its 16 grid values can sit on the range the block actually occupies. The bits came from storing the constants coarsely: a scale does not need 16 bits of precision when the codes it scales have 4.</p>
+      </div>
+    </div>
+
+    <div class="recall" data-prompt="compression.k-quants.two-level"></div>
+    <div class="recall" data-prompt="compression.k-quants.q4k-budget"></div>
+  </section>
+
+  <section id="practice-today">
+    <h2>Group sizes in current practice</h2>
+
+    <p>The same trade runs through every method in this track. The GPTQ paper reports that a group size of 1024 improves perplexity by about 0.2 on average, and a group size of 128 by another 0.1.<a class="cite" href="#src-gptq">gptq</a> The GSQ paper fixes groups of 128 with a single scale each and notes that the methods it compares with "are allowed to use asymmetric quantization with per-group zero-points, giving them strictly more representational freedom".<a class="cite" href="#src-gsq">gsq</a> llama.cpp's formats use small blocks of 16 or 32 inside super-blocks of 256.<a class="cite" href="#src-kquants-pr">kquants-pr</a> The QLoRA paper names the two-level idea "Double Quantization": quantizing the quantization constants.<a class="cite" href="#src-qlora">qlora</a></p>
+
+    <aside class="callout frontier">
+      <strong>Frontier, as of 2026-12</strong>
+      <p>In the Qwen4-35B-A3B release that this track follows, I measured the cost of every storage type directly from the tensor table of one file: Q4_K 4.5, Q5_K 5.5, Q6_K 6.5625 and Q8_0 8.5 bits per weight, the same as the struct arithmetic of this chapter.<a class="cite" href="#src-gguf-header">gguf-header</a> The types below 4 bits in that file are built differently; they are the subject of <a class="node" data-node="compression.codebook-quantization"></a>.</p>
+    </aside>
+
+    <section class="lab" data-tier="laptop-cpu" data-time="1 min" data-tested="2026-12-10 · i5-8350U, Python 3.12, numpy 2.5" data-script="labs/compression/rtn-groups.py">
+      <h3>Lab: group size against outliers</h3>
+      <p>The script builds a 256 × 4096 matrix of bell-shaped weights and rounds it at 2, 3, 4 and 8 bits with one scale per row, per group of 128 and per group of 32, symmetric and asymmetric. Then it plants 256 outliers of magnitude 30 and repeats. It prints the signal-to-noise ratio and the true bits per weight of every setting.</p>
+      <div class="predict" id="predict-lab-groups">
+        <p class="ask">Before you run it: with the outliers planted, which is better, 8 bits with one scale per row, or 4 bits with one scale per group of 32?</p>
+        <ul class="options">
+          <li data-correct>8 bits per row, but by less than 8 dB</li>
+          <li>8 bits per row, by more than 20 dB as on clean weights</li>
+          <li>4 bits in groups of 32</li>
+        </ul>
+        <div class="reveal"><p>8 bits per row gives 25.96 dB and 4 bits in groups of 32 gives 18.83 dB: a gap of 7 dB. On clean weights the same pair is 41.23 against 20.27, a gap of 21 dB. The outliers took 15 dB from the 8-bit row quantizer and 1.4 dB from the grouped one.</p></div>
+      </div>
+      <pre data-lang="shell"><code>.venv/bin/python labs/compression/rtn-groups.py</code></pre>
+      <pre data-lang="text" data-nocopy><code><span class="o">B. The same weights with 256 outliers of magnitude 30 (0.024% of all weights)
+bits   group | sym SNR dB  sym bpw | asym SNR dB  asym bpw
+   8     row |      25.96    8.004 |       29.48     8.008
+   8     128 |      38.27    8.125 |       42.02     8.250
+   8      32 |      42.86    8.500 |       45.72     9.000
+   4     row |       3.06    4.004 |        5.62     4.008
+   4     128 |      14.80    4.125 |       17.47     4.250
+   4      32 |      18.83    4.500 |       21.15     5.000
+   3     row |       2.37    3.004 |        2.64     3.008
+   3     128 |      10.74    3.125 |       12.15     3.250
+   3      32 |      13.21    3.500 |       15.12     4.000
+...
+
+Sanity: each group of 128 weights holds at most 16 distinct values at 4 bits: 16</span></code></pre>
+      <div class="practice" id="practice-lab-groups">
+        <div class="problem">
+          <p>After you ran it: in table B, compare "3 bits, group 32, asymmetric" with "4 bits, group 128, asymmetric". Which gives the lower error, and at what cost?</p>
+          <ul class="options">
+            <li data-why="15.12 dB at 4.000 bits per weight; look at the other row's SNR.">3 bits in groups of 32: better and smaller</li>
+            <li data-correct>4 bits in groups of 128: 17.47 dB at 4.25 bits, against 15.12 dB at 4.00 bits</li>
+            <li data-why="They differ by more than 2 dB and by a quarter of a bit.">They are the same on both counts</li>
+          </ul>
+          <div class="solution"><p>The 3-bit setting spends a whole bit per weight on constants (two 16-bit numbers per 32 weights) and reaches 15.12 dB at 4.0 bits. The 4-bit setting reaches <strong>17.47 dB at 4.25 bits</strong>. At equal file size, bits spent on codes usually beat bits spent on constants; the k-quant layout exists to shrink the constants.</p></div>
+        </div>
+      </div>
+    </section>
+
+    <aside class="callout">
+      <strong>Watch</strong>
+      <p>Julia Turc, <a href="https://www.youtube.com/watch?v=vW30o4U9BFE&amp;t=601s">"Reverse-engineering GGUF | Post-Training Quantization"</a>, 10:01 to 12:08: blocks, then super-blocks, drawn step by step. It is a third-party reconstruction, not official documentation.<a class="cite" href="#src-turc">turc</a> Tales Of Tensors, <a href="https://www.youtube.com/watch?v=WmvZwR4rKJg&amp;t=428s">"LLM Quantization Explained"</a>, 7:08 to 8:16: per-tensor, per-channel and per-group scales.<a class="cite" href="#src-tales">tales</a></p>
+    </aside>
+
+    <aside class="callout">
+      <strong>Read the source</strong>
+      <p><a href="https://github.com/ggml-org/llama.cpp/blob/master/ggml/src/ggml-common.h">llama.cpp, <code>ggml/src/ggml-common.h</code></a>: search for <code>block_q4_0</code>, then <code>block_q4_K</code>. Each struct is five lines, each has a comment giving its bits per weight, and a <code>static_assert</code> under each pins its size in bytes. Redo the arithmetic for <code>block_q6_K</code>.</p>
+    </aside>
+  </section>
+
+  <section class="sources" id="sources">
+    <h2>Sources</h2>
+    <ol>
+      <li id="src-quantize-readme"><a href="https://github.com/ggml-org/llama.cpp/blob/master/tools/quantize/README.md">llama.cpp, tools/quantize/README.md</a>. <span class="where">Table of quantization types measured on Llama-3.1-8B. Retrieved 2026-12-10.</span>
+        <span class="extract">research/compression.md § S9-e</span></li>
+      <li id="src-jacob"><a href="https://arxiv.org/abs/1712.05877">Jacob et al., "Quantization and Training of Neural Networks for Efficient Integer-Arithmetic-Only Inference"</a>. <span class="where">Section 3. Retrieved 2026-12-10.</span>
+        <span class="extract">research/compression.md § S47-a</span></li>
+      <li id="src-ggml-common"><a href="https://github.com/ggml-org/llama.cpp/blob/master/ggml/src/ggml-common.h">llama.cpp, ggml/src/ggml-common.h</a>. <span class="where">Structs block_q4_0, block_q8_0, block_q2_K to block_q6_K and their comments. Retrieved 2026-12-10.</span>
+        <span class="extract">research/compression.md § S23-a, S23-b, S23-c</span></li>
+      <li id="src-kquants-pr"><a href="https://github.com/ggml-org/llama.cpp/pull/1684">llama.cpp pull request #1684, "k-quants"</a>. <span class="where">Pull request body. Retrieved 2026-12-10.</span>
+        <span class="extract">research/compression.md § S25-a</span></li>
+      <li id="src-gptq"><a href="https://arxiv.org/abs/2210.17323">Frantar et al., "GPTQ: Accurate Post-Training Quantization for Generative Pre-trained Transformers"</a>. <span class="where">Section 5, p. 7. Retrieved 2026-12-10.</span>
+        <span class="extract">research/compression.md § S11-d</span></li>
+      <li id="src-gsq"><a href="https://arxiv.org/abs/2604.18556">Dadgarnia et al., "GSQ: Highly-Accurate Low-Precision Scalar Quantization for LLMs via Gumbel-Softmax Sampling"</a>. <span class="where">Section 4.1 and Table 1. Retrieved 2026-12-10.</span>
+        <span class="extract">research/compression.md § S3-f, S3-g</span></li>
+      <li id="src-qlora"><a href="https://arxiv.org/abs/2305.14314">Dettmers et al., "QLoRA: Efficient Finetuning of Quantized LLMs"</a>. <span class="where">Abstract. Retrieved 2026-12-10.</span>
+        <span class="extract">research/compression.md § S14</span></li>
+      <li id="src-gguf-header"><a href="https://huggingface.co/ISTA-DASLab/Qwen4-35B-A3B-GSQ-RCO-GGUF/tree/main">Header of Qwen4-35B-A3B-GSQ-RCO-IQ3_XXS-00001-of-00002.gguf</a>. <span class="where">Tensor table, read by HTTP Range request and parsed. Retrieved 2026-12-10.</span>
+        <span class="extract">research/compression.md § S36-d</span></li>
+      <li id="src-turc"><a href="https://www.youtube.com/watch?v=vW30o4U9BFE">Julia Turc, "Reverse-engineering GGUF | Post-Training Quantization"</a>. <span class="where">Video, 10:01 to 12:08 (auto captions). Retrieved 2026-12-10.</span>
+        <span class="extract">research/compression.md § S19-c, S19-d</span></li>
+      <li id="src-tales"><a href="https://www.youtube.com/watch?v=WmvZwR4rKJg">Tales Of Tensors, "LLM Quantization Explained: GPTQ, AWQ, QLoRA, GGUF and More"</a>. <span class="where">Video, 7:08 to 8:16 (auto captions). Retrieved 2026-12-10.</span>
+        <span class="extract">research/compression.md § S28-f</span></li>
+    </ol>
+  </section>
+
+</article>
+</body>
+</html>

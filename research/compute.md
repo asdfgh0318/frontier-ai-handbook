@@ -1598,3 +1598,73 @@ Still open:
 - **First-pass conclusions that stand.** No official per-accelerator CU rate; no official host RAM or disk figures; availability and fallback problems known only from user reports; PyTorch/XLA deprecated.
 - **Files downloaded earlier but unread until this pass** (now read and quoted): all `torchtpu-rtd-*`, `nvidia-*`, `colab-relnotes.txt`, `colab-pro.txt`, `colab-io.txt`, `colab-tpu.txt`, `colab-jax_tpu_v6e1.txt`, `colab-signup*`, `backend-info-*`, `tpu-info-README.md`, `tpu-performance-guide.txt`, `scaling-book-{roofline,gpus,inference}.txt`, `jax-{async_dispatch,benchmarking,compilation-cache,control-flow,gpu-memory}.txt`, `orbax-checkpoint-101.txt`, `jaxstack-JAX_for_LLM_pretraining.txt`, `colab-gblog-*`, `colab-cli-*` extras, `colab-vscode-*`. Read and not quoted: `tpu-troubleshooting.txt`, `tpu-supported-versions.txt`, `colab-gpu.txt` (TensorFlow-only demo), `colab-mcp-README.md`. Only searched or skimmed, not read in full, and not quoted: `scaling-book-jax.txt`, `scaling-book-index.txt`, `jax-faq.txt`, `jax-stateful.txt`, `tpu-v6e-train.txt` (first 3 KB read), `colabtools-Gemma_Distributed_Fine_tuning_on_TPU.txt` (first cells read), `colab-cli-AGENTS.md`, `colab-cli-skills_colab-operator_SKILL.md`, `colab-cli-docs_public_api_migration_plan.md`, `colab-cli-demos.md`, `colab-cli-examples_finetune_run.py`, the `colab-cli-src_*` and `colab-vscode-src_*` files other than the passages quoted, `gce-gpus.txt`, `hf-cli.txt` beyond the quoted commands. A writer who needs Part 10 of the Scaling Book (JAX sharding) should read `scaling-book-jax.txt` directly.
 - **New fetches in this pass:** `google-ai-plans.{html,txt}`, `gce-accel-pricing.txt`, `colab-app-shell-config.{html,txt}`, `colab-faq-refetch.txt`, `gh-api-repos.txt`, captions for V1, V3, V4 and the text conversion of V2.
+
+---
+
+## 7. Extracts added by the chapter writer (2026-12-10, second writing pass)
+
+Verbatim from the local copies named in brackets; checked by substring match after the same normalisation as section 6. "Establishes" lines are mine.
+
+### S56b Scaling Book, Part 1 (rooflines) and Part 7 (inference): passages the chapters lean on
+
+> "These "roofline" constraints let us upper and lower bound the time of a given computation." [[scaling-book-roofline.txt]]
+
+> "This means we can lower-bound training and inference time by using the maximum of computation and communication time." [[scaling-book-roofline.txt]]
+
+> "at least some fraction of our accelerator FLOPs/s is wasted waiting for data to be passed around." [[scaling-book-roofline.txt]]
+
+> "To do the matmul we need to load $2DF + 2BD$ bytes, perform $2BDF$ FLOPs, and write $2BF$ bytes back." [[scaling-book-roofline.txt]]
+
+> "Again assuming B is small, we have 2BDF bfloat16 FLOPs but only DF weights (instead of 2DF in bfloat16). This means we become compute-bound when \(2B > 240\) or \(B > 120\)." [[scaling-book-roofline.txt]]
+
+> "For instance, if we quantize our weights to int8 or fp8, $B_\text{crit}$ decreases by 2x." [[scaling-book-inference.txt]]
+
+> "Takeaway: if you care about generation throughput, use the largest per-chip batch size possible." [[scaling-book-inference.txt]]
+
+> "Smaller batch sizes will allow you to improve latency at the cost of throughput." [[scaling-book-inference.txt]]
+
+> "During training, we’ll have a high intensity during all our matrix multiplications because we reuse the same weights over a very large batch." [[scaling-book-inference.txt]]
+
+Establishes: the matmul roofline the handbook uses. For a batch of B tokens against a D x F bf16 weight matrix with B much smaller than D and F: 2BDF FLOPs over about 2DF bytes, so the intensity is about B FLOPs per byte and the step is compute-bound when B exceeds peak FLOPs/s divided by bandwidth. Weights stored in one byte each halve the bytes and so halve the critical batch. Training is compute-bound because its batches are large.
+
+### S30b Scaling Book, Part 2, Appendix B: how a systolic array works
+
+> "At its core, the systolic array is a 2D 256x256 (=65,536) grid of ALUs each capable of performing a multiply and add operation." [[scaling-book.txt]]
+
+> "You’ll notice that the weights (RHS) are partially loaded first, diagonally, and then the activations are fed in, also diagonally. In each frame below, we multiply all the overlapped green and blue units, sum the result with any residual passed in from above, and then pass the result in turn down one unit." [[scaling-book.txt]]
+
+> "TPUs, and their systolic arrays in particular, are such powerful hardware accelerators because matrix multiplication is one of the few algorithms that uses $O(n^3)$ compute for $O(n^2)$ bytes." [[scaling-book.txt]]
+
+### S12c TPU architecture page: the multiply-accumulate chain
+
+> "As each multiplication is executed, the result is passed to the next multiply-accumulator. The output is the summation of all multiplication results between the data and parameters. No memory access is required during the matrix multiplication process." [[tpu-system-arch.txt]]
+
+> "Each 256 x 256 MXU (TPU v6e and TPU7x) performs 128K bfloat16 multiply-accumulate operations per cycle." [[tpu-system-arch.txt]]
+
+Establishes: the model drawn in the chapter 7 figure (weights held in a grid, activations entering one row later per row, partial sums passed down a column) is the Scaling Book's own simplified description; the real MXU differs in detail (the book says it multiplies 8 rows of activations per 4 clock cycles).
+
+### L1 Laptop measurements made for the chapters (not a source; a record)
+
+Run on the reference laptop on 2026-12-10 (Linux, 8 threads, Python 3.12.3, numpy 2.5.5, jax 0.12.1 CPU build), scripts in `labs/compute/`. Timings vary from run to run by tens of percent; counts and fingerprints do not.
+
+- `matmul_flops.py`: pure-Python 64 x 64 matmul 18.0 ms (29.1 million FLOPs/s); numpy float32 1024 x 1024 9.1 ms (235.3 billion FLOPs/s); numpy float64 23.6 ms (91.0 billion FLOPs/s).
+- `jax_trace_and_time.py`: jitted 8-layer toy, first call 113 to 138 ms, later calls 1.01 to 1.09 ms, un-jitted 1.39 to 1.76 ms (the run printed in chapter 5: 113.35 / 1.01 / 1.39 ms, break-even 298 calls); 2000 x 2000 matmul 0.016 to 0.029 ms when the clock stops on return, 84 to 104 ms after `block_until_ready()`; `if x > 0` under jit raises `TracerBoolConversionError`.
+- `jax_shapes.py`: 200 seeded request lengths (138 distinct, 22,275 tokens). Bucket 1: 138 compilations, 3.43 s. Bucket 8: 40, 1.18 s. Bucket 32: 13, 0.56 s, 12.4% padding. Bucket 128: 4, 0.57 s, 38.9%. Bucket 512: 1, 0.96 s, 78.2%. A second run gave wall times 3.67, 1.22, 1.02, 0.48, 0.78 s with identical counts. With bucket 32 the one unused multiple of 32 up to 448 is 384. Model used in chapter 6's figure, fitted to the first run's rows 1 and 512: 23.4 ms per compilation, 9.15 microseconds per padded token. Snippets run for chapter 6: `jnp.where` and `jax.lax.cond` versions of the branch return 3.0 and -0.0 for inputs 1.0 and -1.0; `float(x)` inside jit raises `ConcretizationTypeError`.
+- `bf16_matmul.py`: [8, 1024] @ [1024, 16], greatest absolute difference from a float64 reference: float32 path 0.000001, bfloat16 inputs with float32 sums 0.005402, bfloat16 running sums 0.108377.
+- `resume_demo.py`: uninterrupted run and crash-at-750-then-resume run end with the same weight fingerprint `07478e4ffdaf`; resuming without the generator state gives `0d670abd7a99`.
+
+### S26b JAX jit page: why a function redefined in a loop recompiles
+
+> "However, because the cache relies on the hash of the function, it becomes problematic when equivalent functions are redefined." [[jax-jit.txt]]
+
+A snippet run for chapter 5 on the reference laptop (jax 0.12.1, CPU) printed `running the Python body, x = JitTracer(float32[3])` once for three calls, the jaxpr of `tanh(x @ w)` as quoted in the chapter, and 0.083 ms (clock stopped on return) against 251.049 ms (after `block_until_ready()`) for a 2000 x 2000 matmul.
+
+### S63 Python standard library, `os.replace` (https://docs.python.org/3/library/os.html#os.replace, fetched 2026-12-10)
+
+> "If dst exists and is a file, it will be replaced silently if the user has permission. The operation may fail if src and dst are on different filesystems. If successful, the renaming will be an atomic operation (this is a POSIX requirement)." [[python-os-replace.txt]]
+
+Establishes: writing a checkpoint to a temporary file and calling `os.replace(tmp, final)` leaves either the old file or the new one, never a partial one, provided both paths are on the same filesystem. Whether a rename on a mounted Google Drive folder is atomic is **not** stated by any retrieved source; write and rename on the VM's local disk, then copy.
+
+### D1 Checkpoint interval (a derivation by the chapter writer, not a source)
+
+If writing a checkpoint takes C seconds, checkpoints are tau seconds of work apart, and the machine is lost on average once per M seconds, then the fraction of time spent writing is about C / tau and the expected work lost per loss is about tau / 2, i.e. a fraction tau / (2 M) of the time. The sum C / tau + tau / (2 M) is smallest where the two terms are equal: tau = sqrt(2 C M). Example: C = 30 s, M = 6 h = 21,600 s gives sqrt(1,296,000) = 1,138 s, about 19 minutes, with 2.6% + 2.6% overhead. Assumes losses arrive at random and C is much smaller than tau. No retrieved source gives M for Colab; the reader has to supply it.

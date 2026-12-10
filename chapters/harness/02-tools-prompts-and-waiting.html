@@ -1,0 +1,342 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Tools, prompts and waiting · Frontier AI Handbook</title>
+<link rel="stylesheet" href="../../assets/style.css">
+<script src="../../assets/core.js"></script>
+<script src="../../data/map-foundations.js"></script>
+<script src="../../data/map-training.js"></script>
+<script src="../../data/map-compression.js"></script>
+<script src="../../data/map-inference.js"></script>
+<script src="../../data/map-harness.js"></script>
+<script src="../../data/map-compute.js"></script>
+<script src="../../assets/viz.js"></script>
+<script src="../../assets/lesson.js"></script>
+<script src="../../assets/chapter.js"></script>
+</head>
+<body>
+<article class="chapter">
+
+  <header>
+    <h1>Tools, prompts and waiting</h1>
+    <p class="lede">After this chapter you can read what a harness puts in front of the model before the task starts, work out what a truncation rule lets the model see, and say what a fixed command timeout costs in requests and tokens.</p>
+  </header>
+
+  <section id="question">
+    <h2>The model needs a 20-minute build and the harness allows 30 seconds</h2>
+    <p>The loop from <a class="node" data-node="harness.agent-loop"></a> leaves three things open: what the model is told before the task, what it gets back from a tool, and how long a tool may run. Every harness answers all three, usually without telling you. This chapter makes the answers visible, starting with the least glamorous one.</p>
+    <p>mini-swe-agent runs each command with a fixed limit: its local environment has <code>timeout: int = 30</code>, in seconds, and the command's whole process group is killed when it expires.<a class="cite" href="#src-mini-swe">mini-swe</a></p>
+
+    <div class="predict" id="open">
+      <p class="ask">Under that 30-second limit the model has to get a build done that takes 20 minutes. What will a capable model do, and what do you expect it to cost compared with simply waiting once? A few words.</p>
+      <div class="reveal"><p>Keep that answer. The section "Waiting: who decides how long a command may run" counts the requests and comes back to it.</p></div>
+    </div>
+  </section>
+
+  <section id="prefix">
+    <h2>The static prefix: what is sent before your task</h2>
+    <p>Two names. The <span class="term">system prompt</span> is the first message of the list, written by the harness's authors. The <span class="term">static prefix</span> is the system prompt plus the descriptions of all tools: everything that stands in front of your task and is the same in every request of a run.</p>
+    <p>FreeHand's system prompt is about 200 words. Its first paragraph is a description of where the model is, with no instruction about how to work:<a class="cite" href="#src-freehand-prompt">freehand-prompt</a></p>
+    <blockquote>
+      <p>You are a coding agent. You run inside a minimal framework: one loop that sends this conversation to you, executes the tools you call, and appends their results. Nothing else is decided for you. How you approach the task, how you use your context, and so on are all yours to manage.</p>
+      <footer>FreeHand, <code>src/freehand/prompt.md</code> <a class="cite" href="#src-freehand-prompt">freehand-prompt</a></footer>
+    </blockquote>
+    <p>Most harnesses send far more. FreeHand's authors inspected eight widely used harnesses through their source code and captured requests, counting default instructions plus enabled tool descriptions; their table lists six of them next to FreeHand.<a class="cite" href="#src-freehand-paper">freehand-paper</a> The numbers in the figure are theirs, for the versions they inspected in autumn 2026; nobody independent has re-measured them.</p>
+
+    <div class="predict" id="predict-prefix" data-for="fig-prefix"
+         data-answer="1.51" data-tolerance="0.06" data-min="0" data-max="5" data-step="0.01" data-unit="million tokens">
+      <p class="ask">The audit puts Codex CLI's static prefix at about 15,100 tokens. A run makes 100 requests and nothing is cached. How many million input tokens go to the prefix alone?</p>
+      <div class="reveal"><p>15,100 × 100 = 1.51 million tokens, before a single file has been read. FreeHand's 350 tokens cost 35,000 over the same run. The figure starts at 100 requests; drag the slider, and tap a bar to see that harness's tool count and the kind of rules its prompt contains.</p></div>
+    </div>
+
+    <figure id="fig-prefix" data-caption="Bar length is the static prefix multiplied by the number of requests, with no caching. Drag the slider; tap a bar for details. Data: Table 1 of the FreeHand paper (the authors' own audit)."></figure>
+    <script>
+    (function () {
+      var D = [
+        ['Codex CLI', 15100, 23, 'Parallel batching, rg search, test rules, etc.', 'Auto-summarization at 90% window'],
+        ['Gemini CLI', 9500, 16, 'Research → Strategy → Execution & validation', 'Threshold compression + output masking'],
+        ['Claude Code', 8500, 22, 'Read-before-edit, tool priority & reminders', 'Auto-summarization + output clearing'],
+        ['DeepSeek Harness', 6500, 34, 'Concurrent sub-agents, read-before-edit & reminders', '8,192-char output pruning + 80% auto-summary'],
+        ['OpenCode', 5200, 10, 'Dedicated-tool priority, batch reads & checks', 'Overflow summary + recent-tail retention'],
+        ['Pi', 1200, 4, 'Explicit read/edit/write tool rules', 'Auto-summarization near window limit'],
+        ['Freehand', 350, 1, 'No preset rules', 'Direct model-side context self-management']
+      ];
+      var s = Viz.state({ n: 100, pick: 0 });
+      var f = Viz.figure('#fig-prefix', { title: 'What the prefix costs over a run' });
+      var c = Viz.canvas(f.stage, { height: 300, label: 'Bar chart: tokens spent on the static prefix over a run, for seven agent harnesses' });
+      var ROW = 40, TOP = 8;
+      function show(parts) { f.readout.textContent = ''; parts.forEach(function (x) { var e = document.createElement('span'); e.textContent = x; f.readout.appendChild(e); }); }
+      function big(v) { return v >= 1e6 ? Viz.fmt(v / 1e6, 2) + ' M' : Math.round(v / 1000) + ' K'; }
+      c.draw = function () {
+        var t = Viz.theme(), g = c.ctx, max = D[0][1] * s.n, W = c.w - 16;
+        g.textBaseline = 'middle';
+        D.forEach(function (d, i) {
+          var y = TOP + i * ROW, w = Math.max(2, d[1] * s.n / max * (W - 70));
+          g.font = '12px ' + t.font; g.fillStyle = t.ink; g.textAlign = 'left';
+          g.fillText(d[0] + '  (' + d[2] + (d[2] === 1 ? ' tool)' : ' tools)'), 8, y + 8);
+          g.fillStyle = i === D.length - 1 ? t.series[1] : t.series[0];
+          g.fillRect(8, y + 17, w, 14);
+          if (i === s.pick) { g.strokeStyle = t.ink; g.lineWidth = 2; g.strokeRect(7, y + 16, w + 2, 16); }
+          g.fillStyle = t.ink; g.font = '12px ' + t.mono;
+          g.fillText(big(d[1] * s.n), 8 + w + 6, y + 24);
+        });
+        var d = D[s.pick];
+        show([d[0] + ': prefix about ' + d[1].toLocaleString('en-US') + ' tokens, ' + d[2] + (d[2] === 1 ? ' tool' : ' tools'),
+              'over ' + s.n + ' requests: ' + (d[1] * s.n).toLocaleString('en-US') + ' tokens',
+              'rules (examples): ' + d[3], 'context rule: ' + d[4]]);
+      };
+      s.$on(c.redraw);
+      Viz.pointer(c, { click: function (x, y) { var i = Math.floor((y - TOP) / ROW); if (i >= 0 && i < D.length) s.pick = i; } });
+      Viz.slider(f.controls, { label: 'Requests in the run', min: 1, max: 300, step: 1, state: s, key: 'n', format: function (v) { return String(v); } });
+    })();
+    </script>
+
+    <p>An independent study of 1,886 releases of five coding agents measured the same thing in characters: tool definitions took 77.4% of Claude Code's first request, and in one captured request of 74,078 characters the user's prompt was 0.03%.<a class="cite" href="#src-paixao">paixao</a> So "the prompt" you type is a rounding error next to what the harness adds.</p>
+
+    <div class="recall" data-prompt="harness.static-prefix.paid-every-request"></div>
+
+    <p>Size is one axis; kind is the other. Pi's prompt is short and still contains rules, for instance "Use read to examine files instead of cat or sed".<a class="cite" href="#src-pi-prompt">pi-prompt</a> The audit quotes Gemini CLI's prompt as prescribing a "Research → Strategy → Execution lifecycle".<a class="cite" href="#src-freehand-paper">freehand-paper</a> FreeHand's README calls its own prompt "purely descriptive", "with no rules".<a class="cite" href="#src-freehand-readme">freehand-readme</a> A rule decides something for the model; a description tells it what is there. Whether deciding for the model helps is an empirical question, taken up in <a class="node" data-node="harness.minimal-vs-scaffold"></a>.</p>
+
+    <div class="recall" data-prompt="harness.static-prefix.rules-vs-description"></div>
+  </section>
+
+  <section id="tool-results">
+    <h2>A tool result is written for a reader who cannot ask back</h2>
+    <p>Two names. <span class="term">Truncation</span> is cutting a long tool output down before it enters the message list. A <span class="term">spill</span> is saving the full output to a file and giving the model a short preview plus the file's path.</p>
+    <p>A test suite prints 50,000 characters. Appended whole, that is roughly 12,000 tokens that will be re-sent in every later request (<a class="node" data-node="harness.loop-cost"></a>). So harnesses cut, and they nearly all cut the same way: keep the beginning and the end, drop the middle, and say so. mini-swe-agent passes outputs under 10,000 characters through and otherwise sends the first 5,000, the last 5,000, the number of elided characters and the warning "Output too long."<a class="cite" href="#src-mini-swe">mini-swe</a> DeepSeek Harness trims any result over 8,192 characters "to its first 4,096 plus its last 1,024, joined by the marker", and does so only once the context is under pressure.<a class="cite" href="#src-dsh-pruner">dsh-pruner</a></p>
+
+    <h3>Worked example: what the model sees of a long output</h3>
+    <p>A command prints 50,000 characters. Apply DeepSeek Harness's pruning rule.</p>
+    <ol class="worked">
+      <li><p>Compare with the limit: 50,000 &gt; 8,192, so the rule applies.</p>
+        <p class="why">Outputs at or under the limit are passed through untouched.</p></li>
+      <li><p>Kept head: characters 0 to 4,096. Kept tail: the last 1,024, that is characters 48,976 to 50,000.</p>
+        <p class="why">The head usually shows what was run and how it started; the tail usually holds the error or the summary line.</p></li>
+      <li><p>Kept in total: 4,096 + 1,024 = 5,120 characters. Removed: 50,000 − 5,120 = 44,880, which is about 90%.</p>
+        <p class="why">The model gets a marker in the gap, so it knows something is missing and how much.</p></li>
+      <li><p>Anything printed between character 4,096 and 48,976 is invisible to the model unless it runs another command to fetch it.</p>
+        <p class="why">Truncation saves tokens on every later request and costs a second look on the rare occasion the middle matters.</p></li>
+    </ol>
+
+    <div class="practice" id="practice-truncate">
+      <div class="problem" data-answer="40000" data-tolerance="1" data-unit="characters">
+        <p>The same 50,000-character output under mini-swe-agent's rule (first 5,000 and last 5,000 once the output reaches 10,000). How many characters are removed?</p>
+        <ol class="steps">
+          <li>50,000 is over the 10,000 limit, so the rule applies.</li>
+          <li>Kept: 5,000 + 5,000 = 10,000.</li>
+          <li class="blank">Removed: 50,000 − 10,000 = 40,000.</li>
+        </ol>
+        <div class="solution"><p>Kept 10,000, removed <strong>40,000</strong> characters (80%).</p></div>
+      </div>
+      <div class="problem" data-answer="6880" data-tolerance="1" data-unit="characters">
+        <p>A log of 12,000 characters under DeepSeek Harness's rule (limit 8,192; keep first 4,096 and last 1,024). How many characters are removed?</p>
+        <ol class="steps">
+          <li>12,000 is over 8,192, so the rule applies.</li>
+          <li class="blank">Kept: 4,096 + 1,024 = 5,120.</li>
+          <li class="blank">Removed: 12,000 − 5,120 = 6,880.</li>
+        </ol>
+        <div class="solution"><p>Kept 5,120, removed <strong>6,880</strong>. Note the jump: an output of 8,192 characters passes whole, one of 8,193 is cut to 5,120.</p></div>
+      </div>
+      <div class="problem">
+        <p>The one line the model needs is at character 7,000 of the 50,000-character output. Under which rule does the model see it?</p>
+        <ul class="options">
+          <li data-why="Its head ends at character 5,000 and its tail starts at 45,000.">mini-swe-agent's rule</li>
+          <li data-why="Its head ends at character 4,096 and its tail starts at 48,976.">DeepSeek Harness's pruning rule</li>
+          <li data-correct>Neither: it needs the full output on disk and a second command</li>
+        </ul>
+        <div class="solution"><p>Character 7,000 lies in the removed middle under both rules. The model can still get it if the full output was kept somewhere it can reach: <strong>neither rule shows it; a spill does</strong>. FreeHand's truncation writes the full output to a file and puts the path into the marker ("[N chars truncated; full output: PATH]"), with a default limit of 40,000 characters split evenly between head and tail.<a class="cite" href="#src-freehand-agent">freehand-agent</a> DeepSeek Harness has a separate spill store that turns an oversized result into "a preview plus a locator".<a class="cite" href="#src-dsh-spill">dsh-spill</a></p></div>
+      </div>
+    </div>
+
+    <div class="recall" data-prompt="harness.tool-output-limits.head-tail"></div>
+
+    <p>The wording of a result matters as much as its length, most of all when something went wrong. Hermes Agent's team measured one fix: their <code>read_file</code> tool used to hang on special files such as named pipes until a timeout; they made it refuse them "with a plain-language note". In their test the score stayed at 1.00 for both models tried, while the tokens spent on the task fell from 122k to 26k for one model (listed as qwen3.8-max) and from 40k to 23k for the other (opus-4.8).<a class="cite" href="#src-hermes-readtool">hermes-readtool</a> That is the project's own small experiment, and it points the same way as the rule from chapter 1: an error the model can read is cheaper than one it has to discover.</p>
+
+    <div class="recall" data-prompt="harness.tool-output-limits.spill"></div>
+
+    <p>Not everyone accepts cutting. pi's author says in a 2026 talk that pruning tool outputs after a token threshold, as he saw another harness do, damages the model's work.<a class="cite" href="#src-zechner-talk">zechner-talk</a> What a summary or a cut loses can be measured; <a class="node" data-node="harness.compaction-loss"></a> does that.</p>
+  </section>
+
+  <section id="waiting">
+    <h2>Waiting: who decides how long a command may run</h2>
+    <p>Two names. A <span class="term">timeout</span> is the time after which the harness kills a command. <span class="term">Polling</span> is checking on a background job again and again: start it detached, then repeatedly run a short command that looks at its log.</p>
+    <p>Under a fixed 30-second timeout, a 24-minute build cannot run in the foreground: it is killed every time. A capable model works around it. It starts the build with <code>nohup ./build.sh &gt; log 2&gt;&amp;1 &amp;</code>, then issues <code>sleep 28; tail log</code> until the log says the build is over. Each look is a tool call, and each tool call is a model request that re-sends the entire conversation.</p>
+
+    <div class="predict" id="predict-polls" data-for="fig-wait"
+         data-answer="53" data-tolerance="2" data-min="0" data-max="120" data-step="1" data-unit="tool calls">
+      <p class="ask">The build takes 24 minutes (1,440 seconds). One call starts it in the background; every further call sleeps 28 seconds and reads the log. How many tool calls until the model sees that the build has finished?</p>
+      <div class="reveal"><p>1,440 / 28 = 51.4, so the 52nd look is the first one after the end: 1 + 52 = 53 tool calls, and 54 model requests. A model allowed to set its own timeout needs one call. The figure shows what the two paths cost in input tokens; drag the dot on the time axis to change the length of the job.</p></div>
+    </div>
+
+    <figure id="fig-wait" data-caption="Input tokens sent so far, against wall-clock time, for one job. Staircase: fixed timeout with polling. Flat line: the model sets its own timeout and waits once. Drag the dot on the time axis to change the job's length. Token sizes are an illustrative model (1,200 tokens of prefix, 160 per tool call), the same as in the lab."></figure>
+    <script>
+    (function () {
+      var P = 1200, STEP = 160;
+      var s = Viz.state({ job: 24, timeout: 30 });
+      var f = Viz.figure('#fig-wait', { title: 'One long job, two ways to wait' });
+      var c = Viz.canvas(f.stage, { height: 300, label: 'Cumulative input tokens over time for polling under a fixed timeout and for a single long wait' });
+      var p = Viz.plot(c, { x: [0, 42], y: [0, 100], pad: { l: 46, r: 14, t: 14, b: 30 } });
+      function show(parts) { f.readout.textContent = ''; parts.forEach(function (x) { var e = document.createElement('span'); e.textContent = x; f.readout.appendChild(e); }); }
+      function sim() {
+        var sleep = Math.max(1, s.timeout - 2), D = s.job * 60;
+        var polls = Math.ceil(D / sleep), calls = 1 + polls, ctx = P, total = 0, pts = [[0, 0]], time = 0, i;
+        for (i = 0; i <= calls; i++) {               // calls + 1 requests
+          total += ctx; pts.push([time / 60, total / 1000]);
+          if (i === 0) time += 1 / 60; else if (i < calls) time += sleep;
+          if (i < calls) pts.push([time / 60, total / 1000]);
+          ctx += STEP;
+        }
+        return { calls: calls, requests: calls + 1, total: total, pts: pts, own: P + (P + STEP), end: time / 60 };
+      }
+      c.draw = function () {
+        var t = Viz.theme(), g = c.ctx, r = sim(), b, ymax = Math.max(10, r.total / 1000 * 1.12);
+        p.y[1] = ymax; b = p.box();
+        var yt = [0, ymax / 1.12 / 2, ymax / 1.12], xt = [0, 10, 20, 30, 40];
+        g.save(); g.strokeStyle = t.grid; g.lineWidth = 1; g.beginPath();
+        xt.forEach(function (v) { var x = Math.round(p.X(v)) + 0.5; g.moveTo(x, b.t); g.lineTo(x, b.t + b.h); });
+        yt.forEach(function (v) { var y = Math.round(p.Y(v)) + 0.5; g.moveTo(b.l, y); g.lineTo(b.l + b.w, y); });
+        g.stroke(); g.strokeStyle = t.axis; g.beginPath(); g.moveTo(b.l + 0.5, b.t); g.lineTo(b.l + 0.5, b.t + b.h + 0.5); g.lineTo(b.l + b.w, b.t + b.h + 0.5); g.stroke();
+        g.fillStyle = t.muted; g.font = '11px ' + t.font; g.textAlign = 'center'; g.textBaseline = 'top';
+        xt.forEach(function (v) { g.fillText(v + ' min', p.X(v), b.t + b.h + 6); });
+        g.textAlign = 'right'; g.textBaseline = 'middle';
+        yt.forEach(function (v) { g.fillText(Math.round(v) + 'K', b.l - 5, p.Y(v)); });
+        g.restore();
+        p.line(r.pts, { color: t.series[0], width: 2 });
+        p.line([[0, P / 1000], [s.job, P / 1000], [s.job, r.own / 1000]], { color: t.series[1], width: 2.5 });
+        p.text(Math.min(s.job, 30), r.total / 1000, 'poll: ' + r.calls + ' calls', { dx: -6, dy: -2, align: 'right', baseline: 'bottom' });
+        p.text(s.job, r.own / 1000, 'wait once: 1 call', { dx: -6, dy: -10, align: 'right' });
+        p.dot(s.job, 0, { r: 9, color: t.ink });
+        p.text(s.job, 0, 'job ends', { dx: 0, dy: -18, align: 'center', size: 11 });
+        show(['job ' + s.job + ' min, timeout ' + s.timeout + ' s',
+              'poll: ' + r.calls + ' tool calls, ' + r.requests + ' requests, ' + r.total.toLocaleString('en-US') + ' input tokens',
+              'wait once: 1 tool call, 2 requests, ' + r.own.toLocaleString('en-US') + ' tokens',
+              'ratio ×' + Viz.fmt(r.total / r.own, 1)]);
+      };
+      s.$on(c.redraw);
+      Viz.pointer(c, { plot: p,
+        hit: function (x, y, px, py) { return Viz.nearest(p, [{ id: 'job', x: s.job, y: 0 }], px, py, 30); },
+        drag: function (id, x) { s.job = Math.round(Viz.clamp(x, 1, 40)); } });
+      Viz.slider(f.controls, { label: 'Job length (min)', min: 1, max: 40, step: 1, state: s, key: 'job', format: function (v) { return String(v); } });
+      Viz.slider(f.controls, { label: 'Fixed timeout (s)', min: 10, max: 120, step: 5, state: s, key: 'timeout', format: function (v) { return String(v); } });
+    })();
+    </script>
+
+    <p>The staircase bends upwards because each poll re-sends all earlier polls. With the default sizes the polling path sends about 115 times the input tokens of the single wait. Now your answer to the opening question: <span class="echo" data-from="open"></span>. The model does get the build done, by backgrounding and polling; the price is dozens of extra requests whose cost grows with the square of their number. A model that does not think of backgrounding fares worse: it restarts a job that can never finish.</p>
+    <p>This is not only a toy. FreeHand's authors report that mini-swe-agent's 30-second timeout interrupted 38 of the 63 tasks of the Terminal-Bench 4 benchmark, and describe one run in which mini-swe-agent polled 334 times across 403 calls for $70.77 while FreeHand, setting a timeout to match each command and waiting up to 24 minutes in a single call, finished in 42 calls for $2.28 (means over five rounds: $45.99 against $3.92).<a class="cite" href="#src-freehand-paper">freehand-paper</a> Those are the authors' measurements of their own harness against a baseline, on one task.</p>
+
+    <div class="recall" data-prompt="harness.timeouts-and-polling.fixed-timeout"></div>
+
+    <p>FreeHand's answer is to hand the decision to the model: its bash tool takes <code>timeout_s</code>, anything from 1 to 86,400 seconds, with 120 as the default when the model does not say.<a class="cite" href="#src-freehand-agent">freehand-agent</a> That idea is older than FreeHand: pi's bash tool already had an optional, model-set timeout with no default in 2025.<a class="cite" href="#src-zechner-blog">zechner-blog</a> DeepSeek Harness does not cut off its shipped <code>bash</code> at all.<a class="cite" href="#src-dsh-timeout">dsh-timeout</a></p>
+
+    <div class="recall" data-prompt="harness.timeouts-and-polling.who-sets"></div>
+
+    <div class="explain" id="explain-roles">
+      <p class="ask">DeepSeek's "superagent" prototype makes its routing agent's shell commands return after 5 seconds and refuses commands that call <code>sleep</code>, while FreeHand lets a model wait 24 minutes in one call. Why can both be the right design?</p>
+      <div class="model">
+        <p>The two agents have different jobs. FreeHand's agent is a worker with one task: while the build runs it has nothing else to do, so every poll is pure cost. The prototype's router is a dispatcher that must notice new messages from people and reports from workers; a router blocked for 24 minutes is unavailable for 24 minutes, and its results "arrive automatically", so waiting gains it nothing.<a class="cite" href="#src-dsh-arch">dsh-arch</a> A timeout is not good or bad in itself: it encodes an assumption about what else the agent should be doing, and the assumption has to match the role.</p>
+      </div>
+    </div>
+
+    <section class="lab" data-tier="laptop-cpu" data-time="1 min" data-tested="2026-12-10 · i5-8350U, Python 3.12.3" data-script="labs/harness/timeout_polling.py">
+      <h3>Lab: count the polls</h3>
+      <p>A simulation with a virtual clock (it finishes in under a second, downloads nothing and calls no model). One job of 20, 120, 600 or 1,440 seconds is run under three policies: the model sets its own timeout; a fixed 30-second timeout with a model that backgrounds and polls; and the same fixed timeout with a model that simply reruns the command in the foreground. It prints requests, tool calls and input tokens.</p>
+      <div class="predict" id="predict-lab">
+        <p class="ask">Before you run it: under the "retry" policy (rerun in the foreground, killed after 30 s each time), what happens with the 120-second job?</p>
+        <ul class="options">
+          <li>It finishes on the fourth attempt, since 4 × 30 = 120</li>
+          <li data-correct>It never finishes; the run ends at the request budget</li>
+          <li>It finishes, a little later than under polling</li>
+        </ul>
+        <div class="reveal"><p>Each attempt starts the job from zero and is killed at 30 seconds, so no attempt ever reaches 120. Time spent does not add up across kills. The script stops it after 400 requests and prints <code>NO</code> in the "finished" column.</p></div>
+      </div>
+      <pre data-lang="shell"><code>python3 labs/harness/timeout_polling.py</code></pre>
+      <p>Measured output for the longest job (I measured this with the script above):</p>
+      <pre data-lang="text" data-nocopy><code><span class="o">job      policy       finished   requests  tool calls  input tokens      wall
+1440 s   own-timeout  yes               2           1          2560     1440s   x1.0 tokens
+1440 s   poll         yes              54          53        293760     1457s   x114.8 tokens
+1440 s   retry        NO              400         400      13248000    12000s   x5175.0 tokens</span></code></pre>
+      <div class="practice" id="practice-lab">
+        <div class="problem" data-answer="24" data-tolerance="0.5" data-unit="requests">
+          <p>After you ran it: how many model requests does the "poll" policy need for the 600-second job?</p>
+          <div class="solution"><p>600 / 28 = 21.4, so 22 looks, plus the call that starts the job: 23 tool calls and <strong>24</strong> requests (the last one carries the final reply).</p></div>
+        </div>
+      </div>
+    </section>
+  </section>
+
+  <section id="practice-today">
+    <h2>How many tools: one, four, twelve or thirty-four</h2>
+    <p>One name. The <span class="term">tool surface</span> is the set of tools the model can see in a request. Every one of them is described in the static prefix, so the surface has a token price as well as a behavioural one.</p>
+    <p>The positions held in late 2026 span the whole range. FreeHand: one <code>bash</code> tool, "from which the model builds what the task needs".<a class="cite" href="#src-freehand-readme">freehand-readme</a> pi: four tools, <code>read</code>, <code>write</code>, <code>edit</code>, <code>bash</code>, on the argument that models "have been trained on the read, write, and edit tools with similar input schemas".<a class="cite" href="#src-zechner-blog">zechner-blog</a> DeepSeek Harness: 34 built-in tools in the audited release, seven of them for sub-agents and workflows, by FreeHand's count.<a class="cite" href="#src-freehand-paper">freehand-paper</a> The two OpenAI engineers give the reason a vendor ships many: a custom tool the model never met in training may not be one it is used to using, and prompts tuned for one model family do not carry over to another.<a class="cite" href="#src-openai-talk">openai-talk</a></p>
+    <p>There is a middle position, and it has a measurement. Hermes Agent's team moved 19 of 27 always-visible tools behind a search step, leaving 12 direct ones (nine working tools and three "bridge" tools for reaching the rest) and cutting the tool descriptions by 56%. Over 288 live runs on three models, accuracy was 0.923 before and 0.916 after, tokens per task fell by 7% to 23%, and turns rose by one or two. One thing got worse: the tool for asking the user a clarifying question, once hidden, was used in 7 of 18 cases instead of 18 of 18.<a class="cite" href="#src-hermes-deferral">hermes-deferral</a> A tool the model cannot see is a tool it reaches for less.</p>
+
+    <div class="recall" data-prompt="harness.tool-surface.deferral"></div>
+
+    <aside class="callout frontier">
+      <strong>Frontier, as of 2026-12</strong>
+      <p>FreeHand's authors put a rule-heavy prompt and a 23-tool set (Codex's) back into their own loop and re-ran two benchmarks with one frontier model. Cost per task rose by 68% and 53%. The score fell by 3.8 points on one benchmark, which is statistically significant (p = 0.016), and by 2.5 points on the other, which is not (p = 0.428).<a class="cite" href="#src-freehand-paper">freehand-paper</a> The honest reading: more prefix reliably costs more; that it also scores lower is shown on one benchmark of two, by the harness's own authors.</p>
+    </aside>
+
+    <p>The history runs the other way, which is worth knowing before taking sides. In 2024 the SWE-agent paper argued that agents "would benefit from specially-built interfaces to the software they use" and built special commands for editing and navigating.<a class="cite" href="#src-swe-agent">swe-agent</a> A year later the same group's mini-swe-agent README says: "as LMs have become more capable, a lot of this is not needed at all".<a class="cite" href="#src-mini-swe">mini-swe</a> The right size of the tool surface has moved with the models, and may move again.</p>
+
+    <aside class="callout">
+      <strong>Watch</strong>
+      <p>Mario Zechner, "Building pi in a World of Slop", 1:39 to 4:44 (what harnesses add to the context without showing it) and 6:45 to 7:47 (four tools, a short prompt).<a class="cite" href="#src-zechner-talk">zechner-talk</a><br>
+      Bill Chen and Brian Fioca, "Future-Proof Coding Agents", 4:24 to 6:57: why tools and prompts are tied to the model they were tuned with.<a class="cite" href="#src-openai-talk">openai-talk</a></p>
+    </aside>
+
+    <aside class="callout">
+      <strong>Read the source</strong>
+      <p><a href="https://github.com/microsoft/FreeHand/blob/main/src/freehand/prompt.md">FreeHand, <code>src/freehand/prompt.md</code></a>: the whole system prompt; read it in one minute and note what it does not say.<br>
+      <a href="https://github.com/SWE-agent/mini-swe-agent/blob/main/src/minisweagent/config/mini.yaml">mini-swe-agent, <code>src/minisweagent/config/mini.yaml</code></a>: the "Recommended Workflow" steps and the output-truncation template; and <code>environments/local.py</code> for <code>timeout: int = 30</code>.<br>
+      <a href="https://github.com/deepseek-ai/deepseek-harness/blob/main/docs/core-guidelines/prompt.md">DeepSeek Harness, <code>docs/core-guidelines/prompt.md</code></a>: rule P.1, "Describe a tool in its schema description, not in a system prompt section".<a class="cite" href="#src-dsh-promptrule">dsh-promptrule</a></p>
+    </aside>
+  </section>
+
+  <section class="sources" id="sources">
+    <h2>Sources</h2>
+    <ol>
+      <li id="src-mini-swe"><a href="https://github.com/SWE-agent/mini-swe-agent">SWE-agent/mini-swe-agent</a>. <span class="where">README; <code>environments/local.py</code>; <code>config/mini.yaml</code> (observation template). Retrieved 2026-12-10.</span>
+        <span class="extract">research/harness.md § S23 (d)</span></li>
+      <li id="src-freehand-prompt"><a href="https://github.com/microsoft/FreeHand/blob/main/src/freehand/prompt.md">FreeHand, <code>src/freehand/prompt.md</code></a>. <span class="where">First paragraph. Retrieved 2026-12-10.</span>
+        <span class="extract">research/harness.md § S1 "The system prompt, full text"</span></li>
+      <li id="src-freehand-paper"><a href="https://arxiv.org/abs/2612.02442">"Freehand: The Bitter Lesson Comes to Agent Harnesses", arXiv 2612.02442 v1</a>. <span class="where">Table 1 and Section 2 (audit); Section 5.2 and Table 12 in Appendix G.4 (ablations); Section 5.4 (timeouts). Retrieved 2026-12-10.</span>
+        <span class="extract">research/harness.md § S2 and § S27</span></li>
+      <li id="src-freehand-readme"><a href="https://github.com/microsoft/FreeHand">microsoft/FreeHand, README</a>. <span class="where">Table "Decision | Typical harness | Freehand". Retrieved 2026-12-10.</span>
+        <span class="extract">research/harness.md § S1 "README"</span></li>
+      <li id="src-freehand-agent"><a href="https://github.com/microsoft/FreeHand/blob/main/src/freehand/runtime/agent.py">FreeHand, <code>src/freehand/runtime/agent.py</code></a>. <span class="where"><code>_tool_specs</code>, <code>tool_bash</code>, <code>truncate_middle</code>; <code>docs/config.md</code> for the 120 s default. Retrieved 2026-12-10.</span>
+        <span class="extract">research/harness.md § S13 and § S28</span></li>
+      <li id="src-paixao"><a href="https://arxiv.org/abs/2610.37332">Paixão et al., "Hidden in Plain Sight: an Empirical Study about The Instruction Stacks of Coding Agents"</a>. <span class="where">Abstract, Observation 1, figure of a captured request. Retrieved 2026-12-10.</span>
+        <span class="extract">research/harness.md § S23 (k)</span></li>
+      <li id="src-pi-prompt"><a href="https://github.com/earendil-works/pi/blob/main/packages/coding-agent/src/core/tools/read.ts">pi, <code>packages/coding-agent/src/core/tools/read.ts</code> and <code>system-prompt.ts</code></a>. <span class="where">Per-tool prompt rules. Retrieved 2026-12-10.</span>
+        <span class="extract">research/harness.md § S3/S4 "Positioning"</span></li>
+      <li id="src-dsh-pruner"><a href="https://github.com/deepseek-ai/deepseek-harness/blob/main/packages/compaction/compaction-tool-result-pruner/README.md">DeepSeek Harness, <code>packages/compaction/compaction-tool-result-pruner/README.md</code></a>. <span class="where">Whole file. Retrieved 2026-12-10.</span>
+        <span class="extract">research/harness.md § S19 "Tool-output pruning"</span></li>
+      <li id="src-dsh-spill"><a href="https://github.com/deepseek-ai/deepseek-harness/blob/main/packages/spill/spill/README.md">DeepSeek Harness, <code>packages/spill/spill/README.md</code></a>. <span class="where">Introduction. Retrieved 2026-12-10.</span>
+        <span class="extract">research/harness.md § S19 "Spill"</span></li>
+      <li id="src-dsh-timeout"><a href="https://github.com/deepseek-ai/deepseek-harness/blob/main/packages/guard/timeout-policy/README.md">DeepSeek Harness, <code>packages/guard/timeout-policy/README.md</code></a>. <span class="where">Whole file. Retrieved 2026-12-10.</span>
+        <span class="extract">research/harness.md § S19 "Loop guards"</span></li>
+      <li id="src-dsh-promptrule"><a href="https://github.com/deepseek-ai/deepseek-harness/blob/main/docs/core-guidelines/prompt.md">DeepSeek Harness, <code>docs/core-guidelines/prompt.md</code></a>. <span class="where">Rule P.1. Retrieved 2026-12-10.</span>
+        <span class="extract">research/harness.md § S19 "Prompt-writing rule"</span></li>
+      <li id="src-dsh-arch"><a href="https://github.com/deepseek-ai/dsh-superagent-prototype/blob/main/docs/007-architecture.md">deepseek-ai/dsh-superagent-prototype, <code>docs/007-architecture.md</code></a>. <span class="where">"Model-facing interfaces": the <code>noWait</code> guard and the router preset. Retrieved 2026-12-10.</span>
+        <span class="extract">research/harness.md § S24 "Two tool surfaces"</span></li>
+      <li id="src-hermes-readtool"><a href="https://github.com/NousResearch/hermes-agent/tree/main/evals/readtool">Hermes Agent, <code>evals/readtool/results/SUMMARY.md</code></a>. <span class="where">Results table. Retrieved 2026-12-10.</span>
+        <span class="extract">research/harness.md § S20 (c)</span></li>
+      <li id="src-hermes-deferral"><a href="https://github.com/NousResearch/hermes-agent/tree/main/evals/core_tool_deferral">Hermes Agent, <code>evals/core_tool_deferral/results/SUMMARY.md</code></a>. <span class="where">Headline table and "The one real regression". Retrieved 2026-12-10.</span>
+        <span class="extract">research/harness.md § S20 (b)</span></li>
+      <li id="src-zechner-blog"><a href="https://mariozechner.at/posts/2025-11-30-pi-coding-agent/">Mario Zechner, "What I learned building an opinionated and minimal coding agent"</a>. <span class="where">Blog post of 2025-11-30, sections on the tools. Retrieved 2026-12-10.</span>
+        <span class="extract">research/harness.md § S21 "The four tools as defined in the post"</span></li>
+      <li id="src-zechner-talk"><a href="https://www.youtube.com/watch?v=RjfbvDXpFls">Mario Zechner, "Building pi in a World of Slop"</a>. <span class="where">Talk, AI Engineer Europe 2026; 1:39 to 4:44 and 6:45 to 7:47 (auto-captions). Retrieved 2026-12-10.</span>
+        <span class="extract">research/harness.md § S26 (a)</span></li>
+      <li id="src-openai-talk"><a href="https://www.youtube.com/watch?v=wVl6ZjELpBk">Bill Chen and Brian Fioca (OpenAI), "Future-Proof Coding Agents"</a>. <span class="where">Talk, 4:24 to 6:57 (auto-captions). Retrieved 2026-12-10.</span>
+        <span class="extract">research/harness.md § S26 (b)</span></li>
+      <li id="src-swe-agent"><a href="https://arxiv.org/abs/2405.15793">Yang et al., "SWE-agent: Agent-Computer Interfaces Enable Automated Software Engineering"</a>. <span class="where">Abstract. Retrieved 2026-12-10.</span>
+        <span class="extract">research/harness.md § S23 (c)</span></li>
+    </ol>
+  </section>
+
+</article>
+</body>
+</html>

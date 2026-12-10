@@ -1,0 +1,288 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Speculative decoding: guess several tokens, check them in one pass · Frontier AI Handbook</title>
+<link rel="stylesheet" href="../../assets/style.css">
+<script src="../../assets/core.js"></script>
+<script src="../../data/map-foundations.js"></script>
+<script src="../../data/map-training.js"></script>
+<script src="../../data/map-compression.js"></script>
+<script src="../../data/map-inference.js"></script>
+<script src="../../data/map-harness.js"></script>
+<script src="../../data/map-compute.js"></script>
+<script src="../../assets/viz.js"></script>
+<script src="../../assets/lesson.js"></script>
+<script src="../../assets/chapter.js"></script>
+</head>
+<body>
+<article class="chapter">
+
+  <header>
+    <h1>Speculative decoding: guess several tokens, check them in one pass</h1>
+    <p class="lede">After this chapter you can compute how many tokens one pass of a large model yields when a cheap helper drafts for it, say when drafting more makes things slower, and explain why the text that comes out is the text the large model would have written alone.</p>
+  </header>
+
+  <section id="question">
+    <h2>More than one token from one read of the weights</h2>
+    <p>The first chapter ended on a hard limit: one conversation gets one token per read of the weights, because each token must exist before the next can be computed. The Strata engine of the second chapter reports 2.4 to 3.2 tokens per pass of its model, with output "identical, token for token" to ordinary decoding.<a class="cite" href="#src-strata-how">strata-how</a><a class="cite" href="#src-strata-paper">strata-paper</a></p>
+    <div class="predict" id="open">
+      <p class="ask">The rule "a token must exist before the next is computed" has not been repealed. How could one pass of the model still settle three tokens? One line.</p>
+      <div class="reveal">
+        <p>Keep that answer. The next section gives the trick, and it uses nothing you have not already met.</p>
+      </div>
+    </div>
+  </section>
+
+  <section id="idea">
+    <h2>Checking is parallel, even though writing is serial</h2>
+    <p>Two names. The <span class="term">target model</span> is the large model whose output you want. A <span class="term">draft</span> is a guess at the next few tokens, made by something much cheaper: a small model, an extra layer built into the target, or a lookup in earlier text.</p>
+    <p>Recall prefill: when all the tokens are known, the model processes every position in one pass, and at each position it produces its own probabilities for the token that follows. That is all the trick needs. Suppose the text so far ends in "The capital of France" and the draft guesses " is Paris.". Feed the text plus the three guessed tokens through the target in one pass. At the position after "France" the target says what it would write next. If that is " is", the guess was right, and the target's output at the next position (computed with " is" in place) is valid too. Carry on until the first position where the target disagrees: take the target's own token there and throw the remaining guesses away, because they were made after a token that is no longer in the text.</p>
+    <p>Your answer was: <span class="echo" data-from="open"></span>. The rule still holds. The draft makes the tokens exist, cheaply and possibly wrongly, before the large model looks at them; the large model then judges all of them in one pass. The original paper states the guarantee: each run of the target "will produce at least one new token", and up to one more than the number drafted.<a class="cite" href="#src-specdec">specdec</a></p>
+    <p>Why is the checking pass not several times more expensive than an ordinary step? Because a decode step is limited by reading the weights, and reading them once serves every position in the pass. The authors make that observation their starting point: inference from large models "is often not bottlenecked on arithmetic operations, but rather on memory bandwidth and communication, so additional computation resources might be available".<a class="cite" href="#src-specdec">specdec</a> llama.cpp's documentation says the same in one line: computing n tokens in a batch "is more efficient than computing n sequentially".<a class="cite" href="#src-llama-spec">llama-spec</a></p>
+
+    <div class="recall" data-prompt="inference.speculative-decoding.why-check-is-cheap"></div>
+
+    <div class="explain" id="explain-exact">
+      <p class="ask">The draft model is small and often wrong. Explain why its mistakes never reach the user when the target always picks its most probable token.</p>
+      <div class="model">
+        <p>Every token that is emitted has been compared with what the target itself computes at that position, given exactly the text before it. A drafted token is kept only if it equals the target's own choice, so keeping it changes nothing. At the first mismatch the target's choice is emitted instead, and everything drafted after it is dropped, because those guesses and the target's outputs at those positions were conditioned on a token that is not in the final text. So the emitted sequence is, token by token, what the target would have produced alone; a bad draft only wastes work.</p>
+      </div>
+    </div>
+
+    <div class="recall" data-prompt="inference.speculative-decoding.after-rejection"></div>
+  </section>
+
+  <section id="math">
+    <h2>How many tokens per pass, and when drafting costs more than it saves</h2>
+    <p>Three numbers describe a setup, in the paper's notation.<a class="cite" href="#src-specdec">specdec</a> <span class="math">γ</span> (gamma) is how many tokens are drafted per round. <span class="math">α</span> (alpha), the <span class="term">acceptance rate</span>, is the average chance that a drafted token is kept. <span class="math">c</span> is the cost of one run of the draft relative to one run of the target.</p>
+    <p>A round emits the accepted drafts plus one token from the target. With chance <span class="math">α</span> for each draft and the simplifying assumption that acceptances are independent, the paper's Equation (1) gives the average, and its Theorem 3.8 divides by the cost of a round, <span class="math">γc + 1</span> target-runs:</p>
+    <p class="math-block">tokens per round = <span class="frac"><span>1 − α<sup>γ+1</sup></span><span>1 − α</span></span> &nbsp;&nbsp;&nbsp; speed-up = <span class="frac"><span>1 − α<sup>γ+1</sup></span><span>(1 − α)(γc + 1)</span></span></p>
+
+    <h3>Worked example: four drafts, 80% acceptance</h3>
+    <ol class="worked">
+      <li><p>α = 0.8, γ = 4: α<sup>γ+1</sup> = 0.8<sup>5</sup> = 0.328.</p>
+        <p class="why">This is the chance that all four drafts are accepted and then some: the term that caps the round at γ + 1 tokens.</p></li>
+      <li><p>Tokens per round: (1 − 0.328) ÷ (1 − 0.8) = 0.672 ÷ 0.2 = 3.36.</p>
+        <p class="why">It equals 1 + α + α² + α³ + α⁴: the target's own token, plus the first draft if accepted, plus the second if the first two were, and so on.</p></li>
+      <li><p>Cost of the round with c = 0.05: 4 × 0.05 + 1 = 1.2 target-runs.</p>
+        <p class="why">Four runs of the draft and one of the target. The paper reports that in its experiments c "was always less than 0.05".<a class="cite" href="#src-specdec">specdec</a></p></li>
+      <li><p>Speed-up: 3.36 ÷ 1.2 = 2.8.</p>
+        <p class="why">Tokens gained divided by time spent. Both must be counted; the first alone always flatters.</p></li>
+    </ol>
+    <pre data-lang="python"><code>def speedup(alpha, gamma, c):
+    tokens = (1 - alpha ** (gamma + 1)) / (1 - alpha)
+    return tokens / (gamma * c + 1)
+
+print(round(speedup(0.8, 4, 0.05), 2))
+<span class="o">2.8</span></code></pre>
+
+    <div class="predict" id="predict-spec" data-for="fig-spec">
+      <p class="ask">A weaker setup: the draft is accepted 60% of the time and one draft run costs a fifth of a target run (α = 0.6, c = 0.2). With 2 drafts per round the speed-up is 1.4. You raise it to 8 drafts per round. What happens?</p>
+      <ul class="options">
+        <li>Faster still: more drafts, more tokens per round</li>
+        <li>About the same 1.4</li>
+        <li data-correct>Slower than not speculating at all</li>
+      </ul>
+      <div class="reveal">
+        <p>0.95: slower than plain decoding. Tokens per round level off near 1 ÷ (1 − α) = 2.5, because a long run of accepted guesses is unlikely, while the cost of the round keeps rising by c for every extra draft. The curve has a peak, here at 2. Drag the dot along the curve, then raise the acceptance to 0.9 and watch the peak move right.</p>
+      </div>
+    </div>
+
+    <figure id="fig-spec" data-caption="The curve is the speed-up from Theorem 3.8 against the number of drafts per round; the dashed line at 1 is plain decoding. The strip under it plays twelve simulated rounds with a fixed random seed: filled cells are accepted drafts, the hollow cell is the first rejected one, the dark cell is the target's own token. Drag the dot or use the sliders."></figure>
+    <script>
+    (function () {
+      var s = Viz.state({ alpha: 0.6, c: 0.2, gamma: 8 });
+      var f = Viz.figure('#fig-spec', { title: 'Speed-up against drafts per round' });
+      var cv = Viz.canvas(f.stage, { height: 380, label: 'Speed-up of speculative decoding against the number of drafted tokens per round, with a strip of simulated rounds' });
+      var p = Viz.plot(cv, { x: [0, 12], y: [0, 4], pad: { l: 34, r: 14, t: 12, b: 150 } });
+      function nice(hi, n) { var raw = hi / n, mag = Math.pow(10, Math.floor(Math.log(raw) / Math.LN10)), k = raw / mag, st = (k < 1.5 ? 1 : k < 3.5 ? 2 : k < 7.5 ? 5 : 10) * mag, out = [], v; for (v = 0; v <= hi + 1e-9; v += st) out.push(Math.round(v * 1e6) / 1e6); return out; }
+      function frame(p, t, xt, yt, xl, yl, xf, yf) {
+        var r = p.range();
+        yt.forEach(function (v) { p.line([[r.x[0], v], [r.x[1], v]], { color: t.grid, width: 1 }); p.text(r.x[0], v, (yf || String)(v), { dx: -6, align: 'right', color: t.muted, size: 11, halo: false }); });
+        xt.forEach(function (v) { p.line([[v, r.y[0]], [v, r.y[1]]], { color: t.grid, width: 1 }); p.text(v, r.y[0], (xf || String)(v), { dy: 12, align: 'center', color: t.muted, size: 11, halo: false }); });
+        p.text(r.x[0], r.y[1], yl, { dx: 6, dy: 8, italic: true });
+        p.text(r.x[1], r.y[0], xl, { dx: -4, dy: -10, align: 'right', italic: true });
+      }
+      function tokens(g) { return s.alpha >= 0.999 ? g + 1 : (1 - Math.pow(s.alpha, g + 1)) / (1 - s.alpha); }
+      function sp(g) { return tokens(g) / (g * s.c + 1); }
+      function rng(seed) { var x = seed; return function () { x = (x * 1664525 + 1013904223) >>> 0; return x / 4294967296; }; }
+      cv.draw = function () {
+        var t = Viz.theme(), ctx = cv.ctx, g, best = 0, top = 1.2;
+        for (g = 0; g <= 12; g++) { if (sp(g) > sp(best)) best = g; top = Math.max(top, sp(g)); }
+        p.y[1] = Math.ceil(top * 1.15 * 2) / 2;
+        frame(p, t, [0, 2, 4, 6, 8, 10, 12], nice(p.y[1], 5), 'drafts per round (γ)', 'speed-up');
+        p.line([[0, 1], [12, 1]], { color: t.muted, width: 1.5, dash: [5, 5] });
+        var pts = []; for (g = 0; g <= 12; g++) pts.push([g, sp(g)]);
+        p.line(pts, { color: t.series[0], width: 3 });
+        for (g = 0; g <= 12; g++) p.dot(g, sp(g), { r: 3, color: t.series[0] });
+        p.dot(s.gamma, sp(s.gamma), { r: 8, color: t.series[1] });
+        // simulated rounds
+        var R = rng(11), rows = 12, y0 = cv.h - 112, cw = Math.min(18, (cv.w - 20) / 14), ch = 7.5, x0 = 34, total = 0;
+        ctx.save();
+        ctx.fillStyle = t.ink; ctx.font = '12px ' + t.font; ctx.textAlign = 'left'; ctx.textBaseline = 'bottom';
+        ctx.fillText('twelve simulated rounds (one row each)', x0, y0 - 5);
+        for (var r = 0; r < rows; r++) {
+          var acc = 0; while (acc < s.gamma && R() < s.alpha) acc++;
+          total += acc + 1;
+          for (var k = 0; k < s.gamma; k++) {
+            var x = x0 + k * cw, y = y0 + r * ch;
+            if (k < acc) { ctx.fillStyle = t.series[0]; ctx.fillRect(x, y, cw - 2, ch - 1.5); }
+            else if (k === acc) { ctx.strokeStyle = t.series[1]; ctx.lineWidth = 1.5; ctx.strokeRect(x + 0.75, y + 0.75, cw - 3.5, ch - 3); }
+            else { ctx.fillStyle = t.grid; ctx.fillRect(x, y, cw - 2, ch - 1.5); }
+          }
+          ctx.fillStyle = t.ink; ctx.fillRect(x0 + s.gamma * cw + 4, y0 + r * ch, cw - 2, ch - 1.5);
+        }
+        ctx.restore();
+        f.readout.textContent = 'α = ' + s.alpha.toFixed(2) + '  c = ' + s.c.toFixed(2) + '  γ = ' + s.gamma + '   tokens per round ' + tokens(s.gamma).toFixed(2) + ' (these 12 rounds: ' + (total / rows).toFixed(2) + ')   cost ' + (s.gamma * s.c + 1).toFixed(2) + ' target-runs   speed-up ' + sp(s.gamma).toFixed(2) + '×   best γ: ' + best;
+      };
+      s.$on(cv.redraw);
+      Viz.pointer(cv, {
+        plot: p,
+        hit: function (x, y, px, py) { if (py >= cv.h - 140) return null; s.gamma = Math.round(Viz.clamp(x, 0, 12)); return 'd'; },
+        drag: function (id, x) { s.gamma = Math.round(Viz.clamp(x, 0, 12)); }
+      });
+      Viz.stepper(f.controls, { label: 'Drafts per round (γ)', min: 0, max: 12, step: 1, state: s, key: 'gamma' });
+      Viz.slider(f.controls, { label: 'Acceptance rate (α)', min: 0.1, max: 0.95, step: 0.05, state: s, key: 'alpha', format: function (v) { return v.toFixed(2); } });
+      Viz.slider(f.controls, { label: 'Cost of one draft run (c)', min: 0, max: 0.5, step: 0.01, state: s, key: 'c', format: function (v) { return v.toFixed(2); } });
+    })();
+    </script>
+
+    <p>The paper turns the figure's lesson into a rule of thumb: if α is greater than c, some number of drafts gives an improvement.<a class="cite" href="#src-specdec">specdec</a> A draft that is accepted less often than it costs can only slow you down.</p>
+
+    <div class="practice" id="practice-spec">
+      <div class="problem" data-answer="1.75" data-tolerance="0.02" data-unit="tokens">
+        <p>α = 0.5 and γ = 2. How many tokens does a round emit on average?</p>
+        <ol class="steps">
+          <li>α<sup>γ+1</sup> = 0.5³ = 0.125.</li>
+          <li>Numerator: 1 − 0.125 = 0.875. Denominator: 1 − 0.5 = 0.5.</li>
+          <li class="blank">0.875 ÷ 0.5 = 1.75 tokens.</li>
+        </ol>
+        <div class="solution"><p>1 + 0.5 + 0.25 = <strong>1.75</strong> tokens per round.</p></div>
+      </div>
+      <div class="problem" data-answer="1.46" data-tolerance="0.03">
+        <p>Same α = 0.5 and γ = 2, and one draft run costs a tenth of a target run (c = 0.1). What is the speed-up?</p>
+        <ol class="steps">
+          <li>Tokens per round: 1.75 (previous problem).</li>
+          <li class="blank">Cost of the round: 2 × 0.1 + 1 = 1.2 target-runs.</li>
+          <li class="blank">Speed-up: 1.75 ÷ 1.2 ≈ 1.46.</li>
+        </ol>
+        <div class="solution"><p>1.75 tokens for 1.2 target-runs: <strong>1.46</strong> times faster than plain decoding.</p></div>
+      </div>
+      <div class="problem">
+        <p>A server is so busy that its batches are large and its arithmetic units are fully used at every step. Someone switches on speculative decoding with a draft model. What should you expect?</p>
+        <ul class="options">
+          <li data-why="The formula's c assumed that checking extra positions was nearly free, which is only true while arithmetic is idle.">The same speed-up as for a single user</li>
+          <li data-correct>Little or no gain, possibly a loss</li>
+          <li data-why="The output is unchanged by construction; only speed is at stake.">Faster, but with worse text</li>
+        </ul>
+        <div class="solution"><p>The method spends spare arithmetic to save reads of the weights. A compute-bound server has no spare arithmetic: every checked position that is later rejected displaced another user's token. <strong>Little or no gain.</strong> vLLM's documentation scopes the feature accordingly, to "reduce inter-token latency under medium-to-low QPS (queries per second), memory-bound workloads".<a class="cite" href="#src-vllm-spec">vllm-spec</a> The paper's own measurements were made at a batch size of 1.<a class="cite" href="#src-specdec">specdec</a></p></div>
+      </div>
+    </div>
+
+    <div class="recall" data-prompt="inference.draft-acceptance.more-drafts"></div>
+  </section>
+
+  <section id="sampling">
+    <h2>The acceptance rule when the model samples</h2>
+    <p>"Keep the draft if it equals the target's choice" covers a target that always takes its most probable token. When tokens are sampled from the target's probabilities (<a class="node" data-node="foundations.sampling"></a>), there is no single choice to compare with. The paper's rule handles that case. Write <span class="math">p(x)</span> for the probability the target gives token <span class="math">x</span> and <span class="math">q(x)</span> for the draft's. The draft proposes <span class="math">x</span>, drawn from <span class="math">q</span>:<a class="cite" href="#src-specdec">specdec</a></p>
+    <ul>
+      <li>if <span class="math">q(x) ≤ p(x)</span>, keep it;</li>
+      <li>otherwise keep it with probability <span class="math">p(x) ÷ q(x)</span>;</li>
+      <li>if it is rejected, draw a replacement from the leftover distribution, <span class="math">max(0, p − q)</span> rescaled to sum to 1.</li>
+    </ul>
+    <p>The paper proves that a token chosen this way is distributed exactly as <span class="math">p</span>.<a class="cite" href="#src-specdec">specdec</a> The intuition: where the draft proposes a token too often, the rule thins it down to the target's rate; the replacement step tops up exactly the tokens the draft proposes too rarely. The chance of acceptance for one position is the overlap of the two distributions, the sum of <span class="math">min(p(x), q(x))</span> over all tokens, and α is its average over positions.<a class="cite" href="#src-specdec">specdec</a></p>
+    <pre data-lang="python"><code>p = [0.40, 0.25, 0.15, 0.10, 0.07, 0.03]   <span class="c"># target</span>
+q = [0.30, 0.30, 0.20, 0.10, 0.05, 0.05]   <span class="c"># draft</span>
+print(round(sum(min(a, b) for a, b in zip(p, q)), 2))
+<span class="o">0.88</span></code></pre>
+
+    <section class="lab" data-tier="laptop-cpu" data-time="1 min" data-tested="2026-12-10 · i5-8350U, Python 3.12" data-script="labs/inference/spec_decode_sim.py">
+      <h3>Lab: check both claims by brute force</h3>
+      <p>Standard library only. Two toy "models" over six tokens, the p and q printed in the code block before this lab; they ignore context, which a real model does not. The script runs the acceptance rule 200,000 times and compares what comes out with p, then counts tokens per round with four drafts.</p>
+      <div class="predict" id="predict-speclab" data-answer="3.9" data-tolerance="0.25" data-min="1" data-max="5" data-step="0.1" data-unit="tokens">
+        <p class="ask">Before you run it: α = 0.88 and γ = 4. How many tokens per round does Equation (1) predict?</p>
+        <div class="reveal"><p>(1 − 0.88⁵) ÷ 0.12 = 3.94. Close to the cap of 5, because a good draft is rarely rejected early.</p></div>
+      </div>
+      <pre data-lang="shell"><code>python3 labs/inference/spec_decode_sim.py</code></pre>
+      <pre data-lang="text" data-nocopy><code><span class="o">alpha = sum of min(p, q) = 0.880   (probability that one draft token is accepted)
+
+First emitted token over 200,000 rounds vs the target distribution p:
+ token        p  observed   draft q
+     0    0.400     0.398     0.300
+     1    0.250     0.251     0.300
+     2    0.150     0.151     0.200
+     3    0.100     0.100     0.100
+     4    0.070     0.070     0.050
+     5    0.030     0.030     0.050
+
+GAMMA = 4 drafted tokens per round
+tokens per round, simulated:        3.931
+tokens per round, Equation (1):     3.936</span></code></pre>
+      <div class="practice" id="practice-speclab">
+        <div class="problem">
+          <p>After you ran it: the draft proposes token 1 with probability 0.300. How often does token 1 come out?</p>
+          <ul class="options">
+            <li data-why="That is the draft's rate. The rule thins it: token 1 is kept only with probability 0.25 ÷ 0.30.">About 0.300, the draft's rate</li>
+            <li data-correct>About 0.250, the target's rate</li>
+            <li data-why="The rule does not average the two models; it reproduces the target exactly.">About 0.275, halfway between</li>
+          </ul>
+          <div class="solution"><p>The "observed" column reads 0.251 against p = 0.250: <strong>the target's rate</strong>. The draft's opinion leaves no trace in the output.</p></div>
+        </div>
+      </div>
+    </section>
+
+    <div class="recall" data-prompt="inference.draft-acceptance.overlap"></div>
+  </section>
+
+  <section id="today">
+    <h2>Where drafts come from in engines today</h2>
+    <p>The formula says a draft should be cheap (small c) and usually right (large α). Engines offer several sources, as of December 2026:</p>
+    <div class="table-wrap">
+      <table>
+        <thead><tr><th>Source of drafts</th><th>What it is</th><th>Where</th></tr></thead>
+        <tbody>
+          <tr><td>A draft model</td><td>A separate, much smaller model. llama.cpp calls it "the most used approach".<a class="cite" href="#src-llama-spec">llama-spec</a></td><td>llama.cpp (<code>-md</code>), vLLM (<code>"method": "draft_model"</code>)<a class="cite" href="#src-vllm-spec">vllm-spec</a></td></tr>
+          <tr><td>A layer of the target itself</td><td>A multi-token-prediction (MTP) head that the model ships with. Strata drafts up to three tokens this way and checks them through all 48 layers in one pass.<a class="cite" href="#src-strata-paper">strata-paper</a></td><td>Strata, vLLM (<code>"method": "mtp"</code>)<a class="cite" href="#src-vllm-spec">vllm-spec</a></td></tr>
+          <tr><td>Earlier text</td><td>No model at all: when the reply repeats the context (a code edit, a quotation), copy what followed last time. Strata reports this makes code edits 6 to 11% faster and leaves other text unchanged.<a class="cite" href="#src-strata-how">strata-how</a></td><td>Strata ("prompt lookup"), vLLM (<code>"method": "ngram"</code>)<a class="cite" href="#src-vllm-spec">vllm-spec</a></td></tr>
+        </tbody>
+      </table>
+    </div>
+    <p>vLLM's own summary rates the model-based methods "High gain" at low load and "Medium" to "Medium to high" at high load, and the lookup methods "Low to medium" at low load.<a class="cite" href="#src-vllm-spec">vllm-spec</a> Two practical notes. Speed now depends on the text: Strata's benchmark notes say a different answer to the same prompt moves its tokens per second "by several percent", because acceptance differs.<a class="cite" href="#src-strata-details">strata-details</a> And you can measure α on your own traffic: vLLM can report acceptance per request, and llama.cpp's server exports counters of drafted and accepted tokens.<a class="cite" href="#src-vllm-spec">vllm-spec</a><a class="cite" href="#src-llama-server">llama-server</a></p>
+    <aside class="callout frontier">
+      <strong>Frontier, as of 2026-12</strong>
+      <p>Speculation is moving from an engine option into the model. Strata's whole speed claim leans on an MTP head that the model's makers trained and shipped (Strata reports text "1.6-1.8x sooner" from it<a class="cite" href="#src-strata-how">strata-how</a>), and MiniMax lists "DSpark speculative decoding" among the things that make its M3.1-Flash model efficient.<a class="cite" href="#src-minimax-flash">minimax-flash</a> I have no source that describes DSpark's mechanism, so this handbook says nothing about how it works.</p>
+    </aside>
+    <aside class="callout">
+      <strong>Read the source</strong>
+      <p>In <code>ggml-org/llama.cpp</code>: <code>docs/speculative.md</code> (every drafting method and its flags). In <code>vllm-project/vllm</code>: <code>docs/features/speculative_decoding/README.md</code> (the method table quoted here) and the per-method pages beside it. The paper (Leviathan et al., 2023), sections 2.3 and 3, is nine short pages and the proofs are elementary.</p>
+    </aside>
+    <p>One side effect leads into the next chapter. With speculation, tokens arrive in bursts of several, so "time between tokens" and "time per token" stop being the same number. Measuring a server needs both.</p>
+  </section>
+
+  <section class="sources" id="sources">
+    <h2>Sources</h2>
+    <ol>
+      <li id="src-specdec"><a href="https://arxiv.org/abs/2211.17192">Leviathan, Kalman and Matias, "Fast Inference from Transformers via Speculative Decoding"</a> (ICML 2023). <span class="where">Section 1 (premise; at least one token per run); section 2.3 (acceptance rule); section 3.2 (Equation 1, Corollary 3.6); section 3.4 (Theorem 3.8, Corollary 3.9, the value of c); section 4.1 (batch size 1). Retrieved 2026-12-10.</span>
+        <span class="extract">research/inference.md § S36, S47 and § 8</span></li>
+      <li id="src-llama-spec"><a href="https://github.com/ggml-org/llama.cpp/blob/master/docs/speculative.md">llama.cpp, docs/speculative.md</a>. <span class="where">Introduction; "Draft Model". Retrieved 2026-12-10.</span>
+        <span class="extract">research/inference.md § S3</span></li>
+      <li id="src-llama-server"><a href="https://github.com/ggml-org/llama.cpp/blob/master/tools/server/README.md">llama.cpp, tools/server/README.md</a>. <span class="where">Metrics table, rows <code>llamacpp:spec_decode_*</code>. Retrieved 2026-12-10.</span>
+        <span class="extract">research/inference.md § S2</span></li>
+      <li id="src-vllm-spec"><a href="https://github.com/vllm-project/vllm/blob/main/docs/features/speculative_decoding/README.md">vLLM, docs/features/speculative_decoding/README.md and the method pages beside it</a>. <span class="where">Introduction; method selection table; <code>--speculative-config</code> examples; acceptance metrics. Retrieved 2026-12-10.</span>
+        <span class="extract">research/inference.md § S11 and § 7.4, S54g</span></li>
+      <li id="src-strata-how"><a href="https://github.com/Niko1221/Strata/blob/main/docs/HOW_IT_WORKS.md">Strata, docs/HOW_IT_WORKS.md</a>. <span class="where">"Guess, then check", plain and technical versions. Retrieved 2026-12-10.</span>
+        <span class="extract">research/inference.md § S17</span></li>
+      <li id="src-strata-paper"><a href="https://github.com/Niko1221/Strata/blob/main/docs/paper/Strata-Paper.pdf">Strata paper (project PDF)</a>. <span class="where">Section 3.3, p. 3. Retrieved 2026-12-10.</span>
+        <span class="extract">research/inference.md § S20</span></li>
+      <li id="src-strata-details"><a href="https://github.com/Niko1221/Strata/blob/main/docs/DETAILS.md">Strata, docs/DETAILS.md</a>. <span class="where">Notes under the speed tables. Retrieved 2026-12-10.</span>
+        <span class="extract">research/inference.md § S18</span></li>
+      <li id="src-minimax-flash"><a href="https://huggingface.co/MiniMaxAI/MiniMax-M3.1-Flash">MiniMax-M3.1-Flash model card (Hugging Face)</a>. <span class="where">First paragraph. Retrieved 2026-12-10.</span>
+        <span class="extract">research/inference.md § 7.7, S60</span></li>
+    </ol>
+  </section>
+
+</article>
+</body>
+</html>

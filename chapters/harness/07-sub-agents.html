@@ -1,0 +1,240 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Sub-agents and code that calls tools · Frontier AI Handbook</title>
+<link rel="stylesheet" href="../../assets/style.css">
+<script src="../../assets/core.js"></script>
+<script src="../../data/map-foundations.js"></script>
+<script src="../../data/map-training.js"></script>
+<script src="../../data/map-compression.js"></script>
+<script src="../../data/map-inference.js"></script>
+<script src="../../data/map-harness.js"></script>
+<script src="../../data/map-compute.js"></script>
+<script src="../../assets/viz.js"></script>
+<script src="../../assets/lesson.js"></script>
+<script src="../../assets/chapter.js"></script>
+</head>
+<body>
+<article class="chapter">
+
+  <header>
+    <h1>Sub-agents and code that calls tools</h1>
+    <p class="lede">After this chapter you can say what a sub-agent sees and what it returns, work out what a tree of sub-agents saves in the parent's context and costs in total, and name two other ways to keep intermediate results out of the context.</p>
+  </header>
+
+  <section id="question">
+    <h2>"Fix the error." Why does the helper fail?</h2>
+    <p>An agent has spent an hour with you on a bug. It knows the file, the line, the error message and what you already tried. To save its own context it starts a helper agent, with the same model and the same tools, and gives it the task "Fix the error."</p>
+
+    <div class="predict" id="open">
+      <p class="ask">The helper is exactly as capable as the agent that started it. What will it most likely do with "Fix the error", and why?</p>
+      <div class="reveal"><p>Keep your answer. The section "A sub-agent is a second loop with an empty message list" quotes the warning that one harness prints in its documentation about exactly this call.</p></div>
+    </div>
+  </section>
+
+  <section id="subagents">
+    <h2>A sub-agent is a second loop with an empty message list</h2>
+    <p>Two names. A <span class="term">sub-agent</span> is a second agent loop, started by a tool call of the first, with its own message list. <span class="term">Delegation</span> is the act of starting one and waiting for what it returns.</p>
+    <p>Hermes Agent's definition has every part: its <code>delegate_task</code> tool "spawns child AIAgent instances with isolated context, inherited tool access, and their own terminal sessions. Each child gets a fresh conversation and works independently — only its final summary enters the parent's context."<a class="cite" href="#src-hermes-delegation">hermes-delegation</a></p>
+    <p>The reason to do this is the one that has run through the whole track: the context is the scarce resource (<a class="node" data-node="harness.context-window"></a>). Searching a codebase may take forty tool calls and 30,000 tokens of file contents to produce one useful sentence. Done by a sub-agent, the forty calls fill the child's list, which is thrown away, and the parent's list grows by the sentence.</p>
+
+    <div class="recall" data-prompt="harness.sub-agents.what-returns"></div>
+
+    <p>The same isolation is the cost. The child's message list starts empty, so it knows nothing the parent learned. Hermes' documentation puts this in a warning box titled "Critical: Subagents Know Nothing":</p>
+    <blockquote>
+      <p>Subagents start with a <strong>completely fresh conversation</strong>. They have zero knowledge of the parent's conversation history, prior tool calls, or anything discussed before delegation. The subagent's only context comes from the <code>goal</code> and <code>context</code> fields the parent agent populates when it calls <code>delegate_task</code>.</p>
+      <footer>Hermes Agent, user guide, "Delegation" <a class="cite" href="#src-hermes-delegation">hermes-delegation</a></footer>
+    </blockquote>
+    <p>Your answer was: <span class="echo" data-from="open"></span>. The page's own example is the opening case. <code>delegate_task(goal="Fix the error")</code> is labelled BAD, with the comment that the sub-agent "has no idea what "the error" is"; the GOOD version names the file, quotes the error with its line number, and says what is known.<a class="cite" href="#src-hermes-delegation">hermes-delegation</a> A capable model with no information will guess, or will spend its turns rediscovering what the parent already had.</p>
+
+    <div class="recall" data-prompt="harness.sub-agents.know-nothing"></div>
+
+    <div class="practice" id="practice-brief">
+      <div class="problem">
+        <p>The parent has found that the tests in <code>tests/test_api.py</code> fail only on Python 3.13 with a <code>KeyError: 'tz'</code> raised from <code>api/handlers.py</code> line 47. Which task text gives a sub-agent what it needs?</p>
+        <ol class="steps">
+          <li>The child sees only the task text. So the text must carry the location, the symptom and the condition.</li>
+          <li class="blank">Check each option for those three things: file and line, the error, "only on Python 3.13".</li>
+        </ol>
+        <ul class="options">
+          <li data-why="'The failing tests' and 'we discussed' refer to a conversation the child has never seen.">"Fix the failing tests we discussed."</li>
+          <li data-why="It names the file but neither the error nor the condition under which it appears, so the child must rediscover both.">"Fix the bug in api/handlers.py."</li>
+          <li data-correct>"tests/test_api.py fails only on Python 3.13: KeyError: 'tz' from api/handlers.py line 47. Find the cause and fix it; run the tests on 3.13 to confirm."</li>
+        </ul>
+        <div class="solution"><p>Only the third names the location, the symptom, the condition and how to check the result: <strong>the full brief</strong>. Everything the parent leaves out, the child pays for in turns.</p></div>
+      </div>
+      <div class="problem">
+        <p>A sub-agent returns: "Done. Fixed it." The parent's context now contains those three words about an hour of the child's work. What should the task text have asked for?</p>
+        <ul class="options">
+          <li data-why="The full transcript is exactly what delegation was meant to keep out of the parent's context.">The child's complete message list</li>
+          <li data-correct>A summary that states what was changed, in which files, and what was run to verify it</li>
+          <li data-why="A longer answer is not a more useful one; the parent needs specific facts it can act on and check.">A reply of at least 2,000 words</li>
+        </ul>
+        <div class="solution"><p>The summary is the only thing that crosses back, so the brief should say what it must contain: <strong>what changed, where, and how it was verified</strong>. DeepSeek's multi-agent prototype goes further and makes the report a tool call with fixed states (progress, waiting, ready, blocked, failed, dropped) instead of free text.<a class="cite" href="#src-superagent-domain">superagent-domain</a></p></div>
+      </div>
+    </div>
+  </section>
+
+  <section id="tree">
+    <h2>What a tree of agents saves and what it costs</h2>
+    <p>Two names. <span class="term">Fan-out</span> is the number of children one agent starts. <span class="term">Depth</span> is the number of delegation levels under the first agent.</p>
+    <p>Sub-agents save the parent's context. They do not save tokens. Every child runs a full loop of its own, with its own prefix and its own growing list, and somebody pays for each. Hermes' documentation is direct: "a parallel batch of subagents typically burns the large majority of a run's total tokens, so the worker model is where the cost actually lives."<a class="cite" href="#src-hermes-delegation">hermes-delegation</a></p>
+
+    <div class="predict" id="predict-leaves" data-for="fig-tree"
+         data-answer="27" data-tolerance="0" data-min="0" data-max="100" data-step="1" data-unit="agents">
+      <p class="ask">A harness lets every agent start up to 3 children, and allows 3 levels of delegation. If every agent uses its full allowance, how many agents are working at the lowest level at the same time?</p>
+      <div class="reveal"><p>3 × 3 × 3 = 27. Hermes prints this as a cost warning in its documentation: with a spawn depth of 3 and 3 concurrent children "the tree can reach 3×3×3 = 27 concurrent leaf agents".<a class="cite" href="#src-hermes-delegation">hermes-delegation</a> Its default is depth 1. Drag the dot to change the fan-out and watch the two totals move in opposite directions.</p></div>
+    </div>
+
+    <figure id="fig-tree" data-caption="A delegation tree. Drag the dot to set how many children each agent starts; set the depth with the stepper. The readout compares the tokens that reach the first agent's context with the tokens the whole tree consumes. Work per leaf and summary size are parameters you set: an illustrative model, not a measurement."></figure>
+    <script>
+    (function () {
+      var s = Viz.state({ b: 3, d: 2, work: 30000, sum: 500 });
+      var f = Viz.figure('#fig-tree', { title: 'Parent context saved, total tokens spent' });
+      var c = Viz.canvas(f.stage, { height: 300, label: 'A tree of agents whose width grows with the number of children per agent and the depth' });
+      var p = Viz.plot(c, { x: [0, 1], y: [0, 4.6], pad: { l: 10, r: 10, t: 8, b: 8 } });
+      function show(parts) { f.readout.textContent = ''; parts.forEach(function (x) { var e = document.createElement('span'); e.textContent = x; f.readout.appendChild(e); }); }
+      function n(v) { return Math.round(v).toLocaleString('en-US'); }
+      c.draw = function () {
+        var t = Viz.theme(), levels = [], i, j;
+        for (i = 0; i <= s.d; i++) levels.push(Math.pow(s.b, i));
+        var top = 4.2, gap = s.d ? 2.6 / s.d : 0;
+        function X(level, k) { return (k + 0.5) / levels[level]; }
+        function Y(level) { return top - level * gap; }
+        for (i = 1; i <= s.d; i++) for (j = 0; j < levels[i]; j++)
+          p.line([[X(i - 1, Math.floor(j / s.b)), Y(i - 1)], [X(i, j), Y(i)]], { color: t.grid, width: 1 });
+        for (i = 0; i <= s.d; i++) for (j = 0; j < levels[i]; j++)
+          p.dot(X(i, j), Y(i), { r: i === 0 ? 9 : Math.max(2.5, Math.min(7, 150 / levels[i])), color: i === s.d && s.d > 0 ? t.series[1] : t.series[0] });
+        p.text(0.5, Y(0), s.d ? 'first agent' : 'one agent, no delegation', { dx: 14, dy: -2, size: 12 });
+        if (s.d) p.text(0, Y(s.d), levels[s.d] + (levels[s.d] === 1 ? ' leaf agent' : ' leaf agents'), { dy: 18, size: 12, color: t.muted });
+        p.line([[1 / 6, 0.45], [5 / 6, 0.45]], { color: t.axis, width: 1 });
+        for (i = 1; i <= 5; i++) p.text(i / 6, 0.45, String(i), { dy: 16, size: 11, align: 'center', color: t.muted });
+        p.dot(s.b / 6, 0.45, { r: 10, color: t.ink });
+        var leaves = levels[s.d], agents = levels.reduce(function (a, v) { return a + v; }, 0);
+        var alone = leaves * s.work;                       // the first agent does every leaf task itself
+        var parent = s.d ? s.b * s.sum : alone;            // only its direct children's summaries come back
+        var inner = agents - leaves;                       // agents that only read summaries
+        var total = s.d ? leaves * s.work + (inner) * s.b * s.sum : alone;
+        show([s.b + ' children per agent, depth ' + s.d + ': ' + agents + ' agents, ' + leaves + ' at the lowest level',
+              'enters the first agent\'s context: ' + n(parent) + ' tokens' + (s.d ? ' (alone: ' + n(alone) + ')' : ''),
+              'consumed by the whole tree: ' + n(total) + ' tokens',
+              s.d ? 'first agent\'s context ×' + Viz.fmt(alone / parent, 0) + ' smaller; total not smaller' : 'everything lands in one context']);
+      };
+      s.$on(c.redraw);
+      Viz.pointer(c, { plot: p,
+        hit: function (x, y, px, py) { return Viz.nearest(p, [{ id: 'b', x: s.b / 6, y: 0.45 }], px, py, 34); },
+        drag: function (id, x) { s.b = Math.round(Viz.clamp(x * 6, 1, 5)); } });
+      Viz.slider(f.controls, { label: 'Children per agent', min: 1, max: 5, step: 1, state: s, key: 'b', format: function (v) { return String(v); } });
+      Viz.stepper(f.controls, { label: 'Depth', min: 0, max: 3, step: 1, state: s, key: 'd' });
+      Viz.slider(f.controls, { label: 'Tokens of work per leaf task', min: 5000, max: 100000, step: 5000, state: s, key: 'work', format: function (v) { return v.toLocaleString('en-US'); } });
+      Viz.slider(f.controls, { label: 'Tokens per summary', min: 100, max: 5000, step: 100, state: s, key: 'sum', format: function (v) { return v.toLocaleString('en-US'); } });
+    })();
+    </script>
+
+    <p>The figure is generous to delegation: it ignores each child's static prefix and the quadratic growth inside each child's loop (<a class="node" data-node="harness.loop-cost"></a>). Real trees cost more than it shows. That is why every harness that has sub-agents also has two limits on them. Hermes: delegation is "flat" by default, children cannot delegate further, which "prevents runaway recursive delegation"; up to 10 run at once.<a class="cite" href="#src-hermes-delegation">hermes-delegation</a> DeepSeek Harness: <code>maxDepth</code> defaults to 1 and <code>maxActiveSubagents</code> to 8, and at capacity a new child is refused, not queued.<a class="cite" href="#src-dsh-subagent">dsh-subagent</a></p>
+
+    <div class="recall" data-prompt="harness.sub-agents.fan-out"></div>
+
+    <p>Hermes also limits what a child may do, and the list reads as a catalogue of things that go wrong: no further delegation, no questions to the user, "no writes to shared persistent memory", no messages sent to other platforms, no scheduling of more work. And the model cannot choose a child's tools: each child inherits the parent's "so the model cannot grant a child capabilities that the parent does not have".<a class="cite" href="#src-hermes-delegation">hermes-delegation</a></p>
+
+    <div class="explain" id="explain-saves">
+      <p class="ask">A colleague says: "Sub-agents make long tasks cheaper, because the main agent's context stays small." Explain what is right in this sentence and what is missing.</p>
+      <div class="model">
+        <p>Right: the main agent's context grows only by the summaries, so each of its later requests re-sends less, and it reaches compaction later or never. Missing: the work did not disappear. Each child ran its own loop and re-sent its own growing list on every one of its turns, and those tokens are billed too; a batch of children usually accounts for most of the tokens of the run. So delegation moves cost out of one context into several, and adds the cost of writing a good brief and of whatever the child had to rediscover. It is cheaper overall only when the intermediate material would otherwise have been carried in the parent's context for many further turns, or when the children run on a cheaper model.</p>
+      </div>
+    </div>
+  </section>
+
+  <section id="code">
+    <h2>The other way: let the model write a program that calls the tools</h2>
+    <p>One name. <span class="term">Programmatic tool calling</span> means the model writes a short script that calls tools as functions; the harness runs the script, and only what the script prints returns to the context.</p>
+    <p>Recall the ordinary loop (<a class="node" data-node="harness.tool-calling"></a>): one tool call, one result into the context, one more model request to decide the next call. Reading twenty files to find the three that matter means twenty results in the context and twenty requests. A script can do the twenty reads, filter, and print three lines.</p>
+    <p>pi calls this code mode. Its tool "lets the model write a JavaScript script that calls pi's other tools", and "only the script's output reaches the model, so a script can run calls in parallel and filter large results before the model sees them."<a class="cite" href="#src-pi-codemode">pi-codemode</a> Hermes has the same idea under the name <code>execute_code</code>, and compares it with delegation in one table: delegation is a "Full LLM reasoning loop", code execution is "Just Python code execution" with no reasoning inside, at lower cost.<a class="cite" href="#src-hermes-delegation">hermes-delegation</a> FreeHand has no such feature because its one tool is a shell: the paper reports that 85.1% of its calls were multi-stage pipelines or scripts the model wrote for the occasion.<a class="cite" href="#src-freehand-paper">freehand-paper</a></p>
+
+    <div class="recall" data-prompt="harness.programmatic-tool-calling.what-returns"></div>
+
+    <p>There is a measurement. A 2026 study compared programmatic calling with ordinary JSON tool calls across 14 models on a function-calling benchmark. Programmatic calling matched or exceeded JSON calling "in 11 of 14 models"; the advantage grew with the length of the chain of dependent calls, "reaching an 18.8% absolute gap over JSON tool calling at lengths ≥ 12", an effect the authors attribute to "the extra inference turn JSON tool calling incurs per link".<a class="cite" href="#src-patel">patel</a> The three models that did worse were older ones. The test used a subset of 309 benchmark entries, and the authors work at a consultancy, not at a model provider.</p>
+
+    <div class="recall" data-prompt="harness.programmatic-tool-calling.when-it-wins"></div>
+
+    <aside class="callout warn">
+      <strong>Common mistake</strong>
+      <p>Assuming a script that fails has done nothing. pi's documentation: "Tool calls are real: calls made before a failure are not undone."<a class="cite" href="#src-pi-codemode">pi-codemode</a> A script that wrote two files and crashed on the third has written two files.</p>
+    </aside>
+  </section>
+
+  <section id="roles">
+    <h2>Orchestrator and workers: roles enforced by tool sets</h2>
+    <p>Two names. An <span class="term">orchestrator</span> is an agent that receives requests, decides what should be done, and hands work out. A <span class="term">worker</span> is an agent that does one handed-out piece of work and reports.</p>
+    <p>DeepSeek published a prototype of this pattern on top of its harness, and its documentation shows how the roles are kept apart. Partly by prompt: the orchestrator's begins "You are the orchestrator: assess and route requests for the deployment's repository."<a class="cite" href="#src-superagent-prompts">superagent-prompts</a> Mostly by which tools each role is given. The main session has 14 application tools for reading, routing and replying. Each worker has six, and the documentation lists what is absent: "Workers do not receive tools for asking or presenting to a person, changing the profile, scheduling work outside worker slots, starting or messaging other Sessions, or editing external documents."<a class="cite" href="#src-superagent-arch">superagent-arch</a></p>
+    <p>The document is careful to say which restrictions are of which kind. Of one orchestrator rule it notes: "Avoiding code reads is a prompt rule, not a tool restriction."<a class="cite" href="#src-superagent-arch">superagent-arch</a> That is the distinction from <a class="node" data-node="harness.approvals"></a> applied to roles: a tool the worker does not have cannot be misused by a steered worker; a rule in its prompt can.</p>
+
+    <div class="recall" data-prompt="harness.orchestrator-worker.enforced-how"></div>
+
+    <p>The two roles also wait differently. In <a class="node" data-node="harness.timeouts-and-polling"></a> a worker waiting 24 minutes in a single call was the efficient choice. The prototype's orchestrator does the opposite on purpose: its shell commands return after 5 seconds and a guard refuses <code>sleep</code>, because "waiting only delays incoming candidates".<a class="cite" href="#src-superagent-arch">superagent-arch</a> An agent whose job is to stay reachable must not block; an agent whose job is one long task should.</p>
+  </section>
+
+  <section id="practice-today">
+    <h2>Current practice: a real disagreement</h2>
+    <p>Whether a harness should have sub-agents at all is disputed, and both sides have reasons you can check.</p>
+    <p>Against: FreeHand's contributor rules list "sub-agent tool" among the features that must not be added,<a class="cite" href="#src-freehand-agents-md">freehand-agents-md</a> and pi ships without one. pi's author gives two objections: "You have zero visibility into what that sub-agent does. It's a black box within a black box. Context transfer between agents is also poor." His alternative needs no feature: "If you need pi to spawn itself, just ask it to run itself via bash."<a class="cite" href="#src-zechner-blog">zechner-blog</a> He calls implementing several features with parallel sub-agents "an anti-pattern in my book". These are an experienced developer's opinions, not measurements.</p>
+    <p>For, with numbers: the independent study of harness components on open-weight models found that "structured tool use and task-specific subagents provide the most stable improvements, while context compression and general subagents can hurt repository-generation performance".<a class="cite" href="#src-hu">hu</a> Note the split inside that sentence: sub-agents built for a specific job helped; general ones could hurt.</p>
+
+    <aside class="callout frontier">
+      <strong>Frontier, as of 2026-12</strong>
+      <p>How a delegation tool is described to the model changes whether delegation works, and more so for weaker models. Hermes tested one change to the wording of its tool's schema on 7 tasks, 3 repetitions each. With a smaller parent model, results "delivered as expected" went from 9 of 21 to 21 of 21; with a stronger parent, from 20 of 21 to 21 of 21.<a class="cite" href="#src-hermes-deleg-eval">hermes-deleg-eval</a> One project's own test on 21 runs per arm, but it matches the pattern of <a class="node" data-node="harness.minimal-vs-scaffold"></a>: scaffolding matters most where the model is weakest. No source read here compares a harness with sub-agents against the same harness without them on frontier models.</p>
+    </aside>
+
+    <p>A caution for the next chapter. A sub-agent is a running process, and processes die. Hermes says of its own: "Background completion durability is not durable execution"; after a restart a child's attempt becomes <code>unknown</code> "because Hermes cannot prove which side effects happened".<a class="cite" href="#src-hermes-delegation">hermes-delegation</a> What it would take to know is the subject of <a class="node" data-node="harness.durable-log"></a>.</p>
+
+    <aside class="callout">
+      <strong>Watch</strong>
+      <p>Mario Zechner, "Building pi in a World of Slop", 7:47 to 8:20: sub-agents and plan mode as things you ask the agent to build as an extension, not features of the harness.<a class="cite" href="#src-zechner-talk">zechner-talk</a> No 3Blue1Brown or Karpathy video covers sub-agents; the tool-use segment of Karpathy's "[1hr Talk] Intro to Large Language Models", from 27:43, shows the single-agent loop that each sub-agent repeats.</p>
+    </aside>
+
+    <aside class="callout">
+      <strong>Read the source</strong>
+      <p><a href="https://github.com/NousResearch/hermes-agent/blob/main/apps/docs/content/en/user-guide/features/delegation.md">Hermes Agent, user guide, "Delegation"</a>: the "Subagents Know Nothing" box, the blocked-tools list and the cost warning are each a few lines.<br>
+      <a href="https://github.com/earendil-works/pi/blob/main/packages/codemode/README.md">pi, <code>packages/codemode/README.md</code></a>: how model-written JavaScript is run in a VM whose only capability is calling tools.<br>
+      <a href="https://github.com/deepseek-ai/dsh-superagent-prototype/blob/main/docs/007-architecture.md">dsh-superagent-prototype, <code>docs/007-architecture.md</code></a>, section "Model-facing interfaces": the two tool tables side by side.<br>
+      <a href="https://github.com/deepseek-ai/deepseek-harness/blob/main/packages/subagent/README.md">DeepSeek Harness, <code>packages/subagent/README.md</code></a>: three kinds of child and the two limits.</p>
+    </aside>
+  </section>
+
+  <section class="sources" id="sources">
+    <h2>Sources</h2>
+    <ol>
+      <li id="src-hermes-delegation"><a href="https://github.com/NousResearch/hermes-agent/blob/main/apps/docs/content/en/user-guide/features/delegation.md">Hermes Agent, user guide, "Delegation"</a>. <span class="where">Introduction; "Critical: Subagents Know Nothing"; blocked tools; depth and the cost warning; cost strategy; durability warning; "Delegation vs execute_code". Retrieved 2026-12-10.</span>
+        <span class="extract">research/harness.md § S8/S9 "Sub-agents" and § S20 "Sub-agents in detail"</span></li>
+      <li id="src-hermes-deleg-eval"><a href="https://github.com/NousResearch/hermes-agent/tree/main/evals/delegation_grouping">Hermes Agent, <code>evals/delegation_grouping/results/2026-11-09/README.md</code></a>. <span class="where">Design line and the all-tasks rows. Retrieved 2026-12-10.</span>
+        <span class="extract">research/harness.md § S20 (e)</span></li>
+      <li id="src-dsh-subagent"><a href="https://github.com/deepseek-ai/deepseek-harness/blob/main/packages/subagent/README.md">DeepSeek Harness, <code>packages/subagent/README.md</code> and <code>docs/subsystems/subagent.md</code></a>. <span class="where">Kinds of child; <code>maxDepth</code>, <code>maxActiveSubagents</code>. Retrieved 2026-12-10.</span>
+        <span class="extract">research/harness.md § S19 "Plan mode, todo, sub-agents, teams, workflows"</span></li>
+      <li id="src-pi-codemode"><a href="https://github.com/earendil-works/pi/blob/main/packages/codemode/README.md">pi, <code>packages/codemode/README.md</code> and <code>packages/coding-agent/docs/codemode.md</code></a>. <span class="where">Introductions of both files. Retrieved 2026-12-10.</span>
+        <span class="extract">research/harness.md § S22 "Code mode = programmatic tool calling"</span></li>
+      <li id="src-patel"><a href="https://arxiv.org/abs/2608.06370">Patel et al., "The Bitter Lesson of Tool Calling"</a>. <span class="where">Abstract and list of contributions. Retrieved 2026-12-10.</span>
+        <span class="extract">research/harness.md § S23 (h)</span></li>
+      <li id="src-hu"><a href="https://arxiv.org/abs/2609.32459">Hu et al., "Beyond the Model: Demystifying Harness Effects in Software Engineering Agents"</a>. <span class="where">Abstract. Retrieved 2026-12-10.</span>
+        <span class="extract">research/harness.md § S23 (g)</span></li>
+      <li id="src-freehand-paper"><a href="https://arxiv.org/abs/2612.02442">"Freehand: The Bitter Lesson Comes to Agent Harnesses", arXiv 2612.02442 v1</a>. <span class="where">Section 5.3 (share of calls that are pipelines or scripts). Retrieved 2026-12-10.</span>
+        <span class="extract">research/harness.md § S2</span></li>
+      <li id="src-freehand-agents-md"><a href="https://github.com/microsoft/FreeHand/blob/main/AGENTS.md">FreeHand, <code>AGENTS.md</code></a>. <span class="where">Contributor rules. Retrieved 2026-12-10.</span>
+        <span class="extract">research/harness.md § S1 "Rules in AGENTS.md"</span></li>
+      <li id="src-superagent-arch"><a href="https://github.com/deepseek-ai/dsh-superagent-prototype/blob/main/docs/007-architecture.md">deepseek-ai/dsh-superagent-prototype, <code>docs/007-architecture.md</code></a>. <span class="where">Section "Model-facing interfaces". Retrieved 2026-12-10.</span>
+        <span class="extract">research/harness.md § S24 "Two tool surfaces"</span></li>
+      <li id="src-superagent-prompts"><a href="https://github.com/deepseek-ai/dsh-superagent-prototype/blob/main/prompts/orchestrator.md">deepseek-ai/dsh-superagent-prototype, <code>prompts/orchestrator.md</code> and <code>prompts/worker.md</code></a>. <span class="where">Opening lines. Retrieved 2026-12-10.</span>
+        <span class="extract">research/harness.md § S10 "Orchestrator/worker split"</span></li>
+      <li id="src-superagent-domain"><a href="https://github.com/deepseek-ai/dsh-superagent-prototype/blob/main/docs/001-domain.md">deepseek-ai/dsh-superagent-prototype, <code>docs/001-domain.md</code></a>. <span class="where">Glossary, row "Report". Retrieved 2026-12-10.</span>
+        <span class="extract">research/harness.md § S10 "Orchestrator/worker split"</span></li>
+      <li id="src-zechner-blog"><a href="https://mariozechner.at/posts/2025-11-30-pi-coding-agent/">Mario Zechner, "What I learned building an opinionated and minimal coding agent"</a>. <span class="where">Blog post of 2025-11-30, section on sub-agents. Retrieved 2026-12-10.</span>
+        <span class="extract">research/harness.md § S21 "No background bash, no sub-agent tool"</span></li>
+      <li id="src-zechner-talk"><a href="https://www.youtube.com/watch?v=RjfbvDXpFls">Mario Zechner, "Building pi in a World of Slop"</a>. <span class="where">Talk, 7:47 (auto-captions). Retrieved 2026-12-10.</span>
+        <span class="extract">research/harness.md § S26 (a)</span></li>
+    </ol>
+  </section>
+
+</article>
+</body>
+</html>

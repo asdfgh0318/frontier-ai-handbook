@@ -1,0 +1,320 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Rounding with data: calibration, AWQ and GPTQ · Frontier AI Handbook</title>
+<link rel="stylesheet" href="../../assets/style.css">
+<script src="../../assets/core.js"></script>
+<script src="../../data/map-foundations.js"></script>
+<script src="../../data/map-training.js"></script>
+<script src="../../data/map-compression.js"></script>
+<script src="../../data/map-inference.js"></script>
+<script src="../../data/map-harness.js"></script>
+<script src="../../data/map-compute.js"></script>
+<script src="../../assets/viz.js"></script>
+<script src="../../assets/lesson.js"></script>
+<script src="../../assets/chapter.js"></script>
+</head>
+<body>
+<article class="chapter">
+
+  <header>
+    <h1>Rounding with data: calibration, AWQ and GPTQ</h1>
+    <p class="lede">After this chapter you can explain why the nearest grid value is not always the best one, carry out one step of GPTQ's error compensation by hand, and say what an importance matrix, AWQ and quantization-aware training each do with example inputs.</p>
+  </header>
+
+  <section id="question">
+    <h2>Two roundings of the same layer</h2>
+    <p>I rounded one small layer to 3 bits in two ways. Method A moved the weights as little as the grid allows: its weight error is 0.053. Method B moved them twice as far: weight error 0.111. Then I fed both layers new inputs and compared their outputs with the original layer's.</p>
+
+    <div class="predict" id="open">
+      <p class="ask">Which method's outputs do you expect to be closer to the original, A or B? Say why.</p>
+      <div class="reveal">
+        <p>Keep that answer. The lab at the end of this chapter is that experiment, and the section "Errors that cancel" explains its result.</p>
+      </div>
+    </div>
+  </section>
+
+  <section id="output-error">
+    <h2>Errors that cancel</h2>
+
+    <p>Two names. <span class="term">Calibration data</span> is a small set of example inputs that is run through the model so that the quantizer can see what each layer's inputs typically look like. <span class="term">Post-training quantization</span> (PTQ) is any method that compresses an already trained model "in one shot, without retraining";<a class="cite" href="#src-gptq">gptq</a> everything in this track so far is PTQ.</p>
+
+    <p>Nobody uses a weight by itself. A layer multiplies its weights by inputs and adds up (<a class="node" data-node="foundations.matrix-multiplication"></a>). For one output with two weights, the output is <span class="math">w<sub>1</sub>x<sub>1</sub> + w<sub>2</sub>x<sub>2</sub></span>, and after rounding to <span class="math">q<sub>1</sub>, q<sub>2</sub></span> the output is off by</p>
+    <p class="math-block">(q<sub>1</sub> − w<sub>1</sub>) x<sub>1</sub> + (q<sub>2</sub> − w<sub>2</sub>) x<sub>2</sub></p>
+    <p>Two things follow, and neither is visible in the weights alone. An error on a weight whose input is large is multiplied by that large input. And if the two inputs tend to move together, an error upward on one weight and downward on the other cancel in the sum.</p>
+
+    <p>The GPTQ paper makes the output the thing to protect. For each layer it looks for quantized weights <span class="math">Ŵ</span> that minimize the squared difference between the original layer output and the quantized layer output on the calibration inputs <span class="math">X</span>:<a class="cite" href="#src-gptq">gptq</a></p>
+    <p class="math-block"><span class="rm">minimize</span> ‖WX − ŴX‖<sup>2</sup></p>
+
+    <div class="predict" id="predict-cancel" data-for="fig-ellipse">
+      <p class="ask">Two weights, both 0.4. The grid is the whole numbers. The two inputs are almost always nearly equal. Round-to-nearest picks (0, 0). Which grid point gives the smallest error in the output?</p>
+      <ul class="options">
+        <li>(0, 0): the nearest point must be the best</li>
+        <li data-correct>(0, 1) or (1, 0): one weight down, one up</li>
+        <li>(1, 1): both up</li>
+      </ul>
+      <div class="reveal">
+        <p>One down, one up. With (0, 0) both weights are 0.4 too small and, because the inputs move together, the two errors add: output error 0.608. With (0, 1) one weight is 0.4 too small and the other 0.6 too large, a larger change of the weights, and the errors mostly cancel: output error 0.088. Drag the weight point around, then lower the "inputs move together" slider to 0 and watch round-to-nearest become the best choice again.</p>
+      </div>
+    </div>
+
+    <figure id="fig-ellipse" data-caption="Each position is a pair of weights. Grey dots are the grid. The ovals connect weight pairs that would give the same output error as the marked choices. Drag the dark point (the original weights)."></figure>
+    <script>
+    (function () {
+      var s = Viz.state({ w1: 0.4, w2: 0.4, a: 1, rho: 0.9 });
+      var f = Viz.figure('#fig-ellipse', { title: 'Nearest in weights, or nearest in output' });
+      var c = Viz.canvas(f.stage, { aspect: 1, maxHeight: 380, label: 'A grid of weight pairs with ovals of equal output error around the original weights' });
+      var p = Viz.plot(c, { x: [-1.5, 2.5], y: [-1.5, 2.5], equal: true, pad: 6 });
+      function H() { return [s.a * s.a, s.rho * s.a, 1]; }          // [h11, h12, h22]
+      function err(q1, q2) { var h = H(), e1 = q1 - s.w1, e2 = q2 - s.w2; return h[0] * e1 * e1 + 2 * h[1] * e1 * e2 + h[2] * e2 * e2; }
+      function choices() {
+        var r = [Math.round(s.w1), Math.round(s.w2)], best = null, i, j;
+        for (i = Math.floor(s.w1) - 1; i <= Math.floor(s.w1) + 2; i++) for (j = Math.floor(s.w2) - 1; j <= Math.floor(s.w2) + 2; j++) { var e = err(i, j); if (!best || e < best[2] - 1e-12) best = [i, j, e]; }
+        return { rtn: [r[0], r[1], err(r[0], r[1])], best: best };
+      }
+      function oval(level, color, dash) {
+        var h = H(), pts = [], k;
+        for (k = 0; k <= 72; k++) { var th = k / 72 * 6.283185, u = Math.cos(th), v = Math.sin(th), q = h[0] * u * u + 2 * h[1] * u * v + h[2] * v * v, r = Math.sqrt(level / q); pts.push([s.w1 + r * u, s.w2 + r * v]); }
+        p.line(pts, { color: color, width: 2, dash: dash });
+      }
+      c.draw = function () {
+        var t = Viz.theme(), ch = choices(), i, j;
+        for (i = -1; i <= 2; i++) for (j = -1; j <= 2; j++) p.dot(i, j, { r: 4, color: t.muted, ring: false });
+        if (ch.rtn[2] > 1e-9) oval(ch.rtn[2], t.series[0], [5, 4]);
+        if (ch.best[2] > 1e-9) oval(ch.best[2], t.series[1]);
+        p.dot(ch.rtn[0], ch.rtn[1], { r: 9, color: t.series[0] });
+        p.dot(ch.best[0], ch.best[1], { r: 6, color: t.series[1] });
+        p.dot(s.w1, s.w2, { r: 8, color: t.ink });
+        var ctx = c.ctx; ctx.font = '12px ' + t.font; ctx.textBaseline = 'middle'; ctx.textAlign = 'left';
+        ctx.fillStyle = t.series[0]; ctx.fillRect(10, 10, 12, 12); ctx.fillStyle = t.ink; ctx.fillText('round-to-nearest', 27, 16);
+        ctx.fillStyle = t.series[1]; ctx.fillRect(10, 30, 12, 12); ctx.fillStyle = t.ink; ctx.fillText('smallest output error', 27, 36);
+        ctx.fillStyle = t.muted; ctx.textAlign = 'right'; ctx.fillText('weight 1 →', c.w - 10, c.h - 12);
+        var same = ch.rtn[0] === ch.best[0] && ch.rtn[1] === ch.best[1];
+        f.readout.textContent = 'weights (' + s.w1.toFixed(2) + ', ' + s.w2.toFixed(2) + ')\n' +
+          'round-to-nearest picks (' + ch.rtn[0] + ', ' + ch.rtn[1] + '): output error ' + ch.rtn[2].toFixed(3) + '\n' +
+          (same ? 'no grid point gives a smaller output error' : 'smallest output error at (' + ch.best[0] + ', ' + ch.best[1] + '): ' + ch.best[2].toFixed(3) + ', ' + (ch.rtn[2] / ch.best[2]).toFixed(1) + ' times smaller');
+      };
+      s.$on(c.redraw);
+      Viz.pointer(c, { plot: p,
+        hit: function (x, y, px, py) { return Viz.nearest(p, [{ id: 'w', x: s.w1, y: s.w2 }], px, py, 30); },
+        drag: function (id, x, y) { s.w1 = Viz.clamp(Math.round(x * 50) / 50, -0.9, 1.9); s.w2 = Viz.clamp(Math.round(y * 50) / 50, -0.9, 1.9); } });
+      Viz.slider(f.controls, { label: 'Inputs move together (correlation)', min: -0.95, max: 0.95, step: 0.05, state: s, key: 'rho' });
+      Viz.slider(f.controls, { label: 'Input 1 is this many times louder', min: 1, max: 4, step: 0.1, state: s, key: 'a' });
+    })();
+    </script>
+
+    <p>This answers the opening question. You said: <span class="echo" data-from="open"></span>. In the experiment, method A is round-to-nearest and method B is GPTQ. B's weights are further from the original (0.111 against 0.053) and its outputs are five times closer (0.009 against 0.049). Distance in weights is the wrong ruler; the ovals in the figure are the right one, and their shape comes from the inputs.</p>
+
+    <div class="explain" id="explain-cancel">
+      <p class="ask">Explain how a rounding that moves the weights further can change the layer's output less. Use the two-weight example.</p>
+      <div class="model">
+        <p>The output error is the sum of each weight's error times its input. When two inputs usually have similar values, an error of −0.4 on one weight and +0.6 on the other contribute opposite amounts that mostly cancel, while −0.4 and −0.4 contribute in the same direction and add. So the second choice is nearer to the original in weight space and further in output. In general the output error depends on the weight errors through the inputs' statistics (how loud each input is and which inputs move together), and a rounding method that knows those statistics can pick grid points that look worse weight by weight and are better as a set.</p>
+      </div>
+    </div>
+
+    <div class="recall" data-prompt="compression.calibration.output-not-weights"></div>
+  </section>
+
+  <section id="importance">
+    <h2>The cheap version: importance weights and AWQ</h2>
+
+    <p>The full statistics of the inputs are a table with one row and one column per input, which is expensive. Two widely used methods keep only the diagonal of that table: one number per input column, saying how loud that input is on average. Set the correlation slider of the figure to 0 and the ovals become upright; that is the picture these methods work with.</p>
+
+    <p>One name. An <span class="term">importance matrix</span> (llama.cpp: imatrix) is that list of numbers for every tensor. The pull request that introduced it starts from the output error of one row, <code>F = [Sum_j (q_j - w_j) a_j]^2</code>, where <code>a_j</code> are the layer's inputs, and keeps "just the diagonal elements <code>&lt;a_i^2&gt;</code>", used "as importances (weights) in a weighted RMSE minimization when quantizing the tensor".<a class="cite" href="#src-imatrix-pr">imatrix-pr</a> In practice the quantizer still rounds group by group, but when it picks a scale it counts an error on a loud column more than an error on a quiet one. The author reports about 10 minutes on a 32-core processor to gather the data for a 7-billion-parameter model.<a class="cite" href="#src-imatrix-pr">imatrix-pr</a> On one model in llama.cpp's own scoreboard, an importance matrix lowered the divergence of the Q4_K_M file from the original from 0.0313 to 0.0282 (the measure is explained in <a class="node" data-node="compression.kl-divergence"></a>).<a class="cite" href="#src-perplexity-readme">perplexity-readme</a></p>
+
+    <p>One more name. <span class="term">AWQ</span> (activation-aware weight quantization) uses the same per-column loudness differently. Its authors observe that a small fraction of weights matters far more than the rest and that "to identify salient weight channels, we should refer to the activation distribution, not weights".<a class="cite" href="#src-awq">awq</a> Instead of storing those channels at higher precision, AWQ multiplies a salient weight column by a factor <span class="math">s &gt; 1</span> before rounding and divides the matching input by <span class="math">s</span>, so that the layer computes <span class="math">Q(w · s) · (x / s)</span>.<a class="cite" href="#src-awq">awq</a> The scaled column's rounding error is the same size on the grid and is then divided by <span class="math">s</span>. In the paper's test, scaling the 1% most salient channels of one model by <span class="math">s</span> = 2 improved its perplexity from 23.54 to 11.92; a very large <span class="math">s</span> makes things worse, because it stretches the range and coarsens the grid for every other channel.<a class="cite" href="#src-awq">awq</a> The factors come from the average input magnitude raised to a power α that is found by a grid search between 0 and 1, with no gradient computation.<a class="cite" href="#src-awq">awq</a></p>
+
+    <div class="recall" data-prompt="compression.importance-matrix.what"></div>
+    <div class="recall" data-prompt="compression.awq.trick"></div>
+  </section>
+
+  <section id="gptq">
+    <h2>The full version: GPTQ pushes the error forward</h2>
+
+    <p><span class="term">GPTQ</span> uses the whole table of input statistics, including which inputs move together. The paper calls the table the Hessian, <span class="math">H = 2XX<sup>⊤</sup></span>: entry (i, j) is large when inputs i and j are loud together.<a class="cite" href="#src-gptq">gptq</a> The method quantizes a weight matrix one input column at a time. After rounding a column, it looks at the rounding error it has just made and adjusts all the columns that are not yet rounded so that they compensate.<a class="cite" href="#src-gptq">gptq</a></p>
+
+    <h3>Worked example: one compensation step</h3>
+    <p>Two weights, both 0.4; the grid is the whole numbers. The two inputs are equally loud and strongly correlated: <span class="math">H<sub>11</sub> = H<sub>22</sub> = 1</span>, <span class="math">H<sub>12</sub> = 0.9</span>.</p>
+    <ol class="worked">
+      <li><p>Round the first weight: 0.4 → 0. The error left behind is <span class="math">w<sub>1</sub> − q<sub>1</sub> = 0.4</span>.</p>
+        <p class="why">The first weight is rounded to nearest; there is nothing yet to compensate for.</p></li>
+      <li><p>Move the second weight to make up for it: <span class="math">w<sub>2</sub> ← w<sub>2</sub> + 0.4 × H<sub>12</sub> / H<sub>22</sub> = 0.4 + 0.36 = 0.76</span>.</p>
+        <p class="why">The first weight is now 0.4 too small. Input 2 carries 0.9 of whatever input 1 carries, so raising the second weight by 0.36 restores most of the lost output. This is the value of <span class="math">w<sub>2</sub></span> that minimizes the output error given the mistake already made.</p></li>
+      <li><p>Round the adjusted second weight: 0.76 → 1.</p>
+        <p class="why">Rounding the original 0.4 would have given 0. The compensation pushed it over the midpoint.</p></li>
+      <li><p>Compare output errors, <span class="math">e<sub>1</sub><sup>2</sup> + e<sub>2</sub><sup>2</sup> + 2 × 0.9 × e<sub>1</sub>e<sub>2</sub></span>. Round-to-nearest (0, 0) has e = (−0.4, −0.4): 0.16 + 0.16 + 0.288 = 0.608. GPTQ's (0, 1) has e = (−0.4, 0.6): 0.16 + 0.36 − 0.432 = 0.088.</p>
+        <p class="why">Seven times less output error, from the same grid and the same number of bits.</p></li>
+    </ol>
+
+    <p>The real algorithm does step 2 for every remaining column at once, using the inverse of <span class="math">H</span>, and processes columns in blocks for speed. The paper's Algorithm 1 is about ten lines.<a class="cite" href="#src-gptq">gptq</a> Its calibration data is 128 random segments of 2,048 tokens, and the paper reports quantizing a 175-billion-parameter model in about four GPU hours.<a class="cite" href="#src-gptq">gptq</a></p>
+
+    <div class="practice" id="practice-gptq">
+      <div class="problem" data-answer="1" data-tolerance="0.01">
+        <p>Weights (0.3, 0.3), whole-number grid, <span class="math">H<sub>11</sub> = H<sub>22</sub> = 1</span>, <span class="math">H<sub>12</sub> = 0.8</span>. After GPTQ's compensation step, what is the second weight rounded to?</p>
+        <ol class="steps">
+          <li>Round the first weight: 0.3 → 0, error 0.3.</li>
+          <li class="blank">Adjust the second: 0.3 + 0.3 × 0.8 = 0.54.</li>
+          <li class="blank">Round: 0.54 → 1.</li>
+        </ol>
+        <div class="solution"><p>The adjusted weight is 0.54, which rounds to <strong>1</strong>. Round-to-nearest would have stored 0.</p></div>
+      </div>
+      <div class="problem" data-answer="0.244" data-tolerance="0.003">
+        <p>Same setting. What is the output error <span class="math">e<sub>1</sub><sup>2</sup> + e<sub>2</sub><sup>2</sup> + 2 × 0.8 × e<sub>1</sub>e<sub>2</sub></span> of the choice (0, 1), where e = (−0.3, 0.7)?</p>
+        <ol class="steps">
+          <li class="blank">Squares: 0.09 + 0.49 = 0.58.</li>
+          <li class="blank">Cross term: 2 × 0.8 × (−0.3 × 0.7) = −0.336. Sum: 0.244.</li>
+        </ol>
+        <div class="solution"><p>0.58 − 0.336 = <strong>0.244</strong>. Round-to-nearest, with e = (−0.3, −0.3), gives 0.09 + 0.09 + 0.144 = 0.324. Compensation wins here by a quarter; how much it wins depends on how far the adjusted weight lands from the midpoint.</p></div>
+      </div>
+      <div class="problem">
+        <p>The two inputs are now unrelated: <span class="math">H<sub>12</sub> = 0</span>. What does GPTQ's compensation step do to the second weight?</p>
+        <ul class="options">
+          <li data-correct>Nothing: GPTQ and round-to-nearest agree</li>
+          <li data-why="The adjustment is the first weight's error times H12 / H22, and H12 is 0.">It still raises it by 0.3</li>
+          <li data-why="There is no rule that alternates directions; the adjustment is computed from H.">It rounds it the opposite way from the first weight</li>
+        </ul>
+        <div class="solution"><p>The adjustment is 0.3 × 0 / 1 = 0, so <strong>nothing changes</strong>. Error compensation works only through inputs that move together. Layers of real networks have strongly correlated inputs, which is why it helps there.</p></div>
+      </div>
+    </div>
+
+    <p>What it buys on a real model, from the paper's own table (perplexity on WikiText2, lower is better):<a class="cite" href="#src-gptq">gptq</a></p>
+    <div class="table-wrap">
+      <table>
+        <thead><tr><th>OPT model</th><th class="num">16 bits</th><th class="num">RTN, 4 bits</th><th class="num">GPTQ, 4 bits</th><th class="num">RTN, 3 bits</th><th class="num">GPTQ, 3 bits</th></tr></thead>
+        <tbody>
+          <tr><td>125M</td><td class="num">27.65</td><td class="num">37.28</td><td class="num">31.12</td><td class="num">1,300</td><td class="num">53.85</td></tr>
+          <tr><td>1.3B</td><td class="num">14.63</td><td class="num">48.17</td><td class="num">15.47</td><td class="num">13,000</td><td class="num">20.97</td></tr>
+          <tr><td>30B</td><td class="num">9.56</td><td class="num">10.98</td><td class="num">9.63</td><td class="num">1,600</td><td class="num">10.27</td></tr>
+          <tr><td>175B</td><td class="num">8.34</td><td class="num">10.54</td><td class="num">8.37</td><td class="num">7,300</td><td class="num">8.68</td></tr>
+        </tbody>
+      </table>
+    </div>
+    <p>At 3 bits round-to-nearest produces a model that no longer works, and GPTQ on the same grid produces one that does. Read down the last column too: the larger the model, the smaller the damage.</p>
+
+    <div class="recall" data-prompt="compression.gptq.compensation"></div>
+
+    <aside class="callout warn">
+      <strong>Common mistake</strong>
+      <p>Treating the calibration data as a detail. A method that fits the layer's outputs on some inputs has learned those inputs. The AWQ authors say of GPTQ that "it may overfit the calibration set during reconstruction".<a class="cite" href="#src-awq">awq</a> The lab at the end of the chapter shows it on a toy layer: GPTQ's advantage disappears when the test inputs differ from the calibration inputs. The GSQ paper reports the same on a real model: after its expert weights were quantized to 2 bits, a science question benchmark fell from 89.29 to 76.57 while a coding benchmark rose, which the authors attribute partly to calibration data "skewed toward mathematics and code".<a class="cite" href="#src-gsq">gsq</a></p>
+    </aside>
+
+    <div class="recall" data-prompt="compression.calibration.bias"></div>
+  </section>
+
+  <section id="qat">
+    <h2>The expensive version: training with the grid in the loop</h2>
+
+    <p>One name. <span class="term">Quantization-aware training</span> (QAT) keeps training the model (<a class="node" data-node="foundations.gradient-descent"></a>) while it is being quantized, so that the weights can adapt to the grid. A survey describes it: "the usual forward and backward pass are performed on the quantized model in floating point, but the model parameters are quantized after each gradient update".<a class="cite" href="#src-survey">survey</a></p>
+
+    <p>There is an obstacle. Training needs the slope of the loss with respect to each weight, and rounding has no useful slope: move a weight a little and its rounded value does not change at all, until it jumps. In the survey's words, "the gradient of this operator is zero almost everywhere".<a class="cite" href="#src-survey">survey</a> The usual workaround is the <span class="term">straight-through estimator</span>: use the rounded weights when computing the output, and when computing slopes pretend the rounding was not there. The paper that brought this to practical use puts it as simulating "quantization effects in the forward pass of training" while "all weights and biases are stored in floating point so that they can be easily nudged by small amounts".<a class="cite" href="#src-jacob">jacob</a></p>
+
+    <div class="table-wrap">
+      <table>
+        <thead><tr><th></th><th>Post-training (PTQ)</th><th>Quantization-aware training (QAT)</th></tr></thead>
+        <tbody>
+          <tr><th>Needs</th><td>A trained model and a small calibration set; the survey calls the overhead "very low and often negligible"</td><td>Training data and training compute</td></tr>
+          <tr><th>Accuracy</th><td>Lower "especially for low-precision quantization"</td><td>Higher</td></tr>
+          <tr><th>Example cost</th><td>GPTQ: a 175B model in about four GPU hours</td><td>EfficientQAT: a 2-bit 70B model on one 80 GB GPU in 41 hours</td></tr>
+        </tbody>
+      </table>
+    </div>
+    <p>The quotations are from the survey; the two costs are from the abstracts of the papers named.<a class="cite" href="#src-survey">survey</a><a class="cite" href="#src-gptq">gptq</a><a class="cite" href="#src-efficientqat">efficientqat</a> At the far end of this axis are models trained with coarse weights from the first step: the BitNet b1.58 paper trains models in which every weight is −1, 0 or 1 and reports that they match full-precision models of the same size.<a class="cite" href="#src-bitnet">bitnet</a> That is a way to train a new model, not a way to shrink an existing one.</p>
+
+    <div class="recall" data-prompt="compression.ptq-vs-qat.difference"></div>
+    <div class="recall" data-prompt="compression.ptq-vs-qat.ste"></div>
+  </section>
+
+  <section id="practice-today">
+    <h2>Calibration in current practice</h2>
+
+    <p>All three levels are in use together. llama.cpp's quantizer takes an importance matrix with <code>--imatrix</code>.<a class="cite" href="#src-quantize-readme">quantize-readme</a> GPTQ is the starting point of newer methods: the GSQ repository's first stage is "GPTQ initialization", which "uses second-order Hessian information from calibration activations to produce initial quantized weights and per-group scales".<a class="cite" href="#src-gsq-readme">gsq-readme</a> And the methods at the frontier sit between PTQ and QAT: they train something, but only the choice of grid value, one block at a time (<a class="node" data-node="compression.gsq"></a>).</p>
+
+    <aside class="callout frontier">
+      <strong>Frontier, as of 2026-12</strong>
+      <p>The Qwen4-35B-A3B release this track follows records in its file metadata that an importance matrix was used, built from 1,000 chunks of a calibration set named <code>calib_qwen4-35b-a3b.tokids</code>.<a class="cite" href="#src-gguf-header">gguf-header</a> Its card says the calibration data "was generated by the model" and that the reference the search compares against is the unquantized BF16 checkpoint.<a class="cite" href="#src-gguf-card">gguf-card</a> Neither the calibration set nor the importance matrix file is published as of 2026-12-10, so the choice of calibration data, the thing this chapter says matters most, cannot be inspected for this release.</p>
+    </aside>
+
+    <section class="lab" data-tier="laptop-cpu" data-time="1 min" data-tested="2026-12-10 · i5-8350U, Python 3.12, numpy 2.5" data-script="labs/compression/gptq-vs-rtn.py">
+      <h3>Lab: round-to-nearest, AWQ-style scaling and GPTQ on one layer</h3>
+      <p>The script builds a layer of 64 × 128 weights whose inputs are correlated and have three loud channels. It quantizes the layer to 3 bits with round-to-nearest, with an AWQ-style column scaling, and with GPTQ's Algorithm 1 written out in numpy. Each result is judged by its output error on new inputs of the same kind and on "shifted" inputs with different loud channels. The methods are written from the papers' descriptions; they are not the papers' code.</p>
+      <div class="predict" id="predict-lab-gptq">
+        <p class="ask">Before you run it: GPTQ's weight error is twice that of round-to-nearest (0.111 against 0.053). On new inputs of the same kind as the calibration inputs, how do the output errors compare?</p>
+        <ul class="options">
+          <li>GPTQ's output error is about twice as large too</li>
+          <li>About equal</li>
+          <li data-correct>GPTQ's output error is about five times smaller</li>
+        </ul>
+        <div class="reveal"><p>0.0093 against 0.0494: about five times smaller, with a larger change to the weights.</p></div>
+      </div>
+      <pre data-lang="shell"><code>.venv/bin/python labs/compression/gptq-vs-rtn.py</code></pre>
+      <pre data-lang="text" data-nocopy><code><span class="o">layer 64x128, 3-bit, groups of 32; loud input channels: [59, 65, 96]
+                                                   held-out inputs:       same    shifted
+RTN                      weight err  0.0532   output err:    0.0494     0.0497
+AWQ-style (alpha=0.30)   weight err  0.0600   output err:    0.0294     0.0570
+GPTQ, calibrated here    weight err  0.1114   output err:    0.0093     0.0524
+GPTQ, calibrated quiet   weight err  0.0747   output err:    0.0323     0.0106</span></code></pre>
+      <div class="practice" id="practice-lab-gptq">
+        <div class="problem">
+          <p>After you ran it: look at the column "shifted". How does "GPTQ, calibrated here" compare with plain RTN on inputs it was not calibrated for?</p>
+          <ul class="options">
+            <li data-why="That is the column 'same'. On shifted inputs the numbers are 0.0524 and 0.0497.">Still five times better</li>
+            <li data-correct>Slightly worse: 0.0524 against 0.0497</li>
+            <li data-why="0.0524 against 0.0497 is a difference of about 5%, not a collapse.">Ten times worse</li>
+          </ul>
+          <div class="solution"><p><strong>Slightly worse.</strong> The compensation was tuned to inputs with certain loud channels and correlations; on inputs with different ones the cancellations no longer happen, and what is left is a larger weight error. The last row is the mirror image: calibrated on the other kind of input, GPTQ is best on "shifted" (0.0106) and mediocre on "same". Calibration data should look like the inputs the model will really see.</p></div>
+        </div>
+      </div>
+    </section>
+
+    <aside class="callout">
+      <strong>Watch</strong>
+      <p>Tales Of Tensors, <a href="https://www.youtube.com/watch?v=WmvZwR4rKJg&amp;t=613s">"LLM Quantization Explained: GPTQ, AWQ, QLoRA, GGUF and More"</a>: 10:13 to 11:08 (QAT against PTQ), 12:52 to 13:48 (GPTQ column by column), 14:41 to 15:50 (AWQ's scaling). Its numbers are the video's own; this chapter takes its numbers from the papers.<a class="cite" href="#src-tales">tales</a> Julia Turc, <a href="https://www.youtube.com/watch?v=vW30o4U9BFE&amp;t=1058s">"Reverse-engineering GGUF"</a>, 17:38 to 18:20: the importance matrix.<a class="cite" href="#src-turc">turc</a></p>
+    </aside>
+
+    <aside class="callout">
+      <strong>Read the source</strong>
+      <p><a href="https://arxiv.org/abs/2210.17323">The GPTQ paper</a>, Algorithm 1 at the end of Section 4: about ten lines. Match each line to a step of the worked example, then open <code>labs/compression/gptq-vs-rtn.py</code> in this repository and find the same lines in the function <code>gptq</code>. For the importance matrix, the body of <a href="https://github.com/ggml-org/llama.cpp/pull/4861">llama.cpp pull request #4861</a> derives the diagonal approximation in four short paragraphs.</p>
+    </aside>
+  </section>
+
+  <section class="sources" id="sources">
+    <h2>Sources</h2>
+    <ol>
+      <li id="src-gptq"><a href="https://arxiv.org/abs/2210.17323">Frantar et al., "GPTQ: Accurate Post-Training Quantization for Generative Pre-trained Transformers"</a>. <span class="where">Abstract; Section 1; Section 3, Eq. 1; Section 4, Algorithm 1; Table 3. Retrieved 2026-12-10.</span>
+        <span class="extract">research/compression.md § S11-a, S11-b, S11-c, S11-e, S11-f, S11-g</span></li>
+      <li id="src-awq"><a href="https://arxiv.org/abs/2306.00978">Lin et al., "AWQ: Activation-aware Weight Quantization for On-Device LLM Compression and Acceleration"</a>. <span class="where">Abstract; Section 1; Section 3.2. Retrieved 2026-12-10.</span>
+        <span class="extract">research/compression.md § S12-a, S12-b, S12-d, S12-e, S12-f</span></li>
+      <li id="src-imatrix-pr"><a href="https://github.com/ggml-org/llama.cpp/pull/4861">llama.cpp pull request #4861, "Importance Matrix calculation"</a>. <span class="where">Pull request body. Retrieved 2026-12-10.</span>
+        <span class="extract">research/compression.md § S30-a</span></li>
+      <li id="src-perplexity-readme"><a href="https://github.com/ggml-org/llama.cpp/blob/master/tools/perplexity/README.md">llama.cpp, tools/perplexity/README.md</a>. <span class="where">Scoreboard for LLaMA 3 8B, rows q4_K_M. Retrieved 2026-12-10.</span>
+        <span class="extract">research/compression.md § S24-d</span></li>
+      <li id="src-quantize-readme"><a href="https://github.com/ggml-org/llama.cpp/blob/master/tools/quantize/README.md">llama.cpp, tools/quantize/README.md</a>. <span class="where">List of options. Retrieved 2026-12-10.</span>
+        <span class="extract">research/compression.md § S9-b</span></li>
+      <li id="src-survey"><a href="https://arxiv.org/abs/2103.13630">Gholami et al., "A Survey of Quantization Methods for Efficient Neural Network Inference"</a>. <span class="where">Section III. Retrieved 2026-12-10.</span>
+        <span class="extract">research/compression.md § S46-a</span></li>
+      <li id="src-jacob"><a href="https://arxiv.org/abs/1712.05877">Jacob et al., "Quantization and Training of Neural Networks for Efficient Integer-Arithmetic-Only Inference"</a>. <span class="where">Section 3. Retrieved 2026-12-10.</span>
+        <span class="extract">research/compression.md § S47-a</span></li>
+      <li id="src-efficientqat"><a href="https://arxiv.org/abs/2407.11062">"EfficientQAT: Efficient Quantization-Aware Training for Large Language Models"</a>. <span class="where">Abstract only. Retrieved 2026-12-10.</span>
+        <span class="extract">research/compression.md § S48-a</span></li>
+      <li id="src-bitnet"><a href="https://arxiv.org/abs/2402.17764">Ma et al., "The Era of 1-bit LLMs: All Large Language Models are in 1.58 Bits"</a>. <span class="where">Abstract. Retrieved 2026-12-10.</span>
+        <span class="extract">research/compression.md § S15</span></li>
+      <li id="src-gsq"><a href="https://arxiv.org/abs/2604.18556">Dadgarnia et al., "GSQ: Highly-Accurate Low-Precision Scalar Quantization for LLMs via Gumbel-Softmax Sampling"</a>. <span class="where">Section 4.3 and Table 3. Retrieved 2026-12-10.</span>
+        <span class="extract">research/compression.md § S3-i</span></li>
+      <li id="src-gsq-readme"><a href="https://github.com/IST-DASLab/GSQ">IST-DASLab/GSQ, README</a>. <span class="where">Overview of the algorithm. Retrieved 2026-12-10.</span>
+        <span class="extract">research/compression.md § S5-a</span></li>
+      <li id="src-gguf-card"><a href="https://huggingface.co/ISTA-DASLab/Qwen4-35B-A3B-GSQ-RCO-GGUF">ISTA-DASLab, "Qwen4-35B-A3B-GSQ-RCO-GGUF" model card</a>. <span class="where">Section "Quantization procedure". Retrieved 2026-12-10.</span>
+        <span class="extract">research/compression.md § S2-k</span></li>
+      <li id="src-gguf-header"><a href="https://huggingface.co/ISTA-DASLab/Qwen4-35B-A3B-GSQ-RCO-GGUF/tree/main">Header of Qwen4-35B-A3B-GSQ-RCO-IQ3_XXS-00001-of-00002.gguf</a>. <span class="where">Metadata keys quantize.imatrix.*, read by HTTP Range request and parsed. Retrieved 2026-12-10.</span>
+        <span class="extract">research/compression.md § S36-a</span></li>
+      <li id="src-tales"><a href="https://www.youtube.com/watch?v=WmvZwR4rKJg">Tales Of Tensors, "LLM Quantization Explained: GPTQ, AWQ, QLoRA, GGUF and More"</a>. <span class="where">Video, 10:13 to 15:50 (auto captions). Retrieved 2026-12-10.</span>
+        <span class="extract">research/compression.md § S28-i, S28-k, S28-l</span></li>
+      <li id="src-turc"><a href="https://www.youtube.com/watch?v=vW30o4U9BFE">Julia Turc, "Reverse-engineering GGUF | Post-Training Quantization"</a>. <span class="where">Video, 17:38 to 18:20 (auto captions). Retrieved 2026-12-10.</span>
+        <span class="extract">research/compression.md § S19-f</span></li>
+    </ol>
+  </section>
+
+</article>
+</body>
+</html>

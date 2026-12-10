@@ -1,0 +1,316 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Three budgets: bytes, bytes per second, operations per second · Frontier AI Handbook</title>
+<link rel="stylesheet" href="../../assets/style.css">
+<script src="../../assets/core.js"></script>
+<script src="../../data/map-foundations.js"></script>
+<script src="../../data/map-training.js"></script>
+<script src="../../data/map-compression.js"></script>
+<script src="../../data/map-inference.js"></script>
+<script src="../../data/map-harness.js"></script>
+<script src="../../data/map-compute.js"></script>
+<script src="../../assets/viz.js"></script>
+<script src="../../assets/lesson.js"></script>
+<script src="../../assets/chapter.js"></script>
+</head>
+<body>
+<article class="chapter">
+
+  <header>
+    <h1>Three budgets: bytes, bytes per second, operations per second</h1>
+    <p class="lede">After this chapter you can take three numbers from a chip's specification sheet and work out, on paper, whether a model fits, the fastest it could possibly generate a token, and whether adding more requests to a step is free or costs full price.</p>
+  </header>
+
+  <section id="question">
+    <h2>A factor of six hundred goes missing</h2>
+    <p>Take a model whose weights fill 70 GB at 2 bytes per weight: 35 billion weights. Chapter 1's rule says one token costs about 2 FLOPs per weight, so 70 billion FLOPs. Colab's G4 GPU is rated at 960 trillion FLOPs per second.<a class="cite" href="#src-colab-relnotes">colab-relnotes</a> Divide: 0.07 milliseconds per token, about 13,700 tokens per second.</p>
+    <p>Nobody gets that. A single stream of text from a model this size on a chip like this arrives at tens of tokens per second, not thousands.</p>
+    <div class="predict" id="open">
+      <p class="ask">The arithmetic for one token takes 0.07 ms at the chip's rated speed, and the chip is not broken. What else could one token need that takes hundreds of times longer? Write your best guess.</p>
+      <div class="reveal"><p>Keep it. The section "The floor on decode time" finds the missing factor and shows that it is exactly one number from the specification sheet divided by another.</p></div>
+    </div>
+  </section>
+
+  <section id="bandwidth">
+    <h2>The second number on the specification sheet</h2>
+    <p>One name. <span class="term">Memory bandwidth</span> is the number of bytes per second a chip can move between its memory and its arithmetic units. It is a different budget from the size of the memory, the way the width of a door is different from the size of the room.</p>
+    <p>The Scaling Book, a free text by Google DeepMind engineers that this chapter follows closely, opens with all three budgets in one sentence: "we're bounded by three things: how fast our computer can do math (OPs/second), the bandwidth available for moving data around (bytes/second), and the total memory available to store data (bytes)."<a class="cite" href="#src-scaling-roofline">scaling-roofline</a> It names the link that matters inside one chip: "tensors need to be transferred between accelerator memory (HBM) and the compute cores. You'll see the bandwidth of this link referred to as 'HBM bandwidth'. NVIDIA also calls this 'memory bandwidth.'"<a class="cite" href="#src-scaling-roofline">scaling-roofline</a></p>
+    <p>Here are the three budgets for the three accelerators of this track. Every cell is a published specification, not a measurement.</p>
+    <div class="table-wrap">
+      <table>
+        <thead><tr><th>Chip</th><th class="num">Memory (bytes)</th><th class="num">Bandwidth (bytes/s)</th><th class="num">Peak bf16 arithmetic (FLOPs/s)</th></tr></thead>
+        <tbody>
+          <tr><td>G4 GPU (RTX PRO 6000 Blackwell)</td><td class="num">96 GB<a class="cite" href="#src-colab-relnotes">colab-relnotes</a></td><td class="num">1,597 GB/s<a class="cite" href="#src-nvidia-rtx">nvidia-rtx</a></td><td class="num">960 × 10<sup>12</sup><a class="cite" href="#src-colab-relnotes">colab-relnotes</a></td></tr>
+          <tr><td>H100 GPU</td><td class="num">80 GB<a class="cite" href="#src-nvidia-h100">nvidia-h100</a></td><td class="num">3,350 GB/s<a class="cite" href="#src-nvidia-h100">nvidia-h100</a></td><td class="num">990 × 10<sup>12</sup><a class="cite" href="#src-scaling-gpus">scaling-gpus</a></td></tr>
+          <tr><td>TPU v6e, one chip</td><td class="num">32 GB, 31.25 GiB usable<a class="cite" href="#src-tpu-v6e">tpu-v6e</a></td><td class="num">1,638 GB/s<a class="cite" href="#src-tpu-v6e">tpu-v6e</a></td><td class="num">918 × 10<sup>12</sup><a class="cite" href="#src-tpu-v6e">tpu-v6e</a></td></tr>
+        </tbody>
+      </table>
+    </div>
+    <p>Read the columns against each other. The arithmetic column is nearly flat: the three chips are within about 8% of one another. The bandwidth column is not: the H100 moves twice as many bytes per second as the other two. The memory column orders them a third way. Three budgets, three different rankings. Which ranking matters depends on the job, and the rest of this chapter is how to tell.</p>
+    <aside class="callout warn">
+      <strong>Common mistake</strong>
+      <p>Comparing peak-FLOPs figures across vendors as if they were measured the same way. NVIDIA's own H100 table says 1,979 teraFLOPS for bf16 and footnotes it "With sparsity"<a class="cite" href="#src-nvidia-h100">nvidia-h100</a>; the Scaling Book uses half of that, 990, for dense work.<a class="cite" href="#src-scaling-gpus">scaling-gpus</a> The table uses the dense figure so that it sits fairly next to the TPU's. Treat differences of a few percent in that column as noise.</p>
+    </aside>
+    <div class="recall" data-prompt="compute.memory-bandwidth.what"></div>
+  </section>
+
+  <section id="decode">
+    <h2>The floor on decode time</h2>
+    <p>One name. To <span class="term">decode</span> is to generate text one token at a time: run the model, pick a token, append it, run the model again (see <a class="node" data-node="foundations.language-model"></a>).</p>
+    <p>Each of those runs multiplies the newest token's vector by every weight matrix in the model. Every weight is used once, so every weight has to travel from memory to the arithmetic units once. The time for that trip is a floor that no amount of arithmetic speed can lower. The Scaling Book works an example with a 200-billion-parameter model spread over 32 chips:</p>
+    <ol class="worked">
+      <li><p>Count the bytes: 200 × 10<sup>9</sup> weights at 2 bytes each is 400 × 10<sup>9</sup> bytes.</p>
+        <p class="why">What has to move is bytes, so the size of the number format matters as much as the number of weights.</p></li>
+      <li><p>Divide among the chips: 400 × 10<sup>9</sup> / 32 = 12.5 × 10<sup>9</sup> bytes per chip.</p>
+        <p class="why">Each chip reads only its own share, and they read in parallel.</p></li>
+      <li><p>Divide by one chip's bandwidth: 12.5 × 10<sup>9</sup> / 1.6 × 10<sup>12</sup> = 0.0078 s.</p>
+        <p class="why">Bytes over bytes-per-second is seconds.</p></li>
+      <li><p>Conclude: "Each sampling step needs to load all parameters from HBM, so it cannot take less than 7.8 ms."<a class="cite" href="#src-scaling-tpus">scaling-tpus</a></p>
+        <p class="why">This is a lower bound. A real system is slower; it cannot be faster.</p></li>
+    </ol>
+    <p class="math-block"><span class="rm">time per token</span> ≥ <span class="frac"><span><span class="rm">weight bytes</span></span><span><span class="rm">memory bandwidth</span></span></span></p>
+<pre data-lang="python"><code>def decode_floor_ms(weight_bytes, bandwidth):
+    return weight_bytes / bandwidth * 1e3
+
+print(decode_floor_ms(70e9, 1.597e12))     <span class="c"># the opening question's model on a G4</span>
+<span class="o">43.83218534752661</span></code></pre>
+    <p>That is the missing factor. Your guess at the start was: <span class="echo" data-from="open"></span>. The token needs 0.07 ms of arithmetic and 43.8 ms of waiting for its weights to arrive: at most 23 tokens per second, and the ratio between the two times is 601. That 601 is not a coincidence of this model. It is the chip's peak FLOPs per second divided by its bandwidth, 960 × 10<sup>12</sup> / 1.597 × 10<sup>12</sup>, and the section "When more tokens are free" explains why it shows up.</p>
+    <div class="recall" data-prompt="compute.decode-floor.formula"></div>
+    <div class="practice" id="practice-floor">
+      <div class="problem" data-answer="8.8" data-tolerance="0.15" data-unit="ms">
+        <p>The 70 GB model is compressed to 14 GB. What is the floor on time per token on a G4 (1,597 GB/s)?</p>
+        <ol class="steps">
+          <li>Bytes to read per token: 14 × 10<sup>9</sup>.</li>
+          <li>Bandwidth: 1.597 × 10<sup>12</sup> bytes/s.</li>
+          <li class="blank">Divide: 14 × 10<sup>9</sup> / 1.597 × 10<sup>12</sup> = 0.0088 s = 8.8 ms.</li>
+        </ol>
+        <div class="solution"><p>14 × 10<sup>9</sup> / 1.597 × 10<sup>12</sup> s = <strong>8.8 ms</strong>, against 43.8 ms before. Five times fewer bytes, five times lower floor. A compressed model is faster for one user because it is smaller, not because the arithmetic got cheaper.</p></div>
+      </div>
+      <div class="problem" data-answer="239" data-tolerance="6" data-unit="tokens/s">
+        <p>The same 14 GB model on an H100 (3,350 GB/s). What is the most tokens per second one stream can get?</p>
+        <ol class="steps">
+          <li>Bytes to read per token: 14 × 10<sup>9</sup>.</li>
+          <li class="blank">Time per token: 14 × 10<sup>9</sup> / 3.35 × 10<sup>12</sup> = 0.00418 s.</li>
+          <li class="blank">Tokens per second: 1 / 0.00418 = 239.</li>
+        </ol>
+        <div class="solution"><p>4.18 ms per token, so at most <strong>239</strong> tokens per second, against 114 on the G4. The H100 has less memory than the G4 and almost the same peak arithmetic, and for this job it is twice as fast.</p></div>
+      </div>
+      <div class="problem">
+        <p>A model with 40 GB of weights, on one TPU v6e chip (31.25 GiB usable, 1,638 GB/s). What is the floor on time per token?</p>
+        <ul class="options">
+          <li data-why="That is 40 GB over the bandwidth. Check the first budget before the second.">About 24 ms</li>
+          <li data-why="Halving the bytes needs a different number format; nothing in the question says so.">About 12 ms</li>
+          <li data-correct>There is none to compute: the weights do not fit on the chip</li>
+        </ul>
+        <div class="solution"><p>31.25 GiB is 33.6 GB, and 40 GB is more. <strong>The model does not fit</strong>, so no token is ever produced. Always check the bytes budget first; a bandwidth calculation for a model that does not fit is a calculation about nothing.</p></div>
+      </div>
+    </div>
+    <div class="recall" data-prompt="compute.decode-floor.compression"></div>
+  </section>
+
+  <section id="roofline">
+    <h2>Two clocks, and the slower one wins</h2>
+    <p>Two names. A step is <span class="term">compute-bound</span> when its arithmetic takes longer than moving its bytes, and <span class="term">bandwidth-bound</span> when moving the bytes takes longer. (The Scaling Book also says "communication-bound" and "memory-bound" for the second.)</p>
+    <p>Every step runs two clocks: the time to do its FLOPs at the chip's peak rate, and the time to load its bytes at the chip's bandwidth. Loading and computing overlap, so the step takes at least the larger of the two: "we can lower-bound training and inference time by using the maximum of computation and communication time."<a class="cite" href="#src-scaling-roofline">scaling-roofline</a> When the loading clock is the larger, "at least some fraction of our accelerator FLOPs/s is wasted waiting for data to be passed around."<a class="cite" href="#src-scaling-roofline">scaling-roofline</a></p>
+    <p>Now let several tokens share a step. A <span class="term">batch</span> of <span class="math">B</span> tokens (from one long prompt, or from <span class="math">B</span> different users) goes through the same weight matrices together. The arithmetic grows with <span class="math">B</span>. The weights are loaded once whatever <span class="math">B</span> is.</p>
+    <div class="predict" id="predict-roofline" data-for="fig-roofline">
+      <p class="ask">The figure starts at batch 1 on a G4 with the 70 GB model: 43.8 ms per step. You drag the dot to batch 2, so two tokens are computed in each step. What happens to the time per step?</p>
+      <ul class="options">
+        <li>It doubles, to about 88 ms: twice the tokens, twice the work</li>
+        <li data-correct>It stays at about 43.8 ms</li>
+        <li>It halves, because the chip is used more efficiently</li>
+      </ul>
+      <div class="reveal"><p>It stays. The arithmetic doubled, from 0.07 ms to 0.15 ms, and is still invisible next to 43.8 ms of loading. Two tokens for the price of one. Drag the dot to the right and find where the flat line ends; then switch the chip to H100 and see both the level and the corner move.</p></div>
+    </div>
+    <figure id="fig-roofline" data-caption="Lower bound on the time of one step against the number of tokens in the step, both axes logarithmic. The flat dashed line is the time to load the weights; the rising dashed line is the arithmetic at peak speed; the solid line is the larger of the two. Drag the dot. All numbers follow from the specification figures in this chapter's table; none is measured."></figure>
+    <script>
+    (function () {
+      var CHIPS = {
+        'G4': { mem: 96e9, bw: 1.597e12, fl: 960e12 },
+        'H100': { mem: 80e9, bw: 3.35e12, fl: 990e12 },
+        'v6e-1': { mem: 31.25 * 1073741824, bw: 1.638e12, fl: 918e12 }
+      };
+      var s = Viz.state({ chip: 'G4', gb: 70, bpw: '2', lb: 0 });
+      var f = Viz.figure('#fig-roofline', { title: 'One step: loading against arithmetic' });
+      var c = Viz.canvas(f.stage, { height: 310, label: 'Time per step against batch size on logarithmic axes: flat while the step waits for its weights, rising once the arithmetic dominates' });
+      var p = Viz.plot(c, { x: [0, 12], y: [-1.4, 3.7], pad: { l: 50, r: 12, t: 10, b: 30 } });
+      function lg(v) { return Math.log(v) / Math.LN10; }
+      function ms(sec) { var v = sec * 1e3; return Viz.fmt(v, v < 1 ? 3 : v < 100 ? 1 : 0) + ' ms'; }
+      function model() {
+        var ch = CHIPS[s.chip], W = s.gb * 1e9, n = W / parseFloat(s.bpw);
+        return { ch: ch, W: W, B: Math.round(Math.pow(2, s.lb)), comms: W / ch.bw,
+                 math: function (b) { return 2 * b * n / ch.fl; },
+                 crit: ch.fl / ch.bw * parseFloat(s.bpw) / 2, fits: W <= ch.mem };
+      }
+      c.draw = function () {
+        var t = Viz.theme(), m = model(), ctx = c.ctx, b = p.box();
+        [[-1, '0.1 ms'], [0, '1 ms'], [1, '10 ms'], [2, '100 ms'], [3, '1 s']].forEach(function (g) {
+          p.line([[0, g[0]], [12, g[0]]], { color: t.grid, width: 1 });
+          p.text(0, g[0], g[1], { dx: -6, align: 'right', color: t.muted, size: 11, halo: false });
+        });
+        [0, 2, 4, 6, 8, 10, 12].forEach(function (x) {
+          p.line([[x, -1.4], [x, 3.7]], { color: t.grid, width: 1 });
+          p.text(x, -1.4, String(Math.pow(2, x)), { dy: 12, align: 'center', color: t.muted, size: 11, halo: false });
+        });
+        p.text(12, -1.4, 'tokens per step', { dy: -10, align: 'right', italic: true, size: 12 });
+        if (!m.fits) {
+          p.text(6, 1.2, Viz.fmt(s.gb, 0) + ' GB of weights do not fit in', { align: 'center', bold: true, size: 14 });
+          p.text(6, 0.7, 'the ' + Viz.fmt(m.ch.mem / 1e9, 1) + ' GB of a ' + s.chip, { align: 'center', bold: true, size: 14 });
+          f.readout.textContent = s.chip + ': the weights do not fit. No step, no time.';
+          return;
+        }
+        ctx.save(); ctx.beginPath(); ctx.rect(b.l, b.t, b.w, b.h); ctx.clip();
+        var bound = [], mathPts = [];
+        for (var x = 0; x <= 12.001; x += 0.05) {
+          var tm = m.math(Math.pow(2, x));
+          mathPts.push([x, lg(tm * 1e3)]);
+          bound.push([x, lg(Math.max(tm, m.comms) * 1e3)]);
+        }
+        p.line([[0, lg(m.comms * 1e3)], [12, lg(m.comms * 1e3)]], { color: t.series[1], width: 2, dash: [6, 5] });
+        p.line(mathPts, { color: t.series[2], width: 2, dash: [6, 5] });
+        p.line(bound, { color: t.series[0], width: 4 });
+        var lc = Math.log(m.crit) / Math.LN2;
+        if (lc > 0 && lc < 12) p.line([[lc, -1.4], [lc, 3.7]], { color: t.axis, width: 1, dash: [2, 3] });
+        ctx.restore();
+        p.text(11.8, lg(m.comms * 1e3), 'loading the weights', { dy: lc < 9 ? 12 : -10, align: 'right', size: 12 });
+        p.text(0.2, Math.max(-1.25, lg(m.math(1) * 1e3)), 'arithmetic at peak', { dy: -12, size: 12 });
+        if (lc > 0 && lc < 12) p.text(lc, 3.7, 'critical batch ≈ ' + Math.round(m.crit), { dx: lc > 8 ? -6 : 6, dy: 10, align: lc > 8 ? 'right' : 'left', size: 12 });
+        var tb = Math.max(m.math(m.B), m.comms);
+        p.dot(s.lb, lg(tb * 1e3), { r: 9, color: t.series[0] });
+        f.readout.textContent = s.chip + ' · batch ' + m.B + ' · loading ' + ms(m.comms) + ' · arithmetic ' + ms(m.math(m.B)) +
+          ' · step ≥ ' + ms(tb) + ' (' + (m.math(m.B) > m.comms ? 'compute' : 'bandwidth') + '-bound) · at most ' +
+          Math.round(m.B / tb).toLocaleString('en-US') + ' tokens/s';
+      };
+      s.$on(c.redraw);
+      Viz.pointer(c, { plot: p,
+        hit: function (x, y, px, py) {
+          var m = model(); if (!m.fits) return null;
+          var yy = lg(Math.max(m.math(m.B), m.comms) * 1e3);
+          return Math.hypot(p.X(s.lb) - px, p.Y(yy) - py) < 34 ? 'b' : null;
+        },
+        drag: function (h, x) { s.lb = Math.round(Viz.clamp(x, 0, 12) * 20) / 20; },
+        click: function (x) { s.lb = Math.round(Viz.clamp(x, 0, 12) * 20) / 20; } });
+      Viz.select(f.controls, { label: 'Chip', options: ['G4', 'H100', 'v6e-1'], state: s, key: 'chip' });
+      Viz.slider(f.controls, { label: 'Weights', min: 1, max: 96, step: 1, state: s, key: 'gb', format: function (v) { return v + ' GB'; } });
+      Viz.select(f.controls, { label: 'Stored as', options: [{ value: '2', label: 'bf16, 2 bytes per weight' }, { value: '1', label: '8-bit, 1 byte per weight' }, { value: '0.5', label: '4-bit, half a byte per weight' }], state: s, key: 'bpw' });
+      Viz.slider(f.controls, { label: 'Tokens per step', min: 0, max: 12, step: 0.05, state: s, key: 'lb', format: function (v) { return String(Math.round(Math.pow(2, v))); } });
+    })();
+    </script>
+    <p>The same thing as a formula and as code, with <span class="math">N</span> for the number of weights and <span class="math">W</span> for their size in bytes:</p>
+    <p class="math-block">T ≥ <span class="rm">max</span>( <span class="frac"><span>2 · B · N</span><span><span class="rm">peak FLOPs/s</span></span></span> , <span class="frac"><span>W</span><span><span class="rm">bandwidth</span></span></span> )</p>
+<pre data-lang="python"><code>def step_floor(batch, n_weights, weight_bytes, peak_flops, bandwidth):
+    t_math = 2 * batch * n_weights / peak_flops
+    t_load = weight_bytes / bandwidth
+    return max(t_math, t_load), ("compute" if t_math &gt; t_load else "bandwidth")
+
+print(step_floor(1, 35e9, 70e9, 960e12, 1.597e12))
+print(step_floor(2048, 35e9, 70e9, 960e12, 1.597e12))
+<span class="o">(0.043832185347526614, 'bandwidth')
+(0.14933333333333335, 'compute')</span></code></pre>
+    <div class="recall" data-prompt="compute.roofline.which-bound"></div>
+  </section>
+
+  <section id="critical">
+    <h2>When more tokens are free, and when they stop being free</h2>
+    <p>One name. The <span class="term">arithmetic intensity</span> of an operation is its FLOPs divided by the bytes it has to move: "FLOPs per byte".<a class="cite" href="#src-scaling-roofline">scaling-roofline</a></p>
+    <p>Take one matrix product: a batch of <span class="math">B</span> token vectors of width <span class="math">D</span> against a <span class="math">D × F</span> weight matrix, 2 bytes per number. The Scaling Book counts it: "we need to load 2DF + 2BD bytes, perform 2BDF FLOPs, and write 2BF bytes back."<a class="cite" href="#src-scaling-roofline">scaling-roofline</a> When the batch is small next to the matrix, the <span class="math">2DF</span> bytes of weights dominate, and the intensity is</p>
+    <p class="math-block"><span class="frac"><span>2 · B · D · F</span><span>2 · D · F</span></span> = B &nbsp; <span class="rm">FLOPs per byte</span></p>
+    <p>So the intensity of a transformer's matrix products is simply the number of tokens in the step. One token: one FLOP per byte. A chip has an intensity of its own, the FLOPs it can do in the time it takes to load one byte: peak FLOPs per second over bandwidth. For the H100 the book computes "990e12 / 3.35e12 = 295".<a class="cite" href="#src-scaling-gpus">scaling-gpus</a> The same division with this chapter's table gives 601 for the G4 and 560 for one v6e chip (my arithmetic from the cited figures). The step becomes compute-bound when its intensity passes the chip's. That batch size is the <span class="term">critical batch</span>, and it is where the solid line in the figure of "Two clocks, and the slower one wins" turns its corner.</p>
+    <div class="recall" data-prompt="compute.roofline.matmul-intensity"></div>
+    <p>Three consequences, each used later in this handbook.</p>
+    <p><strong>One user wastes the chip.</strong> At batch 1 the G4 does one FLOP per byte loaded and could do 601. This is the factor from the opening question.</p>
+    <p><strong>A server batches.</strong> Putting many users' tokens into one step shares one load of the weights among all of them. The Scaling Book's advice for throughput is blunt: "use the largest per-chip batch size possible", and its cost: "Smaller batch sizes will allow you to improve latency at the cost of throughput."<a class="cite" href="#src-scaling-inference">scaling-inference</a> This is why the inference track serves models with an engine that runs requests in parallel.</p>
+    <p><strong>Training is compute-bound.</strong> "During training, we'll have a high intensity during all our matrix multiplications because we reuse the same weights over a very large batch."<a class="cite" href="#src-scaling-inference">scaling-inference</a> The same holds for reading a long prompt, which processes all its tokens in one step. For those jobs the arithmetic column of the table decides, and that column is nearly flat.</p>
+    <div class="recall" data-prompt="compute.roofline.critical-batch"></div>
+    <div class="explain" id="explain-free-tokens">
+      <p class="ask">On an H100, adding a second user's token to a step that held one token costs almost no extra time. Adding one more token to a step that already holds 2,000 costs its full share. Explain the difference in your own words.</p>
+      <div class="model">
+        <p>A step has to load all the weights once, however many tokens it holds, and that takes a fixed time. With one token in the step the arithmetic units finish their part almost at once and then sit idle until the load completes; a second token just uses some of that idle time. The idle time runs out when the arithmetic takes as long as the load, at about 295 tokens on an H100. Past that point the chip is busy for the whole step, so every extra token extends the step by its own arithmetic.</p>
+      </div>
+    </div>
+    <p>The number format moves the corner. Store the weights in one byte each instead of two and there are half as many bytes to load for the same arithmetic: "if we quantize our weights to int8 or fp8, B<sub>crit</sub> decreases by 2x."<a class="cite" href="#src-scaling-inference">scaling-inference</a> Try it with the "Stored as" control in the figure: the flat part drops and the corner moves left.</p>
+    <div class="recall" data-prompt="compute.roofline.two-gpus"></div>
+  </section>
+
+  <section id="lab">
+    <h2>The whole chapter as forty lines of Python</h2>
+    <section class="lab" data-tier="laptop-cpu" data-time="1 min" data-tested="2026-12-10 · reference laptop, Python 3.12.3 (standard library only)" data-script="labs/compute/roofline_decode.py">
+      <h3>Lab: the three budgets on paper</h3>
+      <p>The script holds the table from this chapter as a dictionary and prints five things: the Scaling Book's 7.8 ms example, each chip's critical intensity, the step floor and its regime for an 8-billion-weight model at eight batch sizes, tokens per second at each batch, and which of four model sizes fit where. Pure Python, no downloads. Change the dictionary to explore other chips.</p>
+      <div class="predict" id="predict-lab-roofline"
+           data-answer="1597" data-tolerance="40" data-min="0" data-max="5000" data-step="1" data-unit="tokens/s">
+        <p class="ask">Before you run it: the model has 8 × 10<sup>9</sup> weights at 2 bytes each. At batch 1 on the G4 the floor is 10.02 ms, about 100 tokens per second. What will the script print for tokens per second at batch 16 on the G4?</p>
+        <div class="reveal"><p>1,597, sixteen times the batch-1 figure. Sixteen is far below the G4's critical batch of 601, so the step still takes 10.02 ms and simply carries sixteen tokens. (That the answer equals the bandwidth in GB/s is an accident of a 16 GB model at batch 16.)</p></div>
+      </div>
+<pre data-lang="shell"><code>python3 labs/compute/roofline_decode.py</code></pre>
+<pre data-lang="text" data-nocopy><code><span class="o">2. Critical intensity = peak FLOPs/s divided by bandwidth (FLOPs the chip can do per byte it can load)
+       G4: 9.6e+14 / 1.597e+12 =   601 FLOPs per byte
+     H100: 9.9e+14 / 3.35e+12 =   296 FLOPs per byte
+    v6e-1: 9.18e+14 / 1.638e+12 =   560 FLOPs per byte
+
+4. Tokens per second per step = batch / time: what batching buys (same model)
+    batch |      G4      |     H100     |    v6e-1
+        1 |          100 |          209 |          102
+       16 |        1,597 |        3,350 |        1,638
+      128 |       12,776 |       26,800 |       13,104
+      512 |       51,104 |       61,875 |       52,416
+     1024 |       60,000 |       61,875 |       57,375
+     4096 |       60,000 |       61,875 |       57,375
+
+5. Does it fit, and the floor on one-stream decode time (batch 1): weight bytes / bandwidth
+   weights                      |            G4            |           H100           |          v6e-1
+   70 GB (the thread's model)   |   43.83 ms     23 tok/s   |   20.90 ms     48 tok/s   |       does not fit
+   14 GB (after compression)    |    8.77 ms    114 tok/s   |    4.18 ms    239 tok/s   |    8.55 ms    117 tok/s</span></code></pre>
+      <p>Part of the real output (two of the four rows of section 5). The script prints 296 for the H100 where the book rounds 295.5 down to 295. Look at section 4: from batch 1 to batch 512 tokens per second grow in proportion, then all three chips level off within a few percent of each other. At low batch the H100's bandwidth doubles the result; at high batch it buys nothing.</p>
+      <div class="practice" id="practice-lab-roofline">
+        <div class="problem" data-answer="560" data-tolerance="1">
+          <p>After you ran it: what critical intensity, in FLOPs per byte, did section 2 print for v6e-1?</p>
+          <div class="solution"><p>918 × 10<sup>12</sup> / 1.638 × 10<sup>12</sup> = <strong>560</strong>. A single v6e chip needs about 560 tokens in a step, with 2-byte weights, before it runs out of arithmetic.</p></div>
+        </div>
+      </div>
+    </section>
+    <p>To see the same curve on real hardware, the notebook in chapter 3 sweeps the batch size of one large matrix product on a Colab GPU and records where the time per step starts to grow.</p>
+  </section>
+
+  <section id="today">
+    <h2>How far the paper model carries</h2>
+    <p>These bounds are what practitioners at the frontier compute first, before any benchmark. The Scaling Book's summary for serving a transformer has the same shape as this chapter: "During prefill, all matrix multiplications are basically always compute-bound", while during generation "the total token batch size must be greater than B<sub>crit</sub> to be compute-bound on the linear/feed-forward operations", which "requires us to batch multiple requests together, which is hard!"<a class="cite" href="#src-scaling-inference">scaling-inference</a> (Prefill is the single step that reads the prompt.)</p>
+    <p>The model leaves things out, and each omission makes real systems slower than the floor, never faster. Generation also reads a cache of earlier tokens' intermediate results, the KV cache, and the book notes that for that part "our arithmetic intensity is low and constant, so we are always memory bandwidth-bound."<a class="cite" href="#src-scaling-inference">scaling-inference</a> The cache also takes device memory, so "fits" in this chapter means "the weights fit", which is necessary and not sufficient. And the peak figures are vendor specifications. No source retrieved for this handbook contains a measured comparison of the three Colab runtimes on the same model.</p>
+    <aside class="callout frontier">
+      <strong>Frontier, as of 2026-12</strong>
+      <p>Lower-precision arithmetic is the other lever on these budgets. The Scaling Book states that "TPU v6e can do int8/int4 matrix multiplications 2x/4x faster than bfloat16"<a class="cite" href="#src-scaling-tpus">scaling-tpus</a>, and that "H100 has 2x fp8 FLOPs/s vs. fp16".<a class="cite" href="#src-scaling-gpus">scaling-gpus</a> Chapter 9 lists which formats each of the three chips accelerates; the compression track is about what those formats do to quality.</p>
+    </aside>
+    <aside class="callout">
+      <strong>Read the source</strong>
+      <p>Part 1 of the Scaling Book ("All About Rooflines") derives everything in this chapter in a few pages, with worked questions at the end; its first three questions are worth doing with pencil and paper.<a class="cite" href="#src-scaling-roofline">scaling-roofline</a> The section "What Are the Bottlenecks?" of Part 7 applies it to serving.<a class="cite" href="#src-scaling-inference">scaling-inference</a></p>
+    </aside>
+  </section>
+
+  <section class="sources" id="sources">
+    <h2>Sources</h2>
+    <ol>
+      <li id="src-scaling-roofline"><a href="https://jax-ml.github.io/scaling-book/roofline/">Google DeepMind, "How to Scale Your Model", Part 1, "All About Rooflines"</a>. <span class="where">Opening section, the definitions of arithmetic intensity, and the matrix multiplication example. Retrieved 2026-12-10.</span>
+        <span class="extract">research/compute.md § S56 and S56b</span></li>
+      <li id="src-scaling-tpus"><a href="https://jax-ml.github.io/scaling-book/tpus/">Google DeepMind, "How to Scale Your Model", Part 2, "All About TPUs"</a>. <span class="where">Worked problems (the 200B-parameter sampling question) and the list of TPU properties. Retrieved 2026-12-10.</span>
+        <span class="extract">research/compute.md § S30</span></li>
+      <li id="src-scaling-gpus"><a href="https://jax-ml.github.io/scaling-book/gpus/">Google DeepMind, "How to Scale Your Model", Part 12, "How to Think About GPUs"</a>. <span class="where">GPU specification tables and the critical-intensity question. Retrieved 2026-12-10.</span>
+        <span class="extract">research/compute.md § S56</span></li>
+      <li id="src-scaling-inference"><a href="https://jax-ml.github.io/scaling-book/inference/">Google DeepMind, "How to Scale Your Model", Part 7, "All About Transformer Inference"</a>. <span class="where">Section "What Are the Bottlenecks?" and its takeaways. Retrieved 2026-12-10.</span>
+        <span class="extract">research/compute.md § S56 and S56b</span></li>
+      <li id="src-colab-relnotes"><a href="https://colab.research.google.com/notebooks/relnotes.ipynb">Google Colab, release notes notebook</a>. <span class="where">Entry 2026-03-25: G4, 96 GB of VRAM, 960 BF16 TFLOPs. Retrieved 2026-12-10.</span>
+        <span class="extract">research/compute.md § S35</span></li>
+      <li id="src-nvidia-rtx"><a href="https://www.nvidia.com/en-us/data-center/rtx-pro-6000-blackwell-server-edition/">NVIDIA, "RTX PRO 6000 Blackwell Server Edition" product page</a>. <span class="where">Specifications table, row "Memory Bandwidth". Retrieved 2026-12-10.</span>
+        <span class="extract">research/compute.md § S51</span></li>
+      <li id="src-nvidia-h100"><a href="https://www.nvidia.com/en-us/data-center/h100/">NVIDIA, "H100" product page</a>. <span class="where">Specification table, column H100 SXM, and its footnote "With sparsity". Retrieved 2026-12-10.</span>
+        <span class="extract">research/compute.md § S50</span></li>
+      <li id="src-tpu-v6e"><a href="https://docs.cloud.google.com/tpu/docs/v6e">Google Cloud, "TPU v6e"</a>. <span class="where">Specification table and the note on usable HBM. Page last updated 2026-12-03. Retrieved 2026-12-10.</span>
+        <span class="extract">research/compute.md § S10</span></li>
+    </ol>
+  </section>
+
+</article>
+</body>
+</html>

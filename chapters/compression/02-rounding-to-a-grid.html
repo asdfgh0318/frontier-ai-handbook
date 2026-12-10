@@ -1,0 +1,418 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Rounding weights to a grid · Frontier AI Handbook</title>
+<link rel="stylesheet" href="../../assets/style.css">
+<script src="../../assets/core.js"></script>
+<script src="../../data/map-foundations.js"></script>
+<script src="../../data/map-training.js"></script>
+<script src="../../data/map-compression.js"></script>
+<script src="../../data/map-inference.js"></script>
+<script src="../../data/map-harness.js"></script>
+<script src="../../data/map-compute.js"></script>
+<script src="../../assets/viz.js"></script>
+<script src="../../assets/lesson.js"></script>
+<script src="../../assets/chapter.js"></script>
+</head>
+<body>
+<article class="chapter">
+
+  <header>
+    <h1>Rounding weights to a grid</h1>
+    <p class="lede">After this chapter you can quantize a handful of weights by hand, rebuild them, say how large the error is and why it grows fourfold with every bit you remove, and choose where a grid should end.</p>
+  </header>
+
+  <section id="question">
+    <h2>Eight values for a million weights</h2>
+    <p>A weight matrix holds a million numbers. Most are small, around zero; a few are four times larger than the typical one. You are allowed 3 bits per weight, so each weight must become one of only 8 values, and the 8 values must be evenly spaced.</p>
+
+    <div class="predict" id="open">
+      <p class="ask">Where do you put the 8 values? In particular: should the outermost value sit on the largest weight, so that every weight is covered? Say what you would do and why.</p>
+      <div class="reveal">
+        <p>Keep that answer. The section "Where should the grid end?" lets you try it on a real distribution.</p>
+      </div>
+    </div>
+  </section>
+
+  <section id="codes">
+    <h2>A weight becomes a small integer and a shared step</h2>
+
+    <p>Two names. The <span class="term">code</span> is the small integer that is stored in place of a weight. The <span class="term">scale</span> is one ordinary float shared by a whole group of weights: the distance between two neighboring grid values. With <span class="math">b</span> bits a code can take <span class="math">2<sup>b</sup></span> values; with 3 bits, the integers from −4 to 3.</p>
+
+    <p>Take eight weights and 3 bits. Choose the scale so that the largest magnitude, 0.90, lands on the outermost code, −4: scale = 0.90 / 4 = 0.225. Each weight is divided by the scale and rounded to the nearest integer. That is the whole method, and its name is <span class="term">round-to-nearest</span> (RTN).</p>
+
+    <div class="table-wrap">
+      <table>
+        <thead><tr><th>weight</th><td class="num">0.31</td><td class="num">−0.07</td><td class="num">0.52</td><td class="num">−0.90</td><td class="num">0.11</td><td class="num">0.68</td><td class="num">−0.44</td><td class="num">0.02</td></tr></thead>
+        <tbody>
+          <tr><th>weight / 0.225</th><td class="num">1.38</td><td class="num">−0.31</td><td class="num">2.31</td><td class="num">−4.00</td><td class="num">0.49</td><td class="num">3.02</td><td class="num">−1.96</td><td class="num">0.09</td></tr>
+          <tr><th>code (stored)</th><td class="num">1</td><td class="num">0</td><td class="num">2</td><td class="num">−4</td><td class="num">0</td><td class="num">3</td><td class="num">−2</td><td class="num">0</td></tr>
+          <tr><th>rebuilt = 0.225 × code</th><td class="num">0.225</td><td class="num">0</td><td class="num">0.45</td><td class="num">−0.90</td><td class="num">0</td><td class="num">0.675</td><td class="num">−0.45</td><td class="num">0</td></tr>
+          <tr><th>error</th><td class="num">−0.085</td><td class="num">0.07</td><td class="num">−0.07</td><td class="num">0</td><td class="num">−0.11</td><td class="num">−0.005</td><td class="num">−0.01</td><td class="num">−0.02</td></tr>
+        </tbody>
+      </table>
+    </div>
+
+    <p>What is saved on disk is the row of codes (8 × 3 bits) and the scale (one 16-bit float): 40 bits instead of 8 × 16 = 128. What the model computes with is the "rebuilt" row. The general statement, with <span class="math">s</span> for the scale, <span class="math">q</span> for the code and <span class="math">ŵ</span> for the rebuilt weight:</p>
+    <p class="math-block">q = <span class="rm">clamp</span>(<span class="rm">round</span>(w / s), −2<sup>b−1</sup>, 2<sup>b−1</sup> − 1) &nbsp;&nbsp;&nbsp; ŵ = s · q</p>
+
+    <pre data-lang="python"><code>import numpy as np
+
+def quantize(w, scale, bits):
+    lo, hi = -2 ** (bits - 1), 2 ** (bits - 1) - 1
+    return np.clip(np.round(w / scale), lo, hi)      <span class="c"># the codes</span>
+
+w = np.array([0.31, -0.07, 0.52, -0.90, 0.11, 0.68, -0.44, 0.02])
+q = quantize(w, 0.225, 3)
+print(q, 0.225 * q)
+<span class="o">[ 1. -0.  2. -4.  0.  3. -2.  0.] [ 0.225 -0.     0.45  -0.9    0.     0.675 -0.45   0.   ]</span></code></pre>
+
+    <p>This is <span class="term">uniform quantization</span>: the grid values are evenly spaced. A survey of the field writes the same operation as <span class="math">Q(r) = <span class="rm">Int</span>(r / S) − Z</span>, with a scaling factor <span class="math">S</span> and an integer <span class="math">Z</span> that the section "Grids that are not centered on zero" explains.<a class="cite" href="#src-survey">survey</a></p>
+
+    <div class="recall" data-prompt="compression.uniform-quantization.what-is-stored"></div>
+
+    <h3>Worked example: one weight, by hand</h3>
+    <p>Quantize the weight 0.47 to 4 bits in a group whose largest magnitude is 1.2.</p>
+    <ol class="worked">
+      <li><p>Code range for 4 bits: −8 to 7.</p>
+        <p class="why">Sixteen codes, split around zero. There is one more negative code than positive ones because zero takes a slot.</p></li>
+      <li><p>Scale: 1.2 / 8 = 0.15.</p>
+        <p class="why">The largest magnitude is put on the outermost code, so nothing in the group falls off the grid.</p></li>
+      <li><p>Divide and round: 0.47 / 0.15 = 3.13, which rounds to 3.</p>
+        <p class="why">The code is the number of whole steps from zero to the nearest grid value.</p></li>
+      <li><p>Rebuild: 0.15 × 3 = 0.45. Error: 0.45 − 0.47 = −0.02.</p>
+        <p class="why">The model will use 0.45. The error can never exceed half a step, here 0.075, for a weight inside the grid.</p></li>
+    </ol>
+
+    <div class="practice" id="practice-codes">
+      <div class="problem" data-answer="-0.6" data-tolerance="0.001">
+        <p>Scale 0.2, 3 bits. What is the rebuilt value of the weight −0.53?</p>
+        <ol class="steps">
+          <li>Divide: −0.53 / 0.2 = −2.65.</li>
+          <li>Round and clamp to −4…3: code −3.</li>
+          <li class="blank">Rebuild: 0.2 × (−3) = −0.6.</li>
+        </ol>
+        <div class="solution"><p>Code −3, rebuilt value <strong>−0.6</strong>, error −0.07.</p></div>
+      </div>
+      <div class="problem" data-answer="0.1" data-tolerance="0.001">
+        <p>Scale 0.1, 2 bits (codes −2 to 1). What is the rebuilt value of the weight 0.34?</p>
+        <ol class="steps">
+          <li>Divide: 0.34 / 0.1 = 3.4.</li>
+          <li class="blank">Round to 3, then clamp to the largest code, 1.</li>
+          <li class="blank">Rebuild: 0.1 × 1 = 0.1.</li>
+        </ol>
+        <div class="solution"><p><strong>0.1</strong>, not 0.3. Rounding gives 3, but the largest 2-bit code is 1, so the weight is clipped to 0.1 and the error is −0.24, more than two whole steps. If you answered 0.3 you rounded correctly and forgot the clamp.</p></div>
+      </div>
+      <div class="problem">
+        <p>A group of weights has largest magnitude 2.0. You quantize it at 3 bits with the scale 2.0 / 4 = 0.5. Which weight ends up with the largest error?</p>
+        <ul class="options">
+          <li data-why="2.0 / 0.5 = 4, but the largest positive code is 3: check what it is clipped to.">−2.0</li>
+          <li data-correct>+2.0</li>
+          <li data-why="0.74 / 0.5 = 1.48 rounds to 1, an error of 0.24: just under half a step, which is the most rounding alone can do.">0.74</li>
+        </ul>
+        <div class="solution"><p>−2.0 is code −4 exactly: error 0. 0.74 is code 1: error 0.24. But +2.0 wants code 4, which does not exist; it is clipped to code 3 = 1.5, an error of <strong>0.5</strong>. The integer grid is lopsided, and real quantizers handle the positive end with a slightly different scale or a different grid.</p></div>
+      </div>
+    </div>
+  </section>
+
+  <section id="error">
+    <h2>One bit less, four times the error</h2>
+
+    <p>One name. The <span class="term">error power</span> of a quantizer is the mean of the squared errors over all weights. It is the number every method in this track tries to push down, in one form or another.</p>
+
+    <p>Inside the grid, a weight is equally likely to sit anywhere between two grid values, so its error is spread evenly from minus half a step to plus half a step. The mean square of a number spread evenly over an interval of width <span class="math">s</span> is <span class="math">s<sup>2</sup> / 12</span>. So the error power depends only on the step:</p>
+    <p class="math-block"><span class="rm">error power</span> ≈ <span class="frac"><span>s<sup>2</sup></span><span>12</span></span></p>
+
+    <p>Remove one bit while covering the same range, and the number of grid values halves, so the step doubles and the error power quadruples. I measured this on a million bell-shaped weights (standard deviation 1), with the grid stretched to the largest weight, 4.73:</p>
+
+    <div class="table-wrap">
+      <table>
+        <thead><tr><th class="num">Bits</th><th class="num">Step</th><th class="num">Measured error power</th><th class="num">step² / 12</th></tr></thead>
+        <tbody>
+          <tr><td class="num">8</td><td class="num">0.037</td><td class="num">0.000114</td><td class="num">0.000114</td></tr>
+          <tr><td class="num">6</td><td class="num">0.148</td><td class="num">0.001822</td><td class="num">0.001822</td></tr>
+          <tr><td class="num">4</td><td class="num">0.591</td><td class="num">0.029168</td><td class="num">0.029155</td></tr>
+          <tr><td class="num">3</td><td class="num">1.183</td><td class="num">0.116504</td><td class="num">0.116622</td></tr>
+          <tr><td class="num">2</td><td class="num">2.366</td><td class="num">0.450466</td><td class="num">0.466488</td></tr>
+        </tbody>
+      </table>
+    </div>
+
+    <p>At 2 bits the error power is 0.45 while the weights themselves have power 1: almost half of what is stored is noise. The rule is exact at 8 bits and starts to bend at 2, where the step is wider than the bell. These numbers are from the lab at the end of the chapter.</p>
+
+    <aside class="callout key">
+      <strong>Key idea</strong>
+      <p>Precision is exponential in bits. Going from 16 bits to 8 costs almost nothing; going from 4 to 3 costs as much as going from 16 to 4 did, measured as a multiple of the error. Everything hard in this track happens between 2 and 4 bits.</p>
+    </aside>
+
+    <div class="recall" data-prompt="compression.quantization-error.one-bit"></div>
+  </section>
+
+  <section id="clip">
+    <h2>Where should the grid end?</h2>
+
+    <p>One name. <span class="term">Clipping</span> is what happens to a weight beyond the last grid value: it is stored as the last value, however far out it was. So a quantizer makes two kinds of error. <em>Rounding error</em> is at most half a step and falls when the grid is made narrower. <em>Clipping error</em> is unbounded and rises when the grid is made narrower.</p>
+
+    <p>The figure shows 20,000 bell-shaped weights and a 3-bit grid whose top value sits on the largest weight, 3.69. Most of the eight grid values lie where there are almost no weights.</p>
+
+    <div class="predict" id="predict-clip" data-for="fig-grid">
+      <p class="ask">You drag the top grid value from 3.69 down to 1.8. About 2% of the weights now lie beyond the grid and get clipped. What happens to the total error power?</p>
+      <ul class="options">
+        <li>It rises: the clipped weights now carry large errors</li>
+        <li data-correct>It falls to about a third</li>
+        <li>It stays about the same: finer steps and clipping cancel out</li>
+      </ul>
+      <div class="reveal">
+        <p>It falls from 0.128 to 0.040. Halving the range halves the step, which cuts the rounding error of <em>every</em> weight by four, while only a few weights pay for clipping, and most of those not much. Drag the handle (the large dot) and watch the two parts of the error in the readout; then lower the bits to 2 and find the best place again.</p>
+      </div>
+    </div>
+
+    <figure id="fig-grid" data-caption="Top: where the weights are (bars) and the grid values (vertical lines). Bottom: the error each weight would get, by position. Drag the dot at the top grid value to move the end of the grid."></figure>
+    <script>
+    (function () {
+      // a fixed sample of 20,000 standard normal numbers
+      var seed = 2024;
+      function rnd() { seed = (seed * 1664525 + 1013904223) >>> 0; return (seed + 0.5) / 4294967296; }
+      function gauss() { return Math.sqrt(-2 * Math.log(rnd())) * Math.cos(6.283185307 * rnd()); }
+      var GAUSS = [], POS = [], i;
+      for (i = 0; i < 20000; i++) GAUSS.push(gauss());
+      for (i = 0; i < 20000; i++) POS.push(Math.abs(gauss()) * 1.2 + 0.4);
+
+      // cfg: {id, data, x: [lo, hi], title, label, drag: bool, bits, zp: bool|null, predict}
+      function build(cfg) {
+        var data = cfg.data, top0 = 0, lo0 = Infinity, hi0 = -Infinity;
+        data.forEach(function (v) { top0 = Math.max(top0, Math.abs(v)); lo0 = Math.min(lo0, v); hi0 = Math.max(hi0, v); });
+        var s = Viz.state({ bits: cfg.bits, top: top0, zp: !!cfg.zp });
+        var f = Viz.figure('#' + cfg.id, { title: cfg.title });
+        var c = Viz.canvas(f.stage, { height: 300, label: cfg.label });
+        var p1 = Viz.plot(c, { x: cfg.x, y: [0, 1], pad: { l: 8, r: 8, t: 22, b: 128 } });
+        var p2 = Viz.plot(c, { x: cfg.x, y: [0, 1.6], pad: { l: 8, r: 8, t: 196, b: 20 } });
+        var bins = [], NB = 56, bw = (cfg.x[1] - cfg.x[0]) / NB, peak = 0;
+        for (i = 0; i < NB; i++) bins.push(0);
+        data.forEach(function (v) { var k = Math.floor((v - cfg.x[0]) / bw); if (k >= 0 && k < NB) bins[k]++; });
+        bins.forEach(function (n) { peak = Math.max(peak, n); });
+
+        function grid() {       // -> {step, levels: [], q(w) -> rebuilt value, clipped(w)}
+          var n = 1 << s.bits, half = n / 2, step, levels = [], k, z;
+          if (s.zp) {
+            step = (hi0 - lo0) / (n - 1); z = Math.round(-lo0 / step);
+            for (k = 0; k < n; k++) levels.push(step * (k - z));
+            return { step: step, levels: levels, code: function (w) { return Math.round(w / step) + z; }, lo: 0, hi: n - 1, val: function (q) { return step * (q - z); } };
+          }
+          step = s.top / (half - 1 || 1);
+          for (k = -half; k < half; k++) levels.push(step * k);
+          return { step: step, levels: levels, code: function (w) { return Math.round(w / step); }, lo: -half, hi: half - 1, val: function (q) { return step * q; } };
+        }
+        function stats(g) {
+          var r = 0, cl = 0, nc = 0, used = {};
+          data.forEach(function (w) {
+            var q = g.code(w), qq = Math.max(g.lo, Math.min(g.hi, q)), e = g.val(qq) - w;
+            used[qq] = 1;
+            if (q !== qq) { cl += e * e; nc++; } else r += e * e;
+          });
+          return { round: r / data.length, clip: cl / data.length, frac: nc / data.length, used: Object.keys(used).length };
+        }
+        c.draw = function () {
+          var t = Viz.theme(), ctx = c.ctx, g = grid(), st = stats(g);
+          bins.forEach(function (n, k) {
+            var x = cfg.x[0] + k * bw;
+            p1.poly([[x, 0], [x, n / peak * 0.92], [x + bw, n / peak * 0.92], [x + bw, 0]], { fill: t.series[0], fillAlpha: 0.45 });
+          });
+          g.levels.forEach(function (v, k) {
+            if (v < cfg.x[0] || v > cfg.x[1]) return;
+            p1.line([[v, 0], [v, 1]], { color: t.ink, width: g.levels.length > 16 ? 0.75 : 1.5 });
+            if (g.levels.length <= 8) p1.text(v, 1, String(k + g.lo), { align: 'center', dy: -11, size: 11, color: t.muted });
+          });
+          p1.line([[cfg.x[0], 0], [cfg.x[1], 0]], { color: t.axis, width: 1 });
+          p1.text(cfg.x[0], 1, g.levels.length <= 8 ? 'codes' : g.levels.length + ' grid values', { dy: -11, size: 11, color: t.muted });
+          if (cfg.drag && !s.zp) p1.dot(s.top, 0, { r: 9, color: t.series[1] });
+          // error by position
+          var pts = [], x;
+          for (x = cfg.x[0]; x <= cfg.x[1]; x += (cfg.x[1] - cfg.x[0]) / 400) {
+            var q = Math.max(g.lo, Math.min(g.hi, g.code(x)));
+            pts.push([x, Math.min(1.6, Math.abs(g.val(q) - x))]);
+          }
+          p2.line([[cfg.x[0], 0], [cfg.x[1], 0]], { color: t.axis, width: 1 });
+          p2.line(pts, { color: t.series[1], width: 2 });
+          p2.text(cfg.x[0], 1.6, 'size of the error |rebuilt − weight|, by position', { dy: -8, size: 11, color: t.muted });
+          [-4, -3, -2, -1, 0, 1, 2, 3, 4, 5].forEach(function (v) { if (v > cfg.x[0] && v < cfg.x[1]) p2.text(v, 0, Viz.fmt(v, 0), { align: 'center', dy: 11, size: 11, color: t.muted }); });
+          var tot = st.round + st.clip;
+          f.readout.textContent = s.bits + ' bits: ' + g.levels.length + ' grid values, step ' + g.step.toFixed(3) + ', codes in use ' + st.used + '\n' +
+            'rounding ' + st.round.toFixed(4) + ' + clipping ' + st.clip.toFixed(4) + ' = error power ' + tot.toFixed(4) + '\n' +
+            (st.frac * 100).toFixed(1) + '% of the weights are clipped';
+        };
+        s.$on(c.redraw);
+        if (cfg.drag) Viz.pointer(c, { plot: p1,
+          hit: function (x, y, px, py) { return s.zp ? null : Viz.nearest(p1, [{ id: 'top', x: s.top, y: 0 }], px, py, 30); },
+          drag: function (id, x) { s.top = Viz.clamp(x, 0.25, cfg.x[1] - 0.05); } });
+        Viz.stepper(f.controls, { label: 'Bits', min: 2, max: 6, state: s, key: 'bits' });
+        if (cfg.drag) {
+          Viz.button(f.controls, 'Stretch to the largest weight', function () { s.top = top0; });
+          Viz.button(f.controls, 'Find the best end', function () {
+            var best = [Infinity, s.top], keep = s.top, v;
+            for (v = 0.3; v < top0; v += 0.01) { s.top = v; var st = stats(grid()); if (st.round + st.clip < best[0]) best = [st.round + st.clip, v]; }
+            s.top = keep; s.top = best[1];
+          });
+        }
+        if (cfg.zp != null) Viz.toggle(f.controls, { label: 'Use a zero point (asymmetric grid)', state: s, key: 'zp' });
+      }
+      build({ id: 'fig-grid', data: GAUSS, x: [-4.2, 4.2], title: 'A 3-bit grid on bell-shaped weights', drag: true, bits: 3, zp: null,
+        label: 'Histogram of weights with the grid values, and below it the error by position' });
+      // the second figure of this chapter is built by the same code, once it is on the page
+      document.getElementById('fig-grid').buildGridFigure = function (cfg) { cfg.data = POS; build(cfg); };
+    })();
+    </script>
+
+    <p>That settles the opening question. Your answer there was: <span class="echo" data-from="open"></span>. Covering the largest weight is the natural choice and, at 3 bits, the wrong one: it spends grid values on the empty tails and makes every step coarse. The best 3-bit grid for these weights has its top value at 1.8 standard deviations and deliberately clips about 2% of them. At 8 bits the trade is nearly irrelevant; the fewer the bits, the further in the grid should end.</p>
+
+    <div class="table-wrap">
+      <table>
+        <thead><tr><th class="num">Bits</th><th class="num">Error power, grid stretched to the largest weight</th><th class="num">Error power, best end</th><th class="num">Improvement</th></tr></thead>
+        <tbody>
+          <tr><td class="num">8</td><td class="num">0.000114</td><td class="num">0.000087</td><td class="num">1.3×</td></tr>
+          <tr><td class="num">4</td><td class="num">0.0292</td><td class="num">0.0119</td><td class="num">2.5×</td></tr>
+          <tr><td class="num">3</td><td class="num">0.1165</td><td class="num">0.0407</td><td class="num">2.9×</td></tr>
+          <tr><td class="num">2</td><td class="num">0.4505</td><td class="num">0.1497</td><td class="num">3.0×</td></tr>
+        </tbody>
+      </table>
+    </div>
+    <p>(Measured by the lab on a million weights whose largest is 4.73; the figure uses 20,000 weights whose largest is 3.69, so its numbers differ slightly.)</p>
+
+    <div class="recall" data-prompt="compression.quantization-error.clip-tradeoff"></div>
+
+    <div class="explain" id="explain-clip">
+      <p class="ask">Why does the best end of the grid move inward as the number of bits falls? Explain it with the two kinds of error.</p>
+      <div class="model">
+        <p>Rounding error is paid by every weight and is proportional to the square of the step; clipping error is paid only by the weights in the tails. With many bits the step is already tiny, so shrinking the range saves almost nothing while clipping still costs: stay wide. With few bits the step is huge, so halving it saves a lot for every weight, and that is worth clipping a few percent of them. The best end is where one more nudge inward would add as much clipping error as it removes rounding error.</p>
+      </div>
+    </div>
+
+    <div class="recall" data-prompt="compression.quantization-error.low-bit-range"></div>
+  </section>
+
+  <section id="zero-point">
+    <h2>Grids that are not centered on zero</h2>
+
+    <p>One name. A <span class="term">zero point</span> is a second stored constant that slides the whole grid sideways, so that it can cover a range that is not symmetric around zero. A grid with only a scale is called <em>symmetric</em>; with a scale and a zero point, <em>asymmetric</em>.</p>
+
+    <p>The figure shows 20,000 values that are all positive, between 0.4 and about 5, and a 2-bit symmetric grid: codes −2 to 1.</p>
+
+    <div class="predict" id="predict-zp" data-for="fig-zp"
+         data-answer="2" data-min="1" data-max="4" data-step="1">
+      <p class="ask">All the values are positive. How many of the four codes of the symmetric 2-bit grid will ever be used?</p>
+      <div class="reveal">
+        <p>Two: code 0 and code 1. Codes −2 and −1 name negative values that never occur, so half the codes (one whole bit) are wasted. Switch on the zero point: the four grid values now spread over the range the data actually occupies, and the error power drops by a large factor.</p>
+      </div>
+    </div>
+
+    <figure id="fig-zp" data-caption="Values that are all positive, and a 2-bit grid. Switch the zero point on and off and compare the codes in use and the error power in the readout."></figure>
+    <script>
+    (function () {
+      document.getElementById('fig-grid').buildGridFigure({ id: 'fig-zp', x: [-5.4, 5.4], title: 'A 2-bit grid on one-sided values', drag: false, bits: 2, zp: false,
+        label: 'Histogram of positive values with a symmetric or an asymmetric grid' });
+    })();
+    </script>
+
+    <p>The asymmetric rule, as the paper that introduced integer-only inference writes it: <span class="math">r = S(q − Z)</span>, where <span class="math">r</span> is the real value, <span class="math">q</span> the stored code and <span class="math">S</span> and <span class="math">Z</span> the two constants.<a class="cite" href="#src-jacob">jacob</a> Tools write the same thing in their own letters. One research repository documents its stored format as <code>W_q = scales[:, group_idx] * (qweight - zeros[:, group_idx])</code>.<a class="cite" href="#src-rco-readme">rco-readme</a> llama.cpp calls a scale-only block "type-0", <code>w = d * q</code>, and a block with an offset "type-1", <code>w = d * q + m</code>, where <code>m</code> is the block minimum.<a class="cite" href="#src-kquants-pr">kquants-pr</a></p>
+
+    <pre data-lang="python"><code>def quantize_asym(w, bits):
+    lo, hi = w.min(), w.max()
+    scale = (hi - lo) / (2 ** bits - 1)
+    zero = np.round(-lo / scale)                       <span class="c"># the code that means 0.0</span>
+    q = np.clip(np.round(w / scale) + zero, 0, 2 ** bits - 1)
+    return scale * (q - zero)                          <span class="c"># r = S (q - Z)</span></code></pre>
+
+    <p>Weights are roughly symmetric around zero, so a symmetric grid usually serves them; values that are one-sided want the zero point.<a class="cite" href="#src-tales">tales</a> The price is a second constant to store for every group, which the next chapter adds up.</p>
+
+    <div class="recall" data-prompt="compression.uniform-quantization.zero-point"></div>
+
+    <details class="deeper">
+      <summary>Going deeper: at 2 bits, should zero be on the grid?</summary>
+      <p>With four values there is a choice even for symmetric weights. The integer grid {−2, −1, 0, 1} contains zero and is lopsided. The grid {−1.5, −0.5, 0.5, 1.5} is balanced and has no zero. On bell-shaped weights, each with its best scale, I measured error power 0.150 for the first and 0.119 for the second (lab, part 4): the balanced grid is 1 dB better. Both appear in practice. The GSQ paper's 2-bit grid is <span class="math">G<sub>2</sub> = {−2, −1, 0, 1}</span>;<a class="cite" href="#src-gsq">gsq</a> llama.cpp's 2-bit IQ2_XXS type uses the magnitudes 1/2, 3/2 and 5/2 with separate sign bits, a grid without zero.<a class="cite" href="#src-iq2-pr">iq2-pr</a></p>
+    </details>
+  </section>
+
+  <section id="practice-today">
+    <h2>Where uniform grids sit in current practice</h2>
+
+    <p>Round-to-nearest on a uniform grid is the baseline every better method is compared with, and the storage format most of them still produce. The GPTQ paper quantizes on "standard uniform per-row asymmetric quantization on the min-max grid" and names its baseline RTN: rounding all weights to the nearest value on exactly the same grid.<a class="cite" href="#src-gptq">gptq</a> The GSQ paper, from 2026, keeps a symmetric uniform grid with one scale per group of 128 weights and changes only how the codes are chosen.<a class="cite" href="#src-gsq">gsq</a> The format stays simple because simple formats decode fast; what improves is the choice of code for each weight. That is the subject of <a class="node" data-node="compression.gptq"></a> and <a class="node" data-node="compression.gsq"></a>.</p>
+
+    <aside class="callout frontier">
+      <strong>Frontier, as of 2026-12</strong>
+      <p>The GPTQ paper's own table shows what plain rounding does to a language model. For OPT-1.3B, perplexity on WikiText2 (lower is better) is 14.63 at 16 bits, 48.17 with RTN at 4 bits and about 13,000 with RTN at 3 bits.<a class="cite" href="#src-gptq">gptq</a> The cliff between 4 and 3 bits is the fourfold rule at work on a real model.</p>
+    </aside>
+
+    <section class="lab" data-tier="laptop-cpu" data-time="1 min" data-tested="2026-12-10 · i5-8350U, Python 3.12, numpy 2.5" data-script="labs/compression/grid-and-clip.py">
+      <h3>Lab: measure the error of a uniform grid</h3>
+      <p>The script quantizes the eight weights of this chapter by hand, then a million bell-shaped weights at 2 to 8 bits, then searches for the best end of the grid at each bit width, and finally compares the two 2-bit grids. It needs numpy and downloads nothing.</p>
+      <div class="predict" id="predict-lab-grid">
+        <p class="ask">Before you run it: at 8 bits, how much does choosing the best end of the grid reduce the error power, compared with stretching to the largest weight?</p>
+        <ul class="options">
+          <li data-correct>By about a quarter (1.3 times smaller)</li>
+          <li>By about three times, as at 3 bits</li>
+          <li>Not at all: at 8 bits the stretched grid is already the best</li>
+        </ul>
+        <div class="reveal"><p>1.3 times. With 256 grid values the step is already small, so there is little to gain and the best grid ends far out, at about 3.95 standard deviations.</p></div>
+      </div>
+      <pre data-lang="shell"><code>python3 -m venv .venv &amp;&amp; .venv/bin/pip install numpy     <span class="c"># once</span>
+.venv/bin/python labs/compression/grid-and-clip.py</code></pre>
+      <pre data-lang="text" data-nocopy><code><span class="o">Part 3. Clipping: end the grid at c standard deviations instead of at the largest weight
+  bits | err, no clip |   best c  err, best c  x smaller
+     8 |     0.000114 |     3.95     0.000087       1.30
+     6 |     0.001822 |     3.35     0.001044       1.75
+     4 |     0.029168 |     2.70     0.011868       2.46
+     3 |     0.116504 |     2.40     0.040749       2.86
+     2 |     0.450466 |     2.10     0.149677       3.01
+  at 2 bits the best scale is 1.05: the grid is {-2.10, -1.05, 0, 1.05} and 6.2% of the weights fall beyond its ends
+
+Part 4. Two bits, two grids, each with its best scale
+  {-2,-1,0,1}  (zero is on the grid)                   best scale 1.05  error power 0.1500  SNR 8.24 dB
+  {-1.5,-0.5,0.5,1.5}  (zero is between two points)    best scale 1.00  error power 0.1194  SNR 9.23 dB</span></code></pre>
+      <div class="practice" id="practice-lab-grid">
+        <div class="problem" data-answer="2.7" data-tolerance="0.06">
+          <p>After you ran it: in part 3, at how many standard deviations does the best 4-bit grid end (column "best c")?</p>
+          <div class="solution"><p><strong>2.70</strong>. In the script "c" is the negative end of the grid, 2<sup>b−1</sup> steps from zero; the positive end is one step short of it.</p></div>
+        </div>
+      </div>
+    </section>
+
+    <aside class="callout">
+      <strong>Watch</strong>
+      <p>Tales Of Tensors, <a href="https://www.youtube.com/watch?v=WmvZwR4rKJg&amp;t=312s">"LLM Quantization Explained: GPTQ, AWQ, QLoRA, GGUF and More"</a>, 5:12 to 7:04: scale and zero point worked on one example, then symmetric against asymmetric.<a class="cite" href="#src-tales">tales</a> Julia Turc, <a href="https://www.youtube.com/watch?v=vW30o4U9BFE&amp;t=420s">"Reverse-engineering GGUF | Post-Training Quantization"</a>, 7:00 to 9:30: the same two schemes as llama.cpp's "type 0" and "type 1".<a class="cite" href="#src-turc">turc</a></p>
+    </aside>
+
+    <aside class="callout">
+      <strong>Read the source</strong>
+      <p>The body of <a href="https://github.com/ggml-org/llama.cpp/pull/1684">llama.cpp pull request #1684</a>: two sentences define "type-0" and "type-1", then a list says which one each k-quant type uses. Then <a href="https://arxiv.org/abs/2103.13630">the quantization survey</a>, Section III-A and III-B, for the same definitions in textbook form.</p>
+    </aside>
+  </section>
+
+  <section class="sources" id="sources">
+    <h2>Sources</h2>
+    <ol>
+      <li id="src-survey"><a href="https://arxiv.org/abs/2103.13630">Gholami et al., "A Survey of Quantization Methods for Efficient Neural Network Inference"</a>. <span class="where">Section III, Eq. 2. Retrieved 2026-12-10.</span>
+        <span class="extract">research/compression.md § S46-a</span></li>
+      <li id="src-jacob"><a href="https://arxiv.org/abs/1712.05877">Jacob et al., "Quantization and Training of Neural Networks for Efficient Integer-Arithmetic-Only Inference"</a>. <span class="where">Section 2.1, Eq. 1. Retrieved 2026-12-10.</span>
+        <span class="extract">research/compression.md § S47-a</span></li>
+      <li id="src-rco-readme"><a href="https://github.com/IST-DASLab/RCO">IST-DASLab/RCO, README</a>. <span class="where">Section on the stored quantization parameters. Retrieved 2026-12-10.</span>
+        <span class="extract">research/compression.md § S6-c</span></li>
+      <li id="src-kquants-pr"><a href="https://github.com/ggml-org/llama.cpp/pull/1684">llama.cpp pull request #1684, "k-quants"</a>. <span class="where">Pull request body. Retrieved 2026-12-10.</span>
+        <span class="extract">research/compression.md § S25-a</span></li>
+      <li id="src-gptq"><a href="https://arxiv.org/abs/2210.17323">Frantar et al., "GPTQ: Accurate Post-Training Quantization for Generative Pre-trained Transformers"</a>. <span class="where">Section 5 (setup) and Table 3. Retrieved 2026-12-10.</span>
+        <span class="extract">research/compression.md § S11-e, S11-f</span></li>
+      <li id="src-gsq"><a href="https://arxiv.org/abs/2604.18556">Dadgarnia et al., "GSQ: Highly-Accurate Low-Precision Scalar Quantization for LLMs via Gumbel-Softmax Sampling"</a>. <span class="where">Section 3.2 and Section 4.1. Retrieved 2026-12-10.</span>
+        <span class="extract">research/compression.md § S3-d, S3-f</span></li>
+      <li id="src-iq2-pr"><a href="https://github.com/ggml-org/llama.cpp/pull/4773">llama.cpp pull request #4773, "SOTA 2-bit quants"</a>. <span class="where">Pull request body. Retrieved 2026-12-10.</span>
+        <span class="extract">research/compression.md § S29-a</span></li>
+      <li id="src-tales"><a href="https://www.youtube.com/watch?v=WmvZwR4rKJg">Tales Of Tensors, "LLM Quantization Explained: GPTQ, AWQ, QLoRA, GGUF and More"</a>. <span class="where">Video, 5:12 to 7:04 (auto captions). Retrieved 2026-12-10.</span>
+        <span class="extract">research/compression.md § S28-d, S28-e</span></li>
+      <li id="src-turc"><a href="https://www.youtube.com/watch?v=vW30o4U9BFE">Julia Turc, "Reverse-engineering GGUF | Post-Training Quantization"</a>. <span class="where">Video, 7:00 to 9:30 (auto captions). Retrieved 2026-12-10.</span>
+        <span class="extract">research/compression.md § S19-b</span></li>
+    </ol>
+  </section>
+
+</article>
+</body>
+</html>
