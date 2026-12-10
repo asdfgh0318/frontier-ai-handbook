@@ -174,7 +174,7 @@ print(request_cost(58_500, 1_500), request_cost(0, 60_000))
     </script>
 
     <p>Your answer to the opening question was: <span class="echo" data-from="open"></span>. The request gets about seven times more expensive, because the price of a request depends less on how many tokens it has than on how many of them the provider has seen before in exactly this order. The 500 tokens saved are cached tokens, the cheapest kind; the 51,000 tokens after them become fresh tokens, the dearest kind. The readout says this edit pays back after 890 further requests, which is to say never.</p>
-    <p>Now set "tokens removed" to 30,000. The one-off penalty shrinks, because less is left to re-bill, and every later request is 30,000 cached tokens lighter: the edit pays for itself in five requests. That asymmetry is the economics of the whole next chapter. Small tidying edits are a loss. Removing a large block once, and then leaving the new prefix alone, is a gain.</p>
+    <p>Now set "tokens removed" to 30,000. The one-off penalty shrinks, because less is left to re-bill, and every later request is 30,000 cached tokens lighter: the edit pays for itself in five requests. That asymmetry is the economics of compaction. Small tidying edits are a loss. Removing a large block once, and then leaving the new prefix alone, is a gain.</p>
 
     <aside class="callout key">
       <strong>Key idea</strong>

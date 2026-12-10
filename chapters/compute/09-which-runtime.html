@@ -1,0 +1,264 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Which runtime for which job · Frontier AI Handbook</title>
+<link rel="stylesheet" href="../../assets/style.css">
+<script src="../../assets/core.js"></script>
+<script src="../../data/map-foundations.js"></script>
+<script src="../../data/map-training.js"></script>
+<script src="../../data/map-compression.js"></script>
+<script src="../../data/map-inference.js"></script>
+<script src="../../data/map-harness.js"></script>
+<script src="../../data/map-compute.js"></script>
+<script src="../../assets/viz.js"></script>
+<script src="../../assets/lesson.js"></script>
+<script src="../../assets/chapter.js"></script>
+</head>
+<body>
+<article class="chapter">
+
+  <header>
+    <h1>Which runtime for which job</h1>
+    <p class="lede">After this chapter you can take any lab in this handbook, or any job of your own, and decide in four questions whether it belongs on the laptop, the G4, the H100 or the TPU v6e-1, and say what you do not know and will have to measure.</p>
+  </header>
+
+  <section id="question">
+    <h2>Three jobs, three machines</h2>
+    <p>Here are three jobs of the kind the other tracks of this handbook contain.</p>
+    <ol>
+      <li>Hold a model with 70 GB of weights in memory and work on it.</li>
+      <li>Generate text for one user, as fast as possible, from a model with 14 GB of weights.</li>
+      <li>Train a small GPT from scratch with large batches.</li>
+    </ol>
+    <p>And three Colab accelerators: G4 (96 GB, 1,597 GB/s), H100 (80 GB, 3,350 GB/s) and TPU v6e-1 (31.25 GiB, 1,638 GB/s), all rated within 8% of one another for peak arithmetic (chapter 2: <a class="node" data-node="compute.roofline"></a>).</p>
+    <div class="predict" id="open">
+      <p class="ask">Assign each job to the accelerator you would pick, and write one reason for each. If two accelerators seem equally good for a job, say so and say what would break the tie.</p>
+      <div class="reveal"><p>Keep your three assignments. The section "Four questions, in order" works through all three.</p></div>
+    </div>
+  </section>
+
+  <section id="procedure">
+    <h2>Four questions, in order</h2>
+    <p>Everything needed is in the earlier chapters. This one puts it in the order that eliminates options fastest.</p>
+    <h3>1. Does the job need CUDA?</h3>
+    <p><span class="term">CUDA</span> is NVIDIA's programming system for its GPUs; code written against it runs on NVIDIA GPUs only. Colab's GPU image ships CUDA 13.0 with a PyTorch built for it. The TPU image has neither: its PyTorch is a CPU build and the chip is reached through TorchTPU or JAX.<a class="cite" href="#src-colab-relnotes">colab-relnotes</a><a class="cite" href="#src-backend-info">backend-info</a> A job that writes GPU kernels, reads their assembly, or depends on a library that calls CUDA directly can only go to G4 or H100. The TorchTPU guide says of the CUDA way of programming, with threads reading and writing buffers byte by byte: "This programming model does not work for TPUs."<a class="cite" href="#src-torchtpu-mem">torchtpu-mem</a></p>
+    <p>Jobs written in plain PyTorch or JAX pass this question either way and go on to the next.</p>
+    <div class="recall" data-prompt="compute.runtime-choice.cuda"></div>
+    <h3>2. Do the bytes fit?</h3>
+    <p>Weights plus working memory against device memory, in one unit (chapter 3). This removes the v6e-1 for anything over about 33 GB and the H100 for anything over 80 GB, and it is the only question on which the G4 wins outright.</p>
+    <div class="recall" data-prompt="compute.runtime-choice.headroom"></div>
+    <h3>3. Is the job bound by bandwidth or by arithmetic?</h3>
+    <p>Count the tokens that share one pass over the weights and compare with the chip's critical batch (chapter 2): about 600 for G4, 300 for H100 and 560 for v6e-1 with 2-byte weights. Far fewer tokens than that, as in generating for one user, and the job is bandwidth-bound: the H100 is about twice as fast as the other two and nothing else matters. Far more, as in training, and the job is compute-bound: the three chips are within a few percent on paper, and the choice falls to the other questions.</p>
+    <div class="recall" data-prompt="compute.runtime-choice.training-tier"></div>
+    <h3>4. Has it already run small on the laptop?</h3>
+    <p>This question is about your money, not about the chip. Chapter 4: units drain while a runtime is assigned, whether or not it computes. Every minute spent fixing a typo on an accelerator is paid at the accelerator's rate. The discipline: shrink the job until it runs on the laptop's CPU in a minute (a tiny model, a few steps), make it write a checkpoint and resume from it there (chapter 8), and only then attach the accelerator. JAX code runs unchanged on the laptop's CPU (chapter 5), and both notebooks of this track have a switch for a dry run on a smaller machine.</p>
+    <div class="recall" data-prompt="compute.runtime-choice.small-first"></div>
+    <h3>The three jobs</h3>
+    <ol class="worked">
+      <li><p><strong>Hold 70 GB of weights and work on them.</strong> Question 2 decides: the v6e-1 is out, the H100 fits with at most 10 GB spare, the G4 with 26 GB. G4.</p>
+        <p class="why">A job that works on a model needs room for more than the model. 10 GB of headroom is a risk; 26 GB is a margin.</p></li>
+      <li><p><strong>One user, 14 GB of weights, fastest possible text.</strong> Question 2: fits everywhere. Question 3: batch 1 is bandwidth-bound on all three. Floor per token: 14 / 3,350 = 4.2 ms on the H100, 8.8 ms on the G4, 8.5 ms on the v6e-1. H100.</p>
+        <p class="why">When loading the weights is the bottleneck, bytes per second is the only specification that counts.</p></li>
+      <li><p><strong>Train a small GPT with large batches.</strong> Fits everywhere, compute-bound, peak arithmetic within 8%. No runtime wins on paper. Break the tie with what the specification sheet does not show: which one your plan offers today, what each burns per hour (read it, chapter 4), and what you want to learn. The TPU notebook of chapter 7 does this job on the v6e-1 because the point there is the TPU.</p>
+        <p class="why">When the physics is a tie, price, availability and purpose decide, and only the first two can be looked up, and only on the day.</p></li>
+    </ol>
+    <p>Compare with what you wrote: <span class="echo" data-from="open"></span>.</p>
+  </section>
+
+  <section id="map">
+    <h2>The whole decision as one picture</h2>
+    <p>Questions 2 and 3 are arithmetic on two numbers of the job, the size of the weights and the number of tokens per pass, so they can be drawn. The figure does chapter 2's calculation for all three chips at once.</p>
+    <div class="predict" id="predict-map" data-for="fig-map">
+      <p class="ask">The figure opens on job 2: 14 GB of weights, one token per pass, where the H100's floor is half the G4's. Now the same 14 GB model serves 1,024 users at once, so 1,024 tokens share each pass. How do the H100 and the G4 compare?</p>
+      <ul class="options">
+        <li>The H100 is still about twice as fast</li>
+        <li data-correct>They are within a few percent of each other</li>
+        <li>The G4 is about twice as fast, because it has more memory</li>
+      </ul>
+      <div class="reveal"><p>Within a few percent. At 1,024 tokens per pass both chips are past their critical batch, the arithmetic takes longer than the loading, and the arithmetic ratings are 990 against 960. The H100's doubled bandwidth has stopped mattering. Drag the dot straight up from the bottom of the figure and watch the ratio in the readout fall from 2.1 to 1.0 as it crosses the two dashed lines.</p></div>
+    </div>
+    <figure id="fig-map" data-caption="Every point is a job: weights in GB across, tokens per pass up (logarithmic). Vertical bands show which chips the weights fit on; the dashed lines are each chip's critical batch. Drag the dot and read the floor on the time of one pass for each chip. Computed from the published specifications with 2-byte weights; working memory is not included, and nothing here is measured."></figure>
+    <script>
+    (function () {
+      var CH = [
+        { name: 'G4', mem: 96, bw: 1.597e12, fl: 960e12 },
+        { name: 'H100', mem: 80, bw: 3.35e12, fl: 990e12 },
+        { name: 'v6e-1', mem: 31.25 * 1.073741824, bw: 1.638e12, fl: 918e12 }
+      ];
+      var s = Viz.state({ gb: 14, lb: 0 });
+      var f = Viz.figure('#fig-map', { title: 'Where a job lands' });
+      var c = Viz.canvas(f.stage, { height: 320, label: 'A map of jobs by weight size and tokens per pass, with bands for which chips the weights fit on and lines for each chip critical batch' });
+      var p = Viz.plot(c, { x: [0, 104], y: [0, 12], pad: { l: 44, r: 10, t: 12, b: 30 } });
+      function floor(ch, gb, B) { var W = gb * 1e9; return Math.max(2 * B * (W / 2) / ch.fl, W / ch.bw); }
+      function ms(sec) { var v = sec * 1e3; return Viz.fmt(v, v < 10 ? 2 : v < 100 ? 1 : 0) + ' ms'; }
+      c.draw = function () {
+        var t = Viz.theme();
+        p.poly([[0, 0], [CH[2].mem, 0], [CH[2].mem, 12], [0, 12]], { fill: t.series[2], fillAlpha: 0.16 });
+        p.poly([[CH[2].mem, 0], [80, 0], [80, 12], [CH[2].mem, 12]], { fill: t.series[0], fillAlpha: 0.14 });
+        p.poly([[80, 0], [96, 0], [96, 12], [80, 12]], { fill: t.series[3], fillAlpha: 0.2 });
+        p.poly([[96, 0], [104, 0], [104, 12], [96, 12]], { fill: t.axis, fillAlpha: 0.25 });
+        [0, 20, 40, 60, 80, 100].forEach(function (x) { p.text(x, 0, x + (x === 100 ? ' GB' : ''), { dy: 13, align: 'center', color: t.muted, size: 11, halo: false }); });
+        [0, 2, 4, 6, 8, 10, 12].forEach(function (y) {
+          p.line([[0, y], [104, y]], { color: t.grid, width: 1 });
+          p.text(0, y, String(Math.pow(2, y)), { dx: -6, align: 'right', color: t.muted, size: 11, halo: false });
+        });
+        p.text(16.5, 11.3, 'all three fit', { align: 'center', size: 12 });
+        p.text(57, 11.3, 'G4 and H100', { align: 'center', size: 12 });
+        p.text(88, 11.3, 'G4', { align: 'center', size: 12 });
+        p.text(100, 6, 'none', { align: 'center', size: 11, color: t.muted });
+        [[0, 96, 'G4 critical batch ≈ 601', -11], [1, 80, 'H100 ≈ 295', 12], [2, CH[2].mem, 'v6e-1 ≈ 560', 12]].forEach(function (q) {
+          var ch = CH[q[0]], y = Math.log(ch.fl / ch.bw) / Math.LN2;
+          p.line([[0, y], [q[1], y]], { color: t.ink, width: 1.5, dash: [5, 4] });
+          p.text(q[1], y, q[2], { dx: -4, dy: q[3], align: 'right', size: 11 });
+        });
+        p.text(2, 1.2, 'waiting for weights', { size: 12, italic: true });
+        p.text(2, 10.3, 'limited by arithmetic', { size: 12, italic: true });
+        p.dot(s.gb, s.lb, { r: 9, color: t.ink });
+        var B = Math.round(Math.pow(2, s.lb)), out = [], times = {};
+        CH.forEach(function (ch) {
+          if (s.gb > ch.mem) { out.push(ch.name + ': does not fit'); return; }
+          var tm = floor(ch, s.gb, B); times[ch.name] = tm;
+          out.push(ch.name + ' ≥ ' + ms(tm) + ' (' + (2 * B * (s.gb * 1e9 / 2) / ch.fl > s.gb * 1e9 / ch.bw ? 'arithmetic' : 'loading') + ')');
+        });
+        var tail = times.G4 && times.H100 ? ' · G4 time ÷ H100 time = ' + Viz.fmt(times.G4 / times.H100, 2) : '';
+        f.readout.textContent = Viz.fmt(s.gb, 0) + ' GB of weights, ' + B + ' token' + (B === 1 ? '' : 's') + ' per pass · ' + out.join(' · ') + tail;
+      };
+      s.$on(c.redraw);
+      function place(x, y) { s.gb = Math.round(Viz.clamp(x, 1, 104)); s.lb = Math.round(Viz.clamp(y, 0, 12) * 10) / 10; }
+      Viz.pointer(c, { plot: p,
+        hit: function (x, y, px, py) { return Math.hypot(p.X(s.gb) - px, p.Y(s.lb) - py) < 34 ? 'job' : null; },
+        drag: function (h, x, y) { place(x, y); },
+        click: function (x, y) { place(x, y); } });
+      Viz.slider(f.controls, { label: 'Weights', min: 1, max: 104, step: 1, state: s, key: 'gb', format: function (v) { return v + ' GB'; } });
+      Viz.slider(f.controls, { label: 'Tokens per pass', min: 0, max: 12, step: 0.1, state: s, key: 'lb', format: function (v) { return String(Math.round(Math.pow(2, v))); } });
+    })();
+    </script>
+    <p>The picture has three regions worth naming. Bottom left, small models and few tokens: the H100's corner, by a factor of two. Top, any size that fits: a near tie. Right of 80 GB: the G4 alone.</p>
+    <div class="explain" id="explain-fastest">
+      <p class="ask">Someone tells you "just use the H100, it is the fastest GPU Colab has." Explain what is right about that and name two jobs for which it is the wrong advice.</p>
+      <div class="model">
+        <p>It is right for work that waits on memory: with a small batch, time is set by how fast the weights can be read, and the H100 reads them about twice as fast as the G4 or the v6e-1. It is wrong for a job that does not fit: a model whose weights and working memory need more than 80 GB runs on the G4 or not at all. And it buys nothing for a compute-bound job such as large-batch training, where the three chips' arithmetic ratings are within a few percent; there the cheaper or more available runtime is the better choice. "Fastest" is not a property of a chip. It is a property of a chip and a job together.</p>
+      </div>
+    </div>
+  </section>
+
+  <section id="formats">
+    <h2>Number formats: where a compressed model runs at full speed</h2>
+    <p>One name. A chip has <span class="term">hardware support</span> for a number format when its matrix units can multiply numbers in that format directly, at a higher rate than its standard format.</p>
+    <p>The compression track shrinks weights to 8, 4 or fewer bits. Smaller weights help in two separate ways, and the two depend on different things.</p>
+    <p><strong>Fewer bytes to load.</strong> This is chapter 2's decode floor, and it works on every chip: a model stored in half the bytes has half the floor, whatever the chip does with the numbers afterwards.</p>
+    <p><strong>Faster arithmetic.</strong> This needs hardware support for the format, and here the three chips differ.</p>
+    <div class="table-wrap">
+      <table>
+        <thead><tr><th>Chip</th><th>Low-precision formats with a published rate</th><th>Against its bf16 rate</th></tr></thead>
+        <tbody>
+          <tr><td>TPU v6e</td><td>8-bit integer: 1,836 TOPs<a class="cite" href="#src-tpu-v6e">tpu-v6e</a></td><td class="num">2 × 918</td></tr>
+          <tr><td>H100</td><td>FP8 and INT8: 3,958, "With sparsity"<a class="cite" href="#src-nvidia-h100">nvidia-h100</a></td><td class="num">2 × 1,979 (same footnote)</td></tr>
+          <tr><td>G4 (RTX PRO 6000 Blackwell)</td><td>FP8: "2 PFLOPS"; FP4: "4 PFLOPS"<a class="cite" href="#src-nvidia-rtx">nvidia-rtx</a></td><td class="num">2 × and 4 × "1 PFLOP"</td></tr>
+        </tbody>
+      </table>
+    </div>
+    <p>Three notes on that table. The v6e's low-precision format is an integer one: Google's architecture page lists "8-bit integer on TPU v5e and v6e, and FP8 on TPU v5p and TPU7x".<a class="cite" href="#src-tpu-arch">tpu-arch</a> FP4 exists only on the G4's generation: NVIDIA says its Tensor Cores "add support for FP4 precision".<a class="cite" href="#src-nvidia-rtx">nvidia-rtx</a> And the NVIDIA rows are not on the same footing as each other or as the TPU row: the H100 figures carry the sparsity footnote and the RTX PRO 6000 page does not say whether its figures do. Use the table for which formats exist where and for the ratios within one chip. Do not compare its absolute numbers across rows.</p>
+    <div class="recall" data-prompt="compute.precision-formats.fp4"></div>
+    <aside class="callout warn">
+      <strong>Common mistake</strong>
+      <p>Assuming that a 4-bit model file gets 4-bit arithmetic. A file format describes how weights are stored. Whether the chip multiplies them in that format or converts them to something wider first depends on the software that runs the model. The loading benefit is certain; the arithmetic benefit has to be checked for each engine and format, which the inference track does.</p>
+    </aside>
+    <p>For one user at a time, the first benefit is the whole story: the job is bandwidth-bound, so only bytes matter. Hardware support for a format starts to pay when many tokens share a pass. The Scaling Book's summary: "Like TPUs, GPUs can do lower precision matmuls at higher throughput (e.g. H100 has 2x fp8 FLOPs/s vs. fp16). Low-precision training or serving can be significantly faster."<a class="cite" href="#src-scaling-gpus">scaling-gpus</a></p>
+  </section>
+
+  <section id="mixed">
+    <h2>Mixed practice</h2>
+    <p>These problems draw on the whole track. Each needs you to decide first which question applies.</p>
+    <div class="practice" id="practice-choose">
+      <div class="problem" data-answer="2.1" data-tolerance="0.05">
+        <p>A 20 GB model generates for a single user. By what factor is the H100's floor on time per token lower than the G4's?</p>
+        <ol class="steps">
+          <li>Batch 1 is far below both critical batches, so both are bandwidth-bound.</li>
+          <li>Floors: 20 / 1,597 s on the G4 and 20 / 3,350 s on the H100.</li>
+          <li class="blank">Ratio: 3,350 / 1,597 = 2.1.</li>
+        </ol>
+        <div class="solution"><p>The model size cancels: the ratio is the ratio of bandwidths, 3,350 / 1,597 = <strong>2.1</strong>, for any model that fits on both.</p></div>
+      </div>
+      <div class="problem">
+        <p>A lab from the inference track has you read the assembly of a CUDA kernel and patch it. The model involved has 3 GB of weights. Which runtimes can run it?</p>
+        <ul class="options">
+          <li data-why="3 GB fits on the TPU, but question 1 comes before question 2: there is no CUDA on the TPU image.">Any of the three, since 3 GB fits everywhere</li>
+          <li data-correct>G4 or H100</li>
+          <li data-why="The size is irrelevant here and both NVIDIA GPUs run CUDA.">Only the H100</li>
+        </ul>
+        <div class="solution"><p><strong>G4 or H100.</strong> The job needs CUDA, which removes the TPU before memory is even considered. Between the two GPUs, a 3 GB model at small batch is bandwidth-bound, so the H100 would be faster, but a lab about reading assembly is not a race: take whichever your plan offers and whichever burns fewer units.</p></div>
+      </div>
+      <div class="problem">
+        <p>You want to evaluate a model with 45 GB of weights on a benchmark, with a batch of 2,048 tokens per pass and about 5 GB of working memory. Which statement is right?</p>
+        <ul class="options">
+          <li data-why="True of small batches. At 2,048 tokens per pass both GPUs are far past their critical batch.">Use the H100: its bandwidth makes it twice as fast</li>
+          <li data-why="45 GB of weights is more than the v6e-1's 33.6 GB.">Use the v6e-1: it has the best price for compute-bound work</li>
+          <li data-correct>G4 and H100 both fit and are nearly equal in speed; decide on burn rate and availability</li>
+        </ul>
+        <div class="solution"><p>50 GB fits on both GPUs and not on the TPU. At 2,048 tokens per pass the job is compute-bound on both, where their ratings differ by about 3%. So <strong>both GPUs are equivalent on paper</strong>, and the choice is made by what chapter 4 taught you to read: the burn rate shown for each, and which one your menu actually offers.</p></div>
+      </div>
+      <div class="problem">
+        <p>A notebook is written for the G4 and loads a 60 GB model. You connect, and its device check reports a different GPU with a fraction of the G4's memory. What is the right next step?</p>
+        <ul class="options">
+          <li data-why="The model cannot fit; the job would fail after wasting time and units.">Run it anyway and see how far it gets</li>
+          <li data-correct>Stop, release the runtime, and try for the G4 again later</li>
+          <li data-why="Nothing in the notebook is wrong; the runtime is not the one it asked for.">Debug the notebook's device check</li>
+        </ul>
+        <div class="solution"><p><strong>Stop and release it.</strong> Chapter 3 quoted a user report of sessions being routed to smaller GPUs when the requested one is unavailable; the device check exists to catch exactly this. A runtime you are not using still drains units, so let it go before doing anything else.</p></div>
+      </div>
+    </div>
+  </section>
+
+  <section id="today">
+    <h2>What this track could not tell you</h2>
+    <p>A decision procedure is only as good as its inputs, and several inputs are missing from every public source this handbook could retrieve on 2026-12-10. It is better to list them than to paper over them.</p>
+    <ul>
+      <li><strong>Measured speed.</strong> No benchmark comparing G4, H100 and v6e-1 on the same model was found. Everything in this chapter is a floor computed from specifications. The GPU notebook of chapter 3 and the TPU notebook of chapter 7 exist so that you can replace the floors with your own measurements.</li>
+      <li><strong>Burn rates.</strong> Not published; no reading at all for the H100 or the v6e-1 (chapter 4).</li>
+      <li><strong>Who may select G4 and H100.</strong> The last statement found is a comment of August 2026 on Colab's issue tracker saying both were "only available to Pro+ users for the time being".<a class="cite" href="#src-issue-gating">issue-gating</a></li>
+      <li><strong>The host around the chip.</strong> RAM, CPU count and disk of the three runtimes are not stated by Colab.</li>
+      <li><strong>Which H100.</strong> Colab says "H100" and nothing more; the 80 GB is NVIDIA's figure for the H100 SXM.<a class="cite" href="#src-nvidia-h100">nvidia-h100</a></li>
+    </ul>
+    <p>Each of these is one cell in a notebook away from being known to you: the device check prints the memory, <code>colab usage</code> prints the rate, the menu shows what you may select. Write the answers down with a date. They will change.</p>
+    <aside class="callout frontier">
+      <strong>Frontier, as of 2026-12</strong>
+      <p>The frontier in serving is exactly the top edge of this chapter's figure: getting enough tokens into one pass that the arithmetic is used. The Scaling Book's blunt remark that batching many requests together "is hard!" is the starting point of the inference track, and its note that "Edge inference (e.g. llama.cpp on your laptop) only needs to service one user at a time" is the reason the compression track cares about bytes above everything else.<a class="cite" href="#src-scaling-inference">scaling-inference</a></p>
+    </aside>
+    <aside class="callout">
+      <strong>Read the source</strong>
+      <p>Part 12 of the Scaling Book, "How to Think About GPUs", has the tables this chapter leans on (memory, bandwidth and FLOPs per GPU generation, with a GPU-to-TPU glossary) and worked questions that apply the critical-intensity calculation to real chips.<a class="cite" href="#src-scaling-gpus">scaling-gpus</a> Read it after this chapter and the vocabulary will already be yours.</p>
+    </aside>
+  </section>
+
+  <section class="sources" id="sources">
+    <h2>Sources</h2>
+    <ol>
+      <li id="src-colab-relnotes"><a href="https://colab.research.google.com/notebooks/relnotes.ipynb">Google Colab, release notes notebook</a>. <span class="where">Entries 2026-12-07 (CUDA 13.0, TorchTPU), 2026-03-25 (G4), 2026-01-20 (H100), 2025-05-12 (v6e-1). Retrieved 2026-12-10.</span>
+        <span class="extract">research/compute.md § S35</span></li>
+      <li id="src-backend-info"><a href="https://github.com/googlecolab/backend-info">googlecolab/backend-info</a>. <span class="where">Files pip-freeze.gpu.txt and pip-freeze.tpu.txt, latest commit 2026-12-08. Retrieved 2026-12-10.</span>
+        <span class="extract">research/compute.md § S44</span></li>
+      <li id="src-torchtpu-mem"><a href="https://torchtpu.readthedocs.io/en/latest/torchtpu_memory_model/">TorchTPU user guide, "TorchTPU memory model"</a>. <span class="where">The comparison of CUDA kernels with the TPU's compiled programs. Retrieved 2026-12-10.</span>
+        <span class="extract">research/compute.md § S55</span></li>
+      <li id="src-tpu-v6e"><a href="https://docs.cloud.google.com/tpu/docs/v6e">Google Cloud, "TPU v6e"</a>. <span class="where">Specification table, rows for bf16 and Int8 peak compute. Page last updated 2026-12-03. Retrieved 2026-12-10.</span>
+        <span class="extract">research/compute.md § S10</span></li>
+      <li id="src-tpu-arch"><a href="https://docs.cloud.google.com/tpu/docs/system-architecture-tpu-vm">Google Cloud, "TPU architecture"</a>. <span class="where">The sentence on number formats accepted by the MXU. Page last updated 2026-12-03. Retrieved 2026-12-10.</span>
+        <span class="extract">research/compute.md § S12</span></li>
+      <li id="src-nvidia-h100"><a href="https://www.nvidia.com/en-us/data-center/h100/">NVIDIA, "H100" product page</a>. <span class="where">Specification table, column H100 SXM, rows BFLOAT16, FP8 and INT8 Tensor Core, GPU Memory, and the footnote "With sparsity". Retrieved 2026-12-10.</span>
+        <span class="extract">research/compute.md § S50</span></li>
+      <li id="src-nvidia-rtx"><a href="https://www.nvidia.com/en-us/data-center/rtx-pro-6000-blackwell-server-edition/">NVIDIA, "RTX PRO 6000 Blackwell Server Edition" product page</a>. <span class="where">Specifications table, rows FP4, FP8 and FP16 | BF16 Tensor Core, and the feature text on fifth-generation Tensor Cores. Retrieved 2026-12-10.</span>
+        <span class="extract">research/compute.md § S51</span></li>
+      <li id="src-scaling-gpus"><a href="https://jax-ml.github.io/scaling-book/gpus/">Google DeepMind, "How to Scale Your Model", Part 12, "How to Think About GPUs"</a>. <span class="where">GPU specification tables, the glossary table, and the remark on low-precision matmuls. Retrieved 2026-12-10.</span>
+        <span class="extract">research/compute.md § S56</span></li>
+      <li id="src-scaling-inference"><a href="https://jax-ml.github.io/scaling-book/inference/">Google DeepMind, "How to Scale Your Model", Part 7, "All About Transformer Inference"</a>. <span class="where">The takeaways on generation and the remark on edge inference. Retrieved 2026-12-10.</span>
+        <span class="extract">research/compute.md § S56</span></li>
+      <li id="src-issue-gating"><a href="https://github.com/googlecolab/colabtools/issues/6076">googlecolab/colabtools, issue #6076</a>. <span class="where">Comment of 2026-08-10 by the account spencersgoogle. Retrieved 2026-12-10.</span>
+        <span class="extract">research/compute.md § S7</span></li>
+    </ol>
+  </section>
+
+</article>
+</body>
+</html>

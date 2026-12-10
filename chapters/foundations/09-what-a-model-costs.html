@@ -1,0 +1,457 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>What a model costs: bits, bytes and training compute · Frontier AI Handbook</title>
+<link rel="stylesheet" href="../../assets/style.css">
+<script src="../../assets/core.js"></script>
+<script src="../../data/map-foundations.js"></script>
+<script src="../../data/map-training.js"></script>
+<script src="../../data/map-compression.js"></script>
+<script src="../../data/map-inference.js"></script>
+<script src="../../data/map-harness.js"></script>
+<script src="../../data/map-compute.js"></script>
+<script src="../../assets/viz.js"></script>
+<script src="../../assets/lesson.js"></script>
+<script src="../../assets/chapter.js"></script>
+</head>
+<body>
+<article class="chapter">
+
+  <header>
+    <h1>What a model costs: bits, bytes and training compute</h1>
+    <p class="lede">After this chapter you can read the bits of a floating-point number, estimate a model's parameter count from its shape and its file size from its parameter count, and estimate the compute needed to train it, to within the accuracy that published numbers allow.</p>
+  </header>
+
+  <section id="question">
+    <h2>How big is a model, really?</h2>
+    <p>Karpathy opens his one-hour introduction to language models with a deflating description: a large language model "is just two files". One is a short program that runs the network. The other holds the parameters, and for the model in his example it is 140 gigabytes.<a class="cite" href="#src-k8">k8</a></p>
+    <div class="predict" id="open">
+      <p class="ask">A file of parameters is 140 GB. What two facts about the model would you need in order to have predicted that size? And which of the two could you change after training to make the file smaller?</p>
+      <div class="reveal"><p>Keep your answer. The section on counting parameters does the sum, and the reference laptop of this handbook, with 23 GB of memory, is the test of whether it fits.</p></div>
+    </div>
+  </section>
+
+  <section id="floats">
+    <h2>A parameter is a pattern of bits</h2>
+    <p>Three names. A <span class="term">floating-point number</span> stores a value in scientific notation in base 2, in a fixed number of bits. <span class="term">float32</span> uses 32 bits and is PyTorch's default: "by default everything is in float 32".<a class="cite" href="#src-k7">k7</a> Its bits are split three ways: 1 <span class="term">sign</span> bit, 8 <span class="term">exponent</span> bits, 23 <span class="term">fraction</span> bits.</p>
+    <div class="math-block">value = ± 2<sup>(exponent − 127)</sup> × (1 + fraction)</div>
+    <p>The exponent bits, read as an integer from 0 to 255, pick a power of two (after subtracting 127). The fraction bits are binary places after the point: the first is worth 1/2, the second 1/4, and so on. The exponent gives the number its range; the fraction gives it its precision, about 7 significant decimal digits for float32.</p>
+
+    <h3>Worked example: read a bit pattern</h3>
+    <p>The pattern is <code>0 | 01111111 | 10000000000000000000000</code> (sign | exponent | fraction).</p>
+    <ol class="worked">
+      <li><p>Sign bit 0: the number is positive.</p>
+        <p class="why">One bit is spent on the sign: 0 for plus, 1 for minus.</p></li>
+      <li><p>Exponent bits 01111111 = 127. Subtract 127: the power is 0, so the scale is 2⁰ = 1.</p>
+        <p class="why">Storing the exponent with an offset of 127 lets 8 unsigned bits cover negative and positive powers.</p></li>
+      <li><p>Fraction: only the first bit is set, worth 1/2. So the multiplier is 1 + 1/2 = 1.5.</p>
+        <p class="why">The leading 1 is not stored: every number in this notation starts with it, so storing it would waste a bit.</p></li>
+      <li><p>Value: +1 × 1.5 = 1.5.</p>
+        <p class="why">Sign times scale times multiplier.</p></li>
+    </ol>
+
+    <div class="predict" id="predict-bits" data-for="fig-bits">
+      <p class="ask">The number 1.0 is stored as <code>0 | 01111111 | 000…0</code>. You flip the <em>last</em> of the eight exponent bits from 1 to 0, making the exponent field 01111110. What is the value now?</p>
+      <ul class="options">
+        <li>0.99999994, the nearest number below 1</li>
+        <li data-correct>0.5</li>
+        <li>0, the exponent is gone</li>
+      </ul>
+      <div class="reveal"><p>0.5. The exponent field went from 127 to 126, so the power went from 0 to −1, and 2<sup>−1</sup> × 1.0 = 0.5. One flipped bit in the exponent halves or doubles a number; one flipped bit at the far end of the fraction changes it in the seventh decimal place. Tap bits in the figure to try both.</p></div>
+    </div>
+    <figure id="fig-bits" data-caption="The 32 bits of a float32. Tap any bit to flip it. Top row: sign and exponent. Lower rows: the 23 fraction bits. With the switch on, the last 16 bits are rounded away, which is what bfloat16 stores."></figure>
+    <script>
+    (function () {
+      var buf = new DataView(new ArrayBuffer(4));
+      function toBits(v) { buf.setFloat32(0, v); return buf.getUint32(0); }
+      function toVal(u) { buf.setUint32(0, u >>> 0); return buf.getFloat32(0); }
+      var s = Viz.state({ u: toBits(1), bf: false });
+      var f = Viz.figure('#fig-bits', { title: 'Inside a float32' });
+      var c = Viz.canvas(f.stage, { height: 232, label: 'Thirty-two tappable bit cells of a float32: sign, exponent and fraction' });
+      var cells = [];
+      function layout() {
+        cells = []; var cw = Math.min(44, (c.w - 8) / 12), ch = 44, x0 = 4, i;
+        for (i = 0; i < 9; i++) cells.push({ bit: 31 - i, x: x0 + i * cw + (i > 0 ? 8 : 0), y: 22, w: cw - 2, h: ch });
+        for (i = 0; i < 12; i++) cells.push({ bit: 22 - i, x: x0 + i * cw, y: 22 + ch + 26, w: cw - 2, h: ch });
+        for (i = 0; i < 11; i++) cells.push({ bit: 10 - i, x: x0 + i * cw, y: 22 + 2 * ch + 34, w: cw - 2, h: ch });
+      }
+      function bfRound(u) { return ((((u >>> 0) + 0x8000) >>> 16) << 16) >>> 0; }
+      function show(v) { return !isFinite(v) ? String(v) : (Math.abs(v) >= 1e7 || (Math.abs(v) < 1e-4 && v !== 0)) ? v.toExponential(6) : String(+v.toPrecision(9)); }
+      c.draw = function () {
+        var t = Viz.theme(), ctx = c.ctx; layout();
+        ctx.save(); ctx.font = '11px ' + t.font; ctx.fillStyle = t.muted; ctx.textBaseline = 'bottom'; ctx.textAlign = 'left';
+        ctx.fillText('sign', cells[0].x, 18); ctx.fillText('exponent (8 bits)', cells[1].x, 18); ctx.fillText('fraction (23 bits): ½, ¼, ⅛, …', cells[9].x, cells[9].y - 4);
+        ctx.textAlign = 'center'; ctx.textBaseline = 'middle';
+        cells.forEach(function (q) {
+          var on = (s.u >>> q.bit) & 1, col = q.bit === 31 ? t.series[1] : q.bit >= 23 ? t.series[2] : t.series[0], dropped = s.bf && q.bit < 16;
+          ctx.globalAlpha = dropped ? 0.25 : 1;
+          ctx.fillStyle = on ? col : t.surface; ctx.fillRect(q.x, q.y, q.w, q.h);
+          ctx.strokeStyle = col; ctx.lineWidth = 1.5; ctx.strokeRect(q.x + 0.5, q.y + 0.5, q.w - 1, q.h - 1);
+          ctx.fillStyle = on ? Viz.inkOn(col) : t.ink; ctx.font = '600 16px ' + t.mono; ctx.fillText(on ? '1' : '0', q.x + q.w / 2, q.y + q.h / 2 + 1);
+          ctx.globalAlpha = 1;
+        });
+        ctx.restore();
+        var u = s.u >>> 0, e = (u >>> 23) & 255, fr = u & 0x7fffff, v = toVal(u);
+        var msg = 'float32 value: ' + show(v);
+        if (e > 0 && e < 255) msg += '   = ' + ((u >>> 31) ? '−' : '+') + ' 2^(' + e + ' − 127) × ' + (+(1 + fr / 8388608).toPrecision(8));
+        else if (e === 255) msg += '   (exponent all ones: infinity or not-a-number)';
+        else msg += '   (exponent all zeros: zero or a very small "subnormal" number)';
+        if (s.bf) msg += '   as bfloat16: ' + show(toVal(bfRound(u)));
+        f.readout.textContent = msg;
+      };
+      s.$on(c.redraw);
+      Viz.pointer(c, { click: function (x, y) {
+        for (var i = 0; i < cells.length; i++) { var q = cells[i]; if (x >= q.x && x <= q.x + q.w && y >= q.y - 3 && y <= q.y + q.h + 3) { s.u = ((s.u >>> 0) ^ ((1 << q.bit) >>> 0)) >>> 0; return; } }
+      } });
+      Viz.toggle(f.controls, { label: 'keep only the first 16 bits (bfloat16)', state: s, key: 'bf' });
+      [['1.0', 1], ['0.1', 0.1], ['−2.5', -2.5], ['65504', 65504], ['70000', 70000]].forEach(function (pr) { Viz.button(f.controls, pr[0], function () { s.u = toBits(pr[1]); }); });
+    })();
+    </script>
+
+    <div class="practice" id="practice-bits">
+      <div class="problem" data-answer="4" data-tolerance="0.001">
+        <p>What value is <code>0 | 10000001 | 000…0</code>? (10000001 in binary is 129.)</p>
+        <ol class="steps">
+          <li>Sign 0: positive.</li>
+          <li>Exponent 129 − 127 = 2: scale 2² = 4.</li>
+          <li class="blank">Fraction all zeros: multiplier 1. Value 4 × 1 = 4.</li>
+        </ol>
+        <div class="solution"><p>+ 2² × 1.0 = <strong>4</strong>.</p></div>
+      </div>
+      <div class="problem" data-answer="-2.5" data-tolerance="0.001">
+        <p>What value is <code>1 | 10000000 | 01000…0</code>? (10000000 in binary is 128.)</p>
+        <ol class="steps">
+          <li>Sign 1: negative.</li>
+          <li class="blank">Exponent 128 − 127 = 1: scale 2.</li>
+          <li class="blank">Fraction: second bit set, worth 1/4: multiplier 1.25. Value −2 × 1.25 = −2.5.</li>
+        </ol>
+        <div class="solution"><p>− 2¹ × 1.25 = <strong>−2.5</strong>. Press the −2.5 button in the figure to see this pattern.</p></div>
+      </div>
+      <div class="problem">
+        <p>You may spend only 16 bits per number. Format A keeps float32's sign bit and all 8 exponent bits and cuts the fraction to 7 bits. Format B uses 1 sign bit, 5 exponent bits and 10 fraction bits. What does A give up compared with B, and what does it gain?</p>
+        <ul class="options">
+          <li data-correct>A gives up precision (fewer fraction bits) and gains range (more exponent bits)</li>
+          <li data-why="It is the other way round: A has 7 fraction bits against B's 10, so A is the less precise one.">A gives up range and gains precision</li>
+          <li data-why="Both use 16 bits, so they take the same memory. The split of the bits is what differs.">A uses less memory</li>
+        </ul>
+        <div class="solution"><p><strong>Less precision, more range.</strong> A is bfloat16 and B is the standard float16. The largest float16 value is 65,504; bfloat16 reaches as far as float32 does.</p></div>
+      </div>
+    </div>
+    <p>That last problem is a real engineering choice. Sixteen bits take half the memory of 32, and Karpathy's GPT-2 run gets faster when he switches to them. Production training, in his summary, uses "mixed precision (float16/bfloat16)".<a class="cite" href="#src-microgpt">microgpt</a> Of the two 16-bit formats, Karpathy explains why bfloat16 is the comfortable one: in it "the exponent bits and the sign bit of course remain unchanged", whereas float16 "cannot represent the full range of fp32", and "that's where you start to actually run into issues because now you need these gradient scalers".<a class="cite" href="#src-k7">k7</a></p>
+    <div class="recall" data-prompt="foundations.floating-point.bfloat16"></div>
+
+    <section class="lab" data-tier="laptop-cpu" data-time="1 min" data-tested="2026-12-10 · i5-8350U, Python 3.12, numpy 2.5" data-script="labs/foundations/numbers_in_memory.py">
+      <h3>Lab: the same number on three grids</h3>
+      <p>The script prints the bit patterns of a few float32 values, stores four numbers as float32, float16 and bfloat16 and prints what comes back, then squeezes 10,000 random weights into 8-bit integers and measures the error. It needs numpy.</p>
+      <div class="predict" id="predict-lab-bits">
+        <p class="ask">The value 70,000 is stored in float16 and in bfloat16 and read back. What does each return?</p>
+        <ul class="options">
+          <li>Both return 70,000 exactly: it is a small whole number</li>
+          <li data-correct>float16 returns infinity; bfloat16 returns a nearby number, 70,144</li>
+          <li>float16 returns 65,504, its largest value; bfloat16 returns 70,000</li>
+        </ul>
+        <div class="reveal"><p>float16 overflows to infinity: its 5 exponent bits stop at 65,504. bfloat16 has the range but only 8 significant bits, so it lands on the nearest value it can represent, 70,144. An infinity spoils everything computed from it, while a value that is off by 0.2% is one more small error among many. That asymmetry is why range matters more than precision here.</p></div>
+      </div>
+      <pre data-lang="shell"><code>.venv/bin/python labs/foundations/numbers_in_memory.py</code></pre>
+      <p>What I measured:</p>
+      <pre data-lang="text" data-nocopy><code><span class="o">1. float32 bit pattern of some numbers  (sign | 8 exponent bits | 23 fraction bits)
+          1.0  0 | 01111111 | 00000000000000000000000
+          0.1  0 | 01111011 | 10011001100110011001101
+         -2.5  1 | 10000000 | 01000000000000000000000
+
+2. the same value on three grids
+      0.1000000   float32 0.1000000   float16 0.0999756   bfloat16 0.1000977
+   1000.3000000   float32 1000.2999878   float16 1000.5000000   bfloat16 1000.0000000
+   70000.0000000   float32 70000.0000000   float16 inf   bfloat16 70144.0000000
+
+3. 8-bit integer storage with one scale for the whole list
+   10000 weights: 40000 bytes as float32, 10000 bytes as int8 (plus one float scale)
+   scale 0.000562   largest error 0.000281   rms weight 0.0199   rms error 0.000162 (0.81% of rms weight)</span></code></pre>
+      <div class="practice" id="practice-lab-bits">
+        <div class="problem" data-answer="4" data-tolerance="0.01">
+          <p>After you ran it: part 3 stores 10,000 weights as 8-bit integers instead of float32. By what factor does the storage shrink?</p>
+          <div class="solution"><p>40,000 bytes to 10,000 bytes: a factor of <strong>4</strong>, for a typical error under 1% of a typical weight. Storing a trained model's weights on a coarser grid like this is called quantization, and it has a track of its own in this handbook.</p></div>
+        </div>
+      </div>
+    </section>
+    <div class="recall" data-prompt="foundations.floating-point.float16-range"></div>
+  </section>
+
+  <section id="count">
+    <h2>Counting parameters, and turning the count into bytes</h2>
+    <p>The file size of a model is the product of two numbers:</p>
+    <div class="math-block">bytes = (number of parameters) × (bytes per parameter)</div>
+    <p>Your answer at the start was: <span class="echo" data-from="open"></span>. Those are the two facts. For Karpathy's example the model is Llama 2 with 70 billion parameters, and "every one of those parameters is stored as 2 bytes and so therefore the parameters file here is 140 gigabytes".<a class="cite" href="#src-k8">k8</a> The count is fixed once the model is trained. The bytes per parameter are not: the same weights can be stored more coarsely afterwards.</p>
+    <div class="recall" data-prompt="foundations.parameters-and-memory.bytes"></div>
+    <p>The count itself follows from the model's shape, by the rule of the chapter on networks: a matrix from n inputs to m outputs has m × n weights. Write <span class="math">d</span> for the width of the token vectors, <span class="math">V</span> for the vocabulary size and <span class="math">L</span> for the number of blocks. Ignoring the small terms (biases, normalization):</p>
+    <div class="table-wrap">
+      <table>
+        <thead><tr><th>Part</th><th>Matrices</th><th class="num">Weights</th></tr></thead>
+        <tbody>
+          <tr><td>Token embedding</td><td>V × d</td><td class="num">V·d</td></tr>
+          <tr><td>Attention, per block</td><td>query, key, value, output: 4 × (d × d)</td><td class="num">4·d²</td></tr>
+          <tr><td>MLP, per block</td><td>up: 4d × d; down: d × 4d</td><td class="num">8·d²</td></tr>
+          <tr><td>Unembedding</td><td>V × d (sometimes shared with the embedding)</td><td class="num">V·d</td></tr>
+        </tbody>
+      </table>
+    </div>
+    <p>(In attention each of the heads has its own small query, key and value matrices; put side by side, the heads of one block fill four d × d matrices.) So the blocks hold about <span class="math">12·d²·L</span> weights, one third of them in attention and two thirds in the MLPs.</p>
+
+    <h3>Worked example: microgpt, 4,192 parameters</h3>
+    <p>Sizes: V = 27, d = 16, one block, context 16, no biases, a normalization without parameters.<a class="cite" href="#src-microgpt">microgpt</a></p>
+    <ol class="worked">
+      <li><p>Token embedding: 27 × 16 = 432.</p>
+        <p class="why">One row of d numbers for each of the V tokens.</p></li>
+      <li><p>Position embedding: 16 × 16 = 256.</p>
+        <p class="why">One row of d numbers for each of the 16 positions (this model uses a learned position table).</p></li>
+      <li><p>Attention: 4 × 16 × 16 = 1,024.</p>
+        <p class="why">Query, key, value and output matrices, each d × d.</p></li>
+      <li><p>MLP: 64 × 16 + 16 × 64 = 2,048.</p>
+        <p class="why">Up to 4d = 64 and back down.</p></li>
+      <li><p>Unembedding: 27 × 16 = 432. Total: 432 + 256 + 1,024 + 2,048 + 432 = 4,192.</p>
+        <p class="why">One row of d weights per token to produce its logit. The total matches the "num params: 4192" that the program prints.<a class="cite" href="#src-microgpt">microgpt</a></p></li>
+    </ol>
+
+    <div class="predict" id="predict-params" data-for="fig-params">
+      <p class="ask">GPT-2's smallest model has 12 blocks of width 768. You keep the 12 blocks and double the width to 1,536. By what factor does the number of weights in the blocks grow?</p>
+      <ul class="options">
+        <li>2</li>
+        <li data-correct>4</li>
+        <li>8</li>
+      </ul>
+      <div class="reveal"><p>4. Every matrix in a block has a size proportional to d × d, so doubling d quadruples all of them. Doubling the number of blocks instead would only double the count. In the figure, start from the GPT-2 preset and move the width one notch; then try the bits-per-parameter menu and watch the file size against the 23 GB line.</p></div>
+    </div>
+    <figure id="fig-params" data-caption="Parameter count by part (matrices only, no biases) and the size of the weights file. Pick a preset, then change width, depth and bits per parameter. The marker is 23 GB, the memory of this handbook's reference laptop."></figure>
+    <script>
+    (function () {
+      var WIDTHS = [16, 64, 128, 384, 768, 1536, 4096, 8192, 12288];
+      var PRE = {
+        microgpt: { V: 27, ctx: 16, d: 0, L: 1, tied: false, pos: true, name: 'microgpt' },
+        k5: { V: 65, ctx: 256, d: 3, L: 6, tied: false, pos: true, name: '"Let\'s build GPT" model' },
+        gpt2: { V: 50257, ctx: 1024, d: 4, L: 12, tied: true, pos: true, name: 'GPT-2 smallest' },
+        gpt3: { V: 50257, ctx: 2048, d: 8, L: 96, tied: false, pos: false, name: 'GPT-3, as 3Blue1Brown counts it' }
+      };
+      var s = Viz.state({ preset: 'gpt2', d: 4, L: 12, bits: '16' });
+      var f = Viz.figure('#fig-params', { title: 'Where the parameters are, and how many bytes they take' });
+      var c = Viz.canvas(f.stage, { height: 250, label: 'Bar chart of parameter counts by model part and the weights file size' });
+      function human(n) { return n >= 1e9 ? Viz.fmt(n / 1e9, 2) + ' billion' : n >= 1e6 ? Viz.fmt(n / 1e6, 2) + ' million' : Math.round(n).toLocaleString('en-US'); }
+      function gb(b) { return b >= 1e9 ? Viz.fmt(b / 1e9, 2) + ' GB' : b >= 1e6 ? Viz.fmt(b / 1e6, 2) + ' MB' : Viz.fmt(b / 1e3, 1) + ' kB'; }
+      function count() {
+        var P = PRE[s.preset], d = WIDTHS[s.d], parts = [
+          ['token embedding', P.V * d], ['position table', P.pos ? P.ctx * d : 0], ['attention', 4 * d * d * s.L], ['MLP', 8 * d * d * s.L], ['unembedding', P.tied ? 0 : P.V * d]];
+        return { parts: parts, total: parts.reduce(function (a, q) { return a + q[1]; }, 0), P: P, d: d };
+      }
+      c.draw = function () {
+        var t = Viz.theme(), ctx = c.ctx, r = count(), x0 = 118, W = c.w - x0 - 86, rowH = 30, y = 8;
+        var max = Math.max.apply(null, r.parts.map(function (q) { return q[1]; }));
+        ctx.save(); ctx.textBaseline = 'middle';
+        r.parts.forEach(function (q, i) {
+          ctx.font = '12px ' + t.font; ctx.textAlign = 'right'; ctx.fillStyle = t.ink; ctx.fillText(q[0], x0 - 8, y + rowH / 2);
+          ctx.fillStyle = t.grid; ctx.fillRect(x0, y + 5, W, rowH - 10);
+          ctx.fillStyle = t.series[i === 2 ? 0 : i === 3 ? 1 : 2]; ctx.fillRect(x0, y + 5, W * q[1] / max, rowH - 10);
+          ctx.textAlign = 'left'; ctx.font = '11px ' + t.mono; ctx.fillStyle = t.ink;
+          ctx.fillText(q[1] ? Viz.fmt(100 * q[1] / r.total, 1) + '%' : (i === 4 ? 'shared' : 'none'), x0 + W + 6, y + rowH / 2);
+          y += rowH;
+        });
+        // file size bar on a log scale from 1 kB to 1 TB
+        var bytes = r.total * (+s.bits) / 8, lo = 3, hi = 12, fx = function (b) { return x0 + W * (Math.log10(Math.max(b, 1e3)) - lo) / (hi - lo); };
+        y += 14; ctx.font = '12px ' + t.font; ctx.textAlign = 'right'; ctx.fillStyle = t.ink; ctx.fillText('weights file', x0 - 8, y + rowH / 2);
+        ctx.fillStyle = t.grid; ctx.fillRect(x0, y + 5, W, rowH - 10);
+        ctx.fillStyle = bytes > 23e9 ? t.series[1] : t.series[2]; ctx.fillRect(x0, y + 5, fx(bytes) - x0, rowH - 10);
+        ctx.strokeStyle = t.ink; ctx.lineWidth = 2; ctx.beginPath(); ctx.moveTo(fx(23e9), y); ctx.lineTo(fx(23e9), y + rowH); ctx.stroke();
+        ctx.textAlign = 'center'; ctx.font = '11px ' + t.font; ctx.fillStyle = t.muted; ctx.textBaseline = 'top';
+        ctx.fillText('23 GB', fx(23e9), y + rowH + 2); ctx.fillText('1 kB', x0 + 10, y + rowH + 2); ctx.fillText('1 MB', fx(1e6), y + rowH + 2); ctx.fillText('1 GB', fx(1e9), y + rowH + 2);
+        ctx.restore();
+        f.readout.textContent = r.P.name + ' vocabulary ' + r.P.V.toLocaleString('en-US') + ', width ' + r.d.toLocaleString('en-US') + ', ' + s.L + ' blocks: ' + human(r.total) + ' parameters × ' + s.bits + ' bits = ' + gb(bytes) +
+          (bytes > 23e9 ? '   (does not fit in 23 GB)' : '   (fits in 23 GB)');
+      };
+      var last = s.preset;
+      s.$on(function () { if (s.preset !== last) { last = s.preset; s.$set({ d: PRE[s.preset].d, L: PRE[s.preset].L }); } c.redraw(); });
+      Viz.select(f.controls, { label: 'Preset', state: s, key: 'preset', options: Object.keys(PRE).map(function (k) { return { value: k, label: PRE[k].name }; }) });
+      Viz.slider(f.controls, { label: 'width d', min: 0, max: WIDTHS.length - 1, step: 1, state: s, key: 'd', format: function (i) { return WIDTHS[i].toLocaleString('en-US'); } });
+      Viz.slider(f.controls, { label: 'blocks L', min: 1, max: 96, step: 1, state: s, key: 'L' });
+      Viz.select(f.controls, { label: 'Bits per parameter', state: s, key: 'bits', options: ['32', '16', '8', '4'] });
+    })();
+    </script>
+    <p>The GPT-3 preset reproduces the tally that 3Blue1Brown builds up over three lessons from the sizes in the GPT-3 paper (96 layers, width 12,288, 96 heads of size 128):<a class="cite" href="#src-gpt3">gpt3</a> "just under 58 billion" parameters in attention, "about 116 billion" in the MLPs, about 617 million each for embedding and unembedding, and "that grand total of 175 billion".<a class="cite" href="#src-v16">v16</a><a class="cite" href="#src-v17">v17</a> It is a reconstruction from published sizes, not OpenAI's own breakdown; the paper gives only the total.<a class="cite" href="#src-ledger">ledger</a></p>
+    <div class="explain" id="explain-two-thirds">
+      <p class="ask">Sanderson says the MLPs hold "around 2/3 of the total parameters" of GPT-3. Explain where two thirds comes from, using the table of this section.</p>
+      <div class="model">
+        <p>Per block, attention has four d × d matrices, 4·d² weights, and the MLP has two matrices of 4d × d, 8·d² weights. That is 8 out of 12, two thirds, in the MLP and one third in attention, in every block, whatever d and L are. The embedding and unembedding add V·d each, which for a wide, deep model is tiny next to 12·d²·L: under 1% for GPT-3. So the share of the whole model is also close to two thirds.</p>
+      </div>
+    </div>
+    <div class="recall" data-prompt="foundations.parameters-and-memory.where"></div>
+    <div class="recall" data-prompt="foundations.parameters-and-memory.width"></div>
+
+    <div class="practice" id="practice-bytes">
+      <div class="problem" data-answer="28" data-tolerance="0.05">
+        <p>A model has 7 billion parameters stored as float32. How many gigabytes is the file? (1 GB = 1 billion bytes.)</p>
+        <ol class="steps">
+          <li>float32 is 32 bits = 4 bytes per parameter.</li>
+          <li class="blank">7 billion × 4 bytes = 28 billion bytes = 28 GB.</li>
+        </ol>
+        <div class="solution"><p>7 × 4 = <strong>28 GB</strong>. Too large for a 23 GB laptop; at 16 bits it is 14 GB and fits.</p></div>
+      </div>
+      <div class="problem" data-answer="35" data-tolerance="0.05">
+        <p>The 70-billion-parameter model of the opening question is stored at 4 bits per parameter instead of 16. How many gigabytes?</p>
+        <ol class="steps">
+          <li class="blank">4 bits = 0.5 bytes per parameter.</li>
+          <li class="blank">70 billion × 0.5 bytes = 35 GB.</li>
+        </ol>
+        <div class="solution"><p><strong>35 GB</strong>, a quarter of the 140 GB file. Still more than 23 GB: this model does not fit the reference laptop at any of the usual precisions, and its 7-billion-parameter sibling does.</p></div>
+      </div>
+      <div class="problem" data-answer="9216" data-tolerance="1">
+        <p>No steps given. A transformer block has width d = 16, as in microgpt, but is otherwise standard. Using 12·d² per block, how many weights are in three such blocks?</p>
+        <div class="solution"><p>12 × 256 = 3,072 per block (1,024 attention + 2,048 MLP, as in the worked example); three blocks: <strong>9,216</strong>.</p></div>
+      </div>
+    </div>
+
+    <section class="lab" data-tier="laptop-cpu" data-time="1 min" data-tested="2026-12-10 · i5-8350U, Python 3.12" data-script="labs/foundations/count_params.py">
+      <h3>Lab: count five models from their shapes</h3>
+      <p>The script counts, matrix by matrix and including biases where the model has them, the digit network of chapter 2, microgpt, the "Let's build GPT" model, GPT-2's smallest model and GPT-3 as 3Blue1Brown tallies it, and compares each total with the published one. Then it prints a bytes table and the training-compute estimates of the next section. Pure Python.</p>
+      <div class="predict" id="predict-lab-count">
+        <p class="ask">GPT-2's smallest model has a vocabulary of 50,257 and a width of only 768. In GPT-3 the token embedding is 0.4% of the parameters. What share is it in GPT-2's smallest model?</p>
+        <ul class="options">
+          <li>Also under 1%</li>
+          <li>About 5%</li>
+          <li data-correct>About 30%</li>
+        </ul>
+        <div class="reveal"><p>31.0%. The embedding grows with V·d and the blocks with d²·L. At a small width and depth the vocabulary term is a large part of the whole; at GPT-3's width it disappears. This is why sharing the embedding and unembedding matrices saved GPT-2 about 30% of its parameters,<a class="cite" href="#src-k7">k7</a> and why the same trick would hardly matter for a very wide model.</p></div>
+      </div>
+      <pre data-lang="shell"><code>python3 labs/foundations/count_params.py</code></pre>
+      <p>What I measured (two of the five tallies):</p>
+      <pre data-lang="text" data-nocopy><code><span class="o">2c. GPT-2 small: vocab 50,257, d 768, 12 layers, context 1,024, output matrix tied to the embedding
+   token embedding                  38,597,376   31.0%
+   position embedding                  786,432    0.6%
+   attention, all layers            28,348,416   22.8%
+   MLP, all layers                  56,669,184   45.5%
+   layer norms                          38,400    0.0%
+   total                           124,439,808   (published: 124M)
+
+3. GPT-3 as 3Blue1Brown counts it: vocab 50,257, d 12,288, 96 layers, matrices only
+   token embedding                 617,558,016    0.4%
+   attention, all layers        57,982,058,496   33.1%
+   MLP, all layers             115,964,116,992   66.2%
+   unembedding                     617,558,016    0.4%
+   total                       175,181,291,520   (published: 175 billion)</span></code></pre>
+      <div class="practice" id="practice-lab-count">
+        <div class="problem" data-answer="10788929" data-tolerance="1">
+          <p>After you ran it: what exact parameter count does section 2b print for the "Let's build GPT" model, which Karpathy calls "about 10 million parameters"?</p>
+          <div class="solution"><p><strong>10,788,929</strong>, of which 65.7% is in the MLPs and 32.8% in attention: the two-thirds rule again. This is the model the Colab notebook of the previous chapter trains.</p></div>
+        </div>
+      </div>
+    </section>
+  </section>
+
+  <section id="training-cost">
+    <h2>What training costs: six operations per parameter per token</h2>
+    <p>Two names. A <span class="term">FLOP</span> is one floating-point operation, an addition or a multiplication. The compute of a training run is counted in FLOPs.</p>
+    <p>There is a rule of thumb, from the scaling-laws paper of Kaplan and colleagues. A forward pass costs about 2 operations per parameter for every token processed (roughly one multiplication and one addition per weight). The backward pass is "approximately twice the compute as the forwards pass". Together: "C ≈ 6N floating point operators per training token", where N is the number of parameters outside the embeddings.<a class="cite" href="#src-kaplan">kaplan</a> For a whole run on D tokens:</p>
+    <div class="math-block">C ≈ 6 · N · D</div>
+    <div class="recall" data-prompt="foundations.training-cost.rule"></div>
+
+    <h3>Worked example: GPT-3</h3>
+    <ol class="worked">
+      <li><p>N = 175 billion parameters, D = 300 billion training tokens.</p>
+        <p class="why">Both are in the GPT-3 paper: the model table, and "All models were trained for a total of 300 billion tokens."<a class="cite" href="#src-gpt3">gpt3</a></p></li>
+      <li><p>C ≈ 6 × 1.75 × 10<sup>11</sup> × 3 × 10<sup>11</sup> = 3.15 × 10<sup>23</sup> FLOPs.</p>
+        <p class="why">The rule of thumb: 6 operations per parameter per token.</p></li>
+      <li><p>In the paper's unit: one petaflop/s-day is 10<sup>15</sup> operations a second for 86,400 seconds, 8.64 × 10<sup>19</sup>. So C ≈ 3,646 petaflop/s-days.</p>
+        <p class="why">Converting to the unit the paper uses lets you check the estimate against it. The paper says the model "consumed several thousand petaflop/s-days of compute during pre-training".<a class="cite" href="#src-gpt3">gpt3</a> The rule lands in the right place.</p></li>
+    </ol>
+    <p>The same sum for a 2024 model: Llama 3 with 405 billion parameters, trained on 15.6 trillion tokens, gives 6 × 4.05 × 10<sup>11</sup> × 1.56 × 10<sup>13</sup> = 3.79 × 10<sup>25</sup>; the paper states "3.8 × 10^25 FLOPs".<a class="cite" href="#src-llama3">llama3</a> That is 120 times GPT-3, four years later.</p>
+    <p>Two limits of the rule. It counts arithmetic, not time or money: those depend on how many operations a second the hardware delivers and how much of that the software uses, which are the subjects of the compute and inference tracks. And it says nothing about how good the model will be.</p>
+
+    <h3>What the money buys</h3>
+    <p>Prices as their sources state them. They are not comparable line by line (different years, hardware, and things included), and several are spoken estimates:</p>
+    <div class="table-wrap">
+      <table>
+        <thead><tr><th>Model</th><th>As stated</th></tr></thead>
+        <tbody>
+          <tr><td>Original transformer, base model (2017)</td><td>"12 hours" on "8 NVIDIA P100 GPUs"<a class="cite" href="#src-attention-paper">attention-paper</a></td></tr>
+          <tr><td>"Let's build GPT" model, about 10 million parameters</td><td>"about 15 minutes on my A100 GPU"<a class="cite" href="#src-k5">k5</a></td></tr>
+          <tr><td>GPT-2 (2019), largest</td><td>"cost ~$43,000 to train in 2019"; a model of the same capability now "for only $48 (~2 hours of 8XH100 GPU node)"<a class="cite" href="#src-nanochat">nanochat</a></td></tr>
+          <tr><td>Llama 2, 70 billion parameters</td><td>"about 6,000 gpus", "about 12 days", "about $2 million" (spoken, November 2023)<a class="cite" href="#src-k8">k8</a></td></tr>
+          <tr><td>Llama 3, 405 billion parameters</td><td>"up to 16K H100 GPUs"<a class="cite" href="#src-llama3">llama3</a></td></tr>
+          <tr><td>DeepSeek-V3</td><td>"2.788M GPU hours", "$5.576M" at "$2 per GPU hour", "excluding the costs associated with prior research and ablation experiments"<a class="cite" href="#src-deepseek-v3">deepseek-v3</a></td></tr>
+        </tbody>
+      </table>
+    </div>
+    <p>Nearly all of this is one stage. A chat assistant is made in several stages (pretraining on raw text, then fine-tuning on conversations, then further stages), and Karpathy's 2023 estimate is that pretraining "is 99 percent of the training compute time and also flops".<a class="cite" href="#src-k10">k10</a> The later stages are the training track of this handbook.</p>
+    <div class="recall" data-prompt="foundations.training-cost.stage"></div>
+
+    <h3>How large, for how much data?</h3>
+    <p>Since compute is N × D, a fixed budget can buy a large model trained briefly or a small one trained for long. Kaplan and colleagues found that performance follows smooth power laws in model size, data and compute,<a class="cite" href="#src-kaplan">kaplan</a> which is what makes planning possible: in Karpathy's summary, accuracy is "a remarkably smooth well behaved and predictable function of only two variables", N and D.<a class="cite" href="#src-k8">k8</a> Where to put the budget was revised two years later by the paper that introduced a model called Chinchilla: "for every doubling of model size the number of training tokens should also be doubled", and by that measure the large models of the time were too big for their data, "an optimal model should be 4 times smaller, while being training on 4 times more tokens".<a class="cite" href="#src-chinchilla">chinchilla</a> The practical moral is Karpathy's: "You shouldn't judge the power of a model by the number of parameters that it contains."<a class="cite" href="#src-k10">k10</a></p>
+  </section>
+
+  <section id="practice-today">
+    <h2>Where the rest of the handbook picks this up</h2>
+    <p>This chapter's three quantities are what the other tracks work on. Bytes per parameter is the compression track: Karpathy's list of what production adds includes "quantization (running in int8/int4 instead of float16) to reduce memory".<a class="cite" href="#src-microgpt">microgpt</a> Operations per second, and the memory that limits them, are the compute and inference tracks. The stages after pretraining are the training track.</p>
+    <p>One popular number deserves a caution. 3Blue1Brown illustrates the scale of training with a thought experiment: at one billion operations per second, doing all the arithmetic of training the largest models would take "well over 100,000,000 years".<a class="cite" href="#src-w6">w6</a> The lesson gives no model and no operation count behind the figure, so use it as an illustration of scale and not as a measurement. With the 6·N·D rule you can make your own: at one billion operations a second, Llama 3's 3.8 × 10<sup>25</sup> operations would take about 1.2 billion years.</p>
+    <aside class="callout frontier">
+      <strong>Frontier, as of 2026-12</strong>
+      <p>The cost of a fixed capability is falling fast. Karpathy's nanochat keeps a leaderboard of "time to GPT-2": the wall-clock time on a node of eight H100 GPUs to train a model that beats the largest GPT-2 on the project's benchmark. The original 2019 checkpoint is listed at "168 hours"; the entry dated "Mar 14 2026" stands at 1.65.<a class="cite" href="#src-nanochat">nanochat</a> On precision, the same repository's table reads: bfloat16 on GPUs of the A100 and H100 generations, float32 on older GPUs and on CPUs.<a class="cite" href="#src-nanochat">nanochat</a></p>
+    </aside>
+    <aside class="callout">
+      <strong>Watch</strong>
+      <ul>
+        <li>Andrej Karpathy, <a href="https://www.youtube.com/watch?v=zjkBMFhNj_g&amp;t=20s">[1hr Talk] Intro to Large Language Models</a>, 0:20 to 8:58: the two files, the 140 GB, and what training costs.</li>
+        <li>3Blue1Brown, <a href="https://www.youtube.com/watch?v=eMlx5fFNoYc&amp;t=944s">Attention in transformers, step-by-step | Deep Learning Chapter 6</a>, 15:44 to 18:21, and <a href="https://www.youtube.com/watch?v=9-Jl0dxWQs8&amp;t=938s">How might LLMs store facts | Deep Learning Chapter 7</a>, 15:38 to 17:04: the GPT-3 parameter count, built up matrix by matrix.</li>
+        <li>Andrej Karpathy, <a href="https://www.youtube.com/watch?v=l8pRSuU81PU&amp;t=5978s">Let's reproduce GPT-2 (124M)</a>, 1:39:38 to 1:48:15: float32, float16 and bfloat16 on a real training run, with the speed-up measured.</li>
+        <li>Andrej Karpathy, <a href="https://www.youtube.com/watch?v=bZQun8Y4L2A&amp;t=86s">State of GPT | BRK216HFS</a>, 1:26 to 8:11: the pretraining stage and its share of the compute.</li>
+      </ul>
+    </aside>
+    <aside class="callout">
+      <strong>Read the source</strong>
+      <ul>
+        <li><a href="https://github.com/karpathy/nanochat">karpathy/nanochat</a>, <code>README.md</code>: the cost paragraph at the top (the $48 figure and its basis, "~$3/GPU/hr") and the leaderboard table.<a class="cite" href="#src-nanochat">nanochat</a></li>
+        <li><a href="https://github.com/karpathy/build-nanogpt">karpathy/build-nanogpt</a>, <code>train_gpt2.py</code>: search for <code>torch.autocast</code>. One line switches the forward pass to bfloat16: <code>torch.autocast(device_type=device_type, dtype=torch.bfloat16)</code>.<a class="cite" href="#src-build-nanogpt">build-nanogpt</a></li>
+      </ul>
+    </aside>
+  </section>
+
+  <section class="sources" id="sources">
+    <h2>Sources</h2>
+    <ol>
+      <li id="src-k8"><a href="https://www.youtube.com/watch?v=zjkBMFhNj_g">Andrej Karpathy, "[1hr Talk] Intro to Large Language Models" (video)</a>. <span class="where">Captions at 0:24 (two files), 1:51 (2 bytes per parameter, 140 GB), 4:50 (training cost), 25:47 (two variables). Retrieved 2026-12-10.</span>
+        <span class="extract">research/foundations.md § 2.4 K8</span></li>
+      <li id="src-k7"><a href="https://www.youtube.com/watch?v=l8pRSuU81PU">Andrej Karpathy, "Let's reproduce GPT-2 (124M)" (video)</a>. <span class="where">Captions at 1:24:02 (float32 default), 1:40:40 and 1:41:24 (bfloat16 and float16), 1:46:53 and the chapter titles from 1:28:14 (speed per step), 1:12:59 (weight tying saves about 30%). Retrieved 2026-12-10.</span>
+        <span class="extract">research/foundations.md § 2.4 K7</span></li>
+      <li id="src-microgpt"><a href="https://karpathy.github.io/2026/02/12/microgpt/">Andrej Karpathy, "microgpt" (blog post, 2026-02-12) and its microgpt.py</a>. <span class="where">microgpt.py (configuration and parameter matrices); post output "num params: 4192" and section "Real stuff". Retrieved 2026-12-10.</span>
+        <span class="extract">research/foundations.md § 2.5 R9 and § 2.5b R10</span></li>
+      <li id="src-gpt3"><a href="https://arxiv.org/abs/2005.14165">Brown et al., "Language Models are Few-Shot Learners" (GPT-3, 2020)</a>. <span class="where">Table 2.1 and its caption (sizes, 300 billion tokens); section on compute ("several thousand petaflop/s-days"). Retrieved 2026-12-10.</span>
+        <span class="extract">research/foundations.md § 2.6 P4</span></li>
+      <li id="src-v16"><a href="https://www.youtube.com/watch?v=eMlx5fFNoYc">3Blue1Brown, "Attention in transformers, step-by-step | Deep Learning Chapter 6" (video)</a>. <span class="where">Captions at 24:18. Retrieved 2026-12-10.</span>
+        <span class="extract">research/foundations.md § 2.3 V16</span></li>
+      <li id="src-v17"><a href="https://www.youtube.com/watch?v=9-Jl0dxWQs8">3Blue1Brown, "How might LLMs store facts | Deep Learning Chapter 7" (video)</a>. <span class="where">Captions at 16:24. Retrieved 2026-12-10.</span>
+        <span class="extract">research/foundations.md § 2.3 V17</span></li>
+      <li id="src-ledger"><a href="https://www.3blue1brown.com/lessons/mlp">GPT-3 parameter ledger assembled from the 3Blue1Brown lessons (sums are this handbook's arithmetic)</a>. <span class="where">The sums are this handbook's arithmetic on sizes quoted from the lessons; see the notes under the table. Retrieved 2026-12-10.</span>
+        <span class="extract">research/foundations.md § 2.6b</span></li>
+      <li id="src-kaplan"><a href="https://arxiv.org/abs/2001.08361">Kaplan et al., "Scaling Laws for Neural Language Models" (2020)</a>. <span class="where">Section 2.1 (6N per token), abstract and section 1 (power laws). Retrieved 2026-12-10.</span>
+        <span class="extract">research/foundations.md § 2.6 P2</span></li>
+      <li id="src-llama3"><a href="https://arxiv.org/abs/2407.21783">Grattafiori et al., "The Llama 3 Herd of Models" (2024)</a>. <span class="where">Passages on the scale of pre-training (parameters, tokens, FLOPs) and on training infrastructure. Retrieved 2026-12-10.</span>
+        <span class="extract">research/foundations.md § 2.6 P7</span></li>
+      <li id="src-attention-paper"><a href="https://arxiv.org/abs/1706.03762">Vaswani et al., "Attention Is All You Need" (2017)</a>. <span class="where">Section 5.2. Retrieved 2026-12-10.</span>
+        <span class="extract">research/foundations.md § 2.6 P1</span></li>
+      <li id="src-k5"><a href="https://www.youtube.com/watch?v=kCc8FmEb1nY">Andrej Karpathy, "Let's build GPT: from scratch, in code, spelled out." (video)</a>. <span class="where">Captions at 1:40:32. Retrieved 2026-12-10.</span>
+        <span class="extract">research/foundations.md § 2.4 K5</span></li>
+      <li id="src-nanochat"><a href="https://github.com/karpathy/nanochat">karpathy/nanochat (repository)</a>. <span class="where">README.md: opening paragraph, leaderboard, precision table. Retrieved 2026-12-10.</span>
+        <span class="extract">research/foundations.md § 2.5 R8 and § 2.5b R16</span></li>
+      <li id="src-deepseek-v3"><a href="https://arxiv.org/abs/2412.19437">DeepSeek-AI, "DeepSeek-V3 Technical Report" (2024)</a>. <span class="where">Abstract and Table 1 with the surrounding text. Retrieved 2026-12-10.</span>
+        <span class="extract">research/foundations.md § 2.6 P8</span></li>
+      <li id="src-k10"><a href="https://www.youtube.com/watch?v=bZQun8Y4L2A">Andrej Karpathy, "State of GPT | BRK216HFS" (video, Microsoft Build 2023)</a>. <span class="where">Captions at 1:33 (share of compute) and 4:06 (parameters are not power). Retrieved 2026-12-10.</span>
+        <span class="extract">research/foundations.md § 2.4 K10</span></li>
+      <li id="src-chinchilla"><a href="https://arxiv.org/abs/2203.15556">Hoffmann et al., "Training Compute-Optimal Large Language Models" (2022)</a>. <span class="where">Abstract and introduction. Retrieved 2026-12-10.</span>
+        <span class="extract">research/foundations.md § 2.6 P3</span></li>
+      <li id="src-w6"><a href="https://www.3blue1brown.com/lessons/mini-llm">3Blue1Brown, "Large Language Models explained briefly" (written lesson)</a>. <span class="where">Paragraph on the scale of computation. Retrieved 2026-12-10.</span>
+        <span class="extract">research/foundations.md § 2.3 W6, W7 written-lesson passages</span></li>
+      <li id="src-build-nanogpt"><a href="https://github.com/karpathy/build-nanogpt">karpathy/build-nanogpt (repository)</a>. <span class="where">train_gpt2.py, training loop. Retrieved 2026-12-10.</span>
+        <span class="extract">research/foundations.md § 2.5 R4, § 2.5b R15 and § 2.4 K7 step counts</span></li>
+    </ol>
+  </section>
+
+</article>
+</body>
+</html>

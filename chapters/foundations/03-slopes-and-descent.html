@@ -1,0 +1,387 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Slopes and descent: how the numbers get found · Frontier AI Handbook</title>
+<link rel="stylesheet" href="../../assets/style.css">
+<script src="../../assets/core.js"></script>
+<script src="../../data/map-foundations.js"></script>
+<script src="../../data/map-training.js"></script>
+<script src="../../data/map-compression.js"></script>
+<script src="../../data/map-inference.js"></script>
+<script src="../../data/map-harness.js"></script>
+<script src="../../data/map-compute.js"></script>
+<script src="../../assets/viz.js"></script>
+<script src="../../assets/lesson.js"></script>
+<script src="../../assets/chapter.js"></script>
+</head>
+<body>
+<article class="chapter">
+
+  <header>
+    <h1>Slopes and descent: how the numbers get found</h1>
+    <p class="lede">After this chapter you can measure a slope numerically, write the gradient-descent update from memory, carry out a step by hand, and diagnose the most common training failure from the shape of a loss curve.</p>
+  </header>
+
+  <section id="question">
+    <h2>Why not just take bigger steps?</h2>
+    <p>A network is a function with adjustable numbers. Nobody sets them: "they begin at random", and are then "repeatedly refined based on many example pieces of text".<a class="cite" href="#src-v14">v14</a> This chapter is about the refining. The method is simple enough to state now: measure which way each number should move to make the output less wrong, move every number a small step that way, repeat.</p>
+    <p>The size of that step is a number you choose, and choosing it is the first practical decision in any training run.</p>
+    <div class="predict" id="open">
+      <p class="ask">A training run with step size 0.05 improves steadily but slowly. To get there six times sooner you make the step six times larger, 0.3. What do you expect to happen, and why?</p>
+      <div class="reveal"><p>Keep your answer. The worked example in the section on gradient descent does exactly this, with numbers.</p></div>
+    </div>
+  </section>
+
+  <section id="derivative">
+    <h2>A derivative is a slope you can measure</h2>
+    <p>One name. The <span class="term">derivative</span> of a function at a point is its slope there: how much the output changes per unit of change in the input, for a very small change. 3Blue1Brown's phrase is "the ratio of a tiny change" in the output "to the tiny change in x that caused it".<a class="cite" href="#src-v7">v7</a></p>
+    <p>You do not need calculus to get a number for it. Evaluate the function at <span class="math">x</span>, nudge the input by a small <span class="math">h</span>, evaluate again, and divide the rise by the run:</p>
+    <div class="math-block">slope ≈ <span class="frac"><span>f(x + h) − f(x)</span><span>h</span></span></div>
+    <p>Karpathy opens his first lecture with exactly this, on the function <span class="math">f(x) = 3x² − 4x + 5</span> at <span class="math">x = 3</span>, where <span class="math">f(3) = 20</span>.<a class="cite" href="#src-k1">k1</a></p>
+
+    <div class="predict" id="predict-secant" data-for="fig-secant" data-answer="17" data-min="10" data-max="30" data-step="1">
+      <p class="ask">Start with a large nudge, h = 1. You need f(4) = 3·16 − 4·4 + 5 = 37. What slope does the formula give between x = 3 and x = 4?</p>
+      <div class="reveal"><p>(37 − 20) / 1 = 17. That is the slope of the straight line through the two points, and it overshoots, because the curve keeps getting steeper between 3 and 4. Shrink h in the figure: the line turns until it just touches the curve, and the slope settles at 14.</p></div>
+    </div>
+    <figure id="fig-secant" data-caption="The solid line goes through the points at x and x + h. The dashed line is the true tangent. Shrink h with the slider, and drag the point along the curve to measure the slope elsewhere."></figure>
+    <script>
+    (function () {
+      function fn(x) { return 3 * x * x - 4 * x + 5; }
+      var s = Viz.state({ x0: 3, k: 0, guess: null });
+      var f = Viz.figure('#fig-secant', { title: 'Slope by nudging: f(x) = 3x² − 4x + 5' });
+      var c = Viz.canvas(f.stage, { height: 300, label: 'A parabola with a secant line through two points and the tangent line' });
+      var p = Viz.plot(c, { x: [0, 5], y: [-8, 62], pad: { l: 30, r: 8, t: 8, b: 22 } });
+      c.draw = function () {
+        var t = Viz.theme(), h = Math.pow(10, s.k), x0 = s.x0, y0 = fn(x0), x1 = x0 + h, y1 = fn(x1);
+        var m = (y1 - y0) / h, exact = 6 * x0 - 4;
+        p.grid().axes({ xLabel: 'x', yLabel: 'f(x)' });
+        p.fn(fn, { color: t.series[0], width: 3 });
+        p.fn(function (x) { return y0 + exact * (x - x0); }, { color: t.muted, dash: [5, 5], width: 1.5 });
+        p.fn(function (x) { return y0 + m * (x - x0); }, { color: t.series[1], width: 2 });
+        p.line([[x0, y0], [x1, y0], [x1, y1]], { color: t.series[1], dash: [2, 3], width: 1.5 });
+        p.dot(x1, y1, { r: 5, color: t.series[1] });
+        p.dot(x0, y0, { r: 8, color: t.series[0], label: 'x = ' + Viz.fmt(x0, 2) });
+        f.readout.textContent = 'h = ' + Viz.fmt(h, 3) + '   (f(x + h) − f(x)) / h = ' + Viz.fmt(m, 4) + '   true slope 6x − 4 = ' + Viz.fmt(exact, 2) +
+          (s.guess != null && x0 === 3 ? '   your prediction for h = 1: ' + s.guess : '');
+      };
+      s.$on(c.redraw);
+      Viz.pointer(c, { plot: p,
+        hit: function (x, y, px, py) { return Viz.nearest(p, [{ id: 'x', x: s.x0, y: fn(s.x0) }], px, py, 30); },
+        drag: function (id, x) { s.x0 = Math.round(Viz.clamp(x, 0.25, 3.75) * 20) / 20; } });
+      Viz.slider(f.controls, { label: 'nudge h', min: -3, max: 0, step: 0.25, state: s, key: 'k', format: function (v) { return Viz.fmt(Math.pow(10, v), 3); } });
+      Viz.button(f.controls, 'Reset', function () { s.$set({ x0: 3, k: 0 }); });
+      document.getElementById('predict-secant').addEventListener('handbook:predict', function (e) { if (!e.detail.skipped) s.guess = e.detail.value; });
+    })();
+    </script>
+    <p>With <span class="math">h = 0.001</span> the formula gives 14.003. The exact slope is 14, which calculus finds as <span class="math">6x − 4</span> at <span class="math">x = 3</span>.<a class="cite" href="#src-k1">k1</a> The meaning of that number: near <span class="math">x = 3</span>, moving the input by a small amount moves the output by about 14 times as much. A negative derivative means the output falls when the input rises.</p>
+    <div class="recall" data-prompt="foundations.derivatives.meaning"></div>
+
+    <section class="lab" data-tier="laptop-cpu" data-time="1 min" data-tested="2026-12-10 · i5-8350U, Python 3.12" data-script="labs/foundations/numeric_derivative.py">
+      <h3>Lab: how small can the nudge be?</h3>
+      <p>The script measures the slope above with h from 1 down to 1e-17, then uses the same method on a function of three inputs, then counts what the method would cost on a real network. Pure Python, nothing to install.</p>
+      <div class="predict" id="predict-lab-h">
+        <p class="ask">Smaller h gave a better slope in the figure. The script goes down to h = 1e-16. What will it print for the slope there?</p>
+        <ul class="options">
+          <li>14.000000000000, exact at last</li>
+          <li>A value slightly off, such as 13.9</li>
+          <li data-correct>0.0</li>
+        </ul>
+        <div class="reveal"><p>Zero. A Python float carries about 16 significant digits, so 3 + 1e-16 is stored as exactly 3, the two function values are identical, and the rise is 0. Karpathy's warning: with too many zeros "at some point i'm gonna get an incorrect answer because we're using floating point arithmetic".<a class="cite" href="#src-k1">k1</a></p></div>
+      </div>
+      <pre data-lang="shell"><code>python3 labs/foundations/numeric_derivative.py</code></pre>
+      <p>What I measured (part 1 of the output):</p>
+      <pre data-lang="text" data-nocopy><code><span class="o">   h        (f(x+h) - f(x)) / h    error
+   1e-0    17.000000000000        3.0e+00
+   1e-1    14.300000000000        3.0e-01
+   1e-3    14.003000000002        3.0e-03
+   1e-8    14.000000092551        9.3e-08
+   1e-11   14.000178794049        1.8e-04
+   1e-13   13.997691894474        2.3e-03
+   1e-15   10.658141036402        3.3e+00
+   1e-16   0.000000000000         1.4e+01</span></code></pre>
+      <p>The error falls until about h = 1e-8 and then rises again as rounding takes over.</p>
+      <div class="practice" id="practice-lab-h">
+        <div class="problem" data-answer="124439809" data-tolerance="1">
+          <p>After you ran it: part 3 prints how many times the whole network must be evaluated to get one gradient by nudging, for a network with 124,439,808 parameters (GPT-2 small). What is that number?</p>
+          <div class="solution"><p><strong>124,439,809</strong>: one evaluation as the baseline, plus one for each parameter nudged. Nudging works, and it is hopeless at scale. The next chapter gets the same numbers for about the price of three evaluations.</p></div>
+        </div>
+      </div>
+    </section>
+    <div class="recall" data-prompt="foundations.derivatives.h-too-small"></div>
+  </section>
+
+  <section id="gradient">
+    <h2>Many inputs: one slope each, collected in the gradient</h2>
+    <p>Two names. For a function of several inputs, the slope with respect to one input while the others are held still is a <span class="term">partial derivative</span>. The list of all of them is the <span class="term">gradient</span>.</p>
+    <p>Take <span class="math">d = a·b + c</span> at <span class="math">a = 2, b = −3, c = 10</span>, where <span class="math">d = 4</span>.<a class="cite" href="#src-k1">k1</a> Nudge <span class="math">a</span> by 0.001 and <span class="math">d</span> becomes 2.001·(−3) + 10 = 3.997: it fell by 0.003, so the slope for <span class="math">a</span> is −3. Doing the same for the others gives the gradient (−3, 2, 1). The lab above prints exactly that, using 4 function calls: one baseline and one per input.</p>
+    <p>The pattern is worth memorising, because the next chapter leans on it. For a product, the slope for one factor is the <em>other</em> factor: the slope for <span class="math">a</span> is <span class="math">b</span>. For a sum, the slope for each term is 1.</p>
+    <p>The gradient is a vector, with one element per input, and it has a geometric meaning: it points in the direction in which the output rises fastest. Its negative therefore "tells you which nudges to all of those numbers is going to cause the most rapid decrease".<a class="cite" href="#src-v11">v11</a> That sentence is the whole idea of training.</p>
+    <div class="recall" data-prompt="foundations.gradient.what"></div>
+  </section>
+
+  <section id="loss">
+    <h2>The loss: one number for "how wrong"</h2>
+    <p>One name. A <span class="term">loss function</span> (also called cost function) takes the model's parameters and returns one number that is large when the model's outputs on the training data are bad and small when they are good.</p>
+    <p>This chapter uses the simplest possible model, a straight line <span class="math">ŷ = w·x + b</span> with two parameters, and five data points:</p>
+    <pre data-lang="python"><code>XS = [0, 1, 2, 3, 4]
+YS = [1.1, 2.9, 5.2, 6.8, 9.1]
+
+def loss(w, b):          <span class="c"># mean squared error</span>
+    return sum((w * x + b - y) ** 2 for x, y in zip(XS, YS)) / len(XS)</code></pre>
+    <p>The data never change during training. What changes is <span class="math">w</span> and <span class="math">b</span>, so the loss is a function of the parameters: a landscape over the (w, b) plane with a lowest point somewhere. For the digit network of the previous chapter the same sentence holds with 13,002 parameters instead of 2: the cost function "takes as its input those 13,000 or so weights and biases, and it spits out a single number describing how bad those weights and biases are".<a class="cite" href="#src-v11">v11</a></p>
+    <p>For a starting guess of <span class="math">w = −1, b = 4</span> the loss is 27.02. The best possible line for these points has <span class="math">w = 1.99, b = 1.04</span> and loss 0.0214 (both numbers are from the lab at the end of the chapter). Training has to get from the first to the second without being told where it is.</p>
+    <div class="recall" data-prompt="foundations.loss-function.of-what"></div>
+  </section>
+
+  <section id="descent">
+    <h2>Gradient descent: step downhill, repeat</h2>
+    <p>Two names. <span class="term">Gradient descent</span> is the loop: compute the gradient of the loss with respect to the parameters, then move each parameter a little <em>against</em> its slope. The <span class="term">learning rate</span> is the factor that turns a slope into a step size.</p>
+    <pre data-lang="python"><code>for step in range(n_steps):
+    grad_w, grad_b = gradient(w, b)      <span class="c"># slopes of the loss</span>
+    w = w - lr * grad_w                  <span class="c"># minus: go downhill</span>
+    b = b - lr * grad_b</code></pre>
+    <p>The minus sign is the rule "shift to the left if that slope is positive, and shift the input to the right if that slope is negative".<a class="cite" href="#src-v11">v11</a> Sanderson's name for the loop: "repeatedly nudging an input of a function by some multiple of the negative gradient is called gradient descent".<a class="cite" href="#src-v11">v11</a></p>
+    <div class="recall" data-prompt="foundations.gradient-descent.update"></div>
+
+    <h3>Worked example: one step, twice</h3>
+    <p>One parameter, one data point: the model is <span class="math">ŷ = w·x</span>, the point is <span class="math">x = 2, y = 6</span>, the loss is <span class="math">(w·x − y)²</span>, and we start at <span class="math">w = 1</span>. (The best value is obviously <span class="math">w = 3</span>.)</p>
+    <ol class="worked">
+      <li><p>Loss now: (1·2 − 6)² = (−4)² = 16.</p>
+        <p class="why">You need the starting point to know whether a step helped.</p></li>
+      <li><p>Slope of the loss for w: 2·(w·x − y)·x = 2·(−4)·2 = −16.</p>
+        <p class="why">The square contributes 2·(error); the error changes by x for each unit of w. You can check it by nudging: at w = 1.001 the loss is 15.984.</p></li>
+      <li><p>Step with learning rate 0.05: w = 1 − 0.05·(−16) = 1.8.</p>
+        <p class="why">The slope is negative, so going against it increases w, towards 3.</p></li>
+      <li><p>Loss after the step: (1.8·2 − 6)² = (−2.4)² = 5.76.</p>
+        <p class="why">From 16 to 5.76: the step helped.</p></li>
+      <li><p>The same step with learning rate 0.3: w = 1 − 0.3·(−16) = 5.8, and the loss is (11.6 − 6)² = 31.36.</p>
+        <p class="why">The step was in the right direction and far too long: it crossed the valley and landed higher up the other side than where it started.</p></li>
+    </ol>
+    <p>Your prediction at the start was: <span class="echo" data-from="open"></span>. A step six times larger did not arrive six times sooner. It made the loss worse, from 16 to 31.36, and the next step from there overshoots even further. The gradient only describes the landscape close to where you stand; it does not promise that the slope continues. Karpathy's version: "if you try to make it too big of a step you may actually overstep".<a class="cite" href="#src-k1">k1</a></p>
+
+    <div class="practice" id="practice-step">
+      <div class="problem" data-answer="0.6" data-tolerance="0.001">
+        <p>Same model ŷ = w·x. The data point is x = 1, y = 3; start at w = 0; learning rate 0.1. What is w after one step?</p>
+        <ol class="steps">
+          <li>Error: w·x − y = 0 − 3 = −3.</li>
+          <li>Slope: 2·(−3)·1 = −6.</li>
+          <li class="blank">Step: w = 0 − 0.1·(−6) = 0.6.</li>
+        </ol>
+        <div class="solution"><p>w = 0 − 0.1·(−6) = <strong>0.6</strong>. The loss went from 9 to (0.6 − 3)² = 5.76.</p></div>
+      </div>
+      <div class="problem" data-answer="2.28" data-tolerance="0.001">
+        <p>Continue the worked example: x = 2, y = 6, now w = 1.8, learning rate 0.05. What is w after the next step?</p>
+        <ol class="steps">
+          <li>Error: 1.8·2 − 6 = −2.4.</li>
+          <li class="blank">Slope: 2·(−2.4)·2 = −9.6.</li>
+          <li class="blank">Step: w = 1.8 − 0.05·(−9.6) = 2.28.</li>
+        </ol>
+        <div class="solution"><p>Slope −9.6, so w = 1.8 + 0.48 = <strong>2.28</strong>. Notice the step shrank from 0.8 to 0.48 although the learning rate did not change: the slope is smaller nearer the bottom. Steps proportional to the slope get smaller "when the slope is flattening out towards the minimum".<a class="cite" href="#src-v11">v11</a></p></div>
+      </div>
+      <div class="problem">
+        <p>A loss curve reads 27, 33, 42, 89, 339, … and the code that computes the gradient has been checked. What do you change first?</p>
+        <ul class="options">
+          <li data-why="More steps of a diverging run only diverge further: every step lands higher than the last.">Train for more steps</li>
+          <li data-correct>Lower the learning rate</li>
+          <li data-why="A larger step overshoots by even more.">Raise the learning rate</li>
+          <li data-why="The starting point matters much less than the step size here; from any start, steps this long overshoot.">Pick a different starting point</li>
+        </ul>
+        <div class="solution"><p><strong>Lower the learning rate.</strong> A loss that grows faster and faster is the signature of steps that overshoot the valley. Those five numbers are real: they are the line-fit problem of this chapter at learning rate 0.16.</p></div>
+      </div>
+    </div>
+    <div class="recall" data-prompt="foundations.gradient-descent.too-large"></div>
+
+    <h3>The same thing with two parameters</h3>
+    <div class="predict" id="predict-lr" data-for="fig-descent">
+      <p class="ask">On the line-fit problem, gradient descent with learning rate 0.14 reaches the best line. The path zigzags, but it gets there. You raise the learning rate a little, to 0.16. What happens?</p>
+      <ul class="options">
+        <li>It gets there in fewer steps</li>
+        <li>It still gets there, with a wider zigzag</li>
+        <li data-correct>The loss grows without limit</li>
+      </ul>
+      <div class="reveal"><p>It diverges. For this data the limit is a learning rate of 0.149: below it, each zigzag is a little smaller than the one before; above it, a little larger, and the growth compounds. In the lab, 200 steps at 0.16 reach a loss of 6.35 × 10<sup>24</sup>. Press Step or Play in the figure at 0.14, then Reset, set 0.16 and try again. Then try 0.05, which is slower per step and never zigzags.</p></div>
+    </div>
+    <figure id="fig-descent" data-caption="Top: the loss as a landscape over the two parameters; rings are lines of equal loss, the cross is the best line, the trail is the path taken. Bottom: the data and the current line. Tap the landscape to choose a starting point."></figure>
+    <script>
+    (function () {
+      var XS = [0, 1, 2, 3, 4], YS = [1.1, 2.9, 5.2, 6.8, 9.1], START = [-1, 4], BEST = [1.99, 1.04];
+      function loss(w, b) { var s = 0; for (var i = 0; i < 5; i++) { var e = w * XS[i] + b - YS[i]; s += e * e; } return s / 5; }
+      function grad(w, b, idx) { var gw = 0, gb = 0; idx.forEach(function (i) { var e = w * XS[i] + b - YS[i]; gw += 2 * e * XS[i]; gb += 2 * e; }); return [gw / idx.length, gb / idx.length]; }
+      var seed = 1; function rnd() { seed = (seed * 1664525 + 1013904223) % 4294967296; return seed / 4294967296; }
+      var s = Viz.state({ lr: 0.14, opt: 'gd', n: 0 });
+      var path = [START.slice()], m = [0, 0], v = [0, 0], dead = false;
+      var f = Viz.figure('#fig-descent', { title: 'Gradient descent on a line fit' });
+      var c = Viz.canvas(f.stage, { height: 290, label: 'Contour map of the loss over slope w and offset b with the path of gradient descent' });
+      var p = Viz.plot(c, { x: [-2.5, 5.5], y: [-3.5, 6.5], pad: { l: 30, r: 8, t: 8, b: 22 } });
+      var c2 = Viz.canvas(f.stage, { height: 170, label: 'Five data points and the current fitted line' });
+      var p2 = Viz.plot(c2, { x: [-0.5, 4.5], y: [-2, 11], pad: { l: 30, r: 8, t: 8, b: 22 } });
+      c.draw = function () {
+        var t = Viz.theme();
+        p.grid({ step: 1 }).axes({ xLabel: 'w (slope)', yLabel: 'b (offset)' });
+        p.contour(loss, [0.1, 0.5, 2, 5, 10, 20, 40, 80], { res: 6 });
+        p.text(BEST[0], BEST[1], '+', { align: 'center', size: 18, bold: true });
+        var shown = path.filter(function (q) { return Math.abs(q[0]) < 50 && Math.abs(q[1]) < 50; });
+        p.line(shown, { color: t.series[1], width: 2 });
+        shown.forEach(function (q, i) { if (i < shown.length - 1) p.dot(q[0], q[1], { r: 2.5, color: t.series[1], ring: false }); });
+        var cur = path[path.length - 1];
+        if (Math.abs(cur[0]) < 50 && Math.abs(cur[1]) < 50) p.dot(cur[0], cur[1], { r: 7, color: t.series[1] });
+        var L = loss(cur[0], cur[1]);
+        f.readout.textContent = 'step ' + (path.length - 1) + '   w = ' + Viz.fmt(cur[0], 3) + '   b = ' + Viz.fmt(cur[1], 3) + '   loss = ' + (L > 1e6 ? L.toExponential(2) + ' (diverged)' : Viz.fmt(L, 4)) + '   (best possible 0.0214)';
+      };
+      c2.draw = function () {
+        var t = Viz.theme(), cur = path[path.length - 1];
+        p2.grid({ step: 1 }).axes({ xLabel: 'x', yLabel: 'y' });
+        p2.fn(function (x) { return BEST[0] * x + BEST[1]; }, { color: t.muted, dash: [4, 4], width: 1.5 });
+        if (Math.abs(cur[0]) < 50 && Math.abs(cur[1]) < 50) p2.fn(function (x) { return cur[0] * x + cur[1]; }, { color: t.series[1], width: 3 });
+        XS.forEach(function (x, i) { p2.dot(x, YS[i], { r: 5, color: t.series[0] }); });
+      };
+      function redraw() { c.redraw(); c2.redraw(); }
+      function reset(at) { path = [(at || START).slice()]; m = [0, 0]; v = [0, 0]; dead = false; seed = 1; loop.pause && loop.pause(); redraw(); }
+      function step() {
+        if (dead) return false;
+        var cur = path[path.length - 1], idx = [0, 1, 2, 3, 4], g, k = path.length;
+        if (s.opt === 'sgd') { var i = Math.floor(rnd() * 5), j = Math.floor(rnd() * 4); if (j >= i) j++; idx = [i, j]; }
+        g = grad(cur[0], cur[1], idx);
+        var nw, nb;
+        if (s.opt === 'adam') {
+          for (var d = 0; d < 2; d++) { m[d] = 0.9 * m[d] + 0.1 * g[d]; v[d] = 0.999 * v[d] + 0.001 * g[d] * g[d]; }
+          nw = cur[0] - s.lr * (m[0] / (1 - Math.pow(0.9, k))) / (Math.sqrt(v[0] / (1 - Math.pow(0.999, k))) + 1e-8);
+          nb = cur[1] - s.lr * (m[1] / (1 - Math.pow(0.9, k))) / (Math.sqrt(v[1] / (1 - Math.pow(0.999, k))) + 1e-8);
+        } else { nw = cur[0] - s.lr * g[0]; nb = cur[1] - s.lr * g[1]; }
+        path.push([nw, nb]);
+        if (!(loss(nw, nb) < 1e12) || path.length > 400) dead = true;
+        redraw();
+        return !dead;
+      }
+      var loop = Viz.loop({ tick: step, interval: 220 });
+      var lastOpt = s.opt, lastLr = s.lr;
+      s.$on(function () { if (s.opt !== lastOpt || s.lr !== lastLr) { lastOpt = s.opt; lastLr = s.lr; reset(path[0]); } });
+      Viz.pointer(c, { plot: p, click: function (x, y) { reset([Math.round(Viz.clamp(x, -2, 5) * 10) / 10, Math.round(Viz.clamp(y, -3, 6) * 10) / 10]); } });
+      Viz.slider(f.controls, { label: 'learning rate', min: 0.01, max: 0.3, step: 0.01, state: s, key: 'lr', format: function (x) { return Viz.fmt(x, 2); } });
+      Viz.select(f.controls, { label: 'Method', state: s, key: 'opt', options: [{ value: 'gd', label: 'Gradient descent, all 5 points' }, { value: 'sgd', label: 'Mini-batch: 2 random points' }, { value: 'adam', label: 'Adam, all 5 points' }] });
+      Viz.playbar(f.controls, loop, { reset: function () { reset(START); } });
+    })();
+    </script>
+    <p>Two things in this figure carry over to every real training run. First, the valley is long and narrow: the loss is far more sensitive in one direction than in the other. The steep direction sets the largest learning rate you can use, and the shallow direction is then crossed slowly. Second, there is no "getting there six times sooner" by turning one dial.</p>
+
+    <div class="explain" id="explain-zigzag">
+      <p class="ask">At learning rate 0.14 the path crosses the valley back and forth while creeping along it. Explain in your own words why it zigzags instead of walking straight to the cross.</p>
+      <div class="model">
+        <p>The gradient points straight uphill, which in a narrow valley is mostly across the valley, not along it. So each step is mostly a step across. With a large learning rate that step jumps to the far wall, where the gradient points back the other way, and the next step jumps back. Only the small along-the-valley part of each step makes real progress. A smaller learning rate stops the jumping but shortens the along-the-valley part too.</p>
+      </div>
+    </div>
+
+    <h3>Two refinements every real run uses</h3>
+    <p><span class="term">Mini-batches.</span> Computing the gradient on all training data for every step is wasteful when the data is billions of examples. Instead each step uses a small random sample: "each mini batch does give you a pretty good approximation and more importantly it gives you a significant computational speed up", and the technique "is referred to as stochastic gradient descent".<a class="cite" href="#src-v12">v12</a> The price is noise: "because we're only dealing with mini batches, the quality of our gradient is lower".<a class="cite" href="#src-k3">k3</a> Select the mini-batch method in the figure: the path jitters, and still arrives.</p>
+    <div class="recall" data-prompt="foundations.gradient-descent.minibatch"></div>
+    <p><span class="term">Adam.</span> Plain gradient descent uses one learning rate for all parameters, although their slopes can differ by orders of magnitude, as in the narrow valley. The Adam optimizer keeps, for each parameter, a running average of its recent gradients and a running average of their squares, and divides the first by the square root of the second.<a class="cite" href="#src-adam">adam</a> In code, for one parameter with gradient <code>g</code>:<a class="cite" href="#src-microgpt">microgpt</a></p>
+    <pre data-lang="python"><code>m = beta1 * m + (1 - beta1) * g           <span class="c"># average gradient</span>
+v = beta2 * v + (1 - beta2) * g ** 2      <span class="c"># average squared gradient</span>
+m_hat = m / (1 - beta1 ** (step + 1))     <span class="c"># correct the bias of a cold start</span>
+v_hat = v / (1 - beta2 ** (step + 1))
+p -= lr * m_hat / (v_hat ** 0.5 + eps)</code></pre>
+    <p>The division makes the step roughly the same size for every parameter, whatever the scale of its gradient; the paper calls the method "invariant to diagonal rescaling of the gradients".<a class="cite" href="#src-adam">adam</a> Select Adam in the figure and the zigzag is gone at the same learning rate.</p>
+    <div class="recall" data-prompt="foundations.gradient-descent.adam"></div>
+
+    <section class="lab" data-tier="laptop-cpu" data-time="1 min" data-tested="2026-12-10 · i5-8350U, Python 3.12" data-script="labs/foundations/gd_line_fit.py">
+      <h3>Lab: four learning rates, mini-batches and Adam on one line fit</h3>
+      <p>The same five points and the same starting guess as the figure, in about 100 lines of plain Python. The script prints the loss after 0, 1, 2, 5, 10, 50 and 200 steps.</p>
+      <div class="predict" id="predict-lab-gd">
+        <p class="ask">The script runs learning rates 0.01, 0.05, 0.14 and 0.16. Which one has the lowest loss after only 2 steps?</p>
+        <ul class="options">
+          <li>0.01</li>
+          <li data-correct>0.05</li>
+          <li>0.14</li>
+          <li>0.16</li>
+        </ul>
+        <div class="reveal"><p>0.05. The larger rate 0.14 wins in the long run (it is at the minimum by step 200) but spends its first steps jumping across the valley; 0.01 is simply slow.</p></div>
+      </div>
+      <pre data-lang="shell"><code>python3 labs/foundations/gd_line_fit.py</code></pre>
+      <p>What I measured:</p>
+      <pre data-lang="text" data-nocopy><code><span class="o">1. gradient descent on all five points; loss after N steps
+   lr               N=0         N=1         N=2         N=5        N=10        N=50       N=200
+   0.01          27.02       21.29       16.97       9.434       5.088       2.368      0.4109
+   0.05          27.02       6.514       4.074       3.176       2.351      0.2278     0.02142
+   0.14          27.02       21.07       16.45       7.885       2.393     0.02214      0.0214
+   0.16          27.02       33.29       41.88       89.24       338.6   1.653e+07   6.352e+24
+   stable limit for this data: lr &lt; 2 / 13.403 = 0.1492</span></code></pre>
+      <div class="practice" id="practice-lab-gd">
+        <div class="problem">
+          <p>After you ran it: part 2 trains with mini-batches of 2 points at learning rate 0.05. Compare its loss after 200 steps with the full-batch run at 0.05. What do you see?</p>
+          <ul class="options">
+            <li data-correct>Nearly the same loss, for 40% of the arithmetic per step</li>
+            <li data-why="Look at the last column again: the mini-batch run ends at 0.0218, against 0.02142.">A much worse loss, because each step saw less data</li>
+            <li data-why="Its steps are noisier, not better: the early losses are higher than the full-batch ones.">A much better loss, because of the noise</li>
+          </ul>
+          <div class="solution"><p>The mini-batch run prints 0.0218 after 200 steps; the full-batch run 0.02142. <strong>Nearly the same</strong>, and each step touched 2 points instead of 5.</p></div>
+        </div>
+      </div>
+    </section>
+  </section>
+
+  <section id="practice-today">
+    <h2>How this looks in a real training run</h2>
+    <p>The loop of this chapter is the loop that trains GPT-class models; the differences are scale and a handful of refinements.</p>
+    <ul>
+      <li><strong>The optimizer is Adam or a variant.</strong> The GPT-3 paper: "we use Adam with β1 = 0.9, β2 = 0.95".<a class="cite" href="#src-gpt3">gpt3</a> The variant AdamW changes how a penalty on large weights is applied, "decoupling the weight decay from the optimization steps".<a class="cite" href="#src-adamw">adamw</a></li>
+      <li><strong>The learning rate is small and scheduled.</strong> Karpathy's rule of thumb for Adam is "roughly 3e-4", with higher values only "for very very small networks".<a class="cite" href="#src-k5">k5</a> It is not kept constant: GPT-3 used "a linear LR warmup over the first 375 million tokens" and then "cosine decay for learning rate down to 10% of its value".<a class="cite" href="#src-gpt3">gpt3</a></li>
+      <li><strong>The batch is large, the start is random.</strong> GPT-3's batch was 3.2 million tokens.<a class="cite" href="#src-gpt3">gpt3</a> All parameters start as random numbers.<a class="cite" href="#src-v11">v11</a></li>
+      <li><strong>A diagnostic to keep.</strong> Compare the size of an update with the size of the parameter it changes. Karpathy's heuristic is that the ratio should be about one thousandth; "if it's way too high then probably the learning rate or the updates are a little too too big".<a class="cite" href="#src-k4">k4</a></li>
+    </ul>
+    <p>One honest limit: nothing guarantees that the loop finds the best parameters. "There's no guarantee that the local minimum you land in is going to be the smallest possible value of the cost function."<a class="cite" href="#src-v11">v11</a> In practice it finds parameters that are good enough, and why that works as well as it does is not settled; Karpathy, on the neighbouring questions of initialisation and backpropagation: "these are still very much an active area of research".<a class="cite" href="#src-k4">k4</a></p>
+    <aside class="callout frontier">
+      <strong>Frontier, as of 2026-12</strong>
+      <p>Adam-family optimizers are still the default, but not alone. Karpathy's nanochat trains with an optimizer class named <code>MuonAdamW</code>, imported from its own <code>nanochat.optim</code> module.<a class="cite" href="#src-nanochat">nanochat</a> This handbook has not read that module, so the name is all that is claimed here; treat it as a pointer.</p>
+    </aside>
+    <aside class="callout">
+      <strong>Watch</strong>
+      <ul>
+        <li>3Blue1Brown, <a href="https://www.youtube.com/watch?v=IHZwWFHWa-w&amp;t=181s">Gradient descent, how neural networks learn | Deep Learning Chapter 2</a>, 3:01 to 13:01: cost functions and the downhill picture.</li>
+        <li>3Blue1Brown, <a href="https://www.youtube.com/watch?v=9vKqVkMQHKk&amp;t=272s">The paradox of the derivative | Chapter 2, Essence of calculus</a>, 4:32 to 10:38, if "slope at a point" feels slippery.</li>
+        <li>Andrej Karpathy, <a href="https://www.youtube.com/watch?v=VMj-3S1tku0&amp;t=488s">The spelled-out intro to neural networks and backpropagation: building micrograd</a>, 8:08 to 19:09: the numerical derivative of this chapter, typed live.</li>
+        <li>Andrej Karpathy, <a href="https://www.youtube.com/watch?v=TCH_1BHY58I&amp;t=2740s">Building makemore Part 2: MLP</a>, 45:40 to 53:20: how to find a good learning rate by sweeping it.</li>
+      </ul>
+    </aside>
+    <aside class="callout">
+      <strong>Read the source</strong>
+      <p>Open <code>microgpt.py</code> from Karpathy's <a href="https://karpathy.github.io/2026/02/12/microgpt/">microgpt post</a> and find the comment <code># Adam optimizer update</code> near the end. The whole optimizer is the five lines quoted in this chapter plus <code>p.grad = 0</code>, and the line above them is the learning-rate schedule: <code>lr_t = learning_rate * (1 - step / num_steps)</code>, a straight-line decay to zero.<a class="cite" href="#src-microgpt">microgpt</a></p>
+    </aside>
+  </section>
+
+  <section class="sources" id="sources">
+    <h2>Sources</h2>
+    <ol>
+      <li id="src-v14"><a href="https://www.youtube.com/watch?v=LPZh9BOjkQs">3Blue1Brown, "Large Language Models explained briefly" (video)</a>. <span class="where">Captions at 2:05. Retrieved 2026-12-10.</span>
+        <span class="extract">research/foundations.md § 2.3 V14</span></li>
+      <li id="src-v7"><a href="https://www.youtube.com/watch?v=WUvTyaaNkzM">3Blue1Brown, "The essence of calculus" (video)</a>. <span class="where">Captions at 12:34. Retrieved 2026-12-10.</span>
+        <span class="extract">research/foundations.md § 2.2 V7</span></li>
+      <li id="src-k1"><a href="https://www.youtube.com/watch?v=VMj-3S1tku0">Andrej Karpathy, "The spelled-out intro to neural networks and backpropagation: building micrograd" (video)</a>. <span class="where">Captions at 9:52 to 12:50 (numerical derivative), 14:19 (three inputs), 2:06:39 (overstepping). Retrieved 2026-12-10.</span>
+        <span class="extract">research/foundations.md § 2.4 K1 and § 2.8</span></li>
+      <li id="src-v11"><a href="https://www.youtube.com/watch?v=IHZwWFHWa-w">3Blue1Brown, "Gradient descent, how neural networks learn | Deep Learning Chapter 2" (video)</a>. <span class="where">Captions at 4:49 (cost function), 6:00 and 6:43 (which way to step), 8:40 (negative gradient), 10:20 (the name), 3:19 (random start). Retrieved 2026-12-10.</span>
+        <span class="extract">research/foundations.md § 2.3 V11</span></li>
+      <li id="src-v12"><a href="https://www.youtube.com/watch?v=Ilg3gGewQ5U">3Blue1Brown, "Backpropagation, intuitively | Deep Learning Chapter 3" (video)</a>. <span class="where">Captions at 9:46 and 10:30. Retrieved 2026-12-10.</span>
+        <span class="extract">research/foundations.md § 2.3 V12</span></li>
+      <li id="src-k3"><a href="https://www.youtube.com/watch?v=TCH_1BHY58I">Andrej Karpathy, "Building makemore Part 2: MLP" (video)</a>. <span class="where">Captions at 44:05. Retrieved 2026-12-10.</span>
+        <span class="extract">research/foundations.md § 2.4 K3</span></li>
+      <li id="src-adam"><a href="https://arxiv.org/abs/1412.6980">Kingma and Ba, "Adam: A Method for Stochastic Optimization" (2014)</a>. <span class="where">Abstract and Algorithm 1. Retrieved 2026-12-10.</span>
+        <span class="extract">research/foundations.md § 2.6 P12</span></li>
+      <li id="src-microgpt"><a href="https://karpathy.github.io/2026/02/12/microgpt/">Andrej Karpathy, "microgpt" (blog post, 2026-02-12) and its microgpt.py</a>. <span class="where">microgpt.py, training loop. Retrieved 2026-12-10.</span>
+        <span class="extract">research/foundations.md § 2.5 R9 and § 2.5b R10</span></li>
+      <li id="src-gpt3"><a href="https://arxiv.org/abs/2005.14165">Brown et al., "Language Models are Few-Shot Learners" (GPT-3, 2020)</a>. <span class="where">Table 2.1 (batch size) and Appendix B (optimizer and schedule). Retrieved 2026-12-10.</span>
+        <span class="extract">research/foundations.md § 2.6 P4</span></li>
+      <li id="src-adamw"><a href="https://arxiv.org/abs/1711.05101">Loshchilov and Hutter, "Decoupled Weight Decay Regularization" (2017)</a>. <span class="where">Abstract. Retrieved 2026-12-10.</span>
+        <span class="extract">research/foundations.md § 2.6 P13</span></li>
+      <li id="src-k5"><a href="https://www.youtube.com/watch?v=kCc8FmEb1nY">Andrej Karpathy, "Let's build GPT: from scratch, in code, spelled out." (video)</a>. <span class="where">Captions at 34:59. Retrieved 2026-12-10.</span>
+        <span class="extract">research/foundations.md § 2.4 K5</span></li>
+      <li id="src-k4"><a href="https://www.youtube.com/watch?v=P6sfmUTpUmc">Andrej Karpathy, "Building makemore Part 3: Activations &amp; Gradients, BatchNorm" (video)</a>. <span class="where">Captions at 1:42:20 and 1:53:24 (update ratio), 1:55:22 (open questions). Retrieved 2026-12-10.</span>
+        <span class="extract">research/foundations.md § 2.4 K4</span></li>
+      <li id="src-nanochat"><a href="https://github.com/karpathy/nanochat">karpathy/nanochat (repository)</a>. <span class="where">nanochat/gpt.py, import of MuonAdamW. Retrieved 2026-12-10.</span>
+        <span class="extract">research/foundations.md § 2.5 R8 and § 2.5b R16</span></li>
+    </ol>
+  </section>
+
+</article>
+</body>
+</html>

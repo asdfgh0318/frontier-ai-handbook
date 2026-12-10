@@ -1,0 +1,359 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>GSQ: learning which way to round · Frontier AI Handbook</title>
+<link rel="stylesheet" href="../../assets/style.css">
+<script src="../../assets/core.js"></script>
+<script src="../../data/map-foundations.js"></script>
+<script src="../../data/map-training.js"></script>
+<script src="../../data/map-compression.js"></script>
+<script src="../../data/map-inference.js"></script>
+<script src="../../data/map-harness.js"></script>
+<script src="../../data/map-compute.js"></script>
+<script src="../../assets/viz.js"></script>
+<script src="../../assets/lesson.js"></script>
+<script src="../../assets/chapter.js"></script>
+</head>
+<body>
+<article class="chapter">
+
+  <header>
+    <h1>GSQ: learning which way to round</h1>
+    <p class="lede">After this chapter you can explain how gradient descent is made to choose among a few fixed grid values, compute a soft weight from its logits by hand, say what temperature and noise do in Gumbel-Softmax, and state what the GSQ paper shows and what it does not.</p>
+  </header>
+
+  <section id="question">
+    <h2>Four values, and an optimizer that only takes small steps</h2>
+    <p>At 2 bits a weight must become one of four grid values. Round-to-nearest decides for each weight alone. GPTQ decides for one column after another and never revisits a decision (<a class="node" data-node="compression.gptq"></a>). The strongest tool for fitting millions of numbers to an objective is gradient descent (<a class="node" data-node="foundations.gradient-descent"></a>), which works by changing every number a tiny amount in the direction that helps. A code cannot change by a tiny amount. It is −2, −1, 0 or 1.</p>
+
+    <div class="predict" id="open">
+      <p class="ask">How could you use gradient descent to choose among four fixed values? Describe any way of turning "pick one of four" into something that can be nudged.</p>
+      <div class="reveal">
+        <p>Keep that answer. The section "From a choice to four numbers" shows the way the GSQ paper takes.</p>
+      </div>
+    </div>
+  </section>
+
+  <section id="soft">
+    <h2>From a choice to four numbers</h2>
+
+    <p>Two names. A <span class="term">logit</span> is an unbounded score, one per option; the softmax function (<a class="node" data-node="foundations.softmax"></a>) turns a set of logits into probabilities that sum to 1. A <span class="term">soft weight</span> is the average of the grid values, weighted by those probabilities.</p>
+
+    <p>The idea, in the GSQ paper's words: "For each weight coordinate, we introduce a small set of trainable logits over the candidate grid points, and obtain a soft quantized weight".<a class="cite" href="#src-gsq">gsq</a> In the 2-bit case the grid is <span class="math">G<sub>2</sub> = {−2, −1, 0, 1}</span> times a scale, and "each coordinate is associated with 4 trainable logits".<a class="cite" href="#src-gsq">gsq</a> The four logits <em>can</em> be nudged. As long as the probabilities are spread out, the soft weight lies between grid values; when one probability approaches 1, the soft weight lands on a grid value and is a legal 2-bit weight.</p>
+
+    <h3>Worked example: one soft weight</h3>
+    <p>A weight has the logits (0, 2, 1, −1) for the grid values (−2, −1, 0, 1). Its group's scale is 0.5.</p>
+    <ol class="worked">
+      <li><p>Exponentiate each logit: e<sup>0</sup> = 1, e<sup>2</sup> = 7.389, e<sup>1</sup> = 2.718, e<sup>−1</sup> = 0.368. Sum: 11.475.</p>
+        <p class="why">Softmax, step one: make every score positive while keeping their order.</p></li>
+      <li><p>Divide by the sum: probabilities (0.087, 0.644, 0.237, 0.032).</p>
+        <p class="why">Now they add up to 1. The weight currently "votes" 64% for the code −1.</p></li>
+      <li><p>Average the grid values with these probabilities: 0.087 × (−2) + 0.644 × (−1) + 0.237 × 0 + 0.032 × 1 = −0.786.</p>
+        <p class="why">This is the soft code. It is not on the grid; it sits between −1 and 0, nearer −1.</p></li>
+      <li><p>Multiply by the scale: −0.786 × 0.5 = −0.393. For comparison, the hard choice (largest logit) is the code −1, the weight −0.5.</p>
+        <p class="why">The layer is run with −0.393 during training. A small change to any logit changes this number a little, so the loss has a slope with respect to every logit.</p></li>
+    </ol>
+
+    <pre data-lang="python"><code>import numpy as np
+GRID = np.array([-2.0, -1.0, 0.0, 1.0])
+
+def soft_weight(logits, scale, tau=1.0):
+    z = logits / tau
+    p = np.exp(z - z.max()); p /= p.sum()          <span class="c"># softmax</span>
+    return scale * (p @ GRID)
+
+print(soft_weight(np.array([0.0, 2.0, 1.0, -1.0]), 0.5))
+<span class="o">-0.3931...</span></code></pre>
+
+    <div class="practice" id="practice-soft">
+      <div class="problem" data-answer="-0.5" data-tolerance="0.01">
+        <p>All four logits are 0 and the scale is 1. What is the soft weight?</p>
+        <ol class="steps">
+          <li>Equal logits give equal probabilities: 0.25 each.</li>
+          <li class="blank">Average of the grid: (−2 − 1 + 0 + 1) / 4 = −0.5.</li>
+        </ol>
+        <div class="solution"><p><strong>−0.5</strong>: the plain average of the four grid values. A weight that has not decided anything sits in the middle of the grid.</p></div>
+      </div>
+      <div class="problem" data-answer="0.865" data-tolerance="0.01">
+        <p>Take the logits (0, 2, 1, −1) again and divide them all by 0.5 before the softmax, giving (0, 4, 2, −2). What probability does the code −1 get now? (e<sup>4</sup> = 54.60, e<sup>2</sup> = 7.389, e<sup>−2</sup> = 0.135.)</p>
+        <ol class="steps">
+          <li class="blank">Sum of exponentials: 1 + 54.60 + 7.389 + 0.135 = 63.12.</li>
+          <li class="blank">54.60 / 63.12 = 0.865.</li>
+        </ol>
+        <div class="solution"><p><strong>0.865</strong>, up from 0.644. Dividing the logits by a number below 1 sharpens the distribution toward its largest entry. That number is the temperature of the next section.</p></div>
+      </div>
+      <div class="problem">
+        <p>Training has finished. A weight's logits are (0.3, 1.9, 2.0, −4). Which code is written to the file?</p>
+        <ul class="options">
+          <li data-why="The file stores one of the four codes; there is no room in 2 bits for a mixture.">The soft code, about −0.4</li>
+          <li data-why="1.9 is the second largest logit.">−1</li>
+          <li data-correct>0</li>
+        </ul>
+        <div class="solution"><p>The code <strong>0</strong>, whose logit (2.0) is the largest, however narrow the margin. The paper: "For deployment, we remove the perturbations and select the candidate with the largest learned logit."<a class="cite" href="#src-gsq">gsq</a></p></div>
+      </div>
+    </div>
+
+    <p>This is the answer to the opening question. Your idea was: <span class="echo" data-from="open"></span>. The discrete choice is replaced by four continuous scores per weight; gradient descent moves the scores; at the end the largest score wins. Two problems remain, and the next section deals with both. A soft weight is not a legal weight, so the layer that was optimized is not quite the layer that will be stored. And a plain softmax tends to settle early on whichever option started ahead.</p>
+
+    <div class="recall" data-prompt="compression.soft-assignment.logits"></div>
+  </section>
+
+  <section id="gumbel">
+    <h2>Noise and temperature</h2>
+
+    <p>Two names. The <span class="term">temperature</span> τ is a number the logits are divided by before the softmax: a high temperature flattens the probabilities, a low one pushes them toward a single 1. <span class="term">Gumbel noise</span> is random numbers from one particular distribution, with a useful property known as the Gumbel-Max identity: add an independent Gumbel number to each logit and pick the largest, and you have drawn an option with exactly the softmax probabilities.<a class="cite" href="#src-gsq">gsq</a></p>
+
+    <p><span class="term">Gumbel-Softmax</span> combines the two. The paper that introduced it replaces "the non-differentiable sample from a categorical distribution with a differentiable sample" which "can be smoothly annealed into a categorical distribution": as the temperature approaches 0 the samples become one-hot.<a class="cite" href="#src-jang">jang</a> GSQ computes, for the logits <span class="math">ℓ</span> of one weight and fresh noise <span class="math">g</span>,</p>
+    <p class="math-block">p = <span class="rm">softmax</span>( (κ ℓ + g) / τ ) &nbsp;&nbsp;&nbsp; <span class="rm">soft code</span> = <span class="big">∑</span><sub>i</sub> p<sub>i</sub> G<sub>i</sub></p>
+    <p>where, as the paper puts it, "the logit scale κ controls the categorical sampling probabilities, whereas the temperature τ controls the softness of each relaxed sample".<a class="cite" href="#src-gsq">gsq</a></p>
+
+    <div class="predict" id="predict-gumbel" data-for="fig-gumbel">
+      <p class="ask">A weight's logits favor the code −1 but not overwhelmingly. The temperature is lowered from 2 to 0.05 and fresh noise is drawn 200 times. What do the 200 samples of p look like?</p>
+      <ul class="options">
+        <li>All nearly uniform: 25% for each code</li>
+        <li>All nearly one-hot on −1, the largest logit</li>
+        <li data-correct>All nearly one-hot, on −1 in most draws and on other codes in some</li>
+      </ul>
+      <div class="reveal">
+        <p>Nearly one-hot every time, and not always on the same code. A low temperature makes every single sample almost a legal discrete choice; the noise decides which choice, with the probabilities set by the logits. So the layer is trained on almost-legal weights while alternatives to the current favorite keep being tried. Set the temperature to 0.05 in the figure and press "Draw 200"; then raise κ and watch the alternatives die out.</p>
+      </div>
+    </div>
+
+    <figure id="fig-gumbel" data-caption="Top: for the four grid values, the outline is the sampling probability softmax(κ·logits) and the filled bar is p for the current noise draw. Bottom: the soft code of each draw on the number line from −2 to 1; a draw that lands on a tick is a legal 2-bit code."></figure>
+    <script>
+    (function () {
+      var GRID = [-2, -1, 0, 1];
+      var LOGITS = { prior: [-2, 0, -0.5, -2], undecided: [-3, 0, -0.1, -3] };
+      var s = Viz.state({ tau: 2, kappa: 1, which: 'prior', n: 0 });
+      var cur = null, cloud = [];
+      function softmax(z) { var m = Math.max.apply(null, z), e = z.map(function (v) { return Math.exp(v - m); }), t = e.reduce(function (a, b) { return a + b; }, 0); return e.map(function (v) { return v / t; }); }
+      function gumbel() { return -Math.log(-Math.log(Math.random() * 0.999998 + 0.000001)); }
+      function draw1() {
+        var l = LOGITS[s.which], p = softmax(l.map(function (v) { return (s.kappa * v + gumbel()) / s.tau; }));
+        return { p: p, code: p.reduce(function (a, v, i) { return a + v * GRID[i]; }, 0), top: Math.max.apply(null, p), arg: p.indexOf(Math.max.apply(null, p)) };
+      }
+      function many(n) { cloud = []; for (var i = 0; i < n; i++) cloud.push(draw1()); cur = cloud[cloud.length - 1]; s.n++; }
+      var f = Viz.figure('#fig-gumbel', { title: 'One weight, sampled' });
+      var c = Viz.canvas(f.stage, { height: 290, label: 'Sampled probabilities over four grid values and the resulting soft codes' });
+      var p1 = Viz.plot(c, { x: [0, 4], y: [0, 1.05], pad: { l: 8, r: 8, t: 8, b: 124 } });
+      var p2 = Viz.plot(c, { x: [-2.3, 1.3], y: [0, 1], pad: { l: 8, r: 8, t: 196, b: 30 } });
+      c.draw = function () {
+        var t = Viz.theme(), base = softmax(LOGITS[s.which].map(function (v) { return s.kappa * v; })), k;
+        if (!cur) cur = draw1();
+        for (k = 0; k < 4; k++) {
+          p1.poly([[k + 0.2, 0], [k + 0.2, cur.p[k]], [k + 0.8, cur.p[k]], [k + 0.8, 0]], { fill: t.series[1], fillAlpha: 0.9 });
+          p1.poly([[k + 0.14, 0], [k + 0.14, base[k]], [k + 0.86, base[k]], [k + 0.86, 0]], { color: t.ink, width: 1.5 });
+          p1.text(k + 0.5, 0, 'code ' + GRID[k], { align: 'center', dy: 13, size: 12 });
+        }
+        p1.line([[0, 0], [4, 0]], { color: t.axis, width: 1 });
+        p2.line([[-2.3, 0.3], [1.3, 0.3]], { color: t.axis, width: 1 });
+        GRID.forEach(function (g) { p2.line([[g, 0.12], [g, 0.48]], { color: t.ink, width: 2 }); p2.text(g, 0.3, String(g), { align: 'center', dy: 26, size: 12 }); });
+        c.ctx.globalAlpha = 0.3;
+        cloud.forEach(function (d, i) { p2.dot(d.code, 0.3 + ((i * 37) % 21 - 10) / 55, { r: 3, color: t.series[0], ring: false }); });
+        c.ctx.globalAlpha = 1;
+        p2.dot(cur.code, 0.3, { r: 7, color: t.series[1] });
+        var sharp = cloud.filter(function (d) { return d.top > 0.9; }).length, fav = base.indexOf(Math.max.apply(null, base)), other = cloud.filter(function (d) { return d.arg !== fav; }).length;
+        f.readout.textContent = 'τ = ' + s.tau.toFixed(2) + '   κ = ' + s.kappa.toFixed(1) + '   sampling probabilities: ' + base.map(function (v) { return (v * 100).toFixed(0) + '%'; }).join(' / ') + '\n' +
+          'this draw: p = ' + cur.p.map(function (v) { return v.toFixed(2); }).join(', ') + '   soft code ' + cur.code.toFixed(3) + '\n' +
+          (cloud.length ? cloud.length + ' draws: nearly discrete (largest p above 0.9) in ' + (sharp / cloud.length * 100).toFixed(0) + '%; favoring a code other than ' + GRID[fav] + ' in ' + (other / cloud.length * 100).toFixed(0) + '%' : 'press "Draw 200" for statistics');
+      };
+      s.$on(c.redraw);
+      Viz.button(f.controls, 'Draw once', function () { cur = draw1(); cloud.push(cur); s.n++; });
+      Viz.button(f.controls, 'Draw 200', function () { many(200); }).classList.add('viz-btn-primary');
+      Viz.slider(f.controls, { label: 'Temperature τ', min: 0.05, max: 2, step: 0.05, state: s, key: 'tau' });
+      Viz.slider(f.controls, { label: 'Logit scale κ', min: 0.2, max: 6, step: 0.2, state: s, key: 'kappa' });
+      Viz.select(f.controls, { label: 'Logits of this weight', options: [{ value: 'prior', label: 'favors −1, 0 is second' }, { value: 'undecided', label: 'torn between −1 and 0' }], state: s, key: 'which' });
+      var last = '';
+      s.$on(function () { var key = s.tau + '|' + s.kappa + '|' + s.which; if (key !== last) { last = key; cloud = []; cur = null; } });
+    })();
+    </script>
+
+    <p>Why bother with noise at all, when the end result is the largest logit? The paper's answer: "The perturbations allow alternative assignments to be sampled throughout optimization. In contrast, a deterministic relaxation can concentrate around early choices and provide weak gradients for reconsidering them."<a class="cite" href="#src-gsq">gsq</a></p>
+
+    <p>During training both knobs move. For its Llama experiments the paper lowers τ linearly from 2 to 0.05 and raises κ from 100 to 500.<a class="cite" href="#src-gsq">gsq</a> Early on, samples are soft and varied: the optimizer explores. By the end, every sample is nearly discrete and nearly always the same: what is being optimized has become, in effect, the stored model.</p>
+
+    <div class="explain" id="explain-noise">
+      <p class="ask">Explain what would go wrong with each of these simplifications: (a) no noise, only a softmax with falling temperature; (b) noise, but the temperature kept high until the end.</p>
+      <div class="model">
+        <p>(a) Without noise the soft weight is always the same blend, dominated by whichever grid value starts with the largest logit. The loss is computed for that blend only, the other options are never actually tried, and as the temperature falls their influence on the output, and so the slope that could promote them, shrinks to nothing. The first favorite wins by default. (b) With a high temperature the samples stay soft: the layer being optimized uses in-between weights that cannot be stored. At the end each weight jumps to its largest logit, and the stored layer differs from the optimized one by an amount nobody controlled. Lowering the temperature closes that gap gradually, while the noise keeps alternatives in play for as long as the logits allow.</p>
+      </div>
+    </div>
+
+    <div class="recall" data-prompt="compression.gumbel-softmax.temperature"></div>
+    <div class="recall" data-prompt="compression.gumbel-softmax.why-noise"></div>
+  </section>
+
+  <section id="method">
+    <h2>The whole method</h2>
+
+    <p><span class="term">GSQ</span> (Gumbel-Softmax Quantization) is, by its abstract, "a post-training scalar quantization method which jointly learns the per-coordinate grid assignments and the per-group scales using a Gumbel-Softmax relaxation of the discrete grid".<a class="cite" href="#src-gsq">gsq</a> Put together from the paper and the repository:</p>
+
+    <div class="table-wrap">
+      <table>
+        <thead><tr><th>Ingredient</th><th>What the sources say</th></tr></thead>
+        <tbody>
+          <tr><th>Objective</th><td>The output reconstruction error of the quantized part against the original, on calibration inputs: the same kind of objective as GPTQ (<a class="node" data-node="compression.calibration"></a>)</td></tr>
+          <tr><th>Storage format</th><td>Symmetric uniform grid, one scale per group of 128 weights: 2.13 and 3.13 bits per weight for 2 and 3 bits</td></tr>
+          <tr><th>Starting point</th><td>"GPTQ supplies the initial assignments and scales"; logits start as a bell-shaped preference centered on that initial code</td></tr>
+          <tr><th>What is trained</th><td>The logits of every weight and the scale of every group, together</td></tr>
+          <tr><th>Above 2 bits</th><td>Instead of a logit per grid value, 5 logits for a shift of −2 to +2 from the starting code</td></tr>
+          <tr><th>Scope of one optimization</th><td>One block of the network at a time: the logits take 2 to 5 times the memory of the weights they describe</td></tr>
+          <tr><th>Data and time</th><td>4,096 sequences of 4,096 tokens, 20 passes for the Llama models; on 8 H200 GPUs, 10 hours for an 8B model and 68 hours for a 70B one</td></tr>
+        </tbody>
+      </table>
+    </div>
+    <p>All rows are from the paper.<a class="cite" href="#src-gsq">gsq</a> The 5-logit shift rests on an observation the paper states: "each coordinate typically remains close to its initialized quantized value, and large jumps across the quantization grid rarely happen".<a class="cite" href="#src-gsq">gsq</a></p>
+
+    <p>The starting point matters. The paper ran 2-bit GSQ on an 8B model from three starts and scored the results on five multiple-choice tests: 36.29 on average from random codes, 65.32 from round-to-nearest, 65.54 from GPTQ. Its conclusion: "GSQ needs a meaningful initial assignment, though not GPTQ specifically".<a class="cite" href="#src-gsq">gsq</a> GSQ is a refinement of a rounding, with far more freedom than GPTQ's single pass. It is not a search from nothing.</p>
+
+    <p>What it achieves, from the paper's main table (average accuracy on five multiple-choice tests; the bit counts exclude tensors that were not quantized):<a class="cite" href="#src-gsq">gsq</a></p>
+    <div class="table-wrap">
+      <table>
+        <thead><tr><th>Method</th><th>Format</th><th class="num">Bits per weight</th><th class="num">Llama-3.1-8B</th><th class="num">Llama-3.1-70B</th></tr></thead>
+        <tbody>
+          <tr><td>Original</td><td>16-bit floats</td><td class="num">16</td><td class="num">73.71</td><td class="num">78.99</td></tr>
+          <tr><td>GPTQ</td><td>scalar grid</td><td class="num">3.25</td><td class="num">59.18</td><td class="num">77.01</td></tr>
+          <tr><td>GSQ</td><td>scalar grid</td><td class="num">3.13</td><td class="num">72.32</td><td class="num">77.99</td></tr>
+          <tr><td>QTIP</td><td>trellis code</td><td class="num">3.00</td><td class="num">72.81</td><td class="num">78.17</td></tr>
+          <tr><td>GPTQ</td><td>scalar grid</td><td class="num">2.25</td><td class="num">37.53</td><td class="num">57.38</td></tr>
+          <tr><td>EfficientQAT</td><td>scalar grid</td><td class="num">2.25</td><td class="num">63.79</td><td class="num">71.43</td></tr>
+          <tr><td>GSQ</td><td>scalar grid</td><td class="num">2.13</td><td class="num">68.55</td><td class="num">75.57</td></tr>
+          <tr><td>QTIP</td><td>trellis code</td><td class="num">2.00</td><td class="num">69.88</td><td class="num">77.25</td></tr>
+        </tbody>
+      </table>
+    </div>
+    <p>Read it in two directions. Against other methods that produce the same simple format, GSQ is far ahead at 2 bits: 68.55 against 37.53 for GPTQ on the 8B model. Against QTIP, which uses a more elaborate code (<a class="node" data-node="compression.codebook-quantization"></a> explains why such formats round better), GSQ is close and still slightly behind. That is how the release card summarizes it: GSQ "closes most of the gap between scalar and vector quantization at 2 to 3 bits while remaining deployable in standard scalar formats".<a class="cite" href="#src-gguf-card">gguf-card</a> The simple format is the point, because it decodes fast: with 2-bit GSQ weights the paper measures 374 tokens per second per GPU on a 70B model, against 60.3 for the 16-bit original, which needed four GPUs to fit.<a class="cite" href="#src-gsq">gsq</a></p>
+
+    <div class="recall" data-prompt="compression.gsq.what-is-learned"></div>
+    <div class="recall" data-prompt="compression.gsq.initialization"></div>
+    <div class="recall" data-prompt="compression.gsq.vs-gptq"></div>
+  </section>
+
+  <section id="gguf">
+    <h2>The same idea inside GGUF blocks</h2>
+
+    <p>A k-quant block (<a class="node" data-node="compression.k-quants"></a>) is also a set of small integer codes with scales. The GSQ paper applies its method there: it "starts from a GGUF model, optimizes its assignments, and projects the result back into the same K-Quant format".<a class="cite" href="#src-gsq">gsq</a> Nothing about the file changes except which codes are in it; a later model card from the same group describes such a file as "bit-for-bit standard GGUF Q2_K".<a class="cite" href="#src-gsq-gguf-card">gsq-gguf-card</a> On one 8B model the paper reports an average over three benchmarks of 65.16 for the original, 50.03 for a publicly released Q2_K file and 56.28 for the same file after GSQ; for Q3_K_M, 60.52 before and 61.61 after.<a class="cite" href="#src-gsq">gsq</a></p>
+
+    <aside class="callout warn">
+      <strong>What the paper does not cover</strong>
+      <p>The paper's GGUF experiments are on k-quant types only. The Qwen4 release this track follows stores most of its weights in the codebook types of <a class="node" data-node="compression.iq-quants"></a> and says they were quantized "with GSQ".<a class="cite" href="#src-gguf-card">gguf-card</a> How logits over grid values carry over to a codebook index is not described in the paper, the repository, the card or the forum, and neither public repository contained GGUF code when I fetched their file lists.<a class="cite" href="#src-repo-trees">repo-trees</a> This handbook can say that it was done and cannot say how.</p>
+    </aside>
+
+    <p>The paper lists its own limits: the temporary memory for logits "makes full-model end-to-end optimization impractical for large LLMs", and "GSQ depends on a good initialization".<a class="cite" href="#src-gsq">gsq</a> It also reports that evaluating GGUF models was troublesome enough ("Templating often failed") that harder evaluations of them were not feasible.<a class="cite" href="#src-gsq">gsq</a></p>
+  </section>
+
+  <section id="practice-today">
+    <h2>GSQ in current practice, and two labs</h2>
+
+    <p>The repository implements the method in two stages, "GPTQ initialization" and "Gumbel-Softmax refinement", plus a mechanism that saves each finished layer to disk "so models much larger than GPU VRAM can be quantized".<a class="cite" href="#src-gsq-readme">gsq-readme</a> Its README says it "has only been tested on NVIDIA Hopper (H100, sm_90)" and lists one 80 GB GPU for an 8B model, four for a 70B model, and four H200 for the mixture-of-experts model Qwen3.5-35B-A3B.<a class="cite" href="#src-gsq-readme">gsq-readme</a> This is not a laptop method. The idea, though, fits in a hundred lines of numpy.</p>
+
+    <aside class="callout frontier">
+      <strong>Frontier, as of 2026-12</strong>
+      <p>In the Qwen4-35B-A3B release, GSQ is the first of three steps: "Each weight tensor is quantized at every candidate GGUF quantization type with GSQ, yielding a searchable database of quantized tensor variants."<a class="cite" href="#src-gguf-card">gguf-card</a> Choosing one variant per tensor is the job of <a class="node" data-node="compression.rco"></a>. The code and the compute cost of that Qwen4 run are not public.</p>
+    </aside>
+
+    <section class="lab" data-tier="laptop-cpu" data-time="1 min" data-tested="2026-12-10 · i5-8350U, Python 3.12, numpy 2.5" data-script="labs/compression/toy-gsq.py">
+      <h3>Lab: a toy GSQ on one layer</h3>
+      <p>One layer of 32 × 64 weights is quantized to 2 bits on the grid {−2, −1, 0, 1} with one scale per 32 weights. Every weight gets four logits; the script trains the 8,192 logits and 64 scales for 800 steps with the temperature falling from 2 to 0.05, with gradients written out by hand. It is built from the paper's description and is not the paper's code: the sizes, the optimizer, and the values of κ and the learning rates are mine. It starts once from round-to-nearest, once from GPTQ and once from random codes.</p>
+      <div class="predict" id="predict-lab-gsq">
+        <p class="ask">Before you run it: round-to-nearest leaves an output error of 0.167 on this layer and GPTQ 0.049. After 800 steps of the toy GSQ started from round-to-nearest, what fraction of the weights will have a different code than round-to-nearest gave them?</p>
+        <ul class="options">
+          <li>Almost all of them: it is a new solution</li>
+          <li data-correct>About a fifth, each moved by one grid step</li>
+          <li>Under 1%</li>
+        </ul>
+        <div class="reveal"><p>18.7%, every one of them by exactly one step. That is enough to cut the output error elevenfold, from 0.167 to 0.015. It also matches what the paper says about real models: codes stay close to where they started.</p></div>
+      </div>
+      <pre data-lang="shell"><code>.venv/bin/python labs/compression/toy-gsq.py</code></pre>
+      <pre data-lang="text" data-nocopy><code><span class="o">layer 32x64, 2 bits per weight on the grid s*{-2,-1,0,1}, one scale per 32 weights; 8192 logits, 64 scales to learn
+
+Baselines (no learning)
+RTN, scale = max|w| / 2            weight err 0.1496 | output err: calibration 0.1699  held-out 0.1716
+RTN, best scale per group          weight err 0.1362 | output err: calibration 0.1665  held-out 0.1687
+GPTQ, same scales                  weight err 0.3362 | output err: calibration 0.0488  held-out 0.0485
+
+GSQ-style refinement, started from RTN:
+    step   1  tau 2.00  kappa 1.0 | soft loss 0.4269 | hard loss 0.1658 | most likely code has p > 0.9 for   0.0% of weights
+    step 100  tau 1.76  kappa 1.5 | soft loss 0.0273 | hard loss 0.0546 | most likely code has p > 0.9 for  55.9% of weights
+    step 400  tau 1.03  kappa 3.0 | soft loss 0.0148 | hard loss 0.0169 | most likely code has p > 0.9 for  95.1% of weights
+    step 800  tau 0.05  kappa 5.0 | soft loss 0.0149 | hard loss 0.0148 | most likely code has p > 0.9 for 100.0% of weights
+
+After 800 steps (noise removed, each weight takes its largest logit)
+GSQ-style from RTN                 weight err 0.2714 | output err: calibration 0.0148  held-out 0.0153   18.7% of codes differ from its starting point
+GSQ-style from GPTQ                weight err 0.3180 | output err: calibration 0.0166  held-out 0.0173   12.9% of codes differ from its starting point
+GSQ-style from random codes        weight err 1.1695 | output err: calibration 0.0550  held-out 0.0570   64.6% of codes differ from its starting point
+
+How far did codes move from RTN? stayed 81.3%, moved 1 grid step 18.7%, 2 steps 0.0%, 3 steps 0.0%</span></code></pre>
+      <p>(Three lines of the training log are left out.) Read the "soft loss" and "hard loss" columns together: at step 100 the soft layer is at 0.027 and the layer you could actually store is at 0.055; by step 800 they agree. That closing gap is the temperature doing its job.</p>
+      <div class="practice" id="practice-lab-gsq">
+        <div class="problem">
+          <p>After you ran it: the run started from random codes ends at an output error of 0.055. What does that show?</p>
+          <ul class="options">
+            <li data-why="0.055 is three times better than round-to-nearest (0.167), so learning clearly happened.">That the method fails without a good start</li>
+            <li data-correct>That it still learns a great deal, and ends well short of the runs with a sensible start (0.015)</li>
+            <li data-why="0.055 against 0.015 is a factor of more than three.">That the starting point does not matter</li>
+          </ul>
+          <div class="solution"><p><strong>It learns, and falls short.</strong> From random codes the toy changes 65% of the codes and reaches 0.055; from round-to-nearest it changes 19% and reaches 0.015. The direction is the paper's finding on a real model (36.29 from random against about 65 from RTN or GPTQ). In the toy, the RTN start even ends slightly ahead of the GPTQ start; on one tiny layer that difference is not evidence of anything.</p></div>
+        </div>
+      </div>
+    </section>
+
+    <section class="lab" data-tier="colab-h100" data-time="30 to 60 min" data-tested="no" data-notebook="labs/compression/gsq-smoke-test-h100.ipynb">
+      <h3>Lab: run the real GSQ code on a 0.6B model</h3>
+      <p>The notebook clones the GSQ repository and runs its smallest shipped configuration, <code>configs/local/verify_qwen3_06b_humming.yaml</code>: a 0.6-billion-parameter model, 2 bits, GPTQ initialization, 32 calibration samples of 512 tokens, one pass, limited to the first two layers by <code>SMOKE_TEST=1</code>. It points the repository's checkpoint directory at Google Drive and reruns with <code>RESUME=latest</code> after a disconnect. You are running other people's code: the notebook shows you the script and the configuration before it executes them. <strong>Untested on Colab.</strong> The repository states it was tested on H100 only, and its installer may not match the Colab image; treat a failed install as a finding and read the error.</p>
+      <div class="predict" id="predict-lab-smoke">
+        <p class="ask">Before you run it: the repository's default configuration, used when you set no <code>CONFIG_FILE</code>, targets which model?</p>
+        <ul class="options">
+          <li>The 0.6B test model</li>
+          <li>Llama-3.1-8B</li>
+          <li data-correct>Kimi-K2.5, a model of several hundred gigabytes</li>
+        </ul>
+        <div class="reveal"><p>Kimi-K2.5.<a class="cite" href="#src-gsq-readme">gsq-readme</a> Running the README's first command unchanged would start downloading a model that no single GPU holds. Always read a research repository's default configuration before running it; the notebook sets <code>CONFIG_FILE</code> explicitly.</p></div>
+      </div>
+      <div class="practice" id="practice-lab-smoke">
+        <div class="problem">
+          <p>After you ran it: the configuration you ran anneals the temperature over <code>[2, 0.5]</code> and the logit scale over <code>[10, 50]</code>, where the paper's Llama runs use 2 → 0.05 and 100 → 500. Why would a verification configuration end at a higher temperature?</p>
+          <ul class="options">
+            <li data-correct>It is a short run meant to check that the pipeline works, not to reach the best quality</li>
+            <li data-why="The format is 2-bit in both; temperature affects training, not storage.">A higher final temperature gives a smaller file</li>
+            <li data-why="The final codes are always the largest logits; the temperature does not remove that step.">It avoids the final rounding step</li>
+          </ul>
+          <div class="solution"><p>The file's name says "verify", and it runs one pass over 32 short samples. Its job is to <strong>exercise the code path</strong>. The sources do not explain the choice of its schedule, so this answer is an inference from what the file is for; the numbers it produces say nothing about GSQ's quality.</p></div>
+        </div>
+      </div>
+    </section>
+
+    <aside class="callout">
+      <strong>Read the source</strong>
+      <p><a href="https://arxiv.org/abs/2604.18556">The GSQ paper</a>, Section 3 up to and including Algorithm 1, then Section 3.2 "The 2-bit case": three pages that contain everything in this chapter's second and third sections. In the <a href="https://github.com/IST-DASLab/GSQ">repository</a>, read <code>scripts/run.sh</code> (short) and <code>configs/local/verify_qwen3_06b_humming.yaml</code> before running anything. Then <code>labs/compression/toy-gsq.py</code> in this repository: the function <code>gsq</code> is the whole method at toy size, with the gradients written out.</p>
+    </aside>
+
+    <aside class="callout">
+      <strong>Watch</strong>
+      <p>No video whose transcript I could retrieve explains Gumbel-Softmax or GSQ, so this chapter recommends none. The softmax itself is covered in <a class="node" data-node="foundations.softmax"></a>.</p>
+    </aside>
+  </section>
+
+  <section class="sources" id="sources">
+    <h2>Sources</h2>
+    <ol>
+      <li id="src-gsq"><a href="https://arxiv.org/abs/2604.18556">Dadgarnia et al., "GSQ: Highly-Accurate Low-Precision Scalar Quantization for LLMs via Gumbel-Softmax Sampling"</a>. <span class="where">Abstract; Sections 1, 3, 3.2, 3.3, 4.1, 4.4; Tables 1, 2, 4, 8, 17; Appendices F, G.4, K. Retrieved 2026-12-10.</span>
+        <span class="extract">research/compression.md § S3-a, S3-b, S3-c, S3-d, S3-e, S3-f, S3-g, S3-h, S3-j, S3-k, S3-l, S3-m, S3-n, S3-o, S3-p, S3-q, S3-r, S3-s, S3-t, S3-u</span></li>
+      <li id="src-jang"><a href="https://arxiv.org/abs/1611.01144">Jang, Gu and Poole, "Categorical Reparameterization with Gumbel-Softmax"</a>. <span class="where">Abstract and Section 2. Retrieved 2026-12-10.</span>
+        <span class="extract">research/compression.md § S49-a</span></li>
+      <li id="src-gguf-card"><a href="https://huggingface.co/ISTA-DASLab/Qwen4-35B-A3B-GSQ-RCO-GGUF">ISTA-DASLab, "Qwen4-35B-A3B-GSQ-RCO-GGUF" model card</a>. <span class="where">Sections "Overview" and "Quantization procedure". Retrieved 2026-12-10.</span>
+        <span class="extract">research/compression.md § S2-c, S2-k</span></li>
+      <li id="src-gsq-gguf-card"><a href="https://huggingface.co/ISTA-DASLab/Qwen3.5-4B-GGUF-GSQ">ISTA-DASLab, "Qwen3.5-4B-GGUF-GSQ" model card</a>. <span class="where">Description of the pipeline. Retrieved 2026-12-10.</span>
+        <span class="extract">research/compression.md § S44-f</span></li>
+      <li id="src-gsq-readme"><a href="https://github.com/IST-DASLab/GSQ">IST-DASLab/GSQ, README and three small files</a>. <span class="where">Algorithm overview; supported GPUs; per-model recipes; default configuration; scripts/run.sh; configs/local/verify_qwen3_06b_humming.yaml (read, not run). Retrieved 2026-12-10.</span>
+        <span class="extract">research/compression.md § S5-a, S5-b, S5-c, S5-e, S5-f, S5-g, S5-h</span></li>
+      <li id="src-repo-trees"><a href="https://github.com/IST-DASLab/RCO">File lists of the IST-DASLab/GSQ and IST-DASLab/RCO repositories</a>. <span class="where">GitHub tree listings. Retrieved 2026-12-10.</span>
+        <span class="extract">research/compression.md § S45</span></li>
+    </ol>
+  </section>
+
+</article>
+</body>
+</html>

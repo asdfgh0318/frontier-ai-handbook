@@ -997,6 +997,24 @@ Read from the local caption files and papers named in section 1; stamps are capt
 - Section 3.2: "Nucleus Sampling and top-k both sample from truncated Neural LM distributions, differing only in the strategy of where to truncate." and "if k is small, in some contexts there is a risk of generating bland or generic text, while if k is large the top-k vocabulary will include inappropriate candidates which will have their probability of being sampled increased by the renormalization. Under Nucleus Sampling, the number of candidates considered rises and falls dynamically".
   Establishes: top-p keeps the smallest set of most-likely tokens whose probabilities add up to at least p, then renormalises; top-k keeps a fixed number.
 
+**K6 tokenizer lecture, the letter-counting example (1:51:41-1:53)** (`transcripts/zduSFxRajkE.txt`; the file's stamps are in minutes, [112:10] = 1:52:10)
+- [112:10] "I went to the gp4 vocabulary and I looked at uh one of the longer tokens so that default style turns out to be a single individual token so that's a lot of characters for a single token".
+- [112:34] "asked how many letters L are there in the word default style and of course my prompt is intentionally done that way and you see how default style will be a single token so this is what the model sees" ... [112:49] "indeed it is not it doesn't actually know how many L's are in there it thinks there are three and actually there are four".
+  Establishes: the identifier in the example is ONE token of the GPT-4 vocabulary, which is why its spelling is hidden from the model. The caption reads the identifier out as "default style"; its exact on-screen spelling is not in the captions, so the chapters do not print it.
+
+**R11b micrograd `nn.py`** (`repos/micrograd.nn.py`, lines 13-25; read, not run)
+- `class Neuron(Module)`: `self.w = [Value(random.uniform(-1,1)) for _ in range(nin)]`, `self.b = Value(0)`; `__call__`: `act = sum((wi*xi for wi,xi in zip(self.w, x)), self.b)` then `return act.relu() if self.nonlin else act`; `parameters`: `return self.w + [self.b]`. The file also defines `Layer` and `MLP`.
+  Establishes: a neuron is a weighted sum plus a bias followed by ReLU; its parameters are its weights and one bias.
+
+**R5b minbpe `basic.py`, `BasicTokenizer.train`** (`repos/minbpe.basic.py`, lines 20-43; read, not run)
+- `num_merges = vocab_size - 256`; `ids = list(text_bytes) # list of integers in range 0..255`; in the loop: `stats = get_stats(ids)`, `pair = max(stats, key=stats.get)`, `idx = 256 + i`, `ids = merge(ids, pair, idx)`, `merges[pair] = idx`, `vocab[idx] = vocab[pair[0]] + vocab[pair[1]]`. `get_stats` and `merge` are defined in `repos/minbpe.base.py` (lines 13 and 25).
+  Establishes: the BPE training loop as code (the chapter shows it condensed to five lines, with the comments rewritten).
+
+**R8b nanochat README, file listing** (`repos/nanochat.README.md`, lines 165, 180-181, 195): "tokenizer.py # BPE Tokenizer wrapper in style of GPT-4", "tok_eval.py # Tokenizer: evaluate compression rate", "tok_train.py # Tokenizer: train it", "test_tokenizer.py # BPE round-trips, chat rendering".
+  Establishes: nanochat trains its own BPE tokenizer.
+
+**P5 BPE paper, location of the quoted sentence**: section "3.2 Byte Pair Encoding (BPE)" (`papers/arxiv-1508.07909.txt`).
+
 **Colab G4 runtime**: not a foundations source. The one fact used in the foundations chapters (what the "G4 GPU" runtime is) is quoted in `research/compute.md` § S35 (Colab release notes, entry 2026-03-25).
 
 **Measured in this repository (not a source; the labs' own output)**: every number the chapters introduce with "I measured" or "the lab prints" comes from running the scripts in `labs/foundations/` on the reference laptop (i5-8350U, Python 3.12) on 2026-12-10; the output is reproduced in the chapter next to the lab card and in `labs/foundations/README.md`.

@@ -156,7 +156,7 @@ print(f"{matmul_flops(256, 4096, 4096):,}")
           var right = x < 4;
           p.text(x, y, human(sec), { dx: right ? 12 : -12, dy: 14, align: right ? 'left' : 'right', bold: true, size: 13 });
         });
-        f.readout.textContent = count(Math.pow(10, s.logP)) + ' weights × ' + count(Math.pow(10, s.logT)) + ' tokens = ' + flops.toExponential(1).replace('e+', ' × 10^') + ' FLOPs';
+        f.readout.textContent = count(Math.pow(10, s.logP)) + ' weights × ' + count(Math.pow(10, s.logT)) + (Math.pow(10, s.logT) < 1.5 ? ' token = ' : ' tokens = ') + flops.toExponential(1).replace('e+', ' × 10^') + ' FLOPs';
       };
       s.$on(c.redraw);
       Viz.slider(f.controls, { label: 'Weights in the model', min: 6, max: 11, step: 0.1, state: s, key: 'logP', format: function (v) { return count(Math.pow(10, v)); } });

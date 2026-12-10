@@ -1,0 +1,369 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>The speedrun · Frontier AI Handbook</title>
+<link rel="stylesheet" href="../../assets/style.css">
+<script src="../../assets/core.js"></script>
+<script src="../../data/map-foundations.js"></script>
+<script src="../../data/map-training.js"></script>
+<script src="../../data/map-compression.js"></script>
+<script src="../../data/map-inference.js"></script>
+<script src="../../data/map-harness.js"></script>
+<script src="../../data/map-compute.js"></script>
+<script src="../../assets/viz.js"></script>
+<script src="../../assets/lesson.js"></script>
+<script src="../../assets/chapter.js"></script>
+</head>
+<body>
+<article class="chapter">
+
+  <header>
+    <h1>The speedrun</h1>
+    <p class="lede">After this chapter you can read the record table of the NanoGPT speedrun, say for a given record whether it cut the number of steps or the time per step, and decide from a set of run logs whether a claimed improvement is real or seed noise.</p>
+  </header>
+
+  <section id="question">
+    <h2>One run, just under the line</h2>
+    <p>The earlier chapters each took one lever of a training run: data, optimizer, precision, scale. One public project has pulled all of them on a single fixed task for two and a half years and written down every pull. Its target is a held-out loss of 3.28.</p>
+    <div class="predict" id="open">
+      <p class="ask">A contributor submits a change that makes training faster and attaches the log of a run that ended at a validation loss of 3.2798: below 3.28. Would you accept it as a new record? Say what else, if anything, you would ask for.</p>
+      <div class="reveal"><p>Keep your answer. This is a real submission from November 2024, and the section "Is it real? Seed noise" tells what happened to it.</p></div>
+    </div>
+  </section>
+
+  <section id="rules">
+    <h2>A contest with one free variable</h2>
+    <p>One name. The <span class="term">NanoGPT speedrun</span> is the repository <code>KellerJordan/modded-nanogpt</code>, which describes itself as a "search for the fastest algorithm to use 8 NVIDIA H100 GPUs to train a language model that attains 3.28 cross-entropy loss on the FineWeb validation set".<a class="cite" href="#src-mng">mng</a></p>
+    <p>Everything is pinned except the method. The rules: do not modify the training or validation data pipelines; attain a mean validation loss of at most 3.28, with enough run logs to show it at a significance level of p &lt; 0.01; use no extra compiler flags; and run faster than the previous record on the same hardware.<a class="cite" href="#src-mng">mng</a> The target was chosen to match Karpathy's GPT-2 reproduction from the first chapter, which is record 1.<a class="cite" href="#src-mng">mng</a> Compilation and kernel warmup happen before the clock starts.<a class="cite" href="#src-mng">mng</a></p>
+    <div class="recall" data-prompt="training.speedrun.task"></div>
+    <p>Because the task never changes, each record is a controlled experiment: one documented change, measured in seconds. Record 1 took 45 minutes. Record 92, of 30 August 2026, takes 39.9 seconds.<a class="cite" href="#src-mng">mng</a><a class="cite" href="#src-anvil">anvil</a> That is a little over six halvings.</p>
+    <div class="predict" id="predict-records" data-for="fig-records"
+         data-answer="12" data-tolerance="4" data-min="1" data-max="92" data-step="1" data-unit="(record number)">
+      <p class="ask">Three halvings of 45 minutes is about 5.6 minutes: half of the way to the current record, counted in halvings. By which of the 92 records had the time fallen below 5.6 minutes?</p>
+      <div class="reveal"><p>Record 12, six months in (19 November 2024, 5.03 minutes). The first three halvings took 11 records; the next three took 80, and the last of those came almost entirely from one record. Your prediction is the hollow marker. Tap any point to read what that record changed.</p></div>
+    </div>
+    <figure id="fig-records" data-caption="Training time of each of the 92 records of the NanoGPT speedrun, on a logarithmic axis: each grid line is a halving. Tap a point, or use the stepper, to read the record."></figure>
+    <script>
+    (function () {
+      var REC = [[1, 45.0, "05/28/24", "llm.c baseline"], [2, 31.4, "06/06/24", "Tuned learning rate & rotary embeddings"], [3, 24.9, "10/04/24", "Introduced the Muon optimizer"], [4, 22.3, "10/11/24", "Muon improvements"], [5, 15.2, "10/14/24", "Pad embeddings, ReLU², zero-init projections, QK-norm"], [6, 13.1, "10/18/24", "Distributed the overhead of Muon"], [7, 12.0, "10/18/24", "Upgraded PyTorch 2.5.0"], [8, 10.8, "11/03/24", "Untied embedding and head"], [9, 8.2, "11/06/24", "Value and embedding skip connections, momentum warmup, logit softcap"], [10, 7.8, "11/08/24", "Bfloat16 activations"], [11, 7.2, "11/10/24", "U-net pattern skip connections & double lr"], [12, 5.03, "11/19/24", "1024-ctx dense causal attention → 64K-ctx FlexAttention"], [13, 4.66, "11/24/24", "Attention window warmup"], [14, 4.41, "12/04/24", "Value Embeddings"], [15, 3.95, "12/08/24", "U-net pattern value embeddings, assorted code optimizations"], [16, 3.8, "12/10/24", "Split value embeddings, block sliding window, separate block mask"], [17, 3.57, "12/17/24", "Sparsify value embeddings, improve rotary embeddings, drop an attn layer"], [18, 3.4, "01/04/25", "Lower logit softcap from 30 to 15"], [19, 3.142, "01/13/25", "FP8 head, offset logits, lr decay to 0.1 instead of 0.0"], [20, 2.992, "01/16/25", "Merged QKV weights, long-short attention, attention scale, lower Adam epsilon, batched ..."], [21, 2.933, "01/26/25", "Reduced batch size"], [22, 2.99, "05/24/25", "Faster gradient all-reduce"], [23, 2.979, "05/25/25", "Overlap computation and gradient communication"], [24, 2.966, "05/30/25", "Replace gradient all_reduce with reduce_scatter"], [25, 2.896, "07/13/25", "Upgrade PyTorch to 2.9.0.dev20250713+cu126"], [26, 2.863, "07/13/25", "Align training batch starts with EoS, increase cooldown frac to .45"], [27, 2.817, "07/18/25", "Transpose one of the MLP matrices + add Triton kernel for symmetric matmul"], [28, 2.812, "08/23/25", "Sparse attention gate"], [29, 2.731, "09/03/25", "Flash Attention 3, 2048 max_doc_len, update ws schedule"], [30, 2.717, "09/05/25", "Drop first MLP layer"], [31, 2.656, "09/10/25", "Dynamically incorporate YaRN during training and validation"], [32, 2.625, "09/11/25", "Optimize distributed training, improve skip connection gating, and enhance bfloat16 usage"], [33, 2.565, "09/15/25", "Asynchronously fetch and index data batches, extend final layer attention window for va..."], [34, 2.547, "09/18/25", "Smear token embeddings 1 position forward"], [35, 2.527, "09/21/25", "Drop first attn layer, extend all long windows for validation, update schedule"], [36, 2.495, "09/23/25", "MuonCustomSizing, perform mlp and attn reduce scatter in shared call"], [37, 2.483, "09/27/25", "Compute cross entropy in BF16 during training"], [38, 2.476, "09/29/25", "Polar Express, replacement for Newton-Schulz"], [39, 2.447, "09/30/25", "Only update Adam params every other step, reduce batch size"], [40, 2.358, "10/04/25", "Backout, misc hyperparameter tuning, optimize lambda padding"], [41, 2.345, "10/24/25", "NorMuon"], [42, 2.313, "10/27/25", "Update NorMuon LR, Step Logic"], [43, 2.284, "11/10/25", "Cautious Weight Decay w/ schedule"], [44, 2.269, "11/16/25", "Backward hooks on Adam, Profiling 101"], [45, 2.248, "11/18/25", "Refine skip arch, update exponential decay init"], [46, 2.203, "11/29/25", "Batch size schedule"], [47, 2.193, "12/10/25", "Multiply attn lambda with weight instead of data, fix warmup"], [48, 2.17, "12/11/25", "Speed up Muon, additional pre-multiply lambda, reshape matrices, update lr, update NorM..."], [49, 2.146, "12/14/25", "Partial Key Offset"], [50, 2.128, "12/18/25", "Extend Cautious Weight Decay to Adam parameters"], [51, 2.075, "12/19/25", "Retie Embed to lm_head, retune fp8 scales"], [52, 2.037, "12/21/25", "Smooth scalars via beta increase, decrease smear gate lr, freeze scalars during transit..."], [53, 1.988, "12/22/25", "Multi-token prediction, untie embed/lm_head at 2/3 training, lr update, tweak CWD"], [54, 1.94, "12/26/25", "Asymmetric Logit Rescale"], [55, 1.918, "12/29/25", "Gates on value embeds and skip connection"], [56, 1.894, "12/31/25", "Optimize and compile Adam, increase Adam buffer precision, move gates from Muon to Adam..."], [57, 1.878, "01/04/26", "Bfloat16 attn/mlp weights, mixed precision Muon, interweave Adam/Muon, finer-grain Adam..."], [58, 1.82, "01/07/26", "Paired Head Attention"], [59, 1.781, "01/10/26", "Fused triton kernel for linear relu square MLP step"], [60, 1.765, "01/16/26", "Fused triton kernel for softcapped multi-token prediction cross entropy step"], [61, 1.748, "01/18/26", "Unified Optimizers and Transposed LM Head"], [62, 1.655, "01/19/26", "Bigram Hash Embedding"], [63, 1.65, "01/26/26", "Untie Value Embeds"], [64, 1.63, "01/30/26", "Tuned nonzero Attn V and O init"], [65, 1.613, "01/30/26", "Group Value Embeds into single parameter"], [66, 1.595, "01/31/26", "Torch 2.10"], [67, 1.54, "01/31/26", "Tune fused softcap kernels and fuse fp8 quantization in LM head"], [68, 1.535, "01/31/26", "Move bigram hash to GPU"], [69, 1.528, "02/02/26", "Kernel Optimizations"], [70, 1.521, "02/03/26", "Tune value embed layout and ve_gates"], [71, 1.516, "02/06/26", "Sparse bigram gradient comms and optimized loading on CPU"], [72, 1.496, "02/10/26", "Increase minimum lr and add max_seq_len schedule"], [73, 1.485, "02/12/26", "Partitioned Hyperconnections"], [74, 1.468, "02/16/26", "Flattened GPT forward, removed post attention lambdas, added transpose kernels"], [75, 1.453, "02/23/26", "Cross Entropy Kernel Optimizations"], [76, 1.446, "02/28/26", "Reuse and tune backward transpose kernel"], [77, 1.435, "03/06/26", "Replace partitioned hyperconnections with single saved activation"], [78, 1.426, "03/22/26", "Tighten bounds on fa3 max_num_docs to match fineweb distribution"], [79, 1.411, "04/04/26", "Fuse Cross Entropy Fwd/Bwk Kernel, to avoid recalc on softcap sigmoid"], [80, 1.406, "04/08/26", "In Muon orthogonize Q and K matrices in pairs of heads, instead of across the full 6 he..."], [81, 1.363, "04/22/26", "MUDD Skip Connections"], [82, 1.353, "04/29/26", "Learnable XSA"], [83, 1.328, "05/20/26", "Sign Trick on Bigram Embed"], [84, 1.32, "05/21/26", "FP8 on MLP up-projection forward pass"], [85, 1.271, "05/27/26", "MUDD gates and Lightweight Dynamically Composable MHA"], [86, 1.266, "05/27/26", "Algebraic rewrite of XSA, same math faster execution"], [87, 1.256, "06/11/26", "Faster Implementation of Relu^2 Kernel"], [88, 1.243, "07/13/26", "Prefix token prediction auxiliary loss"], [89, 1.23, "07/17/26", "MLP down projection in FP8 with efficient delayed scaling metric"], [90, 1.13, "08/03/26", "128 -> 96 dim QK, Fuse QK Norm, RoPE, and KeyOffset into Triton, Move MLP bwk to FP8, M..."], [91, 1.126, "08/06/26", "Mask logits for infeasible token continuations during validation."], [92, 0.665, "08/30/26", "Sampled softmax over the early stages,  full FP8 MLP fwd+bwd, 84.6M-row hashed n-gram t..."]];
+      var s = Viz.state({ k: 12, guess: null });
+      var f = Viz.figure('#fig-records', { title: '92 records, 45 minutes to 40 seconds' });
+      var c = Viz.canvas(f.stage, { height: 320, label: 'Training time of each speedrun record on a logarithmic axis' });
+      var p = Viz.plot(c, { x: [-9, 96], y: [-0.85, 5.75], pad: 8 });     // y = log2(minutes)
+      c.draw = function () {
+        var t = Viz.theme(), pts = REC.map(function (r) { return [r[0], Math.log2(r[1])]; });
+        [45, 22.5, 11.25, 5.6, 2.8, 1.4, 0.7].forEach(function (m) {
+          var y = Math.log2(m);
+          p.line([[0, y], [96, y]], { color: t.grid, width: 1 });
+          p.text(-8.5, y, m >= 1.4 ? (m >= 10 ? m.toFixed(0) : m.toFixed(1)) + ' min' : Math.round(m * 60) + ' s', { size: 11, color: t.muted });
+        });
+        [1, 20, 40, 60, 80].forEach(function (k) { p.text(k, -0.85, String(k), { align: 'center', dy: -8, size: 11, color: t.muted }); });
+        p.text(95, -0.85, 'record →', { align: 'right', dy: -22, size: 11, color: t.muted });
+        p.line(pts, { color: t.series[0], width: 1.5 });
+        pts.forEach(function (q) { p.dot(q[0], q[1], { r: 2.5, color: t.series[0], ring: false }); });
+        if (s.guess != null) { var g = Viz.clamp(Math.round(s.guess), 1, 92); p.dot(g, Math.log2(REC[g - 1][1]), { r: 8, hollow: true, label: 'your prediction' }); }
+        var r = REC[s.k - 1];
+        p.dot(r[0], Math.log2(r[1]), { r: 6, color: t.series[1] });
+        var prev = s.k > 1 ? REC[s.k - 2][1] : null;
+        f.readout.textContent = 'record ' + r[0] + ' · ' + r[2] + ' · ' + (r[1] >= 2 ? r[1] + ' min' : (r[1] * 60).toFixed(1) + ' s') +
+          (prev ? ' (' + (r[1] <= prev ? '−' : '+') + Math.abs((1 - r[1] / prev) * 100).toFixed(1) + '% against record ' + (s.k - 1) + ')' : '') + ' · ' + r[3];
+      };
+      s.$on(c.redraw);
+      Viz.pointer(c, { plot: p, click: function (x) { s.k = Viz.clamp(Math.round(x), 1, 92); } });
+      Viz.stepper(f.controls, { label: 'Record', min: 1, max: 92, step: 1, state: s, key: 'k' });
+      document.getElementById('predict-records').addEventListener('handbook:predict', function (e) {
+        if (!e.detail.skipped) s.guess = e.detail.value;
+      });
+    })();
+    </script>
+    <p>The descriptions in the readout are the repository's own one-line entries (some shortened), with its dates in month/day/year order. Two things in the picture need a caveat. The small step up at record 22 is a rule change, not a regression: a compiler tuning flag was banned after record 21, which saved about 25 minutes of untimed compilation and cost about 3 seconds of run time.<a class="cite" href="#src-mng">mng</a> And the cliff at the end is one record, which the last section of this chapter takes apart.</p>
+    <aside class="callout key">
+      <strong>Key idea</strong>
+      <p>Time to the target is steps needed times seconds per step. Every record attacks one factor or the other, and the table is the most complete public ledger of what each kind of change is worth on one task.</p>
+    </aside>
+  </section>
+
+  <section id="fewer-steps">
+    <h2>Changes that cut the number of steps</h2>
+    <p>The baseline needed about 19,570 steps of 524,288 tokens. By January 2025 the run was about 1,400 steps long, and the current record sees under 330 million tokens in total.<a class="cite" href="#src-rec-llmc">rec-llmc</a><a class="cite" href="#src-rec-softcap">rec-softcap</a><a class="cite" href="#src-mng">mng</a> The optimizer chapter covered the largest single step-cutter, Muon. The table lists architecture changes, each explained by its own record README. Where a change has only a one-line entry in the main table (records 5, 10, 13, 88 and 91), this chapter names it and explains nothing it cannot source.</p>
+    <div class="table-wrap">
+      <table>
+        <thead><tr><th>Record</th><th>Change</th><th>What it does</th></tr></thead>
+        <tbody>
+          <tr><td>2</td><td>Rotary position embeddings</td><td>Position is encoded by rotating query and key vectors, which makes attention depend on relative position.<a class="cite" href="#src-rope">rope</a></td></tr>
+          <tr><td>8</td><td>Untied embedding and output layer</td><td>39M more parameters, no more active parameters.<a class="cite" href="#src-rec-untie">rec-untie</a> Reversed in record 51, which found that re-tying "could significantly decrease step count" in the stack of that time.<a class="cite" href="#src-rec-late">rec-late</a></td></tr>
+          <tr><td>9</td><td>Value residual, embedding shortcut, logit softcap</td><td>Each attention layer blends its value vectors with the first layer's; each block re-reads the token embedding; output logits are bounded by <code>30 * tanh(logits / 30)</code>.<a class="cite" href="#src-rec-shortcuts">rec-shortcuts</a></td></tr>
+          <tr><td>11</td><td>U-net skip connections</td><td>Outputs of early layers are added into late layers.<a class="cite" href="#src-rec-unet">rec-unet</a></td></tr>
+          <tr><td>12, 20</td><td>Long context with windowed attention</td><td>One 64K-token sequence with document masking instead of 1,024-token rows; later, alternating long and short sliding windows whose size is warmed up during training.<a class="cite" href="#src-mng">mng</a><a class="cite" href="#src-rec-sub3">rec-sub3</a></td></tr>
+          <tr><td>14</td><td>Value embeddings</td><td>Twelve token lookup tables mixed into the attention values: 463M new parameters, 9,216 active per token.<a class="cite" href="#src-rec-ve">rec-ve</a></td></tr>
+          <tr><td>18</td><td>Softcap lowered from 30 to 15</td><td>Tighter bound on logits; steps cut from 1,490 to 1,390.<a class="cite" href="#src-rec-softcap">rec-softcap</a></td></tr>
+          <tr><td>28</td><td>Sparse attention gate</td><td>A learned gate lets an attention layer output nothing for a given context.<a class="cite" href="#src-rec-gate">rec-gate</a></td></tr>
+          <tr><td>35</td><td>First attention layer removed</td><td>Dropped after inspection showed it made "no meaningful contribution to induction heads".<a class="cite" href="#src-rec-late">rec-late</a></td></tr>
+          <tr><td>40</td><td>Backout</td><td>A learned fraction of what the first 8 layers added is subtracted before the final prediction.<a class="cite" href="#src-rec-late">rec-late</a></td></tr>
+          <tr><td>53</td><td>Multi-token prediction</td><td>Loss on the next 3 tokens early in training, then 2, then 1.<a class="cite" href="#src-rec-late">rec-late</a></td></tr>
+          <tr><td>62</td><td>Hashed bigram embedding</td><td>A table row looked up by a hash of the previous and current token ids is added to the input.<a class="cite" href="#src-rec-bigram">rec-bigram</a> The next chapter is about this idea.</td></tr>
+          <tr><td>81</td><td>Dense connections on two layers</td><td>Learned mixing of earlier layers' outputs; 65 steps cut (1,480 to 1,415).<a class="cite" href="#src-rec-late">rec-late</a></td></tr>
+        </tbody>
+      </table>
+    </div>
+    <p>Two patterns recur. The first is the softcap. <code>tanh</code> maps any number into the interval from −1 to 1 and is close to the identity near zero, so <code>30 * tanh(x / 30)</code> leaves small logits alone and never lets one pass ±30. The record that tightened it to 15 calls this "a form of extra structure which we are imposing on the network, which improves performance in the small-scale regime".<a class="cite" href="#src-rec-softcap">rec-softcap</a></p>
+    <div class="recall" data-prompt="training.architecture-tweaks.softcap"></div>
+    <p>The second is how new parts are switched on. A new gate or projection is initialized to zero, so that at step 0 the network computes what it computed before the change. One record states it in a line: its gate parameters are "zero-initialized so <code>tanh(0) = 0</code> disables the gate at step 0".<a class="cite" href="#src-rec-late">rec-late</a> The Engram paper does the same with its new convolution, "to strictly preserve the identity mapping at the start of training".<a class="cite" href="#src-engram">engram</a></p>
+    <div class="recall" data-prompt="training.architecture-tweaks.zero-init"></div>
+    <div class="recall" data-prompt="training.architecture-tweaks.value-embeddings"></div>
+    <aside class="callout warn">
+      <strong>Common mistake</strong>
+      <p>Reading the table as a list of things that are true about transformers. Each entry is true of this model, at this size, with the rest of the stack as it was that month. Tying the embedding and output layer was removed in record 8 and brought back in record 51. One contributor wrote of an attention pattern that worked that he could offer no explanation "aside from divine intervention".<a class="cite" href="#src-rec-sub3">rec-sub3</a></p>
+    </aside>
+  </section>
+
+  <section id="faster-steps">
+    <h2>Changes that cut the time per step</h2>
+    <p>The other half of the ledger is the chapter "Precision and speed" applied over and over. In order of appearance: 16-bit activations (record 10); FP8 for the output layer (record 19) and later for the feed-forward layers; three records in a row on gradient communication between the eight GPUs (22 to 24); FlashAttention 3 with variable-length packing (record 29); weights stored in bfloat16 with a side buffer for the lost low bits (record 57); and from record 59 a series of hand-written fused kernels.<a class="cite" href="#src-mng">mng</a><a class="cite" href="#src-rec-sys">rec-sys</a></p>
+    <p>Some records delete work instead of speeding it up: the first feed-forward layer (record 30), the first attention layer (record 35), and in record 92 a whole layer and two more attention sublayers.<a class="cite" href="#src-mng">mng</a><a class="cite" href="#src-anvil">anvil</a> And one kind of change sits between the two factors: batch size. Smaller batches are "more token-efficient" and larger ones use the hardware better, so record 46 uses small batches early and larger ones later.<a class="cite" href="#src-rec-sys">rec-sys</a></p>
+    <div class="practice" id="practice-factors">
+      <div class="problem">
+        <p>Record 18 lowered the logit softcap from 30 to 15 and the step count from 1,490 to 1,390, with the time per step unchanged. By about how much did the training time fall?</p>
+        <ul class="options">
+          <li data-why="50% is the change in the softcap value, which is not a time.">50%</li>
+          <li data-correct>About 7%</li>
+          <li data-why="100 steps out of 1,490 is a fraction of the run, not a fixed number of seconds.">It cannot be told without the step time</li>
+        </ul>
+        <div class="solution"><p>Time is steps times seconds per step. With the second factor fixed, the time falls by 100 ÷ 1,490 ≈ <strong>7%</strong>. The record table shows 3.57 to 3.4 minutes, a little under 5%; the table's times are rounded and include evaluation.</p></div>
+      </div>
+      <div class="problem" data-answer="1.85" data-tolerance="0.05" data-unit="times">
+        <p>Record 92's README reports 39.914 s against 73.889 s for record 89 on the same machine in the same session. What is the speedup factor?</p>
+        <ol class="steps">
+          <li class="blank">73.889 ÷ 39.914 ≈ 1.85.</li>
+        </ol>
+        <div class="solution"><p>73.889 ÷ 39.914 ≈ <strong>1.85</strong>. The largest single-record factor since the first months of the contest.</p></div>
+      </div>
+    </div>
+  </section>
+
+  <section id="noise">
+    <h2>Is it real? Seed noise</h2>
+    <p>Two names. <span class="term">Seed noise</span> is the spread of final losses between runs of identical code that differ only in the random seed (initial weights, order of data). The <span class="term">standard error</span> of a mean of <span class="math">n</span> runs is the run-to-run standard deviation divided by <span class="math">√n</span>: how far the measured mean is likely to be from the true one.</p>
+    <p>Record 18's README lists the validation losses of 80 runs of that one recipe. Their mean is 3.2791 and their standard deviation 0.0019.<a class="cite" href="#src-rec-softcap">rec-softcap</a> The target, 3.28, is less than half a standard deviation above the mean.</p>
+    <div class="predict" id="predict-noise" data-for="fig-noise"
+         data-answer="26" data-tolerance="6" data-min="0" data-max="80" data-step="1" data-unit="runs">
+      <p class="ask">The recipe is a valid record: its mean is below 3.28. Of its 80 runs, how many ended at or above 3.28, and would have looked like a failure on their own?</p>
+      <div class="reveal"><p>26 of 80: a third. The figure shows all 80. Now press "Draw runs" a few times with 3 runs, then with 10, and watch how often the mean of your sample lands on the wrong side of the line.</p></div>
+    </div>
+    <figure id="fig-noise" data-caption="The 80 final validation losses of one speedrun recipe, as listed in the record's README. Each dot is a run. Choose how many runs you can afford and draw that many at random; the triangle is their mean."></figure>
+    <script>
+    (function () {
+      var ACCS = [3.2798, 3.2804, 3.2837, 3.2808, 3.2782, 3.2801, 3.283, 3.2825, 3.2777, 3.2769, 3.2834, 3.2832, 3.2753, 3.2809, 3.2778, 3.2801, 3.2799, 3.2804, 3.2765, 3.2792, 3.2786, 3.2792, 3.2801, 3.2762, 3.2803, 3.2784, 3.2792, 3.2791, 3.2769, 3.279, 3.2784, 3.2775, 3.283, 3.2785, 3.2753, 3.2805, 3.2766, 3.2766, 3.2781, 3.2819, 3.2754, 3.2827, 3.2803, 3.2784, 3.2802, 3.2794, 3.2765, 3.278, 3.2782, 3.278, 3.2816, 3.279, 3.2771, 3.2791, 3.2768, 3.2781, 3.2794, 3.2798, 3.2785, 3.2804, 3.2777, 3.2765, 3.2796, 3.278, 3.2803, 3.2793, 3.2793, 3.2788, 3.2797, 3.278, 3.2799, 3.2813, 3.2803, 3.2768, 3.2803, 3.2796, 3.28, 3.2796, 3.2783, 3.278];
+      var TARGET = 3.28, LO = 3.2745, W = 0.0005, NB = 20;
+      var s = Viz.state({ n: 3, pick: [], draws: 0, below: 0, guess: null });
+      var f = Viz.figure('#fig-noise', { title: '80 runs of one recipe, and the 3.28 line' });
+      var c = Viz.canvas(f.stage, { height: 300, label: 'Dot histogram of 80 final validation losses with the 3.28 target marked' });
+      var p = Viz.plot(c, { x: [3.2742, 3.2848], y: [-2.2, 15], pad: 8 });
+      // stack the runs into bins once
+      var pos = [], height = {};
+      ACCS.forEach(function (v, i) {
+        var b = Math.min(NB - 1, Math.floor((v - LO) / W + 1e-9));
+        height[b] = (height[b] || 0) + 1;
+        pos.push([LO + (b + 0.5) * W, height[b] - 0.4, i]);
+      });
+      c.draw = function () {
+        var t = Viz.theme(), picked = {};
+        s.pick.forEach(function (i) { picked[i] = true; });
+        p.line([[3.2742, 0], [3.2848, 0]], { color: t.axis, width: 1 });
+        [3.276, 3.278, 3.28, 3.282, 3.284].forEach(function (v) { p.text(v, 0, v.toFixed(3), { align: 'center', dy: 12, size: 11, color: t.muted }); });
+        p.line([[TARGET, 0], [TARGET, 14.5]], { color: t.series[1], width: 2, dash: [5, 4] });
+        p.text(TARGET, 14.5, 'target 3.28', { dx: 6, size: 12 });
+        pos.forEach(function (q) { p.dot(q[0], q[1], { r: 4.5, color: picked[q[2]] ? t.series[1] : t.series[0], ring: false, alpha: 1 }); });
+        var below = ACCS.filter(function (v) { return v < TARGET; }).length;
+        var txt = '80 runs: ' + below + ' below 3.28, ' + (80 - below) + ' at or above. ';
+        if (s.pick.length) {
+          var m = s.pick.reduce(function (a, i) { return a + ACCS[i]; }, 0) / s.pick.length;
+          p.poly([[m, -0.3], [m - 0.00022, -1.9], [m + 0.00022, -1.9]], { fill: t.ink, fillAlpha: 1 });
+          txt += 'Your ' + s.pick.length + ' runs: mean ' + m.toFixed(4) + (m < TARGET ? ' (below the target)' : ' (NOT below the target)') + '. So far ' + s.below + ' of ' + s.draws + ' draws had a mean below 3.28.';
+        } else txt += 'Press "Draw runs".';
+        if (s.guess != null) txt += ' Your prediction: ' + s.guess + ' at or above.';
+        f.readout.textContent = txt;
+      };
+      s.$on(c.redraw);
+      function draw() {
+        var idx = ACCS.map(function (_, i) { return i; }), out = [];
+        for (var k = 0; k < s.n; k++) { var j = k + Math.floor(Math.random() * (idx.length - k)), tmp = idx[k]; idx[k] = idx[j]; idx[j] = tmp; out.push(idx[k]); }
+        var m = out.reduce(function (a, i) { return a + ACCS[i]; }, 0) / out.length;
+        s.draws += 1; if (m < TARGET) s.below += 1;
+        s.pick = out;
+      }
+      Viz.stepper(f.controls, { label: 'Runs you can afford', min: 1, max: 40, step: 1, state: s, key: 'n' });
+      Viz.button(f.controls, 'Draw runs', draw);
+      Viz.button(f.controls, 'Reset count', function () { s.draws = 0; s.below = 0; s.pick = []; });
+      document.getElementById('predict-noise').addEventListener('handbook:predict', function (e) {
+        if (!e.detail.skipped) s.guess = e.detail.value;
+      });
+    })();
+    </script>
+    <p>Now the opening question. You wrote: <span class="echo" data-from="open"></span>. The submitted run had ended at 3.2798. The maintainer re-ran the code and got 3.2824, "above the threshold of 3.28", and the record was not accepted. The same note sets a standard: a record should be low enough that more than 95% of runs come in below 3.28.<a class="cite" href="#src-rec-replicate">rec-replicate</a> The two results do not contradict each other. They are two draws from a distribution whose spread is larger than their distance to the line, as an earlier record had already warned: "not all runs go beneath 3.28, though the mean is around 3.279".<a class="cite" href="#src-rec-flex">rec-flex</a></p>
+    <div class="recall" data-prompt="training.seed-noise.single-run"></div>
+    <p>Today's rule is the statistical one: enough run logs for p &lt; 0.01 that the mean is at most 3.28, and the records keep the mean roughly 0.001 to 0.002 below the target to make that practical.<a class="cite" href="#src-mng">mng</a> The test is one line of <code>scipy</code>, printed in the record's README:<a class="cite" href="#src-rec-softcap">rec-softcap</a></p>
+    <pre data-lang="python"><code>scipy.stats.ttest_1samp(accs, 3.28, alternative='less').pvalue</code></pre>
+    <h3>Worked example: the test on the 80 runs</h3>
+    <ol class="worked">
+      <li><p>Gap between mean and target: 3.28 − 3.27915 = 0.00085.</p>
+        <p class="why">The question is whether the true mean is below 3.28, so the gap is what has to be compared with the uncertainty of the mean. (The mean is 3.27915 before rounding.)</p></li>
+      <li><p>Standard error of the mean: 0.0019 ÷ √80 = 0.0019 ÷ 8.94 = 0.00021.</p>
+        <p class="why">Averaging <span class="math">n</span> independent runs shrinks the noise by √n.</p></li>
+      <li><p>The gap is 0.00085 ÷ 0.00021 ≈ 4.0 standard errors.</p>
+        <p class="why">This ratio is the <span class="math">t</span> statistic. A mean four standard errors below the line is very unlikely to be there by luck.</p></li>
+      <li><p>p = 0.0001: the record stands.</p>
+        <p class="why">The README prints <code>p=0.0001</code>; the lab reproduces it without scipy.</p></li>
+    </ol>
+    <div class="recall" data-prompt="training.seed-noise.standard-error"></div>
+    <div class="practice" id="practice-noise">
+      <div class="problem" data-answer="0.00085" data-tolerance="0.00005">
+        <p>With the same run-to-run standard deviation of 0.0019, what is the standard error of the mean of 5 runs?</p>
+        <ol class="steps">
+          <li>√5 = 2.24.</li>
+          <li class="blank">0.0019 ÷ 2.24 = 0.00085.</li>
+        </ol>
+        <div class="solution"><p>0.0019 ÷ √5 ≈ <strong>0.00085</strong>: exactly as large as the gap to the target. With 5 runs the mean is one standard error from the line, which decides nothing.</p></div>
+      </div>
+      <div class="problem" data-answer="40" data-tolerance="4" data-unit="runs">
+        <p>How many runs are needed for a standard error of 0.0003?</p>
+        <ol class="steps">
+          <li class="blank">√n = 0.0019 ÷ 0.0003 = 6.33.</li>
+          <li class="blank">n = 6.33² ≈ 40.</li>
+        </ol>
+        <div class="solution"><p>n = (0.0019 ÷ 0.0003)² ≈ <strong>40</strong> runs. Halving the uncertainty costs four times the runs.</p></div>
+      </div>
+      <div class="problem">
+        <p>Two changes are tried on this recipe, one run each. Change A ends at 3.2775, change B at 3.2805. What can you conclude?</p>
+        <ul class="options">
+          <li data-why="The two results are 0.003 apart; the difference between two single runs of the same recipe has a standard deviation of about 0.0027.">A is better than B</li>
+          <li data-why="B's single run is above the line, but a third of the runs of a valid record are too.">A passes and B fails</li>
+          <li data-correct>Nothing yet: both results are within the spread of the unchanged recipe</li>
+        </ul>
+        <div class="solution"><p>Both values are ordinary outcomes of the unchanged recipe (mean 3.2791, standard deviation 0.0019), and their difference, 0.003, is about one standard deviation of a difference of two runs (0.0019 × √2 ≈ 0.0027). <strong>One run each shows nothing</strong> at this effect size.</p></div>
+      </div>
+    </div>
+    <div class="explain" id="explain-selection">
+      <p class="ask">You tune a hyperparameter by trying 20 values, one run each, and report the lowest loss you saw. Explain why that number is too optimistic, and what you would do instead.</p>
+      <div class="model">
+        <p>Each run's loss is the setting's true quality plus noise. The lowest of 20 results is likely to be a run where the noise happened to be strongly negative, so the minimum is biased downward even if all 20 settings are equally good: with a standard deviation of 0.0019, the best of 20 identical runs is typically nearly two standard deviations below the mean. Worse, the search favors settings whose results vary more, since they produce more extreme lucky runs. A speedrun contributor who was caught by this wrote that taking the minimum over a grid "will naturally bias to higher variance configurations, which is the opposite of what we want".<a class="cite" href="#src-rec-gate">rec-gate</a> The remedy is to treat the search as a way to choose candidates, then re-run the chosen setting several times with fresh seeds and report the mean of those runs only.</p>
+      </div>
+    </div>
+    <div class="recall" data-prompt="training.seed-noise.selection"></div>
+    <section class="lab" data-tier="laptop-cpu" data-time="2 min" data-tested="2026-12-10 · i5-8350U, Python 3.12" data-script="labs/training/seed_noise.py">
+      <h3>Lab: how many runs does a record need?</h3>
+      <p>Takes the 80 losses from the record's README (they are in the script), computes the mean, the standard deviation and the one-sided t-test in plain Python, and then asks: if you could afford only <span class="math">n</span> of those runs, how often would your sample pass the p &lt; 0.01 rule? Standard library only; nothing downloaded; about 40 seconds.</p>
+      <div class="predict" id="predict-lab-noise">
+        <p class="ask">The recipe is a valid record at 80 runs (p = 0.0001). With 10 runs drawn at random from the 80, how often does the sample pass p &lt; 0.01?</p>
+        <ul class="options">
+          <li>More than 90% of the time</li>
+          <li>About half the time</li>
+          <li data-correct>About 15% of the time</li>
+        </ul>
+        <div class="reveal"><p>15.3%. The mean of 10 runs is below 3.28 in 93% of draws, but "below" is not "significantly below": with 10 runs the standard error is 0.0006 and the gap is 0.00085. Even 40 runs pass only 70% of the time. A recipe that sits 0.0009 under the line is expensive to certify, which is why records now aim 0.001 to 0.002 under it.</p></div>
+      </div>
+      <pre data-lang="shell"><code>python3 labs/training/seed_noise.py</code></pre>
+      <pre data-lang="text" data-nocopy><code><span class="o">80 runs of one recipe: mean 3.2791, standard deviation 0.0019
+gap between the mean and the 3.28 target: 0.0009  (that is 0.45 standard deviations)
+single runs that land below 3.28: 54 of 80; at or above it: 26 of 80
+all 80 runs: t = -4.02, one-sided p = 0.0001
+
+if you could afford only n runs (20,000 random draws of n from the 80):
+  n  mean of the n runs is below 3.28  passes p &lt; 0.01
+  1                             66.9%      not defined
+  3                             78.4%             2.6%
+ 10                             93.4%            15.3%
+ 20                             98.9%            30.8%
+ 40                            100.0%            69.9%</span></code></pre>
+      <p>An excerpt of what I measured on the reference laptop on 2026-12-10 (full output in <code>labs/training/out/seed_noise.out</code>; the random draws are seeded, so your numbers should match).</p>
+      <div class="practice" id="practice-lab-noise">
+        <div class="problem" data-answer="30.8" data-tolerance="0.5" data-unit="%">
+          <p>After you ran it: how often does a sample of 20 runs pass p &lt; 0.01?</p>
+          <div class="solution"><p><strong>30.8%</strong>. Twenty runs of a valid record fail the certification test more than two times in three.</p></div>
+        </div>
+      </div>
+    </section>
+  </section>
+
+  <section id="practice-today">
+    <h2>Where this sits in current practice</h2>
+    <p>Record 92 is the cliff at the right edge of the record figure: 73.9 to 39.9 seconds, certified on 18 runs with a mean loss of 3.27731 ± 0.00099.<a class="cite" href="#src-anvil">anvil</a> Its README does something most papers do not. It removes each mechanism from the final recipe in turn, re-runs, and reports what each was worth:</p>
+    <div class="table-wrap">
+      <table>
+        <thead><tr><th>Mechanism</th><th>Seconds saved</th></tr></thead>
+        <tbody>
+          <tr><td>Sampled softmax: the training loss over a subset of the vocabulary</td><td>8.40</td></tr>
+          <tr><td>Hashed n-gram embedding table, 84.6 million rows</td><td>7.05</td></tr>
+          <tr><td>ANVIL optimizer</td><td>5.08</td></tr>
+          <tr><td>FP8 across the training step</td><td>4.96</td></tr>
+          <tr><td>Capturing the training step as a replayable graph</td><td>2.99</td></tr>
+          <tr><td>All mechanisms, including those not listed here</td><td>33.98</td></tr>
+        </tbody>
+      </table>
+    </div>
+    <p>Read it with the README's own caveats: most rows rest on two runs, the mechanisms "are not strictly additive", and changes in loss were converted into seconds at one fitted exchange rate so that the rows sum to the total.<a class="cite" href="#src-anvil">anvil</a> The record also ran 37 untimed warmup steps where its predecessor ran 14, which the README discloses.<a class="cite" href="#src-anvil">anvil</a></p>
+    <div class="recall" data-prompt="training.speedrun.biggest-saving"></div>
+    <aside class="callout frontier">
+      <strong>Frontier, as of 2026-12</strong>
+      <p>Does any of this transfer to large models? The repository's author answers carefully. He agrees that "some of the methods used in the speedrun are unlikely to scale, particularly those which impose additional structure on the network, such as logit softcapping", and offers one data point for transfer: scaling the October 2024 version to 1.5 billion parameters reached GPT-2 (1.5B)-level HellaSwag performance 2.5 times more cheaply than Karpathy's baseline ($233 against $576).<a class="cite" href="#src-mng">mng</a> Since then: a second track at GPT-2 Medium scale took a record in December 2025 by a "bulk transfer" of short-track features; Karpathy's <code>nanochat</code> says it borrows many of the speedrun's ideas for pretraining; and Muon, which began as record 3, is used in the training recipes named in the optimizer chapter.<a class="cite" href="#src-mng">mng</a><a class="cite" href="#src-nanochat">nanochat</a> No source read for this handbook tests the full current stack at frontier scale.</p>
+    </aside>
+    <p>One more thing changed along the way. The main README's contributor column credits AI systems for several recent records, alongside people.<a class="cite" href="#src-mng">mng</a> How much of each of those records was done without a person, the passages read here do not say.</p>
+    <aside class="callout">
+      <strong>Watch</strong>
+      <p>The starting line of the contest is Andrej Karpathy's "Let's reproduce GPT-2 (124M)": 3:43:05 to 3:56:21 shows the finished baseline run and its validation curve, the number every record since has had to match.<a class="cite" href="#src-t-gpt2">t-gpt2</a> There is no video walk-through of the records themselves in the sources retrieved for this handbook; the record READMEs are the primary material.</p>
+    </aside>
+    <aside class="callout">
+      <strong>Read the source</strong>
+      <p><a href="https://github.com/KellerJordan/modded-nanogpt">KellerJordan/modded-nanogpt</a>: the README's "World record history" and "Rules". Then three record READMEs under <code>records/track_1_short/</code>: <code>2024-11-06_ShortcutsTweaks</code> (four one-line changes with the code of each), <code>2025-01-04_SoftCap</code> (the 80 losses and the test), and <code>2026-08-30_ANVIL2</code> (the full ablation, and a list of ways a reproduction can silently go wrong).<a class="cite" href="#src-rec-shortcuts">rec-shortcuts</a><a class="cite" href="#src-rec-softcap">rec-softcap</a><a class="cite" href="#src-anvil">anvil</a></p>
+    </aside>
+  </section>
+
+  <section class="sources" id="sources">
+    <h2>Sources</h2>
+    <ol>
+      <li id="src-mng"><a href="https://github.com/KellerJordan/modded-nanogpt">KellerJordan/modded-nanogpt, README</a>. <span class="where">Introduction, "World record history", "Rules", "Timing change after record 21", "Speedrun track 2" and the FAQ. Retrieved 2026-12-10.</span>
+        <span class="extract">research/training.md § MNG (MNG-1, 2, 3, 29 to 50, 51 to 58, 61, 62, 73 to 81) and § 2.A (ledger)</span></li>
+      <li id="src-anvil"><a href="https://github.com/KellerJordan/modded-nanogpt/tree/master/records/track_1_short/2026-08-30_ANVIL2">modded-nanogpt, record README "2026-08-30_ANVIL2"</a>. <span class="where">Results table, ablation study and disclosures. Retrieved 2026-12-10.</span>
+        <span class="extract">research/training.md § MNGREC (MNGREC-14 to 24, 115 to 118, 123, 125, 126) and § 6 (MNGREC-134)</span></li>
+      <li id="src-rec-llmc"><a href="https://github.com/KellerJordan/modded-nanogpt/tree/master/records/track_1_short/2024-10-13_llmc">modded-nanogpt, record README "2024-10-13_llmc"</a>. <span class="where">Whole file. Retrieved 2026-12-10.</span>
+        <span class="extract">research/training.md § MNGREC (MNGREC-38, 39)</span></li>
+      <li id="src-rec-softcap"><a href="https://github.com/KellerJordan/modded-nanogpt/tree/master/records/track_1_short/2025-01-04_SoftCap">modded-nanogpt, record README "2025-01-04_SoftCap"</a>. <span class="where">Whole file, including the list of 80 losses. Retrieved 2026-12-10.</span>
+        <span class="extract">research/training.md § MNGREC (MNGREC-10, 11, 12, 35)</span></li>
+      <li id="src-rec-untie"><a href="https://github.com/KellerJordan/modded-nanogpt/tree/master/records/track_1_short/2024-11-03_UntieEmbed">modded-nanogpt, record README "2024-11-03_UntieEmbed"</a>. <span class="where">Whole file. Retrieved 2026-12-10.</span>
+        <span class="extract">research/training.md § MNGREC (MNGREC-50, 51)</span></li>
+      <li id="src-rec-shortcuts"><a href="https://github.com/KellerJordan/modded-nanogpt/tree/master/records/track_1_short/2024-11-06_ShortcutsTweaks">modded-nanogpt, record README "2024-11-06_ShortcutsTweaks"</a>. <span class="where">Code excerpts. Retrieved 2026-12-10.</span>
+        <span class="extract">research/training.md § MNGREC (MNGREC-56 to 60)</span></li>
+      <li id="src-rec-replicate"><a href="https://github.com/KellerJordan/modded-nanogpt/tree/master/records/track_1_short/2024-11-09_Replicateleloykun">modded-nanogpt, record README "2024-11-09_Replicateleloykun"</a>. <span class="where">Whole file. Retrieved 2026-12-10.</span>
+        <span class="extract">research/training.md § MNGREC (MNGREC-61, 62)</span></li>
+      <li id="src-rec-unet"><a href="https://github.com/KellerJordan/modded-nanogpt/tree/master/records/track_1_short/2024-11-10_UNetDoubleLr">modded-nanogpt, record README "2024-11-10_UNetDoubleLr"</a>. <span class="where">Change list. Retrieved 2026-12-10.</span>
+        <span class="extract">research/training.md § MNGREC (MNGREC-63)</span></li>
+      <li id="src-rec-flex"><a href="https://github.com/KellerJordan/modded-nanogpt/tree/master/records/track_1_short/2024-11-19_FlexAttention">modded-nanogpt, record README "2024-11-19_FlexAttention"</a>. <span class="where">Note on variance. Retrieved 2026-12-10.</span>
+        <span class="extract">research/training.md § MNGREC (MNGREC-13)</span></li>
+      <li id="src-rec-ve"><a href="https://github.com/KellerJordan/modded-nanogpt/tree/master/records/track_1_short/2024-12-04_ValueEmbed">modded-nanogpt, record README "2024-12-04_ValueEmbed"</a>. <span class="where">Change list. Retrieved 2026-12-10.</span>
+        <span class="extract">research/training.md § MNGREC (MNGREC-64)</span></li>
+      <li id="src-rec-sub3"><a href="https://github.com/KellerJordan/modded-nanogpt/tree/master/records/track_1_short/2025-01-16_Sub3Min">modded-nanogpt, record README "2025-01-16_Sub3Min"</a>. <span class="where">Sections on sliding-window attention. Retrieved 2026-12-10.</span>
+        <span class="extract">research/training.md § MNGREC (MNGREC-26, 27, 29)</span></li>
+      <li id="src-rec-gate"><a href="https://github.com/KellerJordan/modded-nanogpt/tree/master/records/track_1_short/2025-08-23_SparseAttnGate">modded-nanogpt, record README "2025-08-23_SparseAttnGate"</a>. <span class="where">Change description and the note on grid search. Retrieved 2026-12-10.</span>
+        <span class="extract">research/training.md § MNGREC (MNGREC-69, 72)</span></li>
+      <li id="src-rec-bigram"><a href="https://github.com/KellerJordan/modded-nanogpt/tree/master/records/track_1_short/2026-01-19_BigramHashEmbedding">modded-nanogpt, record README "2026-01-19_BigramHashEmbedding"</a>. <span class="where">Whole file. Retrieved 2026-12-10.</span>
+        <span class="extract">research/training.md § MNGREC (MNGREC-1 to 6)</span></li>
+      <li id="src-rec-late"><a href="https://github.com/KellerJordan/modded-nanogpt/tree/master/records/track_1_short">modded-nanogpt, record READMEs "2025-09-21_DropAttn", "2025-10-04_Backout", "2025-12-19_RetieLMHead", "2025-12-22_MultiTokenPrediction", "2026-04-22_MuddFormer" and "2026-05-07_XSAGatedLayers"</a>. <span class="where">Change descriptions. Retrieved 2026-12-10.</span>
+        <span class="extract">research/training.md § MNGREC (MNGREC-7, 8, 83, 85, 86, 98, 113, 132)</span></li>
+      <li id="src-rec-sys"><a href="https://github.com/KellerJordan/modded-nanogpt/tree/master/records/track_1_short">modded-nanogpt, record READMEs "2025-09-03_FA3", "2025-11-29_BatchSizeSchedule", "2026-01-04_MixedPrecisionInterweavedOptimizer" and "2026-01-16_FusedSoftcappedEntropy"</a>. <span class="where">Change descriptions. Retrieved 2026-12-10.</span>
+        <span class="extract">research/training.md § MNGREC (MNGREC-74 to 76, 90, 91, 93, 102, 103, 106)</span></li>
+      <li id="src-rope"><a href="https://arxiv.org/abs/2104.09864">Su et al., "RoFormer: Enhanced Transformer with Rotary Position Embedding"</a>. <span class="where">Abstract. Retrieved 2026-12-10.</span>
+        <span class="extract">research/training.md § ROPE (ROPE-1)</span></li>
+      <li id="src-engram"><a href="https://github.com/deepseek-ai/Engram/blob/main/Engram_paper.pdf">Cheng et al., "Conditional Memory via Scalable Lookup: A New Axis of Sparsity for Large Language Models"</a>. <span class="where">Section 4.1. Retrieved 2026-12-10.</span>
+        <span class="extract">research/training.md § ENGPAPER (ENGPAPER-31)</span></li>
+      <li id="src-nanochat"><a href="https://github.com/karpathy/nanochat">karpathy/nanochat, README</a>. <span class="where">Acknowledgements. Retrieved 2026-12-10.</span>
+        <span class="extract">research/training.md § NANOCHAT (NANOCHAT-6)</span></li>
+      <li id="src-t-gpt2"><a href="https://www.youtube.com/watch?v=l8pRSuU81PU">Andrej Karpathy, "Let's reproduce GPT-2 (124M)"</a>. <span class="where">Chapter list: 3:43:05 to 3:56:21. Retrieved 2026-12-10.</span>
+        <span class="extract">research/karpathy-chapters.txt</span></li>
+    </ol>
+  </section>
+
+</article>
+</body>
+</html>

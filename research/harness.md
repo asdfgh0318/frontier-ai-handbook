@@ -1177,3 +1177,55 @@ Things a chapter must not assert, and why.
 - **Safety of model-edited transcripts**: no dedicated analysis found of prompt-injection or cache-cost consequences of letting the model rewrite `transcript.json`; the paper mentions partial cache rebuilds only.
 - **Auto-caption errors**: S17, S18, S26 quotes are YouTube auto-captions; names and product words are misheard (listed in S26). Check against the video before printing a quote.
 - **No command in part 4 was executed.** Package names, flags and version requirements are as printed in the READMEs on 2026-12-10.
+
+
+### S28 - Addendum from the chapter-writing pass (2026-12-10): passages looked up at source while writing
+
+Each passage below was read in the local copy named, during the writing of `chapters/harness/*.html`, because a
+chapter needed wording that S1-S27 did not carry. Nothing here comes from a new download.
+
+**FreeHand `src/freehand/runtime/agent.py`** (research/harness-src/freehand/; used in chapter 2)
+> lines 540-547: `def truncate_middle(text: str, limit: int, full_path: str | None) -> str:` / `head = limit // 2` / `tail = limit - head` / `removed = len(text) - head - tail` / `where = f"; full output: {full_path}" if full_path else ""` / `return text[:head] + f"\n…[{removed} chars truncated{where}]…\n" + text[-tail:]`
+> line 1570: `shown = truncate_middle(text, int(self.cfg.get("tool_output_max_chars") or 40000), str(outfile))`
+Establishes: FreeHand's tool-output limit is head plus tail around a marker that names the removed length and the file holding the full output; default 40,000 characters.
+
+**FreeHand `docs/config.md`** (line 37; chapter 2)
+> "| `bash_timeout_s` | seconds | `120` | how long a command runs when the model does not say |"
+
+**FreeHand `docs/security.md`** (lines 10-16; chapter 6)
+> "- **For code you do not trust, use a container or a VM.** [container.md](container.md) has a Dockerfile and the commands to run Freehand in it on your project, signed in, without the rest of your home directory."
+> "- **Repository content is untrusted input.** The first time you start Freehand in a folder it asks whether you trust it. `AGENTS.md` (or `CLAUDE.md`) and project skills are loaded into the first message of a session **only** in a folder you have trusted. The model still reads whatever files and command output it asks for, and a hostile file or web page can try to steer it (prompt injection); without a sandbox, a steered model can do anything a command can."
+
+**FreeHand paper** (papers/freehand-2612.02442.txt; chapters 1, 3, 4, 9)
+> Sec 1 (lines 187-188): "thus adds no new component to the agent loop [6]; what it changes is who makes the decisions inside it—and it gives the model the means to make them."
+> Sec 5.1, item 3: "on multi-hour TB-Science (Opus), active context self-management compresses cumulative input from 24.54M to 8.92M tokens (−64%), far outweighing partial cache rebuilds."
+> Appendix B: "Unedited prefixes retain standard provider prompt-cache hits automatically, while editing trades a partial cache rebuild against permanently lower context volume on all subsequent turns."
+> Appendix C: "GPT-6-astra at $10.00 / $1.00 / $50.00 per 10^6 uncached input / cached input / output tokens (including reasoning tokens); Claude Opus 5.5 at $4.00 / $0.20 / $5.00 / $20.00 per 10^6 uncached input / cache-read / cache-write / output tokens; and Gemini 4 Carbon at $4.00 / $0.20 / $20.00 per 10^6 uncached input / cached input / output tokens" ; runs "managed by Harbor 0.22.0".
+Section numbering, checked against the text file: 5.1 "Sources of Cost Reduction", 5.2 "Controlled Ablations and Scale Comparison", 5.3 "Trajectory-Level Behavioral Dynamics", 5.4 "Qualitative Case Studies"; Table 12 is in Appendix G.4. (S2 above files the ablations under "Sec 5.1"; the chapters cite 5.2.)
+
+**Paper titles as printed on the PDFs in `papers/`** (used in the chapters' source lists)
+ReAct: "ReAct: Synergizing Reasoning and Acting in Language Models" (ICLR 2023). SWE-agent: "SWE-agent: Agent-Computer Interfaces Enable Automated Software Engineering". Zhang et al.: "Stop Comparing LLM Agents Without Disclosing the Harness". Hu et al.: "Beyond the Model: Demystifying Harness Effects in Software Engineering Agents". Patel et al.: "The Bitter Lesson of Tool Calling". Brilliantov et al.: "How Much of a Harness Does a Strong Agent Need for Autonomous ML Engineering?". Li et al.: "Finding the Right Fit: Model–Harness Interactions across Agent Tasks". Paixão et al.: "Hidden in Plain Sight: an Empirical Study about The Instruction Stacks of Coding Agents". Lee et al.: "Meta-Harness: End-to-End Optimization of Model Harnesses". Zhao et al.: "Can Coding Agents Sustain Continual Evolution without Forgetting?". FreeHand: "Freehand: The Bitter Lesson Comes to Agent Harnesses".
+
+**Hermes `docs/memory.md`** (research/harness-src/hermes/docs/memory.md = user guide "Memory"; chapter 5)
+> "**Frozen snapshot pattern:** The system prompt injection is captured once at session start and never changes mid-session. This is intentional — it preserves the LLM's prefix cache for performance. When the agent adds/removes memory entries during a session, the changes are persisted to disk immediately but won't appear in the system prompt until the next session starts. Tool responses always show the live state."
+> "Memory Needs Session Boundaries": "The whole memory system is built around the moment a session **ends** ..." ; "**Practice:** run `/new` at natural boundaries — a finished task, a change of topic, the start of a day."
+> Troubleshooting (lines 69-78): "The most common report looks like this: you tell the agent where something lives (an Obsidian vault, a project directory, a server), it answers "Done, I'll remember that", and a fresh session has no idea what you mean." ; "Memory only persists when the model *calls the `memory` tool*; a sentence like "I've added that to my memory" is just text." ; "Small local models (roughly under 30B parameters) and models with weak tool-calling do this often — they produce the confirmation without the tool call."
+> "Session Search": "All CLI and messaging sessions are stored in SQLite (`~/.hermes/state.db`) with FTS5 full-text search" ; table rows "| **Capacity** | ~1,300 tokens total | Unlimited (all sessions) |", "| **Cost** | Token cost in every prompt | Free — no LLM calls |", "| **Use case** | Key facts always available | Finding specific past conversations |", "| **Management** | Manually curated by agent | Automatic — all sessions stored |"
+Establishes: the stated reason for the frozen snapshot (prefix cache); memory is written only by a tool call; memory vs session search as two stores with different costs.
+
+**Hermes compaction scorecard: what the arms are** (research/harness-src/hermes/evals/compaction/results/SCORECARD-2026-08-15.md lines 3-8; README lines 128-133; chapter 4)
+> Scorecard: ""recovery" = one session_search round-trip (FTS5+BM25 sim) against the archived region. Lean build includes: 25K clamped tail, tail tool demotion, chunked digests (noise-filtered, pristine tool contents), mechanical anchor index, verbatim user messages, recovery footer, upgraded summarizer prompt."
+> README: "**Default arm is `current+recovery`: the production path.** Compaction in Hermes is the summary *plus* the session_search pointer it carries, so the answerer gets one search round-trip over the archived region ... A bare policy name (`current`) is closed-book — the summary with its recovery pointer unused — and scores 30+ pts lower on needle questions. Use it only when you specifically want that floor."
+Establishes: CORRECTION OF EMPHASIS for S20 (a): the "current 45.8" and "lean 40.0" rows are closed-book floors (summary alone); Hermes in production also allows a search of the archived transcript. The scorecard's AVG column has no "current+recovery" figure in the passage extracted, so the chapter compares closed-book rows with "lean+recovery 68.3" and says which is which.
+
+**pi `packages/coding-agent/docs/session-format.md`** (line 3; chapter 5)
+> "Sessions are stored as JSONL (JSON Lines) files. Each line is a JSON object with a `type` field. Session entries form a tree structure via `id`/`parentId` fields, enabling in-place branching without creating new files."
+
+**Karpathy transcript, timestamps of the prompt-injection segment** (research/transcripts/zjkBMFhNj_g.txt; chapter 6 "Watch" box)
+Caption lines at [53:13] ("prompt injection attack so uh this web"), [53:41] ("it's for example white text on white"), [54:14] ("contains a prompt injection attack and"), [54:28] and [55:14] (exfiltration example), [56:18] (end of the segment; data poisoning begins at [56:25]).
+
+**Zechner talk, [12:52]** (research/transcripts/harness-RjfbvDXpFls.txt; chapter 5)
+> "So, agents are actually compounding booboos, which is my word for errors, with zero learning and no bottlenecks and uh delayed pain."
+
+**Labs written and run in this pass** (laptop, i5-8350U, Python 3.12.3; outputs are recorded in the chapters' lab cards)
+`labs/harness/agent_loop.py`, `timeout_polling.py`, `compaction.py`, `deny_list.py`, `durable_resume.py`, `paired_eval.py`. All are simulations or local toys written from scratch: none calls a model, none measures any of the harnesses named in this file, and each says so in its docstring and its lab card.

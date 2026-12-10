@@ -1,0 +1,360 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>The transformer block, and a whole GPT · Frontier AI Handbook</title>
+<link rel="stylesheet" href="../../assets/style.css">
+<script src="../../assets/core.js"></script>
+<script src="../../data/map-foundations.js"></script>
+<script src="../../data/map-training.js"></script>
+<script src="../../data/map-compression.js"></script>
+<script src="../../data/map-inference.js"></script>
+<script src="../../data/map-harness.js"></script>
+<script src="../../data/map-compute.js"></script>
+<script src="../../assets/viz.js"></script>
+<script src="../../assets/lesson.js"></script>
+<script src="../../assets/chapter.js"></script>
+</head>
+<body>
+<article class="chapter">
+
+  <header>
+    <h1>The transformer block, and a whole GPT</h1>
+    <p class="lede">After this chapter you can name every part of a GPT in the order the data passes through it, explain what residual connections and normalization are for, read the model code of a real GPT, and you will have trained one yourself: a tiny one on your laptop, and optionally a 10-million-parameter one on a Colab GPU.</p>
+  </header>
+
+  <section id="question">
+    <h2>Why do deep stacks stop learning?</h2>
+    <p>One attention head improved on the bigram model only a little: the loss on Karpathy's Shakespeare text went from about 2.5 to 2.4.<a class="cite" href="#src-k5">k5</a> The obvious next move is more of everything: several heads, an MLP after them, and many such layers on top of each other. That is what a GPT is. It only works with two additions that have nothing to do with language, and this chapter is mostly about those.</p>
+    <p>The reason is in the chapter on backpropagation. On its way back from the loss, the gradient is multiplied by a local factor at every layer it passes through.</p>
+    <div class="predict" id="open">
+      <p class="ask">Suppose each layer multiplies the gradient by about 0.5 on the way back, and the network has 30 layers. Roughly how much of the gradient arrives at the first layer? And what small change to how layers are wired could stop the loss of signal? Write your estimate and your idea.</p>
+      <div class="reveal"><p>Keep both. The section on residual connections measures it on a real 30-layer network in your browser.</p></div>
+    </div>
+  </section>
+
+  <section id="parts">
+    <h2>Two more parts: several heads, then an MLP</h2>
+    <p><strong>Multi-head attention.</strong> One head computes one attention pattern, so it can look for one kind of thing. A layer therefore runs several heads side by side, each with its own query, key and value matrices, and joins their outputs end to end: "It's just applying multiple attentions in parallel and concatenating their results."<a class="cite" href="#src-k5">k5</a> To keep the cost fixed the heads are made smaller: with an embedding size of 384 and 6 heads, "every head is 64 dimensional".<a class="cite" href="#src-k5">k5</a> The original paper did the same with 8 heads of size 64 in a model of width 512, and gives the reason for wanting more than one: "With a single attention head, averaging inhibits" attending to different kinds of information at different positions.<a class="cite" href="#src-attention-paper">attention-paper</a></p>
+    <p><strong>The MLP.</strong> Attention moves information between tokens, and does little with it. After attention, in Karpathy's words, "the tokens looked at each other but didn't really have a lot of time to think on what they found".<a class="cite" href="#src-k5">k5</a> So each token's vector is then passed, on its own, through a small MLP of the kind from the chapter on <a class="node" data-node="foundations.mlp"></a>: one matrix up to four times the width, an activation, one matrix back down.<a class="cite" href="#src-ng-video">ng-video</a> The factor of four comes from the original paper (512 in, 2,048 inside)<a class="cite" href="#src-attention-paper">attention-paper</a> and has been kept ever since; GPT-3's MLPs go from 12,288 to exactly four times that.<a class="cite" href="#src-v17">v17</a></p>
+    <p>The division of labour is the one sentence to remember about a transformer: "the self attention is the communication", and the MLP is where the tokens "think on that data individually".<a class="cite" href="#src-k5">k5</a> The docstring of the block in Karpathy's code says it in five words: "communication followed by computation".<a class="cite" href="#src-ng-video">ng-video</a></p>
+    <div class="recall" data-prompt="foundations.transformer-block.two-parts"></div>
+  </section>
+
+  <section id="residual">
+    <h2>Residual connections: add, do not replace</h2>
+    <p>One name. A <span class="term">residual connection</span> (or skip connection) wires a layer so that its result is <em>added</em> to its input instead of replacing it:</p>
+    <div class="math-block">x = x + f(x) &nbsp;&nbsp; instead of &nbsp;&nbsp; x = f(x)</div>
+    <p>The idea comes from image recognition. He and colleagues observed in 2015 that making plain networks deeper eventually made them worse, and not through overfitting: "adding more layers to a suitably deep model leads to higher training error".<a class="cite" href="#src-resnet">resnet</a> Their fix was to let each group of layers learn a correction to its input, "F(x) + x".<a class="cite" href="#src-resnet">resnet</a> Karpathy hits the same wall when stacking attention and MLP layers ("deep neural nets suffer from optimization issues") and applies the same fix.<a class="cite" href="#src-k5">k5</a></p>
+
+    <div class="predict" id="predict-residual" data-for="fig-residual">
+      <p class="ask">The figure builds a real network: 30 layers of 8 tanh neurons with small random weights. Backpropagation starts with a gradient of size 1 at the top. In the plain stack, x = f(x), what arrives at layer 1 has size 0.00000002. Rewire every layer as x = x + f(x) and keep the same weights. What size arrives at layer 1 now?</p>
+      <ul class="options">
+        <li>About the same tiny number: the weights did not change</li>
+        <li data-correct>Somewhere between 1 and 10: about what it started with</li>
+        <li>Exactly zero</li>
+      </ul>
+      <div class="reveal"><p>About 8.6: the same order of magnitude as at the top, and a factor of 400 million more than in the plain stack. The reason is the rule for addition from the chapter on backpropagation: a plus node passes the gradient to both of its inputs unchanged. So in x = x + f(x) the gradient always has a route back that multiplies it by exactly 1, whatever f does to it on the other route. Move the sliders: the plain stack only survives in a narrow band of weight scales; the residual one barely cares.</p></div>
+    </div>
+    <figure id="fig-residual" data-caption="Size of the gradient at each layer during backpropagation through a random tanh network, on a logarithmic scale. It starts at 1 at the top layer (right). Orange: plain stack. Blue: the same weights with residual connections."></figure>
+    <script>
+    (function () {
+      var Wd = 8;
+      function mk(seed) { var s = seed; return function () { s = (s * 1664525 + 1013904223) % 4294967296; return s / 4294967296; }; }
+      function gauss(r) { return Math.sqrt(-2 * Math.log(r() + 1e-12)) * Math.cos(6.283185307 * r()); }
+      function sim(N, sigma, residual, seed) {
+        var r = mk(seed), Ws = [], l, i, j, x = [], acts = [], g = [], norms = [];
+        for (l = 0; l < N; l++) { var M = []; for (i = 0; i < Wd; i++) { var row = []; for (j = 0; j < Wd; j++) row.push(gauss(r) * sigma / Math.sqrt(Wd)); M.push(row); } Ws.push(M); }
+        for (i = 0; i < Wd; i++) x.push(gauss(r));
+        for (l = 0; l < N; l++) {
+          var t = Ws[l].map(function (row) { var a = 0; for (var q = 0; q < Wd; q++) a += row[q] * x[q]; return Math.tanh(a); });
+          acts.push(t); x = residual ? x.map(function (v, q) { return v + t[q]; }) : t;
+        }
+        for (i = 0; i < Wd; i++) g.push(gauss(r));
+        var n0 = Math.sqrt(g.reduce(function (a, v) { return a + v * v; }, 0)); g = g.map(function (v) { return v / n0; });
+        norms[N] = 1;
+        for (l = N - 1; l >= 0; l--) {
+          var d = g.map(function (v, q) { return v * (1 - acts[l][q] * acts[l][q]); }), back = [];
+          for (j = 0; j < Wd; j++) { back[j] = 0; for (i = 0; i < Wd; i++) back[j] += Ws[l][i][j] * d[i]; }
+          g = residual ? g.map(function (v, q) { return v + back[q]; }) : back;
+          norms[l] = Math.sqrt(g.reduce(function (a, v) { return a + v * v; }, 0));
+        }
+        return norms;
+      }
+      var s = Viz.state({ N: 30, sigma: 0.6, seed: 1 });
+      var f = Viz.figure('#fig-residual', { title: 'How much gradient reaches each layer' });
+      var c = Viz.canvas(f.stage, { height: 300, label: 'Gradient size per layer for a plain and a residual network, logarithmic scale' });
+      var p = Viz.plot(c, { x: [0, 40], y: [-18, 4], pad: { l: 40, r: 10, t: 10, b: 24 } });
+      function sci(v) { return v === 0 ? '0' : (v >= 0.01 && v < 1000 ? Viz.fmt(v, 2) : v.toExponential(1)); }
+      c.draw = function () {
+        var t = Viz.theme(), a = sim(s.N, s.sigma, false, s.seed), b = sim(s.N, s.sigma, true, s.seed), ctx = c.ctx;
+        p.x = [0, s.N];
+        p.grid({ step: 2 });
+        ctx.save(); ctx.fillStyle = t.muted; ctx.font = '11px ' + t.font; ctx.textAlign = 'right'; ctx.textBaseline = 'middle';
+        [-16, -12, -8, -4, 0, 4].forEach(function (e) { ctx.fillText(e === 0 ? '1' : '1e' + e, p.X(0) - 4, p.Y(e)); });
+        ctx.textAlign = 'center'; ctx.textBaseline = 'top'; ctx.fillText('layer 1', p.X(0) + 18, p.Y(-18) + 4); ctx.fillText('top layer', p.X(s.N) - 24, p.Y(-18) + 4);
+        ctx.restore();
+        p.line([[0, 0], [s.N, 0]], { color: t.axis, width: 1 });
+        function pts(n) { return n.map(function (v, i) { return [i, Math.max(-18, Math.log10(Math.max(v, 1e-300)))]; }); }
+        p.line(pts(a), { color: t.series[1], width: 3 });
+        p.line(pts(b), { color: t.series[0], width: 3 });
+        p.dot(0, Math.max(-18, Math.log10(Math.max(a[0], 1e-300))), { r: 5, color: t.series[1], label: 'plain' });
+        p.dot(0, Math.log10(b[0]), { r: 5, color: t.series[0], label: 'residual' });
+        f.readout.textContent = s.N + ' layers, weight scale ' + Viz.fmt(s.sigma, 1) + '   gradient size at layer 1: plain ' + sci(a[0]) + '   residual ' + sci(b[0]);
+      };
+      s.$on(c.redraw);
+      Viz.slider(f.controls, { label: 'layers', min: 2, max: 40, step: 1, state: s, key: 'N' });
+      Viz.slider(f.controls, { label: 'weight scale', min: 0.2, max: 2.5, step: 0.1, state: s, key: 'sigma', format: function (v) { return Viz.fmt(v, 1); } });
+      Viz.button(f.controls, 'New random weights', function () { s.seed = s.seed % 9 + 1; });
+      Viz.button(f.controls, 'Reset', function () { s.$set({ N: 30, sigma: 0.6, seed: 1 }); });
+    })();
+    </script>
+    <p>Your estimate at the start was: <span class="echo" data-from="open"></span>. A factor of 0.5 per layer over 30 layers is 0.5<sup>30</sup>, about one billionth; the network in the figure loses even more. The small change in wiring is the addition. Karpathy's picture of it: "addition distributes gradients equally to both of its branches", so the gradients "hop through every addition node all the way to the input", a "gradient super highway".<a class="cite" href="#src-k5">k5</a></p>
+    <p>There is a second way to read <code>x = x + f(x)</code>, which is how people who work on transformers talk about them. The vector <code>x</code> at each token position is a running workspace, the <span class="term">residual stream</span>. No layer overwrites it. Each attention layer and each MLP reads from it, computes something, and adds its result back in: "you are free to fork off from the residual pathway, perform some computation and then project back to the residual pathway via addition".<a class="cite" href="#src-k5">k5</a></p>
+    <div class="explain" id="explain-highway">
+      <p class="ask">Explain why the "1" in the residual route does not depend on the weights of the layer, and why that matters at the very start of training, when all weights are random.</p>
+      <div class="model">
+        <p>In x + f(x), the first term is the input itself, passed through with no multiplication. Its local slope is 1 whatever the weights inside f are, because the weights are only in the other term. At the start of training the weights are random, so each f passes back a gradient scaled by something arbitrary, often much smaller than 1. In a plain stack those arbitrary factors multiply and nothing useful reaches the early layers, so they cannot begin to learn. With the residual route every layer gets a usable gradient from the first step, and can then learn to make f useful.</p>
+      </div>
+    </div>
+    <div class="recall" data-prompt="foundations.residual-connections.form"></div>
+    <div class="recall" data-prompt="foundations.residual-connections.why"></div>
+  </section>
+
+  <section id="norm">
+    <h2>Normalization: keep the numbers in range</h2>
+    <p>Two names. To <span class="term">normalize</span> a vector is to rescale it to a standard size. <span class="term">Layer normalization</span> does this to each token's vector separately: subtract the mean of its elements, divide by their standard deviation, then apply a learned scale and shift per element.</p>
+    <p>The need is visible in the figure above. With residual connections the gradient no longer vanishes, but nothing stops the residual stream from growing as layer after layer adds to it, and a layer whose inputs are large saturates. Normalizing a layer's input gives every layer numbers of the same size to work with, however many layers came before.</p>
+    <p>The simplest version in current use drops the mean and the learned parameters. This is the complete function from Karpathy's microgpt:<a class="cite" href="#src-microgpt">microgpt</a></p>
+    <pre data-lang="python"><code>def rmsnorm(x):
+    ms = sum(xi * xi for xi in x) / len(x)     <span class="c"># mean of the squares</span>
+    scale = (ms + 1e-5) ** -0.5                <span class="c"># 1 / root-mean-square</span>
+    return [xi * scale for xi in x]</code></pre>
+
+    <h3>Worked example: RMS norm of (3, 4)</h3>
+    <ol class="worked">
+      <li><p>Mean of the squares: (9 + 16) / 2 = 12.5.</p>
+        <p class="why">This measures the size of the vector, independent of the signs of its elements.</p></li>
+      <li><p>Scale: 1 / √12.5 = 0.283. (The 1e-5 only matters for a vector of zeros, where it prevents a division by zero.)</p>
+        <p class="why">Dividing by the root-mean-square is what will make the result's mean square equal to 1.</p></li>
+      <li><p>Result: (3·0.283, 4·0.283) = (0.849, 1.131).</p>
+        <p class="why">Every element is scaled by the same number, so the direction of the vector is unchanged; only its length is standardised. Check: (0.849² + 1.131²) / 2 = 1.</p></li>
+    </ol>
+
+    <div class="practice" id="practice-norm">
+      <div class="problem" data-answer="0.849" data-tolerance="0.005">
+        <p>What is the first element of rmsnorm((6, 8))?</p>
+        <ol class="steps">
+          <li>Mean of the squares: (36 + 64) / 2 = 50.</li>
+          <li>Scale: 1 / √50 = 0.1414.</li>
+          <li class="blank">First element: 6 × 0.1414 = 0.849.</li>
+        </ol>
+        <div class="solution"><p><strong>0.849</strong>, the same as for (3, 4). Doubling a vector does not change its normalized form: that is the point of normalizing.</p></div>
+      </div>
+      <div class="problem" data-answer="-1" data-tolerance="0.005">
+        <p>What is the first element of rmsnorm((−2, 2, −2, 2))?</p>
+        <ol class="steps">
+          <li class="blank">Mean of the squares: (4 + 4 + 4 + 4) / 4 = 4.</li>
+          <li class="blank">Scale: 1 / √4 = 0.5. First element: −2 × 0.5 = −1.</li>
+        </ol>
+        <div class="solution"><p>Scale 0.5, so the vector becomes (−1, 1, −1, 1); first element <strong>−1</strong>.</p></div>
+      </div>
+      <div class="problem">
+        <p>A batch holds 64 sequences of 256 tokens, each token a vector of 384 numbers. Layer normalization is applied. How many numbers go into each mean that it computes?</p>
+        <ul class="options">
+          <li data-correct>384: the elements of one token's vector</li>
+          <li data-why="That would be averaging one feature across all sequences in the batch, which is batch normalization, not layer normalization.">64: one feature across the batch</li>
+          <li data-why="Each token is normalized on its own; tokens in a sequence are not pooled.">256 × 384: one whole sequence</li>
+        </ul>
+        <div class="solution"><p><strong>384.</strong> Each of the 64 × 256 token vectors is normalized by itself. In Karpathy's words about his small model, "the batch and the time act as batch dimensions, both of them".<a class="cite" href="#src-k5">k5</a></p></div>
+      </div>
+    </div>
+    <p>The last problem is the difference from the older <span class="term">batch normalization</span>, which computes its statistics across the examples of a batch. That couples the examples to each other: the output for one input becomes "a function of all the other examples that happen to come for a ride in that batch".<a class="cite" href="#src-k4">k4</a> Layer normalization was introduced to avoid this; it "performs exactly the same computation at training and test times".<a class="cite" href="#src-layernorm">layernorm</a> Turning one into the other is a one-character change in Karpathy's code, from normalizing over axis 0 to axis 1: "we don't normalize the columns, we normalize the rows".<a class="cite" href="#src-k5">k5</a></p>
+    <div class="recall" data-prompt="foundations.normalization.over-what"></div>
+    <p><strong>Where it goes.</strong> The original transformer applied layer normalization after each residual addition.<a class="cite" href="#src-attention-paper">attention-paper</a> GPT-2 moved it: layer normalization "was moved to the input of each sub-block", with one more added after the last block.<a class="cite" href="#src-gpt2">gpt2</a> This is the <span class="term">pre-norm</span> arrangement, <code>x = x + f(norm(x))</code>. Only the copy of <code>x</code> that goes into the sub-layer is normalized; the residual stream itself is left alone, so the highway of the previous section stays clear.</p>
+    <div class="recall" data-prompt="foundations.transformer-block.prenorm"></div>
+  </section>
+
+  <section id="gpt">
+    <h2>The block, and the whole model</h2>
+    <p>Everything is now on the table. A <span class="term">transformer block</span> is attention and an MLP, each with normalization on its input and a residual connection around it. From the code of "Let's build GPT":<a class="cite" href="#src-ng-video">ng-video</a></p>
+    <pre data-lang="python"><code>def forward(self, x):
+    x = x + self.sa(self.ln1(x))      <span class="c"># tokens communicate</span>
+    x = x + self.ffwd(self.ln2(x))    <span class="c"># each token computes</span>
+    return x</code></pre>
+    <p>And a GPT is four lines around a stack of those blocks (the comments on the right are shapes: B sequences, T tokens, C numbers per token):<a class="cite" href="#src-ng-video">ng-video</a></p>
+    <pre data-lang="python"><code>x = tok_emb + pos_emb    <span class="c"># (B,T,C)   token vector + position vector</span>
+x = self.blocks(x)       <span class="c"># (B,T,C)   n_layer transformer blocks</span>
+x = self.ln_f(x)         <span class="c"># (B,T,C)   final normalization</span>
+logits = self.lm_head(x) <span class="c"># (B,T,vocab_size)   one logit per token of the vocabulary</span></code></pre>
+    <p>The shape (B, T, C) goes in and comes out of every block unchanged. That is why blocks can be stacked to any depth, and why the same code is a toy at <code>n_layer = 1</code> and GPT-3 at 96. The last line is one more matrix, mapping each token's final vector to one logit per vocabulary entry. From there on it is the chapter on <a class="node" data-node="foundations.softmax"></a>: softmax, cross-entropy against the token that really came next, backpropagation, an optimizer step.</p>
+    <div class="recall" data-prompt="foundations.transformer-block.pipeline"></div>
+    <p>Generation is the sampling loop, with one detail forced by the position table. The model has position vectors for <code>block_size</code> positions only, so the text is cropped to its last <code>block_size</code> tokens before each call:<a class="cite" href="#src-ng-video">ng-video</a></p>
+    <pre data-lang="python"><code>for _ in range(max_new_tokens):
+    idx_cond = idx[:, -block_size:]              <span class="c"># crop to the context length</span>
+    logits, loss = self(idx_cond)                <span class="c"># forward pass on everything so far</span>
+    logits = logits[:, -1, :]                    <span class="c"># keep the prediction at the last position</span>
+    probs = F.softmax(logits, dim=-1)
+    idx_next = torch.multinomial(probs, num_samples=1)   <span class="c"># sample one token</span>
+    idx = torch.cat((idx, idx_next), dim=1)      <span class="c"># append, repeat</span></code></pre>
+    <p>What each addition bought, on Karpathy's Shakespeare model, in validation loss:<a class="cite" href="#src-k5">k5</a></p>
+    <div class="table-wrap">
+      <table>
+        <thead><tr><th>Model</th><th class="num">Loss</th></tr></thead>
+        <tbody>
+          <tr><td>Bigram</td><td class="num">about 2.5</td></tr>
+          <tr><td>One attention head</td><td class="num">2.4</td></tr>
+          <tr><td>Four heads</td><td class="num">2.28</td></tr>
+          <tr><td>+ MLP</td><td class="num">2.24</td></tr>
+          <tr><td>+ several blocks with residual connections</td><td class="num">2.08</td></tr>
+          <tr><td>+ layer norm</td><td class="num">2.06</td></tr>
+          <tr><td>Scaled up: 6 layers, 6 heads, width 384, context 256</td><td class="num">1.48</td></tr>
+        </tbody>
+      </table>
+    </div>
+    <p>The same design at four sizes:</p>
+    <div class="table-wrap">
+      <table>
+        <thead><tr><th>Model</th><th class="num">Layers</th><th class="num">Width</th><th class="num">Heads</th><th class="num">Context</th><th class="num">Parameters</th></tr></thead>
+        <tbody>
+          <tr><td>microgpt<a class="cite" href="#src-microgpt">microgpt</a></td><td class="num">1</td><td class="num">16</td><td class="num">4</td><td class="num">16</td><td class="num">4,192</td></tr>
+          <tr><td>"Let's build GPT" final model<a class="cite" href="#src-k5">k5</a></td><td class="num">6</td><td class="num">384</td><td class="num">6</td><td class="num">256</td><td class="num">about 10 million</td></tr>
+          <tr><td>GPT-2, smallest<a class="cite" href="#src-k7">k7</a></td><td class="num">12</td><td class="num">768</td><td class="num">12</td><td class="num">1,024</td><td class="num">124 million</td></tr>
+          <tr><td>GPT-3<a class="cite" href="#src-gpt3">gpt3</a></td><td class="num">96</td><td class="num">12,288</td><td class="num">96</td><td class="num">2,048</td><td class="num">175 billion</td></tr>
+        </tbody>
+      </table>
+    </div>
+    <p>Karpathy on the last row, compared with what his lecture builds: "the architecture is actually like nearly identical to what we implemented ourselves", and the hard part is that "it's a massive infrastructure challenge to train this".<a class="cite" href="#src-k5">k5</a></p>
+  </section>
+
+  <section id="labs">
+    <h2>Labs: train one yourself</h2>
+    <section class="lab" data-tier="laptop-cpu" data-time="3 min" data-tested="2026-12-10 · i5-8350U, Python 3.12" data-script="labs/foundations/tiny_gpt.py">
+      <h3>Lab: a complete GPT in plain Python</h3>
+      <p>One file of about 250 lines with no dependencies: a character tokenizer, an autograd engine, token and position embeddings, one transformer block (RMS norm, four attention heads, residual connections, MLP), cross-entropy, Adam, training on 32,033 names, sampling. The sizes are those of Karpathy's microgpt, so the parameter count, 4,192, can be checked against his.<a class="cite" href="#src-microgpt">microgpt</a> The code was written for this handbook. It downloads <code>names.txt</code> (228 kB) on first run.</p>
+      <div class="predict" id="predict-lab-tiny">
+        <p class="ask">The bigram model, which sees one character, reached a loss of 2.45 on these names. This model sees up to 16 characters but has only 4,192 parameters and trains for 3,000 steps on one name at a time. Where will its loss on held-back names end up?</p>
+        <ul class="options">
+          <li>Around 1.5, like the Shakespeare model</li>
+          <li data-correct>A little below the bigram model: around 2.3 to 2.4</li>
+          <li>Above 2.45: too small to beat counting</li>
+        </ul>
+        <div class="reveal"><p>2.36 in my run. It beats the bigram table, so it is using more than the previous character, but not by much: 4,192 parameters and three minutes of training do not go far. Karpathy reports "around 2.37" for his own version.<a class="cite" href="#src-microgpt">microgpt</a> The step from here to 1.48 on Shakespeare is not a better idea. It is 2,500 times more parameters and a GPU, which is the next lab.</p></div>
+      </div>
+      <pre data-lang="shell"><code>python3 labs/foundations/tiny_gpt.py                <span class="c"># 3,000 steps, about 3 minutes</span>
+python3 labs/foundations/tiny_gpt.py --steps 300    <span class="c"># a quick look, about 20 seconds</span></code></pre>
+      <p>What I measured (2 min 44 s in total; lines for steps 200 to 2,900 left out):</p>
+      <pre data-lang="text" data-nocopy><code><span class="o">names: 32033   vocabulary: 27   parameters: 4192
+loss of a model that knows nothing: ln(27) = 3.2958
+step    1   loss 3.3720   mean of last   1: 3.3720   (0 s)
+step  100   loss 3.5372   mean of last 100: 2.8070   (6 s)
+step 3000   loss 2.2548   mean of last 100: 2.3591   (161 s)
+
+loss on 100 names never trained on: 2.3621
+
+sampled names (temperature 0.7):
+  kieyn amoyn kaerins irysie amharon zorel ammeya enovi anezi colin yalen pralodh</span></code></pre>
+      <div class="practice" id="practice-lab-tiny">
+        <div class="problem">
+          <p>After you ran it: the first loss printed is 3.3720 and ln 27 is 3.2958. What does that tell you?</p>
+          <ul class="options">
+            <li data-correct>The model starts close to a uniform guess, as a correctly wired model should</li>
+            <li data-why="A model that had already learned something would start well below 3.30, not slightly above it.">The model already knows something about names</li>
+            <li data-why="A wiring bug that made the model confidently wrong would show a first loss far above 3.30, as in Karpathy's example of 27.">There is a bug: the loss should start at 0</li>
+          </ul>
+          <div class="solution"><p><strong>It starts near the uniform guess.</strong> This is the initialisation check from the chapter on the loss: about ln(vocabulary size), slightly above because the starting logits are small random numbers and not exactly zero.</p></div>
+        </div>
+      </div>
+    </section>
+
+    <section class="lab" data-tier="colab-g4" data-time="not measured (about 15 min on an A100, per Karpathy)" data-tested="no" data-notebook="labs/foundations/char_gpt_g4.ipynb">
+      <h3>Lab: a 10-million-parameter character GPT on a Colab G4 GPU</h3>
+      <p><strong>Untested on Colab.</strong> The notebook's model, training loop, checkpoint-and-resume and sampling code were run on a CPU at a tiny size to check the logic, but nobody has yet run the notebook on a Colab runtime. Treat the first run as a test and expect that something may need fixing.</p>
+      <p>It trains the final model of "Let's build GPT" (6 layers, 6 heads, width 384, context 256; 5,000 steps) on the 1 MB Tiny Shakespeare text, in PyTorch. The first cell checks that the runtime has the GPU the notebook was written for and stops with a message if not. Colab's "G4 GPU" runtime is, according to Colab's release notes, an "Nvidia RTX Pro 6000 Blackwell Server Edition" with "96 GB of VRAM".<a class="cite" href="#src-colab-relnotes">colab-relnotes</a> Training saves a checkpoint every 500 steps and resumes from it if you run the cell again after a disconnect. One function, <code>generate</code>, is left for you to complete.</p>
+      <div class="predict" id="predict-lab-g4">
+        <p class="ask">The notebook prints the loss on training text and on held-back text every 500 steps. Karpathy's run of this configuration ended at a validation loss of 1.48. Late in training, how will the two losses compare?</p>
+        <ul class="options">
+          <li>They stay equal: both are measured on Shakespeare</li>
+          <li data-correct>The training loss drops below the validation loss, and the gap widens</li>
+          <li>The validation loss drops below the training loss</li>
+        </ul>
+        <div class="reveal"><p>The training loss goes lower. Ten million parameters can start to memorise one million characters, which helps on text the model has seen and not on text it has not. Karpathy sees the first sign already at a much smaller size: "our train loss is getting ahead of validation loss. So we're starting to see like a little bit of overfitting."<a class="cite" href="#src-k5">k5</a> Whether the notebook reproduces his 1.48 is something only a run on Colab can show; this page will say so when one has been done.</p></div>
+      </div>
+      <p>No command to copy: use the button on this card, then choose Runtime, Change runtime type, G4 GPU, and Run all. Karpathy's warning about trying this without a GPU: "on a CPU, this would be um I would not run this on a CPU or a MacBook".<a class="cite" href="#src-k5">k5</a></p>
+      <div class="practice" id="practice-lab-g4">
+        <div class="problem" data-answer="4.17" data-tolerance="0.02">
+          <p>Before you run the training cell: the vocabulary is 65 characters. What loss should the untrained model show, to two decimals? (The notebook asks you the same and then prints it.)</p>
+          <div class="solution"><p>ln 65 = <strong>4.17</strong>. In the CPU check of the notebook's code at a tiny size, the untrained model printed 4.2083 against ln(65) = 4.1744.</p></div>
+        </div>
+      </div>
+    </section>
+  </section>
+
+  <section id="practice-today">
+    <h2>What has changed since GPT-2, and what has not</h2>
+    <p>Karpathy, in the "Let's build GPT" lecture: "very few details about the transformer have changed in the last five years".<a class="cite" href="#src-k5">k5</a> His microgpt post of February 2026 lists the changes that did happen in large models, and then the constant: "the core structure of Attention (communication) and MLP (computation) interspersed on a residual stream is well-preserved".<a class="cite" href="#src-microgpt">microgpt</a></p>
+    <aside class="callout frontier">
+      <strong>Frontier, as of 2026-12</strong>
+      <p>The model file of Karpathy's nanochat, a current small-GPT codebase, lists its differences from the GPT-2 design in its first lines: "rotary embeddings (and no positional embeddings)", "QK norm", "untied weights for token embedding and lm_head", "relu^2 activation in MLP", "norm after token embedding", "no learnable params in rmsnorm", "no bias in linear layers", "Group-Query Attention (GQA) support for more efficient inference", "Flash Attention 3 integration".<a class="cite" href="#src-nanochat">nanochat</a> You can place most of them: position, activation, normalization and biases are parts this track has covered, swapped for variants. RMS norm is argued for on the grounds that the mean-subtraction in layer norm "is dispensable".<a class="cite" href="#src-rmsnorm">rmsnorm</a> Grouped-query attention uses fewer key and value heads than query heads.<a class="cite" href="#src-gqa">gqa</a> The largest open models add one more kind of block, mixture of experts, in which only part of the parameters is active for each token: DeepSeek-V3 has "671B total parameters with 37B activated for each token".<a class="cite" href="#src-deepseek-v3">deepseek-v3</a> This handbook has read only the abstracts of those three papers and does not explain their mechanics here.</p>
+    </aside>
+    <aside class="callout">
+      <strong>Watch</strong>
+      <ul>
+        <li>Andrej Karpathy, <a href="https://www.youtube.com/watch?v=kCc8FmEb1nY&amp;t=4751s">Let's build GPT: from scratch, in code, spelled out.</a>, 1:19:11 to 1:42:39. Multi-head attention (1:21:59), the MLP (1:24:25), residual connections (1:26:48), layer norm (1:32:51) and the scaled-up run (1:37:49), each added to working code with the loss before and after.</li>
+        <li>3Blue1Brown, <a href="https://www.youtube.com/watch?v=wjZofJX0v4M&amp;t=183s">Transformers, the tech behind LLMs | Deep Learning Chapter 5</a>, 3:03 to 6:36: the whole data flow in pictures.</li>
+        <li>3Blue1Brown, <a href="https://www.youtube.com/watch?v=9-Jl0dxWQs8&amp;t=367s">How might LLMs store facts | Deep Learning Chapter 7</a>, 6:07 to 15:38: what the MLP inside a block might be doing, offered by its author as a hypothesis.</li>
+        <li>Andrej Karpathy, <a href="https://www.youtube.com/watch?v=l8pRSuU81PU&amp;t=827s">Let's reproduce GPT-2 (124M)</a>, 13:47 to 52:53: the same model written again at full GPT-2 size, loading OpenAI's weights.</li>
+      </ul>
+    </aside>
+    <aside class="callout">
+      <strong>Read the source</strong>
+      <ul>
+        <li><a href="https://github.com/karpathy/ng-video-lecture">karpathy/ng-video-lecture</a>, <code>gpt.py</code>, about 225 lines. Read the classes in order: <code>Head</code>, <code>MultiHeadAttention</code>, <code>FeedFoward</code> (the spelling is the file's), <code>Block</code>, <code>GPTLanguageModel</code>. The hyperparameters of the 1.48 run are the first lines of the file.<a class="cite" href="#src-ng-video">ng-video</a></li>
+        <li><code>microgpt.py</code> from the <a href="https://karpathy.github.io/2026/02/12/microgpt/">microgpt post</a>: the function <code>gpt</code> is the whole forward pass for one token, in about 40 lines of plain Python.<a class="cite" href="#src-microgpt">microgpt</a></li>
+        <li><a href="https://github.com/karpathy/nanochat">karpathy/nanochat</a>, <code>nanochat/gpt.py</code>: the 2026 version. Read the docstring quoted above, then find each item in the code.<a class="cite" href="#src-nanochat">nanochat</a></li>
+      </ul>
+    </aside>
+  </section>
+
+  <section class="sources" id="sources">
+    <h2>Sources</h2>
+    <ol>
+      <li id="src-k5"><a href="https://www.youtube.com/watch?v=kCc8FmEb1nY">Andrej Karpathy, "Let's build GPT: from scratch, in code, spelled out." (video)</a>. <span class="where">Captions at 1:21:39 to 1:23:53 (heads), 1:25:30 and 1:26:07 (MLP), 1:28:11 to 1:29:28 (residual connections), 1:32:23 (overfitting), 1:34:09 to 1:37:10 (layer norm, pre-norm), 1:40:00 to 1:40:54 (final configuration), 1:49:39 and 1:51:15 (size and comparison with GPT-3), 1:35:23 (few changes). Retrieved 2026-12-10.</span>
+        <span class="extract">research/foundations.md § 2.4 K5</span></li>
+      <li id="src-attention-paper"><a href="https://arxiv.org/abs/1706.03762">Vaswani et al., "Attention Is All You Need" (2017)</a>. <span class="where">Section 3.1 (residual connection followed by layer normalization), section 3.2.2 (heads) and section 3.3 (feed-forward sizes). Retrieved 2026-12-10.</span>
+        <span class="extract">research/foundations.md § 2.6 P1</span></li>
+      <li id="src-ng-video"><a href="https://github.com/karpathy/ng-video-lecture">karpathy/ng-video-lecture (repository; the code written in "Let's build GPT")</a>. <span class="where">gpt.py: classes FeedFoward, Block and GPTLanguageModel (forward and generate). Retrieved 2026-12-10.</span>
+        <span class="extract">research/foundations.md § 2.5b R13</span></li>
+      <li id="src-v17"><a href="https://www.youtube.com/watch?v=9-Jl0dxWQs8">3Blue1Brown, "How might LLMs store facts | Deep Learning Chapter 7" (video)</a>. <span class="where">Captions at 9:32. Retrieved 2026-12-10.</span>
+        <span class="extract">research/foundations.md § 2.3 V17</span></li>
+      <li id="src-resnet"><a href="https://arxiv.org/abs/1512.03385">He et al., "Deep Residual Learning for Image Recognition" (2015)</a>. <span class="where">Abstract and introduction. Retrieved 2026-12-10.</span>
+        <span class="extract">research/foundations.md § 2.6 P18</span></li>
+      <li id="src-microgpt"><a href="https://karpathy.github.io/2026/02/12/microgpt/">Andrej Karpathy, "microgpt" (blog post, 2026-02-12) and its microgpt.py</a>. <span class="where">microgpt.py (rmsnorm, gpt, configuration); post output and section "Real stuff". Retrieved 2026-12-10.</span>
+        <span class="extract">research/foundations.md § 2.5 R9 and § 2.5b R10</span></li>
+      <li id="src-k4"><a href="https://www.youtube.com/watch?v=P6sfmUTpUmc">Andrej Karpathy, "Building makemore Part 3: Activations &amp; Gradients, BatchNorm" (video)</a>. <span class="where">Captions at 51:02. Retrieved 2026-12-10.</span>
+        <span class="extract">research/foundations.md § 2.4 K4</span></li>
+      <li id="src-layernorm"><a href="https://arxiv.org/abs/1607.06450">Ba et al., "Layer Normalization" (2016)</a>. <span class="where">Abstract. Retrieved 2026-12-10.</span>
+        <span class="extract">research/foundations.md § 2.6 P6</span></li>
+      <li id="src-gpt2"><a href="https://cdn.openai.com/better-language-models/language_models_are_unsupervised_multitask_learners.pdf">Radford et al., "Language Models are Unsupervised Multitask Learners" (GPT-2, 2019)</a>. <span class="where">Section 2.3. Retrieved 2026-12-10.</span>
+        <span class="extract">research/foundations.md § 2.6 P11</span></li>
+      <li id="src-k7"><a href="https://www.youtube.com/watch?v=l8pRSuU81PU">Andrej Karpathy, "Let's reproduce GPT-2 (124M)" (video)</a>. <span class="where">Captions at 1:09 and 1:35; nanoGPT model.py defaults for heads and context. Retrieved 2026-12-10.</span>
+        <span class="extract">research/foundations.md § 2.4 K7</span></li>
+      <li id="src-gpt3"><a href="https://arxiv.org/abs/2005.14165">Brown et al., "Language Models are Few-Shot Learners" (GPT-3, 2020)</a>. <span class="where">Table 2.1 and section 2. Retrieved 2026-12-10.</span>
+        <span class="extract">research/foundations.md § 2.6 P4</span></li>
+      <li id="src-colab-relnotes"><a href="https://colab.research.google.com/v2/external/notebooks/relnotes.ipynb">Google Colab release notes</a>. <span class="where">Entry of 2026-03-25. Retrieved 2026-12-10.</span>
+        <span class="extract">research/compute.md § S35</span></li>
+      <li id="src-nanochat"><a href="https://github.com/karpathy/nanochat">karpathy/nanochat (repository)</a>. <span class="where">nanochat/gpt.py, module docstring. Retrieved 2026-12-10.</span>
+        <span class="extract">research/foundations.md § 2.5 R8 and § 2.5b R16</span></li>
+      <li id="src-rmsnorm"><a href="https://arxiv.org/abs/1910.07467">Zhang and Sennrich, "Root Mean Square Layer Normalization" (2019)</a>. <span class="where">Abstract. Retrieved 2026-12-10.</span>
+        <span class="extract">research/foundations.md § 2.6 P19</span></li>
+      <li id="src-gqa"><a href="https://arxiv.org/abs/2305.13245">Ainslie et al., "GQA: Training Generalized Multi-Query Transformer Models from Multi-Head Checkpoints" (2023)</a>. <span class="where">Abstract. Retrieved 2026-12-10.</span>
+        <span class="extract">research/foundations.md § 2.6 P22</span></li>
+      <li id="src-deepseek-v3"><a href="https://arxiv.org/abs/2412.19437">DeepSeek-AI, "DeepSeek-V3 Technical Report" (2024)</a>. <span class="where">Abstract. Retrieved 2026-12-10.</span>
+        <span class="extract">research/foundations.md § 2.6 P8</span></li>
+    </ol>
+  </section>
+
+</article>
+</body>
+</html>

@@ -85,7 +85,7 @@
 
   <section id="loop">
     <h2>The loop: call, run, append, repeat</h2>
-    <p>One name. An <span class="term">agent loop</span> is the few lines that repeat the exchange from the previous section until the model stops asking for tools. Each pass sends the list, gets a reply, appends it, runs the tool call if there is one, and appends the result.</p>
+    <p>One name. An <span class="term">agent loop</span> is the few lines that repeat the exchange of one tool call and one result until the model stops asking for tools. Each pass sends the list, gets a reply, appends it, runs the tool call if there is one, and appends the result.</p>
 
     <div class="predict" id="predict-requests" data-for="fig-loop"
          data-answer="7" data-min="0" data-max="20" data-step="1">
@@ -262,7 +262,7 @@ print(total_input(56, 50, 12))
       <div class="predict" id="predict-lab"
            data-answer="3972" data-tolerance="60" data-min="500" data-max="8000" data-step="10" data-unit="tokens">
         <p class="ask">Before you run it: run B starts with a context of 56 tokens, adds 50 per turn and is stopped after 12 requests. What will it print as the sum of input tokens over all requests?</p>
-        <div class="reveal"><p>12 × 56 + 50 × 66 = 3,972: the worked example in the previous section was this run. A stuck model costs a predictable, growing amount per lap, which is the argument for having a budget at all.</p></div>
+        <div class="reveal"><p>12 × 56 + 50 × 66 = 3,972: the worked example on the cost of the loop was this run. A stuck model costs a predictable, growing amount per lap, which is the argument for having a budget at all.</p></div>
       </div>
       <pre data-lang="shell"><code>python3 labs/harness/agent_loop.py</code></pre>
       <p>Measured output of run A on the reference laptop (I measured this with the script above):</p>
@@ -298,7 +298,7 @@ model requests: 7   tool results: 6   messages in the list at the end: 15</span>
 
     <aside class="callout frontier">
       <strong>Frontier, as of 2026-12</strong>
-      <p>FreeHand's authors argue that the loop is all a strong model needs: its paper says the harness "adds no new component to the agent loop; what it changes is who makes the decisions inside it".<a class="cite" href="#src-freehand-paper">freehand-paper</a> Whether that is right is the subject of the last chapter of this track (<a class="node" data-node="harness.minimal-vs-scaffold"></a>); the claim is the authors' own and nine days old at the time of writing.</p>
+      <p>FreeHand's authors argue that the loop is all a strong model needs: its paper says the harness "adds no new component to the agent loop; what it changes is who makes the decisions inside it".<a class="cite" href="#src-freehand-paper">freehand-paper</a> Whether that is right is weighed in <a class="node" data-node="harness.minimal-vs-scaffold"></a>; the claim is the authors' own and nine days old at the time of writing.</p>
     </aside>
 
     <aside class="callout">

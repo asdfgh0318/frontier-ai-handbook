@@ -187,7 +187,7 @@
       <p>How a delegation tool is described to the model changes whether delegation works, and more so for weaker models. Hermes tested one change to the wording of its tool's schema on 7 tasks, 3 repetitions each. With a smaller parent model, results "delivered as expected" went from 9 of 21 to 21 of 21; with a stronger parent, from 20 of 21 to 21 of 21.<a class="cite" href="#src-hermes-deleg-eval">hermes-deleg-eval</a> One project's own test on 21 runs per arm, but it matches the pattern of <a class="node" data-node="harness.minimal-vs-scaffold"></a>: scaffolding matters most where the model is weakest. No source read here compares a harness with sub-agents against the same harness without them on frontier models.</p>
     </aside>
 
-    <p>A caution for the next chapter. A sub-agent is a running process, and processes die. Hermes says of its own: "Background completion durability is not durable execution"; after a restart a child's attempt becomes <code>unknown</code> "because Hermes cannot prove which side effects happened".<a class="cite" href="#src-hermes-delegation">hermes-delegation</a> What it would take to know is the subject of <a class="node" data-node="harness.durable-log"></a>.</p>
+    <p>A caution that leads into durability. A sub-agent is a running process, and processes die. Hermes says of its own: "Background completion durability is not durable execution"; after a restart a child's attempt becomes <code>unknown</code> "because Hermes cannot prove which side effects happened".<a class="cite" href="#src-hermes-delegation">hermes-delegation</a> What it would take to know is the subject of <a class="node" data-node="harness.durable-log"></a>.</p>
 
     <aside class="callout">
       <strong>Watch</strong>

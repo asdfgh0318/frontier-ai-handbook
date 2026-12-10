@@ -272,7 +272,7 @@
         a: 'Another model that will continue the work and will never see the original messages.' },
       { id: 'harness.compaction-loss.recall-number',
         q: 'In Hermes Agent\'s test, a model answered 96.7% of factual questions from the full transcript. About what share from the compacted context alone?',
-        a: 'A little under half: 45.8% for the policy then in use, 40.0% for a leaner one.' },
+        a: 'A little under half from the summary alone (45.8% and 40.0% for two policies); 68.3% when one search of the archived transcript was allowed.' },
       { id: 'harness.compaction-loss.identifiers',
         q: 'Which kind of fact do compaction summaries lose most readily, and what was the remedy in Hermes\' test?',
         a: 'Exact identifiers such as hashes, ids, paths and error strings; copying them mechanically into an index instead of trusting the summariser.' },

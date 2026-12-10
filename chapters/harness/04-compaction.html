@@ -27,7 +27,7 @@
   <section id="question">
     <h2>The old messages are replaced by a summary. What is left of them?</h2>
     <p>A long agent session has filled most of its context window (<a class="node" data-node="harness.context-window"></a>). The harness asks a model to summarise the older part, throws that part away, and continues with the summary plus the most recent messages. This is called compaction, and almost every harness does it.</p>
-    <p>The developers of Hermes Agent wanted to know what it costs. They took real sessions of about 500,000 tokens, wrote 15 factual questions about the part that compaction removes, and put them to a fresh model. Given the full transcript, it answered 96.7% correctly.<a class="cite" href="#src-hermes-scorecard">hermes-scorecard</a></p>
+    <p>The developers of Hermes Agent wanted to know what it costs. They took real sessions of about 500,000 tokens, generated 15 factual questions about the part that compaction removes, and put them to a fresh model. Given the full transcript, it answered 96.7% correctly.<a class="cite" href="#src-hermes-scorecard">hermes-scorecard</a></p>
 
     <div class="predict" id="open">
       <p class="ask">The same questions are asked again, but the model now sees only the compacted context: the summary and the recent messages. What share of the questions do you expect it to get right? Give a number and one reason.</p>
@@ -189,19 +189,19 @@ print(pi_trigger(128_000), dsh_trigger(128_000, 8_000), hermes_trigger(128_000))
   <section id="loss">
     <h2>What a summary loses, measured</h2>
     <p>One name. <span class="term">Recall after compaction</span> is the share of factual questions about the removed region that a fresh model can still answer from the compacted context alone.</p>
-    <p>Here are the averages over the four transcripts of the Hermes scorecard dated 15 August 2026. "Recovery" means the old transcript stays searchable and the summary carries a pointer to it.<a class="cite" href="#src-hermes-scorecard">hermes-scorecard</a></p>
+    <p>Here are the averages over the four transcripts of the Hermes scorecard dated 15 August 2026. Two of the rows are "closed-book": the model has the summary and the recent messages and nothing else. "Recovery" adds what Hermes allows in normal use: the summary carries a pointer to the archived transcript, and the model may make one search in it.<a class="cite" href="#src-hermes-scorecard">hermes-scorecard</a></p>
     <div class="table-wrap">
       <table>
         <thead><tr><th>Context given to the model</th><th class="num">Questions answered</th><th class="num">Tokens kept</th></tr></thead>
         <tbody>
           <tr><td>Full transcript, not compacted</td><td class="num">96.7%</td><td class="num">about 500K</td></tr>
-          <tr><td>Their compaction at the time ("current")</td><td class="num">45.8%</td><td class="num">162K</td></tr>
-          <tr><td>A leaner policy ("lean")</td><td class="num">40.0%</td><td class="num">49K</td></tr>
-          <tr><td>Lean, with recovery from the old transcript</td><td class="num">68.3%</td><td class="num">49K</td></tr>
+          <tr><td>Summary of the policy then in production ("current"), closed-book</td><td class="num">45.8%</td><td class="num">162K</td></tr>
+          <tr><td>Summary of a leaner policy ("lean"), closed-book</td><td class="num">40.0%</td><td class="num">49K</td></tr>
+          <tr><td>Lean, plus one search of the archived transcript</td><td class="num">68.3%</td><td class="num">49K</td></tr>
         </tbody>
       </table>
     </div>
-    <p>Your guess at the start was: <span class="echo" data-from="open"></span>. The measured answer is a little under half: 45.8% for the policy then in use, 40.0% for a leaner one. A summary of this kind keeps the shape of the work (the goal, what is done, what is next) and loses most of the specific facts. Keeping the old transcript reachable brought recall back up to 68.3% at the same context size.</p>
+    <p>Your guess at the start was: <span class="echo" data-from="open"></span>. The measured answer, from the summary alone, is a little under half: 45.8% for the policy then in production, 40.0% for a leaner one. A summary of this kind keeps the shape of the work (the goal, what is done, what is next) and loses most of the specific facts. One search of the archived transcript brought recall back up to 68.3% at the same context size, which is why the project treats the summary together with that pointer as its real compaction and the closed-book number as the floor.</p>
     <p>The scorecard singles out one class of fact. Exact identifiers (commit hashes, ids, paths, error strings) were what summaries got wrong, and copying them mechanically into an index, "instead of trusting the summarizer with them", moved one transcript's score from 23.3% to 60.0%.<a class="cite" href="#src-hermes-scorecard">hermes-scorecard</a> Keep the limits of this evidence in mind: four transcripts of the team's own sessions, 15 questions each, graded by a model.</p>
 
     <div class="recall" data-prompt="harness.compaction-loss.recall-number"></div>
@@ -282,7 +282,7 @@ hermes        400            7      59743         711185          3029812   1 of
     <h2>Sources</h2>
     <ol>
       <li id="src-hermes-scorecard"><a href="https://github.com/NousResearch/hermes-agent/tree/main/evals/compaction">Hermes Agent, <code>evals/compaction/README.md</code> and <code>results/SCORECARD-2026-08-15.md</code></a>. <span class="where">Method steps 1 to 5; results table, AVG column; notes on the anchor index. Retrieved 2026-12-10.</span>
-        <span class="extract">research/harness.md § S20 (a)</span></li>
+        <span class="extract">research/harness.md § S20 (a) and § S28</span></li>
       <li id="src-pi-compaction"><a href="https://github.com/earendil-works/pi/blob/main/packages/coding-agent/docs/compaction.md">pi, <code>packages/coding-agent/docs/compaction.md</code></a>. <span class="where">Trigger and settings. Retrieved 2026-12-10.</span>
         <span class="extract">research/harness.md § S3/S4 "Compaction"</span></li>
       <li id="src-pi-compaction-ts"><a href="https://github.com/earendil-works/pi/blob/main/packages/coding-agent/src/core/compaction/compaction.ts">pi, <code>packages/coding-agent/src/core/compaction/compaction.ts</code></a>. <span class="where"><code>DEFAULT_COMPACTION_SETTINGS</code>, <code>shouldCompact</code>, <code>findCutPoint</code>, <code>SUMMARIZATION_PROMPT</code>; commit 31fa709. Retrieved 2026-12-10.</span>

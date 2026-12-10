@@ -1,0 +1,465 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Spending the bit budget: RCO and the Qwen4 release · Frontier AI Handbook</title>
+<link rel="stylesheet" href="../../assets/style.css">
+<script src="../../assets/core.js"></script>
+<script src="../../data/map-foundations.js"></script>
+<script src="../../data/map-training.js"></script>
+<script src="../../data/map-compression.js"></script>
+<script src="../../data/map-inference.js"></script>
+<script src="../../data/map-harness.js"></script>
+<script src="../../data/map-compute.js"></script>
+<script src="../../assets/viz.js"></script>
+<script src="../../assets/lesson.js"></script>
+<script src="../../assets/chapter.js"></script>
+</head>
+<body>
+<article class="chapter">
+
+  <header>
+    <h1>Spending the bit budget: RCO and the Qwen4 release</h1>
+    <p class="lede">After this chapter you can state the mixed-precision problem precisely, explain how RCO keeps a search exactly on budget, read the real allocation of the Qwen4-35B-A3B release layer by layer, and list what about that release is established and what is not.</p>
+  </header>
+
+  <section id="question">
+    <h2>161 decisions and one total</h2>
+    <p>The earlier chapters gave you a shelf of storage types, from 1.56 to 8.5 bits per weight, and a way to round a tensor well at any of them. A file may give every tensor a different type (<a class="node" data-node="compression.per-tensor-types"></a>). The makers of the release this track follows had 161 such decisions to take for each file, and one hard requirement: the total must come to a stated size, for instance 3.25 bits per weight on average.<a class="cite" href="#src-gguf-card">gguf-card</a></p>
+
+    <div class="predict" id="open">
+      <p class="ask">How would you decide which tensors get more bits and which fewer? Describe a procedure, however rough.</p>
+      <div class="reveal">
+        <p>Keep that answer. The section "Three ways to choose" sorts the procedures people use into three kinds; see which kind yours is.</p>
+      </div>
+    </div>
+  </section>
+
+  <section id="problem">
+    <h2>The problem: one option per tensor, under a budget</h2>
+
+    <p>One name. <span class="term">Mixed-precision quantization</span> means different tensors of one model are stored at different precisions. The RCO paper states the general problem in its first sentence: "Assigning one of K options to each of N groups under a total cost budget".<a class="cite" href="#src-rco">rco</a> Here a group is a tensor, with a size <span class="math">w<sub>i</sub></span> (its number of weights); an option is a storage type, with a cost <span class="math">c<sub>k</sub></span> (its bits per weight); and the budget <span class="math">B</span> is the total number of bits allowed.</p>
+
+    <p>What makes it hard is in the paper's second sentence: the model's loss "depends on all assignments jointly and does not decompose across groups".<a class="cite" href="#src-rco">rco</a> Damage in one layer changes what the next layer receives. You cannot grade each tensor's options separately and add up the grades.</p>
+
+    <div class="predict" id="predict-alloc" data-for="fig-alloc">
+      <p class="ask">A toy model has 8 tensors and 4 storage types (2, 3, 4 and 6 bits). Giving every tensor 3 bits spends 57 of an allowed 64.6 and gives a loss of 3.26. How good is the best allocation that stays within the budget?</p>
+      <ul class="options">
+        <li>Loss about 3.0: a few percent better</li>
+        <li data-correct>Loss about 1.55: less than half</li>
+        <li>Loss about 0.3: ten times better</li>
+      </ul>
+      <div class="reveal">
+        <p>1.553, found by trying all 65,536 allocations. The same budget, spent differently, halves the loss. Try to find it by hand in the figure: tap + and − on the rows, watch the loss, and stay within the budget. One tensor turns out to matter far more than its size suggests; you find out which only by trying, which is the situation a real quantizer is in.</p>
+      </div>
+    </div>
+
+    <figure id="fig-alloc" data-caption="Eight tensors of an invented model. Bar length is the bits spent on a tensor (its size times its bits per weight). Tap − or + at the end of a row to change its storage type. The loss is an invented function in which tensors interact; it is the one used by this chapter's lab."></figure>
+    <script>
+    (function () {
+      var COST = [2, 3, 4, 6], W = [4, 1, 1, 1, 1, 4, 4, 3], ERR = [0.0625, 0.015625, 0.00390625, 0.000244140625];
+      var SENS = [0.635941, 0.80606, 0.132657, 0.793, 0.420962, 27.743443, 1.253308, 0.702837], BUDGET = 64.6;
+      var pick = [1, 1, 1, 1, 1, 1, 1, 1], best = null, s = Viz.state({ n: 0 });
+      function loss(pk) { var n = pk.map(function (k, i) { return SENS[i] * ERR[k]; }), sum = 0, c = 0, i; n.forEach(function (v) { sum += v; }); for (i = 0; i < 7; i++) c += n[i] * n[i + 1]; return Math.log(1 + 30 * sum) + 40 * c; }
+      function spent(pk) { return pk.reduce(function (a, k, i) { return a + W[i] * COST[k]; }, 0); }
+      var f = Viz.figure('#fig-alloc', { title: 'Spend 64.6 bits on 8 tensors' });
+      var ROW = 44, c = Viz.canvas(f.stage, { height: ROW * 8 + 8, label: 'Eight rows, one per tensor, with the bits spent on each and buttons to change its type' });
+      c.draw = function () {
+        var t = Viz.theme(), ctx = c.ctx, L = 86, R = c.w - 104, i;
+        for (i = 0; i < 8; i++) {
+          var y = 4 + i * ROW, w = W[i] * COST[pick[i]] / 24 * (R - L);
+          ctx.fillStyle = t.ink; ctx.font = '12px ' + t.font; ctx.textAlign = 'left'; ctx.textBaseline = 'middle';
+          ctx.fillText('T' + (i + 1) + ' · size ' + W[i], 6, y + ROW / 2);
+          ctx.fillStyle = t.series[0]; ctx.fillRect(L, y + 9, w, ROW - 18);
+          ctx.fillStyle = t.ink; ctx.fillText(COST[pick[i]] + ' bit', L + w + 6, y + ROW / 2);
+          [['−', c.w - 96], ['+', c.w - 48]].forEach(function (b) {
+            ctx.strokeStyle = t.axis; ctx.lineWidth = 1.5; ctx.strokeRect(b[1] + 2, y + 3, 42, ROW - 6);
+            ctx.fillStyle = t.ink; ctx.font = '600 18px ' + t.font; ctx.textAlign = 'center'; ctx.fillText(b[0], b[1] + 23, y + ROW / 2);
+          });
+        }
+        var sp = spent(pick), ls = loss(pick), ok = sp <= BUDGET + 1e-9;
+        if (ok && (best == null || ls < best)) best = ls;
+        f.readout.textContent = 'bits spent ' + sp + ' of 64.6 ' + (ok ? '(within budget)' : '(OVER BUDGET by ' + (sp - BUDGET).toFixed(1) + ')') + '   average ' + (sp / 19).toFixed(2) + ' bits per weight\n' +
+          'loss ' + ls.toFixed(3) + (ok ? '' : ' (does not count)') + '   your best within budget: ' + (best == null ? 'none yet' : best.toFixed(3)) + '\n' +
+          'every tensor at 3 bits: 3.259   best possible: 1.553';
+      };
+      s.$on(c.redraw);
+      Viz.pointer(c, { click: function (x, y) {
+        var i = Math.floor((y - 4) / ROW); if (i < 0 || i > 7) return;
+        if (x >= c.w - 96 && x < c.w - 48) pick[i] = Math.max(0, pick[i] - 1); else if (x >= c.w - 48) pick[i] = Math.min(3, pick[i] + 1); else return;
+        s.n++;
+      } });
+      Viz.button(f.controls, 'All at 3 bits', function () { pick = [1, 1, 1, 1, 1, 1, 1, 1]; s.n++; });
+      Viz.button(f.controls, 'Show the best allocation', function () { pick = [0, 1, 0, 1, 1, 3, 1, 1]; s.n++; });
+    })();
+    </script>
+
+    <div class="recall" data-prompt="compression.mixed-precision.problem"></div>
+  </section>
+
+  <section id="three-ways">
+    <h2>Three ways to choose</h2>
+
+    <p>Back to the opening question. Your procedure was: <span class="echo" data-from="open"></span>. Procedures in use fall into three kinds.</p>
+
+    <p><strong>A rule.</strong> Someone decides once which kinds of tensor deserve more bits. llama.cpp's Q4_K_M recipe is a rule (<a class="node" data-node="compression.quant-names"></a>), and so is the official Q2_K file of Qwen4-35B-A3B, in which "the routed gate/up experts are at Q2_K, the routed down experts stay at Q4_K".<a class="cite" href="#src-ggml-org-card">ggml-org-card</a> A rule costs nothing to apply and knows nothing about the particular model.</p>
+
+    <p><strong>A score per tensor, then a solver.</strong> Measure, for each tensor and each type separately, how much error that choice causes, and then pick the combination with the smallest total error that fits the budget. Because the total is a plain sum, this last step can be solved well. llama.cpp's <code>--target-bpw</code> option, merged in November 2026, works this way: it estimates the quantization error of every tensor at each of 15 formats, discards formats that cost size without reducing error, and uses "Lagrangian relaxation to find an optimal distribution of bits across the entire model".<a class="cite" href="#src-target-bpw">target-bpw</a> Its author states the limit plainly: it "minimizes a per-tensor estimated error computed from sampled rows, not actual perplexity or divergence of output distributions. Since errors interact nonlinearly across layers, there are no guarantees".<a class="cite" href="#src-target-bpw">target-bpw</a></p>
+
+    <p><strong>Optimize the real loss.</strong> Treat the 161 choices as parameters, run the whole model, measure how far its outputs are from the original's (<a class="node" data-node="compression.kl-divergence"></a>), and improve the choices by gradient descent. This sees the interactions. It raises two difficulties: a choice is discrete, which the previous chapter's trick handles (<a class="node" data-node="compression.gumbel-softmax"></a>); and gradient descent has no notion of a budget. The second is what RCO is about.</p>
+
+    <div class="explain" id="explain-additive">
+      <p class="ask">Explain in your own words why "measure each tensor's error separately, then add" can pick a worse allocation than a method that evaluates the whole model. Use the toy figure if it helps.</p>
+      <div class="model">
+        <p>Adding per-tensor errors assumes that the damage from one tensor does not depend on what was done to the others. In a network it does: the output of one layer is the input of the next, so noise introduced early is transformed, sometimes amplified, by everything after it, and two noisy neighbors can be worse together than the sum of each alone. In the toy the loss contains a term that multiplies the noise of neighboring tensors, so the value of giving tensor 6 more bits depends on what tensors 5 and 7 were given. A per-tensor score cannot represent that, and a solver that is exact for the sum is exact for the wrong objective. Evaluating the whole model sees the interaction, at the price of running the whole model for every step.</p>
+      </div>
+    </div>
+
+    <div class="recall" data-prompt="compression.mixed-precision.additive"></div>
+  </section>
+
+  <section id="rco">
+    <h2>RCO: stay on the budget surface</h2>
+
+    <p>Give every tensor one logit per storage type, as GSQ gave every weight one logit per grid value. Softmax turns tensor <span class="math">i</span>'s logits <span class="math">α<sub>i</sub></span> into probabilities <span class="math">p<sub>i</sub></span>. The <span class="term">expected cost</span> is what the allocation would cost on average if each tensor's type were drawn with those probabilities:<a class="cite" href="#src-rco">rco</a></p>
+    <p class="math-block">C(α) = <span class="big">∑</span><sub>i</sub> w<sub>i</sub> <span class="big">∑</span><sub>k</sub> p<sub>ik</sub> c<sub>k</sub></p>
+
+    <h3>Worked example: an expected cost and its slope</h3>
+    <p>Two tensors of sizes 1 and 3. Two types costing 2 and 4 bits. Tensor 1 has probabilities (0.7, 0.3) for the two types, tensor 2 has (0.6, 0.4).</p>
+    <ol class="worked">
+      <li><p>Expected bits per weight of each tensor: 0.7 × 2 + 0.3 × 4 = 2.6, and 0.6 × 2 + 0.4 × 4 = 2.8.</p>
+        <p class="why">Each tensor's own average over its options.</p></li>
+      <li><p>Expected cost: 1 × 2.6 + 3 × 2.8 = 11.0 bits, an average of 11 / 4 = 2.75 bits per weight.</p>
+        <p class="why">Sizes are the weights of the sum: the large tensor dominates, as the routed experts dominate a real model.</p></li>
+      <li><p>Slope of the cost with respect to one logit, from the paper's formula <span class="math">w<sub>i</sub> p<sub>ik</sub> (c<sub>k</sub> − E<sub>i</sub>[c])</span>: for tensor 1, type "4 bits": 1 × 0.3 × (4 − 2.6) = 0.42.</p>
+        <p class="why">Raising the logit of an option that costs more than the tensor's current average raises the cost. The formula has no unknowns: the direction in which the budget changes fastest is known exactly at every point.<a class="cite" href="#src-rco">rco</a></p></li>
+    </ol>
+
+    <div class="practice" id="practice-cost">
+      <div class="problem" data-answer="12" data-tolerance="0.01" data-unit="bits">
+        <p>Same two tensors and types. Both tensors now have probabilities (0.5, 0.5). What is the expected cost?</p>
+        <ol class="steps">
+          <li>Each tensor's expected bits per weight: 0.5 × 2 + 0.5 × 4 = 3.</li>
+          <li class="blank">1 × 3 + 3 × 3 = 12.</li>
+        </ol>
+        <div class="solution"><p><strong>12</strong> bits, an average of 3.0 per weight.</p></div>
+      </div>
+      <div class="problem" data-answer="1.44" data-tolerance="0.01">
+        <p>In the worked example, what is the slope of the cost with respect to tensor 2's logit for the 4-bit type?</p>
+        <ol class="steps">
+          <li class="blank">w = 3, p = 0.4, c − E[c] = 4 − 2.8 = 1.2.</li>
+          <li class="blank">3 × 0.4 × 1.2 = 1.44.</li>
+        </ol>
+        <div class="solution"><p><strong>1.44</strong>, more than three times tensor 1's 0.42: the same nudge to a large tensor moves the budget more.</p></div>
+      </div>
+      <div class="problem">
+        <p>After an optimizer step the expected cost is 11.6 and the budget is 11.0. RCO repairs this by adding <span class="math">t × c<sub>k</sub></span> to every logit (the same <span class="math">t</span> for all tensors) and searching for the right <span class="math">t</span>. What sign must <span class="math">t</span> have?</p>
+        <ul class="options">
+          <li data-why="Adding a positive multiple of the cost raises the logits of expensive types most, which raises the expected cost further.">Positive</li>
+          <li data-correct>Negative</li>
+          <li data-why="The shift is proportional to each option's cost, so it does change the probabilities and the expected cost.">Either: shifting logits does not change the cost</li>
+        </ul>
+        <div class="solution"><p><strong>Negative.</strong> The shift lowers each logit in proportion to its option's cost, so expensive types lose probability everywhere and the expected cost falls. The paper proves the cost rises strictly with <span class="math">t</span>, so there is exactly one <span class="math">t</span> that hits the budget and a binary search finds it.<a class="cite" href="#src-rco">rco</a></p></div>
+      </div>
+    </div>
+
+    <p>Now the central idea. One name: all the logit settings whose expected cost equals the budget exactly form a curved surface inside the space of all logits. The paper shows it is smooth and calls it the <span class="term">budget manifold</span>.<a class="cite" href="#src-rco">rco</a> RCO (Riemannian Constrained Optimization) is ordinary gradient descent that is kept on that surface by three additions to every step:<a class="cite" href="#src-rco">rco</a><a class="cite" href="#src-rco-readme">rco-readme</a></p>
+    <ol>
+      <li><strong>Project.</strong> Remove from the loss gradient the part that points off the surface, using the known slope of the cost: <span class="math">g<sub>tan</sub> = g − (⟨g, n⟩ / ‖n‖<sup>2</sup>) n</span> with <span class="math">n = ∇C</span>.</li>
+      <li><strong>Step, then retract.</strong> Take the optimizer step. Because the surface is curved, the point is now slightly off it. Shift all logits along the cost vector, <span class="math">α′ = α + t c</span>, with <span class="math">t</span> found by binary search, until the cost equals the budget again.</li>
+      <li><strong>Transport.</strong> Project the optimizer's momentum onto the surface at the new point, so that it does not push off the surface on the next step.</li>
+    </ol>
+
+    <div class="predict" id="predict-manifold" data-for="fig-manifold">
+      <p class="ask">The point starts exactly on the budget curve. It takes one step in the direction along the curve at that point (the projected gradient). Is the budget still met exactly afterward?</p>
+      <ul class="options">
+        <li>Yes: the step was along the curve</li>
+        <li data-correct>No: slightly off, because the curve bends away from a straight step</li>
+        <li>No: far off, the projection only helps a little</li>
+      </ul>
+      <div class="reveal">
+        <p>Slightly off. The projected direction touches the curve at the starting point only; a step of any real length along it leaves a curved line. That is why step 2 has a second half. Press "Next" in the figure and follow one full RCO step: project, move, retract. Then switch on "plain gradient descent" and watch the budget drift.</p>
+      </div>
+    </div>
+
+    <figure id="fig-manifold" data-caption="Two tensors (sizes 1 and 3), two types each (2 and 4 bits). Horizontal: how strongly tensor 1 prefers 4 bits (a logit difference); vertical: the same for tensor 2. The curve is every setting whose expected cost is exactly 11 bits. Shading: an invented loss, darker is lower."></figure>
+    <script>
+    (function () {
+      function sg(x) { return 1 / (1 + Math.exp(-x)); }
+      function L(x, y) { var a = sg(x), b = sg(y); return 2 * (1 - a) * (1 - a) + 9 * (1 - b) * (1 - b); }
+      function gradL(x, y) { var a = sg(x), b = sg(y); return [-4 * (1 - a) * a * (1 - a), -18 * (1 - b) * b * (1 - b)]; }
+      function C(x, y) { return 8 + 2 * (sg(x) + 3 * sg(y)); }
+      function gradC(x, y) { var a = sg(x), b = sg(y); return [2 * a * (1 - a), 6 * b * (1 - b)]; }
+      function onCurve(x) { var s2 = (1.5 - sg(x)) / 3; return Math.log(s2 / (1 - s2)); }
+      var B = 11, LR = 2.5;
+      var s = Viz.state({ x: 1.386, y: onCurve(1.386), phase: 0, plain: false, steps: 0 });
+      var from = null, moved = null;
+      var f = Viz.figure('#fig-manifold', { title: 'One RCO step on the budget curve' });
+      var c = Viz.canvas(f.stage, { aspect: 1.25, maxHeight: 360, label: 'A loss surface with the curve of constant expected cost and the current point' });
+      var p = Viz.plot(c, { x: [-3.6, 3.2], y: [-3.2, 1.6], pad: 6 });
+      function tangent() { var g = gradL(s.x, s.y), n = gradC(s.x, s.y), k = (g[0] * n[0] + g[1] * n[1]) / (n[0] * n[0] + n[1] * n[1]); return { g: g, t: [g[0] - k * n[0], g[1] - k * n[1]] }; }
+      function retract(x, y) { var lo = -8, hi = 8, i; for (i = 0; i < 60; i++) { var m = (lo + hi) / 2; if (C(x + m, y + m) > B) hi = m; else lo = m; } return (lo + hi) / 2; }
+      function next() {
+        var tg = tangent();
+        if (s.plain) { from = [s.x, s.y]; moved = null; s.x -= LR * tg.g[0]; s.y -= LR * tg.g[1]; s.steps++; return; }
+        if (s.phase === 0) { s.phase = 1; }
+        else if (s.phase === 1) { from = [s.x, s.y]; moved = [s.x - LR * tg.t[0], s.y - LR * tg.t[1]]; s.x = moved[0]; s.y = moved[1]; s.phase = 2; }
+        else { var t = retract(s.x, s.y); s.x += t; s.y += t; s.phase = 0; s.steps++; }
+      }
+      function reset() { from = null; moved = null; s.$set({ x: 1.386, y: onCurve(1.386), phase: 0, steps: 0 }); }
+      c.draw = function () {
+        var t = Viz.theme(), tg = tangent();
+        p.heat(function (x, y) { return -L(x, y); }, { domain: [-11, 0], res: 8 });
+        p.contour(function (x, y) { return C(x, y); }, [B], { color: t.ink, width: 2.5 });
+        if (from) p.line([from, moved || [s.x, s.y]], { color: t.series[1], width: 2 });
+        if (moved && s.phase === 0) p.line([moved, [s.x, s.y]], { color: t.series[1], width: 2, dash: [4, 4] });
+        if (!s.plain && s.phase === 1) {
+          p.arrow(s.x, s.y, s.x - LR * tg.g[0], s.y - LR * tg.g[1], { color: t.muted, width: 2 });
+          p.arrow(s.x, s.y, s.x - LR * tg.t[0], s.y - LR * tg.t[1], { color: t.series[1], width: 3 });
+        }
+        p.dot(s.x, s.y, { r: 8, color: t.series[1] });
+        var cost = C(s.x, s.y), msg = s.plain ? 'plain gradient descent: nothing keeps the cost at 11' :
+          s.phase === 0 ? 'on the curve. Press Next to see the gradient and its projection' :
+          s.phase === 1 ? 'grey arrow: the loss gradient step. Colored arrow: its part along the curve' : 'moved along the projected direction: slightly off the curve. Next: retract';
+        f.readout.textContent = 'expected cost ' + cost.toFixed(4) + ' bits (budget 11)   off by ' + (cost - B).toFixed(4) + '\n' +
+          'loss ' + L(s.x, s.y).toFixed(4) + '   tensor 1 at ' + (2 + 2 * sg(s.x)).toFixed(2) + ' bits, tensor 2 at ' + (2 + 2 * sg(s.y)).toFixed(2) + ' bits on average\n' + msg + '   (full steps: ' + s.steps + ')';
+      };
+      s.$on(c.redraw);
+      Viz.button(f.controls, 'Next', next).classList.add('viz-btn-primary');
+      Viz.button(f.controls, 'Reset', reset);
+      Viz.toggle(f.controls, { label: 'Plain gradient descent (no projection, no retraction)', state: s, key: 'plain' });
+    })();
+    </script>
+
+    <p>The competing way to handle a budget is a penalty: add "how far over budget" to the loss with some weight and hope. The lab at the end of the chapter tries both on the toy of the first figure. With a small penalty weight the result is 3.2 bits off budget; with a large one it is 0.014 off and stuck at a worse loss. RCO's cost stays within 0.00000000000003 of the budget at all 300 steps, and its decoded allocation is the true optimum. The paper reports the same kind of result on a benchmark with a known optimum: a penalty method "plateaus at a 37.6% gap" while RCO reaches the optimum.<a class="cite" href="#src-rco">rco</a></p>
+
+    <aside class="callout key">
+      <strong>Key idea</strong>
+      <p>The budget is not a preference to be traded against quality. It is a fixed surface, and the search moves only within it. Because the slope of the cost is known in closed form, staying on the surface needs no tuning knobs: the paper's phrase is "no constraint-related hyperparameters".<a class="cite" href="#src-rco">rco</a></p>
+    </aside>
+
+    <div class="recall" data-prompt="compression.rco.three-operations"></div>
+    <div class="recall" data-prompt="compression.rco.expected-cost"></div>
+  </section>
+
+  <section id="discrete">
+    <h2>From probabilities to a file</h2>
+
+    <p>A file cannot hold "70% IQ2_S, 30% IQ3_S". Two more pieces make the search produce real allocations, and both reuse earlier ideas.<a class="cite" href="#src-rco">rco</a></p>
+    <ul>
+      <li>During the search, every evaluation of the model uses a real, discrete allocation. It is drawn by adding Gumbel noise to the logits and then solving, exactly, for the assignment with the highest total noisy score that fits the budget. That subproblem is a "multiple-choice knapsack", solved by dynamic programming. Gradients are passed back through this choice with the straight-through idea of <a class="node" data-node="compression.ptq-vs-qat"></a>.</li>
+      <li>At the end, the same exact solver is run once without noise to extract the final allocation.</li>
+    </ul>
+    <p>The word "exact" in the paper's title needs its fine print, which the paper supplies: exact refers to the expected cost during the search, and "decoded discrete models are feasible up to a small cost-grid rounding (e.g. 2.251 vs. 2.25 bits)".<a class="cite" href="#src-rco">rco</a> In the Qwen4 release the four targets of 2.75, 3.00, 3.25 and 3.50 came out as 2.7505, 2.9999, 3.2490 and 3.4983.<a class="cite" href="#src-allocation">allocation</a> The paper is also explicit that RCO "is a heuristic for the discrete problem: it guarantees feasibility ... but not optimality".<a class="cite" href="#src-rco">rco</a></p>
+
+    <p>Where does it help? The paper's own comparison, on an 8B model with 252 layers each given 2 to 8 bits (perplexity on two texts, lower is better; the original scores 10.96 and 17.20):<a class="cite" href="#src-rco">rco</a></p>
+    <div class="table-wrap">
+      <table>
+        <thead><tr><th>Method at 2.25 bits on average</th><th class="num">Perplexity, text 1</th><th class="num">Perplexity, text 2</th><th>Search time</th></tr></thead>
+        <tbody>
+          <tr><td>RCO</td><td class="num">20.47</td><td class="num">32.45</td><td>62 to 215 minutes</td></tr>
+          <tr><td>EvoPress (evolutionary search)</td><td class="num">21.40</td><td class="num">33.92</td><td>11 to 14 hours</td></tr>
+          <tr><td>IMPQ</td><td class="num">24.18</td><td class="num">38.68</td><td></td></tr>
+          <tr><td>HIGGS</td><td class="num">32.07</td><td class="num">53.61</td><td>about 2 hours</td></tr>
+        </tbody>
+      </table>
+    </div>
+    <p>And its own caveat: "By 3.5–4.0 bits surrogate methods already solve the problem well (HIGGS within 3% of RCO), and RCO's edge is wall-clock time."<a class="cite" href="#src-rco">rco</a> A careful allocation matters most where bits are scarcest. The search runs on a single GPU of 24 to 48 GB in the paper's experiments, but its default calibration set needs about 159 GB of ordinary memory to hold the original model's outputs.<a class="cite" href="#src-rco">rco</a></p>
+
+    <div class="recall" data-prompt="compression.rco.exact-meaning"></div>
+    <div class="recall" data-prompt="compression.rco.where-it-helps"></div>
+  </section>
+
+  <section id="release">
+    <h2>The Qwen4-35B-A3B release, layer by layer</h2>
+
+    <p>The card describes the pipeline in three steps.<a class="cite" href="#src-gguf-card">gguf-card</a></p>
+    <ol>
+      <li><strong>Per-tensor database.</strong> "Each weight tensor is quantized at every candidate GGUF quantization type with GSQ" (<a class="node" data-node="compression.gsq"></a>).</li>
+      <li><strong>RCO search.</strong> "The budget-constrained Riemannian search assigns one quantization type per tensor such that the average bit-width meets the target."</li>
+      <li><strong>Assembly.</strong> "The selected per-tensor variants are stitched into a standard GGUF file."</li>
+    </ol>
+    <p>The search does not get every tensor. The card fixes some in advance: the shared experts and a set of small projection tensors stay at Q8_0 in every build, and several others stay at BF16 or F32.<a class="cite" href="#src-gguf-card">gguf-card</a> What is left is 161 choices per build: for each of the 40 layers one type for the routed experts' gate and up matrices together, one for their down matrix, one each for an attention input and output tensor, plus the output layer. The routed experts choose among eight types from Q1_0 to IQ3_S, the dense tensors among IQ4_XS, Q4_K, Q5_K, Q6_K and Q8_0.<a class="cite" href="#src-gguf-card">gguf-card</a> The reference the search compares against is the BF16 checkpoint.<a class="cite" href="#src-gguf-card">gguf-card</a></p>
+
+    <div class="predict" id="predict-heat" data-for="fig-heat">
+      <p class="ask">Each routed expert has a "gate" and an "up" matrix that read its input and a "down" matrix that writes its output. The three kinds hold equally many weights. In the 3.25-bit build, which kind did the search give more bits?</p>
+      <ul class="options">
+        <li>Gate and up</li>
+        <li data-correct>Down</li>
+        <li>The same on average</li>
+      </ul>
+      <div class="reveal">
+        <p>Down: 3.25 bits per weight on average, against 2.89 for gate and up. The card notes this holds for all four builds: "At every size the down projections get more bits than the gate and up projections." The figure shows every one of the choices; switch builds and look also at the first layers.</p>
+      </div>
+    </div>
+
+    <figure id="fig-heat" data-caption="The allocation of one released build, read from the release's own allocation files. Columns: layers 0 to 39. Rows: the four searched tensor kinds. Lighter is fewer bits per weight. Tap a cell or use the layer control."></figure>
+    <script>
+    (function () {
+      var TYPES = ['IQ1_S', 'IQ1_M', 'IQ2_XXS', 'IQ2_XS', 'IQ2_S', 'IQ3_XXS', 'IQ3_S', 'IQ4_XS', 'Q4_K', 'Q5_K', 'Q6_K', 'Q8_0'];
+      var BPW = [1.5625, 1.75, 2.0625, 2.3125, 2.5625, 3.0625, 3.4375, 4.25, 4.5, 5.5, 6.5625, 8.5];
+      var DATA = {
+        'IQ2_S': ['babcaadcccdccccdgdbegdcccdddecccggcegdgg', 'dccgecddgdgdedegdgegggdeggfdeggefgegdgeg', 'hhhiihhhhhhiihjjjjjjhjjhjihhhhhhhihhhhih', 'jhihiiiihjijhhjkjhjkjjjjjjhhijhhiiihhjii'],
+        'Q2_K_XL': ['cacccdcdccedcdcggeegggdddeeeeegeggeegfdg', 'gccefegggggeadggggggecggggggfgggggefddeg', 'hhihhhhhihhiihjjjjjjhjhhjjhhhhhhhhhhihih', 'jhihhjhiijijjjjkjhjkjjjjjjjhhjhjhiiijjii'],
+        'IQ3_XXS': ['cbcecdegeceedfcggeegggdgggdgeggggefggfgg', 'gcdeggggfgfgegggggggggggggfgeggggggegfgg', 'ihihhiihjhjijjjjjjjjjjjjjjihjhhhhhhhhhih', 'kjijjjkihkjjkjjkjjjkjjjjkkjihjhjhjiikjii'],
+        'IQ3_S': ['cbcdegggffgfffggggfgggeggggggggggggggfgg', 'ggeggggggggggggfgggggggggggggggggggfgggg', 'hhihikjhijjjjjjjjjkjjkjkjjjijjhjhihijhjj', 'hijlijkkjjjjkjllkljljjkkkljhjjjjjiiijkki']
+      };
+      var ROWS = ['experts: gate + up', 'experts: down', 'attention: input', 'attention: output'], TARGET = { 'IQ2_S': '2.75', 'Q2_K_XL': '3.00', 'IQ3_XXS': '3.25', 'IQ3_S': '3.50' };
+      var s = Viz.state({ build: 'IQ3_XXS', layer: 0, row: 0 });
+      var f = Viz.figure('#fig-heat', { title: 'Which tensor got which type' });
+      var c = Viz.canvas(f.stage, { height: 250, label: 'Heat map of bits per weight by layer and tensor kind' });
+      var geo = { x0: 4, y0: 24, cw: 8, ch: 46 };
+      function idx(r, l) { return DATA[s.build][r].charCodeAt(l) - 97; }
+      c.draw = function () {
+        var t = Viz.theme(), ctx = c.ctx, r, l;
+        geo.cw = (c.w - 8) / 40;
+        ctx.font = '11px ' + t.font; ctx.textBaseline = 'alphabetic';
+        for (r = 0; r < 4; r++) {
+          var y = geo.y0 + r * (geo.ch + 10);
+          ctx.fillStyle = t.muted; ctx.textAlign = 'left'; ctx.fillText(ROWS[r], geo.x0, y - 3);
+          for (l = 0; l < 40; l++) {
+            var b = BPW[idx(r, l)];
+            ctx.fillStyle = Viz.scale.sequential(Viz.clamp((b - 1.5) / (r < 2 ? 2.2 : 5.2), 0, 1));
+            ctx.fillRect(geo.x0 + l * geo.cw + 0.5, y, geo.cw - 1, geo.ch - 12);
+          }
+        }
+        var sy = geo.y0 + s.row * (geo.ch + 10);
+        ctx.strokeStyle = t.ink; ctx.lineWidth = 2; ctx.strokeRect(geo.x0 + s.layer * geo.cw - 1, sy - 1.5, geo.cw + 2, geo.ch - 9);
+        var avg = [0, 1, 2, 3].map(function (r) { var a = 0; for (var l = 0; l < 40; l++) a += BPW[idx(r, l)]; return (a / 40).toFixed(2); });
+        var k = idx(s.row, s.layer);
+        f.readout.textContent = 'build ' + s.build + ' (target ' + TARGET[s.build] + ' bits per weight)   layer ' + s.layer + (s.layer % 4 === 3 ? ' (sparse attention)' : '') + ', ' + ROWS[s.row] + ': ' + TYPES[k] + ' = ' + BPW[k] + ' bits\n' +
+          'row averages: gate + up ' + avg[0] + '   down ' + avg[1] + '   attention in ' + avg[2] + '   attention out ' + avg[3] + '\n' +
+          'this layer: ' + [0, 1, 2, 3].map(function (r) { return TYPES[idx(r, s.layer)]; }).join(' / ');
+      };
+      s.$on(c.redraw);
+      Viz.pointer(c, { click: function (x, y) {
+        var l = Math.floor((x - geo.x0) / geo.cw), r = Math.floor((y - geo.y0 + 5) / (geo.ch + 10));
+        if (l >= 0 && l < 40 && r >= 0 && r < 4) { s.layer = l; s.row = r; }
+      } });
+      Viz.select(f.controls, { label: 'Build', options: ['IQ2_S', 'Q2_K_XL', 'IQ3_XXS', 'IQ3_S'], state: s, key: 'build' });
+      Viz.stepper(f.controls, { label: 'Layer', min: 0, max: 39, state: s, key: 'layer' });
+      Viz.stepper(f.controls, { label: 'Row', min: 0, max: 3, state: s, key: 'row', format: function (v) { return ROWS[v]; } });
+    })();
+    </script>
+
+    <p>Things to read off the real data. The routed experts sit between 1.56 and 3.44 bits, the attention tensors between 4.25 and 8.5: the search spends where a bit is cheap (2.3 billion weights) and saves where it is expensive (32.2 billion). Within the experts, the first layers get the fewest bits in every build, and neighboring layers often get quite different types: this is not a pattern a hand-written rule would produce. The granularity is per layer because, as the card says, a type per individual expert is something "GGUF cannot express".<a class="cite" href="#src-gguf-card">gguf-card</a></p>
+
+    <aside class="callout warn">
+      <strong>What is not established</strong>
+      <p>The code that built these files is not public: neither repository contained GGUF or Qwen4 support when their file lists were fetched.<a class="cite" href="#src-repo-trees">repo-trees</a> The card does not state the loss the search minimized, the number of GPUs or the hours. The quality figures are the authors' own, with one run on two of five benchmarks, and I found no independent replication (<a class="node" data-node="compression.benchmark-noise"></a>). The allocation is tied to its conditions: a member of the lab writes that the files "were quantized under the assumption that the N-gram is in BF16" and that a different table "would have" produced different files,<a class="cite" href="#src-discussions">discussions</a> and that a 4-bit key-value cache caused "noticeable degradation" in their tests.<a class="cite" href="#src-discussions">discussions</a> Whether these files run acceptably on a processor alone, without a graphics card, is reported by no source I retrieved.</p>
+    </aside>
+
+    <div class="recall" data-prompt="compression.qwen4-release.pipeline"></div>
+    <div class="recall" data-prompt="compression.qwen4-release.where-bits-go"></div>
+  </section>
+
+  <section id="neighbors">
+    <h2>The other two ways to shrink a model</h2>
+
+    <p>Quantization keeps every weight and stores each with fewer bits. The first chapter named two alternatives that reduce the <em>number</em> of weights. Both are neighbors of this track and each deserves a definition.</p>
+
+    <p><span class="term">Pruning</span> removes weights. The SparseGPT paper showed that large language models "can be pruned to at least 50% sparsity in one-shot, without any retraining, at minimal loss of accuracy", and that this "is compatible with weight quantization approaches".<a class="cite" href="#src-sparsegpt">sparsegpt</a> For a mixture-of-experts model the natural unit is a whole expert. A sibling release of the one in this chapter does exactly that and explains the difference: "Expert pruning removes entire experts from the model. It is therefore distinct from quantization, which retains every parameter and reduces the precision at which it is stored"; in that release "50% of experts are removed, and the remaining weights are quantized to 3.5 bpw".<a class="cite" href="#src-pruned-card">pruned-card</a> Which experts to remove is the same kind of budgeted choice, with the options "keep" and "prune", and the RCO paper treats it with the same method: at 50% of experts removed, a non-uniform choice "recovers 97% of HumanEval versus 55% for uniform".<a class="cite" href="#src-rco">rco</a> That card also records a failure worth remembering: a first search calibrated on code only "removed the experts on which the vision pathway depends", and image understanding collapsed while coding scores were unaffected.<a class="cite" href="#src-pruned-card">pruned-card</a> It is the calibration lesson of <a class="node" data-node="compression.calibration"></a> again.</p>
+
+    <p><span class="term">Distillation</span> trains a new, smaller model to imitate a large one. The original paper's idea is "to use the class probabilities produced by the cumbersome model as 'soft targets' for training the small model".<a class="cite" href="#src-hinton">hinton</a> For a language model that means training the small model on the large model's whole next-token distribution at every position, not only on the token that actually came next.<a class="cite" href="#src-3b1b">3b1b</a> A well-known early result for language models: DistilBERT is 40% smaller than its teacher, keeps 97% of its measured language understanding and runs 60% faster.<a class="cite" href="#src-distilbert">distilbert</a> Distillation needs a full training run (<a class="node" data-node="training.distillation"></a>); quantization and pruning as described here do not.</p>
+
+    <p>The three combine. A 2015 paper already chained "pruning, trained quantization and Huffman coding" to shrink networks 35 to 49 times.<a class="cite" href="#src-deep-compression">deep-compression</a></p>
+
+    <div class="recall" data-prompt="compression.pruning-and-distillation.difference"></div>
+  </section>
+
+  <section id="practice-today">
+    <h2>Where this leaves you, and a lab</h2>
+
+    <aside class="callout frontier">
+      <strong>Frontier, as of 2026-12</strong>
+      <p>A 35-billion-parameter mixture-of-experts model whose counted weights take 69.06 GB at 16 bits is available as standard GGUF files of 11.88 to 15.11 GB of GPU memory, built by learned rounding (GSQ) and a budget-exact search over storage types (RCO), with task scores at 3.25 bits that the authors' tests cannot tell apart from the original's.<a class="cite" href="#src-gguf-card">gguf-card</a> A complete installation also needs 1 GB of system memory and a 41 GB table on disk. The methods are published as papers with code for other models; the pipeline for this model is not public, and its results have not been independently reproduced. llama.cpp itself has gained a simpler automatic allocator in the same weeks.<a class="cite" href="#src-target-bpw">target-bpw</a></p>
+    </aside>
+
+    <section class="lab" data-tier="laptop-cpu" data-time="1 min" data-tested="2026-12-10 · i5-8350U, Python 3.12, numpy 2.5" data-script="labs/compression/toy-rco.py">
+      <h3>Lab: a toy RCO against a penalty method</h3>
+      <p>The script is the toy of this chapter's first figure: 8 tensors, 4 types, a budget of 3.4 bits on average, and an invented loss in which neighboring tensors interact. It implements the three RCO operations from the paper's Section 2 in numpy, checks the closed-form slope of the cost against finite differences, runs 300 steps, decodes a discrete allocation by dynamic programming, and compares with a penalty method at two strengths and with the exact optimum by brute force. It is a toy of the expected-cost part only: no Gumbel noise and no real network.</p>
+      <div class="predict" id="predict-lab-rco">
+        <p class="ask">Before you run it: over 300 optimizer steps, what is the largest distance between RCO's expected cost and the budget?</p>
+        <ul class="options">
+          <li>About 0.05: the tolerance of a binary search</li>
+          <li>About 0.001</li>
+          <li data-correct>About 0.00000000000003: the rounding error of the arithmetic</li>
+        </ul>
+        <div class="reveal"><p>2.84 × 10<sup>−14</sup>. The script's binary search runs until the computer's numbers cannot resolve the difference. The released RCO code uses a looser default (a tolerance of 0.05 and at most 60 halvings),<a class="cite" href="#src-repo-trees">repo-trees</a> which is a setting, not a limit of the method.</p></div>
+      </div>
+      <pre data-lang="shell"><code>.venv/bin/python labs/compression/toy-rco.py</code></pre>
+      <pre data-lang="text" data-nocopy><code><span class="o">closed-form grad C vs finite differences: max abs difference 7.90e-09
+hand-written grad L vs finite differences: max abs difference 3.05e-10
+
+8 tensors, 4 types with costs [2.0, 3.0, 4.0, 6.0] bits, sizes [4, 1, 1, 1, 1, 4, 4, 3], budget 3.4 bits on average (B = 64.6)
+
+RCO-style:  final expected loss 1.51597; largest |C - B| over 300 steps = 2.84e-14
+  decoded types [0, 1, 0, 1, 1, 3, 1, 1]; spends 64 of 64.6; loss of the discrete choice 1.55315
+penalty mu=0.01 : expected loss 1.30100; |C - B| after 300 steps = 3.17e+00; decoded loss 2.07495
+penalty mu=1.0  : expected loss 2.23280; |C - B| after 300 steps = 1.40e-02; decoded loss 2.00034
+
+brute force over 65,536 assignments, exact optimum: [0, 1, 0, 1, 1, 3, 1, 1], loss 1.55315
+for reference, 'every tensor gets the same type' (type 1): spends 57, loss 3.25934
+gap of the decoded RCO-style choice to the optimum: 0.00000</span></code></pre>
+      <div class="practice" id="practice-lab-rco">
+        <div class="problem">
+          <p>After you ran it: the penalty run with mu = 0.01 reports an expected loss of 1.301, lower than RCO's 1.516. Why is it not the better result?</p>
+          <ul class="options">
+            <li data-correct>It got there by spending 3.17 bits more than the budget; once forced to a legal allocation its loss is 2.07</li>
+            <li data-why="Both runs use 300 steps of the same optimizer.">It ran for more steps</li>
+            <li data-why="The brute-force optimum within the budget is 1.553, and that is what RCO decoded.">RCO made an error; 1.301 is the true optimum</li>
+          </ul>
+          <div class="solution"><p>A weak penalty lets the search <strong>overspend</strong>: its soft solution is not a solution to the stated problem. When it is decoded to a discrete allocation that fits the budget, the loss is 2.075, a third worse than RCO's 1.553. A strong penalty (mu = 1.0) nearly meets the budget and gets stuck at 2.000. No single penalty weight does both, which is the hyperparameter tuning the RCO paper says it removes.</p></div>
+        </div>
+      </div>
+    </section>
+
+    <aside class="callout">
+      <strong>Watch</strong>
+      <p>3Blue1Brown, <a href="https://www.youtube.com/watch?v=GlYgs6v2YfU&amp;t=1590s">"Cross-entropy: Compression ratios as loss functions"</a>, 26:30 to 27:48: distillation in a minute, with the chess analogy.<a class="cite" href="#src-3b1b">3b1b</a> No video whose transcript I could retrieve explains RCO.</p>
+    </aside>
+
+    <aside class="callout">
+      <strong>Read the source</strong>
+      <p>The <a href="https://github.com/IST-DASLab/RCO">RCO repository's README</a>, sections "The budget manifold" and "The optimizer": the three operations in fifteen lines of prose. Then <a href="https://arxiv.org/abs/2605.00649">the paper</a>, Section 2, for the formulas this chapter used. For the real allocation, open any file in the release's <a href="https://huggingface.co/ISTA-DASLab/Qwen4-35B-A3B-GSQ-RCO-GGUF/tree/main/tensor-allocation"><code>tensor-allocation/</code> folder</a>: one line per tensor, 911 lines, with the measured average in the header.</p>
+    </aside>
+  </section>
+
+  <section class="sources" id="sources">
+    <h2>Sources</h2>
+    <ol>
+      <li id="src-rco"><a href="https://arxiv.org/abs/2605.00649">Helcig and Alistarh, "Model Compression with Exact Budget Constraints via Riemannian Manifolds"</a>. <span class="where">Abstract; Sections 1, 2, 3.1, 4.2, 4.3 and Table 2; hardware notes; knapsack benchmark; Limitations. Retrieved 2026-12-10.</span>
+        <span class="extract">research/compression.md § S4-a, S4-b, S4-c, S4-d, S4-e, S4-f, S4-g, S4-h, S4-j, S4-k</span></li>
+      <li id="src-rco-readme"><a href="https://github.com/IST-DASLab/RCO">IST-DASLab/RCO, README</a>. <span class="where">Sections "The budget manifold" and "The optimizer". Retrieved 2026-12-10.</span>
+        <span class="extract">research/compression.md § S6-a, S6-d</span></li>
+      <li id="src-gguf-card"><a href="https://huggingface.co/ISTA-DASLab/Qwen4-35B-A3B-GSQ-RCO-GGUF">ISTA-DASLab, "Qwen4-35B-A3B-GSQ-RCO-GGUF" model card</a>. <span class="where">Sections "Overview", "Available files", "Results", "Quantization procedure". Retrieved 2026-12-10.</span>
+        <span class="extract">research/compression.md § S2-a, S2-b, S2-d, S2-e, S2-g, S2-k, S2-l</span></li>
+      <li id="src-allocation"><a href="https://huggingface.co/ISTA-DASLab/Qwen4-35B-A3B-GSQ-RCO-GGUF/tree/main/tensor-allocation">Qwen4-35B-A3B-GSQ-RCO, tensor-allocation/*.rco-allocation.txt</a>. <span class="where">All four files: header lines and per-tensor types. Retrieved 2026-12-10.</span>
+        <span class="extract">research/compression.md § S37-a, S36-d</span></li>
+      <li id="src-discussions"><a href="https://huggingface.co/ISTA-DASLab/Qwen4-35B-A3B-GSQ-RCO-GGUF/discussions">Qwen4-35B-A3B-GSQ-RCO-GGUF, repository discussions</a>. <span class="where">Threads #14 and #35, replies by a member of the lab. Retrieved 2026-12-10.</span>
+        <span class="extract">research/compression.md § S43-a, S43-c</span></li>
+      <li id="src-repo-trees"><a href="https://github.com/IST-DASLab/RCO">File lists of the IST-DASLab/GSQ and IST-DASLab/RCO repositories; rco/manifold.py</a>. <span class="where">GitHub tree listings; signature of the function retraction (read, not run). Retrieved 2026-12-10.</span>
+        <span class="extract">research/compression.md § S45</span></li>
+      <li id="src-ggml-org-card"><a href="https://huggingface.co/ggml-org/Qwen4-35B-A3B-GGUF">ggml-org, "Qwen4-35B-A3B-GGUF" model card</a>. <span class="where">Section "Notes". Retrieved 2026-12-10.</span>
+        <span class="extract">research/compression.md § S42</span></li>
+      <li id="src-target-bpw"><a href="https://github.com/ggml-org/llama.cpp/pull/15550">llama.cpp pull request #15550, "--target-bpw"</a>. <span class="where">Pull request body. Retrieved 2026-12-10.</span>
+        <span class="extract">research/compression.md § S33-a</span></li>
+      <li id="src-pruned-card"><a href="https://huggingface.co/ISTA-DASLab/Qwen3.8-Flash-Next-GSQ-RCO-Coder-GGUF">ISTA-DASLab, "Qwen3.8-Flash-Next-GSQ-RCO-Coder-GGUF" model card</a>. <span class="where">Sections on expert pruning. Retrieved 2026-12-10.</span>
+        <span class="extract">research/compression.md § S44-e</span></li>
+      <li id="src-sparsegpt"><a href="https://arxiv.org/abs/2301.00774">Frantar and Alistarh, "SparseGPT: Massive Language Models Can be Accurately Pruned in One-Shot"</a>. <span class="where">Abstract. Retrieved 2026-12-10.</span>
+        <span class="extract">research/compression.md § S16</span></li>
+      <li id="src-hinton"><a href="https://arxiv.org/abs/1503.02531">Hinton, Vinyals and Dean, "Distilling the Knowledge in a Neural Network"</a>. <span class="where">Introduction. Retrieved 2026-12-10.</span>
+        <span class="extract">research/compression.md § S17</span></li>
+      <li id="src-distilbert"><a href="https://arxiv.org/abs/1910.01108">Sanh et al., "DistilBERT, a distilled version of BERT: smaller, faster, cheaper and lighter"</a>. <span class="where">Abstract. Retrieved 2026-12-10.</span>
+        <span class="extract">research/compression.md § S54-a</span></li>
+      <li id="src-deep-compression"><a href="https://arxiv.org/abs/1510.00149">Han et al., "Deep Compression: Compressing Deep Neural Networks with Pruning, Trained Quantization and Huffman Coding"</a>. <span class="where">Abstract. Retrieved 2026-12-10.</span>
+        <span class="extract">research/compression.md § S53-a</span></li>
+      <li id="src-3b1b"><a href="https://www.youtube.com/watch?v=GlYgs6v2YfU">3Blue1Brown, "Cross-entropy: Compression ratios as loss functions | Compression is Intelligence, part 2"</a>. <span class="where">Video, 26:30 to 27:48 (captions). Retrieved 2026-12-10.</span>
+        <span class="extract">research/compression.md § S56-a, S56-b</span></li>
+    </ol>
+  </section>
+
+</article>
+</body>
+</html>

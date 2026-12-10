@@ -1,0 +1,274 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>A neuron, a layer, a network · Frontier AI Handbook</title>
+<link rel="stylesheet" href="../../assets/style.css">
+<script src="../../assets/core.js"></script>
+<script src="../../data/map-foundations.js"></script>
+<script src="../../data/map-training.js"></script>
+<script src="../../data/map-compression.js"></script>
+<script src="../../data/map-inference.js"></script>
+<script src="../../data/map-harness.js"></script>
+<script src="../../data/map-compute.js"></script>
+<script src="../../assets/viz.js"></script>
+<script src="../../assets/lesson.js"></script>
+<script src="../../assets/chapter.js"></script>
+</head>
+<body>
+<article class="chapter">
+
+  <header>
+    <h1>A neuron, a layer, a network</h1>
+    <p class="lede">After this chapter you can compute the output of a neuron and of a small network by hand, count a network's parameters from its layer sizes, and say what the activation function is there for.</p>
+  </header>
+
+  <section id="question">
+    <h2>How do you get a bend out of straight lines?</h2>
+    <p>The previous chapter ended on a limit: matrices stacked on matrices are one matrix, and one matrix can only compute straight-line (linear) functions. Yet a neural network has to compute things that are not straight at all: "is this a picture of a 7", "which word comes next".</p>
+    <p>Take the smallest example of something not straight. You want a function of one number <span class="math">x</span> whose graph is a V: the absolute value <span class="math">|x|</span>. Your only building block is the unit <span class="math">w·x + b</span>, with a weight <span class="math">w</span> and an offset <span class="math">b</span> you may choose freely, and you may add several units together.</p>
+    <div class="predict" id="open">
+      <p class="ask">Can you get the V shape by adding up units of the form w·x + b? If not, what is the smallest extra operation you would allow yourself?</p>
+      <div class="reveal"><p>Keep your idea. The section on activation functions tries it, with sliders.</p></div>
+    </div>
+  </section>
+
+  <section id="neuron">
+    <h2>A neuron is a weighted sum, a bias and a squash</h2>
+    <p>Four names, all for small things. A <span class="term">neuron</span> takes a vector of inputs and returns one number. It holds one <span class="term">weight</span> per input and one extra number, the <span class="term">bias</span>. It computes the dot product of weights and inputs, adds the bias, and passes the result through a fixed non-linear function called the <span class="term">activation function</span>. The output number is the neuron's <span class="term">activation</span>.</p>
+    <div class="math-block">output = act(<b>w</b> · <b>x</b> + b)</div>
+    <p>In 3Blue1Brown's words, the weights are "just numbers", the neuron computes the "weighted sum" of its inputs, and "the bias tells you how high the weighted sum needs to be before the neuron starts getting meaningfully active".<a class="cite" href="#src-v10">v10</a> In code a neuron is two lines. This is the one in Karpathy's micrograd library, which uses the activation ReLU (defined in the next section):<a class="cite" href="#src-micrograd">micrograd</a></p>
+    <pre data-lang="python"><code>act = sum((wi*xi for wi,xi in zip(self.w, x)), self.b)
+return act.relu() if self.nonlin else act</code></pre>
+
+    <h3>Worked example: one neuron by hand</h3>
+    <p>Karpathy's first lecture uses a neuron with two inputs and the activation <span class="math">tanh</span>, a function that squashes any number into the range −1 to 1. Inputs <span class="math"><b>x</b> = (2, 0)</span>, weights <span class="math"><b>w</b> = (−3, 1)</span>, bias 6.88.<a class="cite" href="#src-k1">k1</a></p>
+    <ol class="worked">
+      <li><p>Multiply matching elements: 2·(−3) = −6 and 0·1 = 0.</p>
+        <p class="why">The weighted sum is a dot product, and a dot product starts with element-by-element products.</p></li>
+      <li><p>Add them and the bias: −6 + 0 + 6.88 = 0.88.</p>
+        <p class="why">The bias shifts the sum. Without it the neuron would output act(0) whenever the input is all zeros, whatever the weights.</p></li>
+      <li><p>Apply the activation: tanh(0.88) ≈ 0.71.</p>
+        <p class="why">The squash keeps the output in a fixed range and, more important, makes the neuron non-linear.</p></li>
+    </ol>
+    <div class="recall" data-prompt="foundations.neuron.two-steps"></div>
+
+    <div class="predict" id="predict-neuron" data-for="fig-neuron">
+      <p class="ask">The weights of a two-input neuron form an arrow <b>w</b> in the input plane. You slide the input point <b>x</b> sideways, exactly at right angles to that arrow. What happens to the neuron's output?</p>
+      <ul class="options">
+        <li>It rises</li>
+        <li data-correct>It does not change</li>
+        <li>It falls</li>
+      </ul>
+      <div class="reveal"><p>It does not change. Moving at right angles to <b>w</b> leaves the dot product <b>w</b>·<b>x</b> as it was (chapter 1: the dot product only sees the shadow of <b>x</b> on <b>w</b>). So the neuron's output is constant along lines across <b>w</b>, and the place where the sum is exactly zero is one such line. Drag <b>x</b> in the figure to check, then drag the tip of <b>w</b> and move the bias.</p></div>
+    </div>
+    <figure id="fig-neuron" data-caption="The colour of each point of the plane is the neuron's output for that input: red towards +1, blue towards −1. The dashed line is where w·x + b = 0. Drag the tip of w, drag the input x, and move the bias."></figure>
+    <script>
+    (function () {
+      var s = Viz.state({ w1: -3, w2: 1, b: 6.88, x1: 2, x2: 0 });
+      var f = Viz.figure('#fig-neuron', { title: 'One tanh neuron with two inputs' });
+      var c = Viz.canvas(f.stage, { height: 320, label: 'Output of a two-input neuron over the input plane, with its weight vector and zero line' });
+      var p = Viz.plot(c, { x: [-5, 5], y: [-4, 4], equal: true, pad: 0 });
+      Viz.legend(f.stage, { scale: Viz.scale.diverging, domain: [-1, 1], label: 'neuron output tanh(w·x + b)' });
+      c.draw = function () {
+        var t = Viz.theme();
+        p.heat(function (x, y) { return Math.tanh(s.w1 * x + s.w2 * y + s.b); }, { domain: [-1, 1], scale: function (u) { return Viz.scale.diverging(u * 2 - 1); }, res: 8 });
+        p.axes({ ticks: false });
+        var n2 = s.w1 * s.w1 + s.w2 * s.w2;
+        if (n2 > 0.01) {
+          var cx = -s.b * s.w1 / n2, cy = -s.b * s.w2 / n2, L = 20, dx = -s.w2 / Math.sqrt(n2), dy = s.w1 / Math.sqrt(n2);
+          p.line([[cx - L * dx, cy - L * dy], [cx + L * dx, cy + L * dy]], { color: t.ink, dash: [6, 5], width: 2 });
+        }
+        p.arrow(0, 0, s.w1, s.w2, { color: t.ink, width: 3, label: 'w' });
+        p.dot(s.w1, s.w2, { r: 7, color: t.ink });
+        p.dot(s.x1, s.x2, { r: 8, color: t.series[3], label: 'x' });
+        var n = s.w1 * s.x1 + s.w2 * s.x2 + s.b;
+        f.readout.textContent = 'w·x + b = ' + Viz.fmt(s.w1, 2) + '·' + Viz.fmt(s.x1, 2) + ' + ' + Viz.fmt(s.w2, 2) + '·' + Viz.fmt(s.x2, 2) + ' + ' + Viz.fmt(s.b, 2) + ' = ' + Viz.fmt(n, 2) + '   output tanh = ' + Viz.fmt(Math.tanh(n), 3);
+      };
+      s.$on(c.redraw);
+      Viz.pointer(c, { plot: p,
+        hit: function (x, y, px, py) { return Viz.nearest(p, [{ id: 'x', x: s.x1, y: s.x2 }, { id: 'w', x: s.w1, y: s.w2 }], px, py, 28); },
+        drag: function (id, x, y) {
+          x = Math.round(Viz.clamp(x, -4.5, 4.5) * 4) / 4; y = Math.round(Viz.clamp(y, -3.5, 3.5) * 4) / 4;
+          if (id === 'x') s.$set({ x1: x, x2: y }); else s.$set({ w1: x, w2: y });
+        } });
+      Viz.slider(f.controls, { label: 'bias b', min: -8, max: 8, step: 0.02, state: s, key: 'b', format: function (v) { return Viz.fmt(v, 2); } });
+      Viz.button(f.controls, 'Reset', function () { s.$set({ w1: -3, w2: 1, b: 6.88, x1: 2, x2: 0 }); });
+    })();
+    </script>
+    <p>The figure starts on the worked example: output 0.706. Three things to see. The weight arrow points towards the inputs the neuron responds to most. Making <b>w</b> longer makes the change from blue to red sharper. The bias slides the zero line across the plane without turning it.</p>
+    <div class="explain" id="explain-boundary">
+      <p class="ask">In your own words: why is the set of inputs where a two-input neuron's sum w·x + b equals zero a straight line, and why does that line sit at right angles to <b>w</b>?</p>
+      <div class="model">
+        <p>w·x depends only on how far <b>x</b> reaches in the direction of <b>w</b>. All points that reach equally far lie on one straight line across <b>w</b>, and they all give the same sum. "The sum is zero" picks out one particular reach, so it picks out one such line. Changing the bias changes which reach gives zero, which moves the line along <b>w</b> without rotating it.</p>
+      </div>
+    </div>
+    <div class="recall" data-prompt="foundations.neuron.boundary"></div>
+  </section>
+
+  <section id="activation">
+    <h2>The activation function is what stops the collapse</h2>
+    <p>Two names. <span class="term">ReLU</span>, the rectified linear unit, is the function <span class="math">max(0, n)</span>: negative numbers become zero, positive ones pass unchanged. A function is <span class="term">non-linear</span> when its graph is not one straight line; ReLU's has a corner at zero, tanh's is an S.</p>
+    <p>Now try the opening question. The figure adds two units: <span class="math">y = act(w₁·x) + act(w₂·x)</span>. It starts with no activation at all, and with weights 1 and −1.</p>
+    <div class="predict" id="predict-relu" data-for="fig-relu">
+      <p class="ask">With no activation, the two units are x and −x, added together. What does the graph of their sum look like?</p>
+      <ul class="options">
+        <li>A V shape, like |x|</li>
+        <li data-correct>A flat line at zero</li>
+        <li>A slanted straight line</li>
+      </ul>
+      <div class="reveal"><p>x + (−x) = 0 for every x: a flat line. And any other weights give some slanted straight line, never a bend, because a sum of straight lines is a straight line. Now switch the activation to ReLU. The first unit keeps only the right half of its line, the second only the left half, and the sum is the V. Then move the weights and offsets and build other shapes.</p></div>
+    </div>
+    <figure id="fig-relu" data-caption="Thin lines: the two units after the activation. Thick line: their sum. Dashed: the target |x|. Change the activation, the weights and the offsets."></figure>
+    <script>
+    (function () {
+      var s = Viz.state({ act: 'none', w1: 1, w2: -1, b1: 0, b2: 0 });
+      var A = { none: function (n) { return n; }, relu: function (n) { return Math.max(0, n); }, tanh: function (n) { return Math.tanh(n); } };
+      var f = Viz.figure('#fig-relu', { title: 'Two units added: y = act(w₁x + b₁) + act(w₂x + b₂)' });
+      var c = Viz.canvas(f.stage, { height: 300, label: 'Graphs of two units and their sum against a V-shaped target' });
+      var p = Viz.plot(c, { x: [-4, 4], y: [-3, 4.5], pad: { l: 28, r: 8, t: 8, b: 22 } });
+      c.draw = function () {
+        var t = Viz.theme(), a = A[s.act];
+        p.grid({ step: 1 }).axes({ xLabel: 'x', yLabel: 'y' });
+        p.fn(function (x) { return Math.abs(x); }, { color: t.muted, dash: [5, 5], width: 2 });
+        p.fn(function (x) { return a(s.w1 * x + s.b1); }, { color: t.series[0], width: 1.5 });
+        p.fn(function (x) { return a(s.w2 * x + s.b2); }, { color: t.series[1], width: 1.5 });
+        p.fn(function (x) { return a(s.w1 * x + s.b1) + a(s.w2 * x + s.b2); }, { color: t.series[2], width: 4 });
+        var err = 0, n = 0, x;
+        for (x = -3; x <= 3.001; x += 0.25) { err += Math.abs(a(s.w1 * x + s.b1) + a(s.w2 * x + s.b2) - Math.abs(x)); n++; }
+        var at = function (x) { return Viz.fmt(a(s.w1 * x + s.b1) + a(s.w2 * x + s.b2), 2); };
+        f.readout.textContent = 'sum at x = −2: ' + at(-2) + '   at x = 0: ' + at(0) + '   at x = 2: ' + at(2) + '   mean distance from |x|: ' + Viz.fmt(err / n, 2);
+      };
+      s.$on(c.redraw);
+      Viz.select(f.controls, { label: 'Activation', state: s, key: 'act', options: [{ value: 'none', label: 'none (linear)' }, { value: 'relu', label: 'ReLU' }, { value: 'tanh', label: 'tanh' }] });
+      var fm = function (v) { return Viz.fmt(v, 1); };
+      Viz.slider(f.controls, { label: 'w₁', min: -2, max: 2, step: 0.5, state: s, key: 'w1', format: fm });
+      Viz.slider(f.controls, { label: 'w₂', min: -2, max: 2, step: 0.5, state: s, key: 'w2', format: fm });
+      Viz.slider(f.controls, { label: 'b₁', min: -2, max: 2, step: 0.5, state: s, key: 'b1', format: fm });
+      Viz.slider(f.controls, { label: 'b₂', min: -2, max: 2, step: 0.5, state: s, key: 'b2', format: fm });
+    })();
+    </script>
+    <p>You wrote at the start: <span class="echo" data-from="open"></span>. The answer has two halves. Adding units of the form <span class="math">w·x + b</span> can never give a bend, for the reason of chapter 1: the sum of straight lines is a straight line. One cheap extra operation is enough: cut each unit off at zero. Then <span class="math">|x| = ReLU(x) + ReLU(−x)</span>, and with more units you can piece together more corners.</p>
+    <p>That is the entire job of the activation function. With it, in Karpathy's words, the non-linearities "turn this sandwich from just a linear function into a neural network that can in principle approximate any arbitrary function".<a class="cite" href="#src-k4">k4</a> Sanderson gives a second way to read ReLU: a unit that stays at zero until its weighted sum crosses a threshold "very directly mimics the behavior of an AND gate", since the sum is only large enough when several inputs are present together.<a class="cite" href="#src-v17">v17</a></p>
+    <aside class="callout warn">
+      <strong>Common mistake</strong>
+      <p>Thinking of the activation as a detail that can be left out "to keep it simple". Leave it out and the network still runs, still trains, and can only ever fit a straight line (or a flat plane) through the data. Set the figure to "none" and try to reach the V with the four sliders.</p>
+    </aside>
+    <div class="recall" data-prompt="foundations.activation-functions.why"></div>
+    <div class="recall" data-prompt="foundations.activation-functions.relu"></div>
+  </section>
+
+  <section id="layer">
+    <h2>A layer is one matrix; a network is layers in a row</h2>
+    <p>Three names. A <span class="term">layer</span> is a group of neurons that all read the same input vector. A <span class="term">multi-layer perceptron</span> (MLP) is a row of layers, each reading the output of the one before. The layers between input and output are called <span class="term">hidden layers</span>.</p>
+    <p>Put the weights of a layer's neurons in a grid, one neuron per row, and the layer becomes one line of linear algebra. Sanderson: organize the activations "into a column as a vector" and the weights "as a matrix, where each row of that matrix corresponds to the connections between one layer and a particular neuron in the next layer".<a class="cite" href="#src-v10">v10</a></p>
+    <div class="math-block"><b>a</b>′ = act(<b>W</b> <b>a</b> + <b>b</b>)</div>
+    <p>Here <span class="math"><b>a</b></span> is the vector coming in, <span class="math"><b>W</b></span> has one row per neuron, <span class="math"><b>b</b></span> holds the biases, and the activation is applied to each element. A network repeats that line once per layer:</p>
+    <pre data-lang="python"><code>def mlp(x, layers):                  <span class="c"># layers: a list of (W, b) pairs</span>
+    for W, b in layers:
+        x = [max(0.0, sum(w * xi for w, xi in zip(row, x)) + bi)   <span class="c"># ReLU(row · x + b)</span>
+             for row, bi in zip(W, b)]
+    return x</code></pre>
+    <p>The numbers inside all the <span class="math"><b>W</b></span> and <span class="math"><b>b</b></span> are the network's <span class="term">parameters</span>. Nothing else in the network is adjustable. "Really, the entire network is just a function", one that takes numbers in and gives numbers out,<a class="cite" href="#src-v10">v10</a> and the parameters decide which function.</p>
+    <div class="recall" data-prompt="foundations.mlp.row"></div>
+
+    <h3>Worked example: counting parameters</h3>
+    <p>The network in 3Blue1Brown's series reads a 28 × 28 pixel image of a handwritten digit (784 numbers), has two hidden layers of 16 neurons, and outputs 10 numbers, one per digit.<a class="cite" href="#src-v10">v10</a> How many parameters?</p>
+    <ol class="worked">
+      <li><p>Layer 1 maps 784 numbers to 16: its matrix is 16 × 784 = 12,544 weights, plus 16 biases. 12,560.</p>
+        <p class="why">Rows are outputs and columns are inputs (chapter 1), and every neuron has one bias.</p></li>
+      <li><p>Layer 2 maps 16 to 16: 16 × 16 = 256 weights plus 16 biases. 272.</p>
+        <p class="why">Same rule; the input of this layer is the output of the previous one.</p></li>
+      <li><p>Layer 3 maps 16 to 10: 10 × 16 = 160 weights plus 10 biases. 170.</p>
+        <p class="why">The output layer is a layer like any other.</p></li>
+      <li><p>Total: 12,560 + 272 + 170 = 13,002.</p>
+        <p class="why">The parameters of a network are the sum over its layers. Sanderson's written lesson gives the same number, "13,002-dimensional space of possible weights and biases".<a class="cite" href="#src-w3">w3</a></p></li>
+    </ol>
+    <p>Notice where the parameters are: 12,544 of the 13,002 sit in the first matrix, because it is the one with the wide input. Parameter counts are dominated by products of two widths. That stays true all the way to GPT-3.</p>
+    <div class="recall" data-prompt="foundations.mlp.count"></div>
+
+    <div class="practice" id="practice-count">
+      <div class="problem" data-answer="16" data-tolerance="0.001">
+        <p>A single layer has 3 inputs and 4 neurons. How many parameters does it have?</p>
+        <ol class="steps">
+          <li>Weights: one row per neuron, one column per input: 4 × 3 = 12.</li>
+          <li class="blank">Biases: one per neuron: 4. Total 12 + 4 = 16.</li>
+        </ol>
+        <div class="solution"><p>4 × 3 weights + 4 biases = <strong>16</strong>.</p></div>
+      </div>
+      <div class="problem" data-answer="105" data-tolerance="0.001">
+        <p>A network has 2 inputs, two hidden layers of 8 neurons each, and 1 output. How many parameters?</p>
+        <ol class="steps">
+          <li>Layer 1: 8 × 2 + 8 = 24.</li>
+          <li class="blank">Layer 2: 8 × 8 + 8 = 72.</li>
+          <li class="blank">Layer 3: 1 × 8 + 1 = 9. Total 24 + 72 + 9 = 105.</li>
+        </ol>
+        <div class="solution"><p>24 + 72 + 9 = <strong>105</strong>. You will train exactly this network, with a small autograd engine, in the lab of <a class="node" data-node="foundations.autograd"></a>.</p></div>
+      </div>
+      <div class="problem">
+        <p>You double the width of both hidden layers of the digit network, from 16 to 32 neurons. Which part of the parameter count grows by a factor of about four?</p>
+        <ul class="options">
+          <li data-why="The first matrix is 16 × 784 and becomes 32 × 784: only one of its two sizes changed, so it doubles.">The first layer's matrix</li>
+          <li data-correct>The matrix between the two hidden layers</li>
+          <li data-why="Biases are one per neuron, so they double with the width.">The biases</li>
+        </ul>
+        <div class="solution"><p>The middle matrix goes from 16 × 16 = 256 to 32 × 32 = 1,024 weights: <strong>both</strong> of its sizes doubled. A matrix between two layers of width d has d² weights, so widening a network costs the square of the width.</p></div>
+      </div>
+    </div>
+  </section>
+
+  <section id="practice-today">
+    <h2>What this network can and cannot do, and what is used now</h2>
+    <p>Trained on handwritten digits, the 13,002-parameter network "classifies about 96% of new images it sees correctly".<a class="cite" href="#src-w3">w3</a> How those parameters get their values is the subject of the next two chapters. Two honest limits first. The attractive story that the first hidden layer finds edges and the second finds loops is a hope, and the trained network does not bear it out: it "doesn't exactly pick up on the patterns that we might have hoped for".<a class="cite" href="#src-v11">v11</a> And the network has no notion of doubt. Fed random noise, it "confidently predicts that this random noise is a 5".<a class="cite" href="#src-w3">w3</a></p>
+    <p>The MLP is not a historical curiosity, though. Every transformer block contains one: after the tokens have exchanged information, each token's vector goes through a two-layer MLP on its own.<a class="cite" href="#src-v17">v17</a> In GPT-3 those MLPs hold about two thirds of all parameters.<a class="cite" href="#src-v17">v17</a></p>
+    <p>Which activation is used has changed over time. The sigmoid of the early textbooks is "kind of old school"; ReLU "seems to be much easier to train".<a class="cite" href="#src-v10">v10</a> GPT-2 uses a smooth relative of ReLU called GELU, which "weights inputs by their value, rather than gates inputs by their sign as in ReLUs".<a class="cite" href="#src-gelu">gelu</a> Karpathy's nanoGPT keeps GELU for a plain reason: "OpenAI used it and I want to be able to load their checkpoints".<a class="cite" href="#src-k5">k5</a></p>
+    <aside class="callout frontier">
+      <strong>Frontier, as of 2026-12</strong>
+      <p>Small current codebases go both ways. Karpathy's 200-line microgpt swaps GELU back to ReLU for simplicity,<a class="cite" href="#src-microgpt">microgpt</a> and his nanochat lists "relu^2 activation in MLP" among its design choices.<a class="cite" href="#src-nanochat">nanochat</a> Large production models often use "gated linear activations instead of ReLU".<a class="cite" href="#src-microgpt">microgpt</a> The choice moves a benchmark by a little; the need for <em>some</em> non-linearity does not move at all.</p>
+    </aside>
+    <aside class="callout">
+      <strong>Watch</strong>
+      <ul>
+        <li>3Blue1Brown, <a href="https://www.youtube.com/watch?v=aircAruvnKk&amp;t=162s">But what is a neural network? | Deep learning chapter 1</a>, 2:42 to 15:17. Neurons, layers, weights and biases, and the matrix form, on the digit network used in this chapter. The last two minutes (from 17:03) are ReLU against sigmoid.</li>
+        <li>Andrej Karpathy, <a href="https://www.youtube.com/watch?v=VMj-3S1tku0&amp;t=3172s">The spelled-out intro to neural networks and backpropagation: building micrograd</a>, 52:52 to 1:01:40: the neuron of the worked example, built by hand.</li>
+        <li>Andrej Karpathy, <a href="https://www.youtube.com/watch?v=P6sfmUTpUmc&amp;t=5527s">Building makemore Part 3: Activations &amp; Gradients, BatchNorm</a>, 1:32:07 to 1:36:15: what happens to a deep network with the non-linearities removed.</li>
+      </ul>
+    </aside>
+    <aside class="callout">
+      <strong>Read the source</strong>
+      <p>In <a href="https://github.com/karpathy/micrograd">karpathy/micrograd</a>, the file <code>micrograd/nn.py</code> is about 60 lines and defines three classes: <code>Neuron</code>, <code>Layer</code> and <code>MLP</code>. Read <code>Neuron.__call__</code> (the two lines quoted in this chapter), then <code>Neuron.parameters</code>: it returns <code>self.w + [self.b]</code>, which is the parameter count of this chapter as code.<a class="cite" href="#src-micrograd">micrograd</a></p>
+    </aside>
+  </section>
+
+  <section class="sources" id="sources">
+    <h2>Sources</h2>
+    <ol>
+      <li id="src-v10"><a href="https://www.youtube.com/watch?v=aircAruvnKk">3Blue1Brown, "But what is a neural network? | Deep learning chapter 1" (video)</a>. <span class="where">Captions at 9:08, 11:20 (weights and bias), 13:41 (matrix form), 15:39 (the network is a function), 4:14 and 11:59 (layer sizes), 17:30 (ReLU and sigmoid). Retrieved 2026-12-10.</span>
+        <span class="extract">research/foundations.md § 2.3 V10</span></li>
+      <li id="src-micrograd"><a href="https://github.com/karpathy/micrograd">karpathy/micrograd (repository)</a>. <span class="where">micrograd/nn.py, class Neuron. Retrieved 2026-12-10.</span>
+        <span class="extract">research/foundations.md § 2.5 R1 and § 2.5b R11</span></li>
+      <li id="src-k1"><a href="https://www.youtube.com/watch?v=VMj-3S1tku0">Andrej Karpathy, "The spelled-out intro to neural networks and backpropagation: building micrograd" (video)</a>. <span class="where">Captions at 1:01:03 and 1:01:32. Retrieved 2026-12-10.</span>
+        <span class="extract">research/foundations.md § 2.4 K1 and § 2.8</span></li>
+      <li id="src-k4"><a href="https://www.youtube.com/watch?v=P6sfmUTpUmc">Andrej Karpathy, "Building makemore Part 3: Activations &amp; Gradients, BatchNorm" (video)</a>. <span class="where">Captions at 1:35:57. Retrieved 2026-12-10.</span>
+        <span class="extract">research/foundations.md § 2.4 K4</span></li>
+      <li id="src-v17"><a href="https://www.youtube.com/watch?v=9-Jl0dxWQs8">3Blue1Brown, "How might LLMs store facts | Deep Learning Chapter 7" (video)</a>. <span class="where">Captions at 10:50 (ReLU as an AND gate), 2:37 (MLP in each block), 16:24 (share of parameters). Retrieved 2026-12-10.</span>
+        <span class="extract">research/foundations.md § 2.3 V17</span></li>
+      <li id="src-w3"><a href="https://www.3blue1brown.com/lessons/neural-network-analysis">3Blue1Brown, "Analyzing our neural network" (written lesson)</a>. <span class="where">Paragraphs on test accuracy, the 13,002-dimensional space, and the random-noise input. Retrieved 2026-12-10.</span>
+        <span class="extract">research/foundations.md § 2.3 W3</span></li>
+      <li id="src-v11"><a href="https://www.youtube.com/watch?v=IHZwWFHWa-w">3Blue1Brown, "Gradient descent, how neural networks learn | Deep Learning Chapter 2" (video)</a>. <span class="where">Captions at 14:58. Retrieved 2026-12-10.</span>
+        <span class="extract">research/foundations.md § 2.3 V11</span></li>
+      <li id="src-gelu"><a href="https://arxiv.org/abs/1606.08415">Hendrycks and Gimpel, "Gaussian Error Linear Units (GELUs)" (2016)</a>. <span class="where">Abstract. Retrieved 2026-12-10.</span>
+        <span class="extract">research/foundations.md § 2.6 P16</span></li>
+      <li id="src-k5"><a href="https://www.youtube.com/watch?v=kCc8FmEb1nY">Andrej Karpathy, "Let's build GPT: from scratch, in code, spelled out." (video)</a>. <span class="where">Captions at 1:48:08. Retrieved 2026-12-10.</span>
+        <span class="extract">research/foundations.md § 2.4 K5</span></li>
+      <li id="src-microgpt"><a href="https://karpathy.github.io/2026/02/12/microgpt/">Andrej Karpathy, "microgpt" (blog post, 2026-02-12) and its microgpt.py</a>. <span class="where">microgpt.py architecture comment; post section "Real stuff". Retrieved 2026-12-10.</span>
+        <span class="extract">research/foundations.md § 2.5 R9 and § 2.5b R10</span></li>
+      <li id="src-nanochat"><a href="https://github.com/karpathy/nanochat">karpathy/nanochat (repository)</a>. <span class="where">nanochat/gpt.py, module docstring. Retrieved 2026-12-10.</span>
+        <span class="extract">research/foundations.md § 2.5 R8 and § 2.5b R16</span></li>
+    </ol>
+  </section>
+
+</article>
+</body>
+</html>

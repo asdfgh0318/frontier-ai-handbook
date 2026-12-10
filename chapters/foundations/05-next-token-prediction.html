@@ -1,0 +1,398 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Predicting the next token · Frontier AI Handbook</title>
+<link rel="stylesheet" href="../../assets/style.css">
+<script src="../../assets/core.js"></script>
+<script src="../../data/map-foundations.js"></script>
+<script src="../../data/map-training.js"></script>
+<script src="../../data/map-compression.js"></script>
+<script src="../../data/map-inference.js"></script>
+<script src="../../data/map-harness.js"></script>
+<script src="../../data/map-compute.js"></script>
+<script src="../../assets/viz.js"></script>
+<script src="../../assets/lesson.js"></script>
+<script src="../../assets/chapter.js"></script>
+</head>
+<body>
+<article class="chapter">
+
+  <header>
+    <h1>Predicting the next token</h1>
+    <p class="lede">After this chapter you can say exactly what a language model outputs, turn raw scores into probabilities by hand, compute the loss it is trained on, tell from the first loss value whether a model is wired correctly, and explain what temperature, top-k and top-p do.</p>
+  </header>
+
+  <section id="question">
+    <h2>What should a model that knows nothing say?</h2>
+    <p>The earlier chapters built a machine that can fit a function to data: a network, a loss, gradient descent, backpropagation. This chapter says which function a language model fits, and which loss it uses. Both fit in a sentence each, and the same two sentences describe a 4,000-parameter toy and GPT-class models alike.</p>
+    <p>Start with a model at the moment it is created. It works on text made of 27 symbols: the letters a to z and one "end" marker. Its parameters are random; it has seen no data.</p>
+    <div class="predict" id="open">
+      <p class="ask">This model is asked: "which symbol comes next?" What is the most honest answer it could give, and how would you write that answer down as numbers?</p>
+      <div class="reveal"><p>Keep your answer. It comes back in the section on the loss, where it turns into a number, 3.29, that you can use to check any model you build.</p></div>
+    </div>
+  </section>
+
+  <section id="distribution">
+    <h2>A language model outputs a distribution, and text comes from a loop</h2>
+    <p>Three names. A <span class="term">probability distribution</span> over a set of outcomes is one number per outcome, none negative, summing to 1. A <span class="term">token</span> is one unit of text as the model sees it; in this chapter a token is a single character, and the next chapter covers real tokens. A <span class="term">language model</span> is a function that takes a sequence of tokens and returns a probability distribution over which token comes next.</p>
+    <p>That is the precise version of "it predicts the next word". 3Blue1Brown: "Instead of predicting one word with certainty, though, what it does is assign a probability to all possible next words."<a class="cite" href="#src-w6">w6</a> The model's entire output is that list of probabilities, one per token in its <span class="term">vocabulary</span> (the fixed set of tokens it knows). For GPT-2 that is a list of 50,257 numbers.<a class="cite" href="#src-k10">k10</a></p>
+    <div class="recall" data-prompt="foundations.probability.two-rules"></div>
+    <p>Text is produced by using the model in a loop:</p>
+    <pre data-lang="python"><code>tokens = encode(prompt)
+while not done:
+    probs = model(tokens)            <span class="c"># one probability per token in the vocabulary</span>
+    nxt = sample(probs)              <span class="c"># pick one, at random, according to probs</span>
+    tokens.append(nxt)               <span class="c"># the output becomes part of the next input</span></code></pre>
+    <p>Sanderson describes the same loop: feed in what you have, take a prediction of what comes next, and keep "repeating this over and over with a growing script".<a class="cite" href="#src-v14">v14</a> A chatbot is this loop run on a script that begins with a description of a helpful assistant, followed by the user's message; the model then predicts "what such a helpful AI assistant would say in response".<a class="cite" href="#src-v15">v15</a></p>
+    <div class="recall" data-prompt="foundations.language-model.output"></div>
+
+    <h3>The smallest language model: count pairs</h3>
+    <p>You can build a language model with no neural network at all. Take a file of 32,033 first names. For every pair of neighbouring characters, count how often the second follows the first; that gives a 27 × 27 table. Divide each row by its sum and row "a" is now a probability distribution over what follows an "a". Karpathy calls this a <span class="term">bigram</span> model, one that is "always working with just two characters at a time".<a class="cite" href="#src-k2">k2</a></p>
+    <p>It generates names such as "pharch" and "wajond" (from the lab at the end of this chapter): not names, but not random letters either. It has learned which letter tends to follow which, and nothing more. Everything from here to GPT is a better way to compute the same kind of output, using more of the text than the last character.</p>
+    <div class="recall" data-prompt="foundations.language-model.loop"></div>
+  </section>
+
+  <section id="softmax">
+    <h2>Softmax: from scores to probabilities</h2>
+    <p>Two names. A network's last layer produces one unconstrained number per token; these raw scores are called <span class="term">logits</span>.<a class="cite" href="#src-v15">v15</a> They can be negative and need not sum to anything. <span class="term">Softmax</span> is the function that turns a list of logits into a probability distribution: raise <span class="math">e</span> to each logit, then divide each result by the sum of all of them.<a class="cite" href="#src-v15">v15</a></p>
+    <div class="math-block">p<sub>i</sub> = <span class="frac"><span>e<sup>z<sub>i</sub></sup></span><span>e<sup>z<sub>1</sub></sup> + e<sup>z<sub>2</sub></sup> + … + e<sup>z<sub>n</sub></sup></span></span></div>
+    <p>Raising <span class="math">e</span> to a power always gives a positive number, which takes care of "none negative". Dividing by the sum takes care of "sums to 1".</p>
+
+    <h3>Worked example: softmax of (2, 1, 0)</h3>
+    <ol class="worked">
+      <li><p>Exponentiate: e² = 7.389, e¹ = 2.718, e⁰ = 1.</p>
+        <p class="why">Makes every score positive and keeps their order: a larger logit gives a larger number.</p></li>
+      <li><p>Sum: 7.389 + 2.718 + 1 = 11.107.</p>
+        <p class="why">This is the amount the three numbers must be divided by to sum to 1.</p></li>
+      <li><p>Divide: 7.389 / 11.107 = 0.665, 2.718 / 11.107 = 0.245, 1 / 11.107 = 0.090.</p>
+        <p class="why">The results are positive and sum to 1: a probability distribution.</p></li>
+    </ol>
+    <p>Notice that each step of 1 in the logit multiplies the probability by <span class="math">e ≈ 2.72</span>: 0.090 → 0.245 → 0.665. Logits are differences on a multiplicative scale.</p>
+
+    <div class="predict" id="predict-softmax" data-for="fig-softmax">
+      <p class="ask">Take the logits (2, 1, 0) and add 10 to every one of them: (12, 11, 10). What happens to the three probabilities?</p>
+      <ul class="options">
+        <li>The largest gets much closer to 1</li>
+        <li data-correct>Nothing changes</li>
+        <li>They get closer to equal</li>
+      </ul>
+      <div class="reveal"><p>Nothing. Adding 10 multiplies every exponential by the same factor e<sup>10</sup>, and that factor cancels when you divide by the sum. Softmax only sees the differences between logits. In the figure, press "+1 to all" and watch the bars below stay still; then drag one logit, and then move the temperature.</p></div>
+    </div>
+    <figure id="fig-softmax" data-caption="Top: three logits; drag the handles up and down. Bottom: the probabilities softmax gives them. The temperature divides all logits before softmax."></figure>
+    <script>
+    (function () {
+      var s = Viz.state({ z0: 2, z1: 1, z2: 0, T: 1 });
+      var names = ['A', 'B', 'C'];
+      var f = Viz.figure('#fig-softmax', { title: 'Softmax with temperature' });
+      var c = Viz.canvas(f.stage, { height: 210, label: 'Three draggable logits shown as bars' });
+      var p = Viz.plot(c, { x: [0, 3], y: [-13, 13], pad: { l: 30, r: 8, t: 8, b: 8 } });
+      var c2 = Viz.canvas(f.stage, { height: 170, label: 'The probabilities that softmax assigns to the three logits' });
+      var p2 = Viz.plot(c2, { x: [0, 3], y: [0, 1.08], pad: { l: 30, r: 8, t: 8, b: 22 } });
+      function probs() {
+        var z = [s.z0 / s.T, s.z1 / s.T, s.z2 / s.T], m = Math.max.apply(null, z), e = z.map(function (v) { return Math.exp(v - m); });
+        var sum = e[0] + e[1] + e[2];
+        return e.map(function (v) { return v / sum; });
+      }
+      c.draw = function () {
+        var t = Viz.theme(), z = [s.z0, s.z1, s.z2];
+        p.grid({ step: 5 }).axes({ yLabel: 'logit' });
+        z.forEach(function (v, i) {
+          p.poly([[i + 0.25, 0], [i + 0.75, 0], [i + 0.75, v], [i + 0.25, v]], { fill: t.series[i], fillAlpha: 0.55 });
+          p.dot(i + 0.5, v, { r: 8, color: t.series[i] });
+          p.text(i + 0.5, v, names[i] + ': ' + Viz.fmt(v, 1), { dy: v >= 0 ? -18 : 18, align: 'center' });
+        });
+      };
+      c2.draw = function () {
+        var t = Viz.theme(), pr = probs();
+        p2.grid({ step: 0.25 }).axes({ yLabel: 'probability' });
+        pr.forEach(function (v, i) {
+          p2.poly([[i + 0.25, 0], [i + 0.75, 0], [i + 0.75, v], [i + 0.25, v]], { fill: t.series[i], fillAlpha: 0.85 });
+          p2.text(i + 0.5, v, Viz.fmt(v, 3), { dy: -10, align: 'center' });
+        });
+        f.readout.textContent = 'logits (' + [s.z0, s.z1, s.z2].map(function (v) { return Viz.fmt(v, 1); }).join(', ') + ') ÷ T ' + Viz.fmt(s.T, 1) + '  →  probabilities ' + pr.map(function (v) { return Viz.fmt(v, 3); }).join(', ');
+      };
+      s.$on(function () { c.redraw(); c2.redraw(); });
+      Viz.pointer(c, { plot: p,
+        hit: function (x, y, px, py) { return Viz.nearest(p, [{ id: 'z0', x: 0.5, y: s.z0 }, { id: 'z1', x: 1.5, y: s.z1 }, { id: 'z2', x: 2.5, y: s.z2 }], px, py, 36); },
+        drag: function (id, x, y) { s[id] = Math.round(Viz.clamp(y, -12, 12) * 2) / 2; } });
+      Viz.slider(f.controls, { label: 'temperature T', min: 0.1, max: 3, step: 0.1, state: s, key: 'T', format: function (v) { return Viz.fmt(v, 1); } });
+      Viz.button(f.controls, '+1 to all', function () { if (Math.max(s.z0, s.z1, s.z2) <= 11) s.$set({ z0: s.z0 + 1, z1: s.z1 + 1, z2: s.z2 + 1 }); });
+      Viz.button(f.controls, 'Reset', function () { s.$set({ z0: 2, z1: 1, z2: 0, T: 1 }); });
+    })();
+    </script>
+    <div class="recall" data-prompt="foundations.softmax.shift"></div>
+
+    <div class="practice" id="practice-softmax">
+      <div class="problem" data-answer="0.75" data-tolerance="0.005">
+        <p>Two tokens have logits (ln 3, 0). You may use e<sup>ln 3</sup> = 3. What probability does softmax give the first token?</p>
+        <ol class="steps">
+          <li>Exponentiate: 3 and 1.</li>
+          <li class="blank">Divide by the sum: 3 / (3 + 1) = 0.75.</li>
+        </ol>
+        <div class="solution"><p>3 / 4 = <strong>0.75</strong>.</p></div>
+      </div>
+      <div class="problem" data-answer="0.25" data-tolerance="0.005">
+        <p>Four tokens all have the logit −7. What probability does each get?</p>
+        <ol class="steps">
+          <li class="blank">Exponentiate: four equal numbers, e<sup>−7</sup> each.</li>
+          <li class="blank">Divide by the sum: e<sup>−7</sup> / (4·e<sup>−7</sup>) = 1/4.</li>
+        </ol>
+        <div class="solution"><p><strong>0.25</strong> each. Equal logits give equal probabilities, whatever their common value. A network whose last layer outputs all zeros predicts the uniform distribution.</p></div>
+      </div>
+      <div class="problem">
+        <p>Logits (2, 1, 0) give probabilities (0.665, 0.245, 0.090). You divide all logits by 0.5 before softmax, making them (4, 2, 0). What happens to the first probability?</p>
+        <ul class="options">
+          <li data-correct>It rises (to about 0.87)</li>
+          <li data-why="Dividing by a number smaller than 1 makes the differences between logits larger, not smaller, and softmax responds to differences.">It falls, the distribution flattens</li>
+          <li data-why="That is true for adding a constant. Dividing changes the differences: 2 − 1 = 1 becomes 4 − 2 = 2.">It stays at 0.665</li>
+        </ul>
+        <div class="solution"><p>e⁴ = 54.6, e² = 7.39, e⁰ = 1; 54.6 / 62.99 = 0.867. <strong>It rises.</strong> The number you divided by is called the temperature, and this is the subject of the section on sampling.</p></div>
+      </div>
+    </div>
+  </section>
+
+  <section id="loss">
+    <h2>The loss: minus the log of the probability given to what really came next</h2>
+    <p>One name. The <span class="term">cross-entropy loss</span> for one prediction is <span class="math">−ln p</span>, where <span class="math">p</span> is the probability the model assigned to the token that actually came next in the training text. The loss of a model is the average of that over every position in the data.</p>
+    <p>That is the entire training objective of a language model. Sanderson: "All you're doing is looking through each token, taking the negative log of the probability the model gives to it, and averaging that over every token you see."<a class="cite" href="#src-v18">v18</a> Karpathy uses the name "negative log likelihood" for the same quantity, "also implemented in PyTorch under the name cross entropy".<a class="cite" href="#src-k5">k5</a></p>
+    <pre data-lang="python"><code>loss = -sum(math.log(probs[t][target[t]]) for t in range(n)) / n</code></pre>
+
+    <div class="predict" id="predict-nll" data-for="fig-nll" data-answer="3.3" data-min="0" data-max="5" data-step="0.1" data-tolerance="0.1">
+      <p class="ask">The untrained 27-symbol model of the opening question spreads its probability evenly: 1/27 for every symbol, so 1/27 for the correct one. What is its loss, −ln(1/27)? You may use ln 27 = ln 3 + ln 9 ≈ 1.1 + 2.2.</p>
+      <div class="reveal"><p>−ln(1/27) = ln 27 = 3.2958, about 3.3. In the figure this is the marker at p = 1/27 ≈ 0.037. Drag the point: the loss is 0 when the model was certain and right, and climbs without limit as the probability of the true token goes to zero.</p></div>
+    </div>
+    <figure id="fig-nll" data-caption="The loss for one prediction as a function of the probability the model gave to the correct token. Drag the point. The vertical mark is the uniform guess over 27 symbols."></figure>
+    <script>
+    (function () {
+      var s = Viz.state({ p: 0.5, guess: null });
+      var f = Viz.figure('#fig-nll', { title: 'Cross-entropy for one prediction: −ln p' });
+      var c = Viz.canvas(f.stage, { height: 280, label: 'Graph of minus log p against p with a draggable point' });
+      var p = Viz.plot(c, { x: [0, 1], y: [0, 6], pad: { l: 30, r: 10, t: 8, b: 22 } });
+      c.draw = function () {
+        var t = Viz.theme(), L = -Math.log(s.p);
+        p.grid({ step: 0.1 }).axes({ xLabel: 'probability given to the correct token', yLabel: 'loss' });
+        p.fn(function (x) { return x > 0.002 ? -Math.log(x) : NaN; }, { color: t.series[0], width: 3 });
+        p.line([[1 / 27, 0], [1 / 27, Math.log(27)]], { color: t.series[1], width: 2, dash: [4, 3] });
+        p.dot(1 / 27, Math.log(27), { r: 5, color: t.series[1], label: 'uniform over 27: 3.30' });
+        if (s.guess != null) p.dot(1 / 27, s.guess, { r: 8, hollow: true, label: 'your prediction' });
+        p.dot(s.p, Math.min(L, 6), { r: 8, color: t.series[0] });
+        f.readout.textContent = 'p = ' + Viz.fmt(s.p, 3) + '   loss −ln p = ' + Viz.fmt(L, 3) + '   = ' + Viz.fmt(L / Math.LN2, 2) + ' bits   (as surprised as by a 1-in-' + Viz.fmt(1 / s.p, 1) + ' event)';
+      };
+      s.$on(c.redraw);
+      Viz.pointer(c, { plot: p,
+        hit: function (x, y, px, py) { return Viz.nearest(p, [{ id: 'p', x: s.p, y: Math.min(-Math.log(s.p), 6) }], px, py, 34); },
+        drag: function (id, x) { s.p = Math.round(Viz.clamp(x, 0.005, 1) * 200) / 200; } });
+      Viz.slider(f.controls, { label: 'p', min: 0.005, max: 1, step: 0.005, state: s, key: 'p', format: function (v) { return Viz.fmt(v, 3); } });
+      document.getElementById('predict-nll').addEventListener('handbook:predict', function (e) { if (!e.detail.skipped) s.guess = e.detail.value; });
+    })();
+    </script>
+    <p>At the start you answered the question about the model that knows nothing with: <span class="echo" data-from="open"></span>. The honest answer is the uniform distribution, 1/27 for each symbol, and its loss is ln 27 ≈ 3.29. This gives you a test that costs nothing. Karpathy: "in training of neural Nets it is almost always the case that you will have a rough idea for what loss to expect at initialization", and for 27 characters it is "3.29".<a class="cite" href="#src-k4">k4</a> In that lecture his network started at a loss of 27 instead. The reason: "the network is very confidently wrong".<a class="cite" href="#src-k4">k4</a></p>
+    <div class="recall" data-prompt="foundations.cross-entropy.what"></div>
+
+    <div class="explain" id="explain-confident">
+      <p class="ask">A model that knows nothing scores 3.29. A model with random weights can score 27, which is far worse than knowing nothing. Explain how a model can be worse than a uniform guess, using the shape of the −ln p curve.</p>
+      <div class="model">
+        <p>The uniform guess never gives the true token less than 1/27. A random network produces large random logits, and softmax turns large differences into near-certainty: almost all probability on some token, almost none on the others. Most of the time the favoured token is the wrong one, so the true token gets a tiny probability, and −ln of a tiny number is large: the curve shoots up near zero. A few predictions at p = 0.000001 (loss 13.8) outweigh any number of lucky ones. The loss punishes confident mistakes far more than it rewards confident hits.</p>
+      </div>
+    </div>
+    <p>The same check works at any vocabulary size: 65 characters should start near ln 65 = 4.17 (Karpathy expected that and measured 4.87 on his first GPT<a class="cite" href="#src-k5">k5</a>), and a 50,257-token model near ln 50,257 = 10.82.</p>
+    <div class="recall" data-prompt="foundations.cross-entropy.init"></div>
+
+    <h3>Why this loss, and what the numbers mean</h3>
+    <p>The loss is 0 only if the model gives probability 1 to every token that actually occurs, and "the higher it is, the worse off the predictions are".<a class="cite" href="#src-k2">k2</a> Real text is not predictable to that degree, so a real model's loss never reaches 0. What it approaches is a property of the text itself.</p>
+    <p>There is a second reading, which gives the number a unit. −log₂ p is the number of bits an ideal compressor would spend on an event of probability p.<a class="cite" href="#src-v19">v19</a> So a language model's loss, divided by ln 2 = 0.693 to convert from natural logs to bits, is the number of bits per token it would need to store the text: "It really is just the average information per token".<a class="cite" href="#src-v18">v18</a> A better predictor is a better compressor, and the other way round.</p>
+    <p>Karpathy's "Let's build GPT" lecture is a ladder of such numbers, all on the same 1 MB of Shakespeare with 65 characters:<a class="cite" href="#src-k5">k5</a></p>
+    <div class="table-wrap">
+      <table>
+        <thead><tr><th>Model</th><th>Validation loss</th></tr></thead>
+        <tbody>
+          <tr><td>Uniform guess, ln 65</td><td>4.17</td></tr>
+          <tr><td>Bigram: looks at one character</td><td>about 2.5</td></tr>
+          <tr><td>+ one self-attention head</td><td>2.4</td></tr>
+          <tr><td>+ four heads, an MLP, residual connections, layer norm</td><td>2.06</td></tr>
+          <tr><td>The same design scaled up to about 10 million parameters</td><td>1.48</td></tr>
+        </tbody>
+      </table>
+    </div>
+    <p>The last row is 1.48 / 0.693 ≈ 2.1 bits per character, against the "eight full bits" per character of plain ASCII text.<a class="cite" href="#src-v19">v19</a> The terms in the left column of that ladder are the subject of chapters 7 and 8.</p>
+
+    <section class="lab" data-tier="laptop-cpu" data-time="1 min" data-tested="2026-12-10 · i5-8350U, Python 3.12, numpy 2.5" data-script="labs/foundations/bigram_lm.py">
+      <h3>Lab: the bigram model twice, by counting and by gradient descent</h3>
+      <p>The script builds the count table from 32,033 names and measures its loss. Then it ignores the counts, starts from a random 27 × 27 table of logits, and trains it with softmax, cross-entropy and gradient descent. It needs numpy and, on first run, downloads <code>names.txt</code> (228 kB) from Karpathy's makemore repository.</p>
+      <div class="predict" id="predict-lab-bigram">
+        <p class="ask">Counting gives a loss of 2.4546. The second model has the same information available (only the previous character) and is trained by gradient descent for 300 steps. Where does its loss end up?</p>
+        <ul class="options">
+          <li>Well below 2.45, because neural networks are more powerful</li>
+          <li data-correct>Just above 2.45, creeping towards it</li>
+          <li>Near 3.30, because it started from random numbers</li>
+        </ul>
+        <div class="reveal"><p>Just above. The count table is the best possible table for this data, so gradient descent can approach its loss and cannot beat it. Karpathy, at the same point in his lecture: "that makes sense because fundamentally, we're not taking any additional information".<a class="cite" href="#src-k2">k2</a> To do better a model must look at more than one character.</p></div>
+      </div>
+      <pre data-lang="shell"><code>.venv/bin/python labs/foundations/bigram_lm.py</code></pre>
+      <p>What I measured:</p>
+      <pre data-lang="text" data-nocopy><code><span class="o">names: 32033   bigram examples: 228146
+
+1. counting. average negative log likelihood: 2.4546
+   a model that guessed uniformly would score ln(27) = 3.2958
+
+2. gradient descent on a 27x27 weight table
+   step   0   loss 3.6197
+   step  50   loss 2.4970
+   step 300   loss 2.4594
+
+3. samples
+   counting:         ky wajond pharch iadlalyuria yi lliu ke mon
+   gradient descent: ky wajond pharch iadlalyuria yi lliu ke mon</span></code></pre>
+      <p>Karpathy reports the same counting loss, "2.45 over the entire training set".<a class="cite" href="#src-k2">k2</a></p>
+      <div class="practice" id="practice-lab-bigram">
+        <div class="problem">
+          <p>After you ran it: the gradient-descent model starts at loss 3.6197, which is higher than the uniform guess, 3.2958. Why?</p>
+          <ul class="options">
+            <li data-correct>Its random starting logits make it mildly confident in wrong answers</li>
+            <li data-why="The data and the loss are the same in both parts; only the way the table is filled differs.">It is evaluated on harder data</li>
+            <li data-why="The learning rate affects later steps. Step 0 is printed before any update.">The learning rate is too high</li>
+          </ul>
+          <div class="solution"><p><strong>Random logits are not zero logits.</strong> Any spread in the starting logits moves the model away from uniform, and with no knowledge behind it that can only hurt. Initialising the table to zeros would start it at exactly 3.2958.</p></div>
+        </div>
+      </div>
+    </section>
+  </section>
+
+  <section id="sampling">
+    <h2>Sampling: choosing one token from the distribution</h2>
+    <p>Three names. To <span class="term">sample</span> is to pick a token at random so that each token's chance equals its probability. <span class="term">Temperature</span> is a number the logits are divided by before softmax. <span class="term">Top-k</span> and <span class="term">top-p</span> are two ways of removing unlikely tokens before sampling.</p>
+    <p>The model gives a distribution; something has to choose. Always taking the most likely token is one option, but "the output tends to look a lot more natural if you allow it to select less likely words along the way at random".<a class="cite" href="#src-v14">v14</a> This is also why "a given prompt typically gives a different answer each time it's run", though the model itself is a fixed function.<a class="cite" href="#src-v14">v14</a></p>
+    <p>The three controls, as they appear in nanoGPT's <code>generate</code>:<a class="cite" href="#src-nanogpt">nanogpt</a></p>
+    <pre data-lang="python"><code>logits = logits[:, -1, :] / temperature
+if top_k is not None:
+    v, _ = torch.topk(logits, min(top_k, logits.size(-1)))
+    logits[logits &lt; v[:, [-1]]] = -float('Inf')
+probs = F.softmax(logits, dim=-1)
+idx_next = torch.multinomial(probs, num_samples=1)</code></pre>
+    <ul>
+      <li><strong>Temperature.</strong> Below 1 it stretches the differences between logits, so "the bigger values will dominate more aggressively"; above 1 the distribution becomes "a little bit more uniform".<a class="cite" href="#src-v15">v15</a></li>
+      <li><strong>Top-k.</strong> Keep the k most likely tokens and set every other logit to minus infinity, which softmax turns into probability zero.</li>
+      <li><strong>Top-p</strong> (nucleus sampling). Keep the smallest set of most-likely tokens whose probabilities add up to at least p, and drop the rest.<a class="cite" href="#src-nucleus">nucleus</a> Unlike top-k, the number of tokens kept "rises and falls dynamically": few when the model is sure, many when it is not.<a class="cite" href="#src-nucleus">nucleus</a></li>
+    </ul>
+    <div class="recall" data-prompt="foundations.sampling.temperature"></div>
+
+    <div class="predict" id="predict-sample" data-for="fig-sample">
+      <p class="ask">A model's distribution over eight candidate tokens gives the top one a probability of 0.45. You set the temperature to 0.1 and draw 100 samples. What do you expect to see?</p>
+      <ul class="options">
+        <li data-correct>The top token nearly every time</li>
+        <li>The top token about 45 times</li>
+        <li>All eight tokens about equally often</li>
+      </ul>
+      <div class="reveal"><p>Nearly every time. Dividing the logits by 0.1 multiplies every difference by 10, and softmax turns a lead of that size into near-certainty. In the limit of temperature zero "all of the weight goes to that maximum value".<a class="cite" href="#src-v15">v15</a> In the figure, set T = 0.1 and press "Sample 100"; then try T = 2, and then cut the tail with top-k or top-p.</p></div>
+    </div>
+    <figure id="fig-sample" data-caption="Eight candidate next tokens for the text 'The cat sat on the', with made-up logits (an illustration, not the output of a real model). Solid bars: the probabilities after temperature, top-k and top-p. Outlined bars: how often each token came up in your last 100 samples."></figure>
+    <script>
+    (function () {
+      var TOK = ['mat', 'floor', 'sofa', 'bed', 'roof', 'moon', 'idea', 'the'];
+      var Z = [3.0, 2.2, 2.0, 1.6, 0.8, -0.5, -1.5, -2.5];
+      var s = Viz.state({ T: 1, k: 8, p: 1, draws: 0 });
+      var counts = null;
+      var f = Viz.figure('#fig-sample', { title: 'Temperature, top-k and top-p' });
+      var c = Viz.canvas(f.stage, { height: 290, label: 'Bar chart of token probabilities after temperature, top-k and top-p, with sampled frequencies' });
+      function dist() {
+        var z = Z.map(function (v) { return v / s.T; }), m = Math.max.apply(null, z);
+        var e = z.map(function (v) { return Math.exp(v - m); }), sum = e.reduce(function (a, b) { return a + b; }, 0);
+        var pr = e.map(function (v) { return v / sum; }), keep = pr.map(function (v, i) { return i < s.k; });
+        var acc = 0;
+        for (var i = 0; i < pr.length; i++) { if (acc >= s.p - 1e-9) keep[i] = false; acc += pr[i]; }
+        keep[0] = true;
+        var ks = pr.reduce(function (a, v, i) { return a + (keep[i] ? v : 0); }, 0);
+        return { p: pr.map(function (v, i) { return keep[i] ? v / ks : 0; }), keep: keep };
+      }
+      c.draw = function () {
+        var t = Viz.theme(), ctx = c.ctx, d = dist(), rowH = (c.h - 10) / TOK.length, x0 = 58, W = c.w - x0 - 56;
+        ctx.save(); ctx.textBaseline = 'middle';
+        TOK.forEach(function (name, i) {
+          var y = 5 + i * rowH;
+          ctx.font = '13px ' + t.font; ctx.textAlign = 'right'; ctx.fillStyle = d.keep[i] ? t.ink : t.muted;
+          ctx.fillText(name, x0 - 8, y + rowH / 2);
+          ctx.fillStyle = t.grid; ctx.fillRect(x0, y + 4, W, rowH - 8);
+          ctx.fillStyle = d.keep[i] ? t.series[0] : t.muted; ctx.fillRect(x0, y + 4, W * d.p[i], rowH - 8);
+          if (counts) { ctx.strokeStyle = t.series[1]; ctx.lineWidth = 2.5; ctx.strokeRect(x0 + 1, y + 7, Math.max(0, W * counts[i] / 100 - 2), rowH - 14); }
+          ctx.textAlign = 'left'; ctx.fillStyle = d.keep[i] ? t.ink : t.muted; ctx.font = '12px ' + t.mono;
+          ctx.fillText(d.keep[i] ? Viz.fmt(d.p[i], 3) : 'cut', x0 + W + 6, y + rowH / 2);
+        });
+        ctx.restore();
+        var kept = d.keep.filter(Boolean).length;
+        f.readout.textContent = kept + ' of 8 tokens kept   top probability ' + Viz.fmt(d.p[0], 3) + (counts ? '   last 100 samples: ' + TOK.map(function (n, i) { return counts[i] ? n + ' ' + counts[i] : ''; }).filter(Boolean).join(', ') : '   no samples drawn yet');
+      };
+      var sig = '';
+      s.$on(function () { var now = s.T + '|' + s.k + '|' + s.p; if (now !== sig) { sig = now; counts = null; } c.redraw(); });
+      Viz.slider(f.controls, { label: 'temperature', min: 0.1, max: 2, step: 0.1, state: s, key: 'T', format: function (v) { return Viz.fmt(v, 1); } });
+      Viz.stepper(f.controls, { label: 'top-k', min: 1, max: 8, step: 1, state: s, key: 'k' });
+      Viz.slider(f.controls, { label: 'top-p', min: 0.1, max: 1, step: 0.05, state: s, key: 'p', format: function (v) { return Viz.fmt(v, 2); } });
+      Viz.button(f.controls, 'Sample 100', function () {
+        var d = dist(); counts = TOK.map(function () { return 0; });
+        for (var n = 0; n < 100; n++) { var r = Math.random(), i = 0; while (i < 7 && r >= d.p[i]) { r -= d.p[i]; i++; } while (!d.keep[i] && i > 0) i--; counts[i]++; }
+        sig = s.T + '|' + s.k + '|' + s.p; s.draws = s.draws + 1;
+      });
+    })();
+    </script>
+    <p>None of these controls changes the model. They change only how its output is read out. Low temperature gives repeatable, safe text; high temperature gives variety and, eventually, nonsense, because the tail of a large vocabulary holds many tokens that are each unlikely and together not rare. Cutting that tail is the reason top-k and top-p exist: the nucleus-sampling paper describes its method as "truncating the unreliable tail of the probability distribution".<a class="cite" href="#src-nucleus">nucleus</a></p>
+    <div class="recall" data-prompt="foundations.sampling.top-p"></div>
+  </section>
+
+  <section id="practice-today">
+    <h2>What carries over to real models</h2>
+    <p>Everything in this chapter is what production models do, with larger numbers. The output is a distribution over the vocabulary; GPT-3's vocabulary has 50,257 tokens.<a class="cite" href="#src-v15">v15</a> The loss is cross-entropy on the next token. Generation is the sampling loop, and it is random by design: "these systems are stochastic".<a class="cite" href="#src-k9">k9</a> The sampling script of nanoGPT ships with a temperature of 0.8 and top-k of 200 as its defaults.<a class="cite" href="#src-nanogpt">nanogpt</a></p>
+    <p>Two consequences are easy to miss. A model trained this way on raw text is not an assistant: "base models are not assistants. They don't want to make answers to your questions, they want to complete documents."<a class="cite" href="#src-k10">k10</a> Turning one into an assistant is more training on different data, with the same loss, and is the subject of the training track. And one pass through the model yields a prediction at every position at once, not only at the end, because the models are "specifically designed to give you all of these probabilities on a single pass".<a class="cite" href="#src-v18">v18</a> A training text of 1,000 tokens is 1,000 prediction exercises for the price of one forward pass.</p>
+    <aside class="callout frontier">
+      <strong>Frontier, as of 2026-12</strong>
+      <p>The objective has not changed. In a lesson published in July 2026, 3Blue1Brown still summarises the pre-training of current language models as averaging the negative log probability of each next token: "That's really all there is to pre-training."<a class="cite" href="#src-v18">v18</a> What has changed is everything around it: the data, the scale, and the further training stages that follow.</p>
+    </aside>
+    <aside class="callout">
+      <strong>Watch</strong>
+      <ul>
+        <li>3Blue1Brown, <a href="https://www.youtube.com/watch?v=LPZh9BOjkQs">Large Language Models explained briefly</a>, all 8 minutes: the prediction loop and the scale of training.</li>
+        <li>3Blue1Brown, <a href="https://www.youtube.com/watch?v=wjZofJX0v4M&amp;t=1342s">Transformers, the tech behind LLMs | Deep Learning Chapter 5</a>, 22:22 to 26:03: softmax and temperature.</li>
+        <li>3Blue1Brown, <a href="https://www.youtube.com/watch?v=GlYgs6v2YfU&amp;t=895s">Cross-entropy: Compression ratios as loss functions | Compression is Intelligence, part 2</a>, 14:55 to 26:13: why the loss is minus log p and nothing else.</li>
+        <li>Andrej Karpathy, <a href="https://www.youtube.com/watch?v=PaCmpygFfXo&amp;t=765s">The spelled-out intro to language modeling: building makemore</a>, 12:45 to 36:17 (counting and sampling) and 50:14 to 1:02:57 (the loss). The lab of this chapter follows this lecture.</li>
+        <li>Andrej Karpathy, <a href="https://www.youtube.com/watch?v=P6sfmUTpUmc&amp;t=259s">Building makemore Part 3: Activations &amp; Gradients, BatchNorm</a>, 4:19 to 12:59: the expected loss at initialisation, and fixing a model that starts at 27.</li>
+      </ul>
+    </aside>
+    <aside class="callout">
+      <strong>Read the source</strong>
+      <p><a href="https://github.com/karpathy/nanoGPT">karpathy/nanoGPT</a>, file <code>model.py</code>, method <code>generate</code> at the end of the file: about twenty lines, and you have now read six of them. Then <code>sample.py</code>, where the comments on the two defaults explain them: <code>temperature = 0.8 # 1.0 = no change, &lt; 1.0 = less random, &gt; 1.0 = more random, in predictions</code> and <code>top_k = 200 # retain only the top_k most likely tokens, clamp others to have 0 probability</code>.<a class="cite" href="#src-nanogpt">nanogpt</a> The repository is marked deprecated by its author in favour of nanochat; it remains the shortest readable GPT-2.</p>
+    </aside>
+  </section>
+
+  <section class="sources" id="sources">
+    <h2>Sources</h2>
+    <ol>
+      <li id="src-w6"><a href="https://www.3blue1brown.com/lessons/mini-llm">3Blue1Brown, "Large Language Models explained briefly" (written lesson)</a>. <span class="where">Opening paragraphs. Retrieved 2026-12-10.</span>
+        <span class="extract">research/foundations.md § 2.3 W6, W7 written-lesson passages</span></li>
+      <li id="src-k10"><a href="https://www.youtube.com/watch?v=bZQun8Y4L2A">Andrej Karpathy, "State of GPT | BRK216HFS" (video, Microsoft Build 2023)</a>. <span class="where">Captions at 6:28 (vocabulary-sized output) and 10:35 (base models). Retrieved 2026-12-10.</span>
+        <span class="extract">research/foundations.md § 2.4 K10</span></li>
+      <li id="src-v14"><a href="https://www.youtube.com/watch?v=LPZh9BOjkQs">3Blue1Brown, "Large Language Models explained briefly" (video)</a>. <span class="where">Captions at 0:13 (the loop) and 1:13 (sampling less likely words). Retrieved 2026-12-10.</span>
+        <span class="extract">research/foundations.md § 2.3 V14</span></li>
+      <li id="src-v15"><a href="https://www.youtube.com/watch?v=wjZofJX0v4M">3Blue1Brown, "Transformers, the tech behind LLMs | Deep Learning Chapter 5" (video)</a>. <span class="where">Captions at 6:02 (chatbot as a script), 22:58 (softmax), 24:14 (temperature), 25:38 (logits), 17:58 (vocabulary size). Retrieved 2026-12-10.</span>
+        <span class="extract">research/foundations.md § 2.3 V15</span></li>
+      <li id="src-k2"><a href="https://www.youtube.com/watch?v=PaCmpygFfXo">Andrej Karpathy, "The spelled-out intro to language modeling: building makemore" (video)</a>. <span class="where">Captions at 5:51 (bigram), 57:12 (the loss), 1:00:20 (2.45), 1:45:21 (same loss by gradient descent). Retrieved 2026-12-10.</span>
+        <span class="extract">research/foundations.md § 2.4 K2 and § 2.8</span></li>
+      <li id="src-v18"><a href="https://www.youtube.com/watch?v=GlYgs6v2YfU">3Blue1Brown, "Cross-entropy: Compression ratios as loss functions | Compression is Intelligence, part 2" (video)</a>. <span class="where">Captions at 18:04 (all positions in one pass), 19:45 and 20:21 (the objective). Retrieved 2026-12-10.</span>
+        <span class="extract">research/foundations.md § 2.3 V18</span></li>
+      <li id="src-k5"><a href="https://www.youtube.com/watch?v=kCc8FmEb1nY">Andrej Karpathy, "Let's build GPT: from scratch, in code, spelled out." (video)</a>. <span class="where">Captions at 25:06 (the name), 28:25 (expected and measured first loss); the loss values at 41:59, 1:21:39, 1:37:10 and 1:40:32; model size at 1:49:39. Retrieved 2026-12-10.</span>
+        <span class="extract">research/foundations.md § 2.4 K5</span></li>
+      <li id="src-k4"><a href="https://www.youtube.com/watch?v=P6sfmUTpUmc">Andrej Karpathy, "Building makemore Part 3: Activations &amp; Gradients, BatchNorm" (video)</a>. <span class="where">Captions at 4:29, 5:25 and 6:01. Retrieved 2026-12-10.</span>
+        <span class="extract">research/foundations.md § 2.4 K4</span></li>
+      <li id="src-v19"><a href="https://www.youtube.com/watch?v=l6DKRf-fAAM">3Blue1Brown, "How to invent entropy" (video; Compression is Intelligence, part 1)</a>. <span class="where">Captions at 0:11 (ASCII), 15:35 and 16:29 (information in bits). Retrieved 2026-12-10.</span>
+        <span class="extract">research/foundations.md § 2.3 V19</span></li>
+      <li id="src-nanogpt"><a href="https://github.com/karpathy/nanoGPT">karpathy/nanoGPT (repository)</a>. <span class="where">model.py, method generate; sample.py, lines 17 and 18; README banner. Retrieved 2026-12-10.</span>
+        <span class="extract">research/foundations.md § 2.5 R3, § 2.5b R14 and § 2.8</span></li>
+      <li id="src-nucleus"><a href="https://arxiv.org/abs/1904.09751">Holtzman et al., "The Curious Case of Neural Text Degeneration" (2019)</a>. <span class="where">Abstract, sections 3.1 and 3.2. Retrieved 2026-12-10.</span>
+        <span class="extract">research/foundations.md § 2.8 P24</span></li>
+      <li id="src-k9"><a href="https://www.youtube.com/watch?v=7xTGNNLPyMI">Andrej Karpathy, "Deep Dive into LLMs like ChatGPT" (video)</a>. <span class="where">Captions at 28:17. Retrieved 2026-12-10.</span>
+        <span class="extract">research/foundations.md § 2.4 K9</span></li>
+    </ol>
+  </section>
+
+</article>
+</body>
+</html>

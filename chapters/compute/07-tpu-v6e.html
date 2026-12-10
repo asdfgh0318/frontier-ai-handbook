@@ -116,7 +116,7 @@
         } else if (done) msg += ' · one vector alone would take ' + (2 * N - 1) + ' ticks; ' + s.B + ' took ' + T();
         f.readout.textContent = msg;
       };
-      s.$on(function () { if (s.t > T()) s.t = T(); c.redraw(); });
+      s.$on(function () { s.B = Viz.clamp(Math.round(s.B), 1, 3); s.t = Viz.clamp(Math.round(s.t), 0, T()); c.redraw(); });
       Viz.pointer(c, { plot: p, click: function (x, y) {
         var j = Math.floor(x), i = N - 1 - Math.floor(y);
         s.sel = (i >= 0 && i < N && j >= 0 && j < N) ? i + ',' + j : '';

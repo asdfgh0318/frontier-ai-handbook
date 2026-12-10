@@ -1,0 +1,287 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Attention: how tokens read each other · Frontier AI Handbook</title>
+<link rel="stylesheet" href="../../assets/style.css">
+<script src="../../assets/core.js"></script>
+<script src="../../data/map-foundations.js"></script>
+<script src="../../data/map-training.js"></script>
+<script src="../../data/map-compression.js"></script>
+<script src="../../data/map-inference.js"></script>
+<script src="../../data/map-harness.js"></script>
+<script src="../../data/map-compute.js"></script>
+<script src="../../assets/viz.js"></script>
+<script src="../../assets/lesson.js"></script>
+<script src="../../assets/chapter.js"></script>
+</head>
+<body>
+<article class="chapter">
+
+  <header>
+    <h1>Attention: how tokens read each other</h1>
+    <p class="lede">After this chapter you can compute a row of attention weights by hand, read the fifteen lines of code that implement an attention head, and explain the mask, the division by a square root, and why a transformer has to be told where its tokens are.</p>
+  </header>
+
+  <section id="question">
+    <h2>What operation is missing?</h2>
+    <p>After the embedding table, a text is a sequence of vectors, one per token. Each vector says which token is there and nothing else. The bigram model of two chapters ago stopped at this point and predicted the next token from the last vector alone, because in it "the tokens are not talking to each other".<a class="cite" href="#src-k5">k5</a> Its loss stuck at about 2.5.</p>
+    <p>Language does not work one token at a time. In "the river bank" and "the bank account" the token "bank" has the same embedding, and what comes next is very different. Before predicting, the vector at "bank" must take in information from the vectors before it.</p>
+    <div class="predict" id="open">
+      <p class="ask">You have a sequence of vectors and the tools of the earlier chapters: dot products, matrices, softmax. Sketch an operation that lets each vector pull in information from the earlier ones, more from the relevant ones and less from the rest. How would a token decide which others are relevant?</p>
+      <div class="reveal"><p>Keep your sketch. The section on queries, keys and values compares it with what transformers do.</p></div>
+    </div>
+  </section>
+
+  <section id="average">
+    <h2>First attempt: average everything before you</h2>
+    <p>The crudest way for a token to learn about its past is to average the vectors of all tokens up to and including itself. Karpathy starts there: "the simplest way we can do that is to just do an average of all the preceding elements".<a class="cite" href="#src-k5">k5</a> One rule is already fixed at this stage. A token must not use tokens that come after it, "because those are future tokens in the sequence"<a class="cite" href="#src-k5">k5</a> and predicting them is the task.</p>
+    <p>Three tokens with 2-number vectors (2, 7), (6, 4) and (6, 5) give these running averages: (2, 7) for the first, (4, 5.5) for the first two, (4.67, 5.33) for all three. The useful step is to write the averaging as one matrix product, <span class="math">out = <b>W</b> · tokens</span>, where row <span class="math">t</span> of <span class="math"><b>W</b></span> holds the weights token <span class="math">t</span> gives to every token:</p>
+    <div class="math-block"><b>W</b> = <span class="mat" data-cols="3"><span>1</span><span>0</span><span>0</span><span>½</span><span>½</span><span>0</span><span>⅓</span><span>⅓</span><span>⅓</span></span></div>
+    <p>Every row sums to 1, and everything above the diagonal is zero: no weight on the future. Chapter 1 said a matrix times a vector is a weighted sum of columns; here each output is a weighted sum of token vectors, "and the weights are specified in this T by T array".<a class="cite" href="#src-k5">k5</a></p>
+    <p>There is a third way to produce the same <span class="math"><b>W</b></span>, and it is the one that generalises. Start from a table of scores, all zero. Set the scores above the diagonal to minus infinity. Apply softmax to each row.</p>
+    <pre data-lang="python"><code>tril = np.tril(np.ones((T, T)))            <span class="c"># ones on and below the diagonal</span>
+scores = np.zeros((T, T))
+scores[tril == 0] = -np.inf                <span class="c"># the future gets minus infinity</span>
+W = softmax(scores, axis=-1)               <span class="c"># each row: equal weights over the past</span>
+out = W @ tokens</code></pre>
+    <p>Softmax turns minus infinity into exactly 0 (e to the minus infinity) and spreads the rest evenly, because equal scores give equal probabilities. The lab at the end of this chapter checks that the loop, the matrix and the softmax version agree.</p>
+    <div class="explain" id="explain-mask">
+      <p class="ask">Why set the future scores to minus infinity <em>before</em> the softmax, instead of running softmax over everything and then zeroing the weights of future tokens?</p>
+      <div class="model">
+        <p>Softmax makes each row sum to 1 over whatever it is given. If the future is included, part of that 1 goes to future tokens; zeroing those weights afterwards leaves a row that sums to less than 1, and by a different amount in every row. Minus infinity removes the future tokens from the competition before the weights are shared out, so the past tokens split the full 1 among themselves.</p>
+      </div>
+    </div>
+    <div class="recall" data-prompt="foundations.attention.mask"></div>
+    <p>Averaging is "an extremely weak form of interaction".<a class="cite" href="#src-k5">k5</a> It treats every earlier token as equally relevant. But the scores were all zero only because we set them so. If the scores depended on the tokens, the weights would too. That is the whole idea of attention: the scores "are not going to be just constant at zero. They're going to be data dependent."<a class="cite" href="#src-k5">k5</a></p>
+  </section>
+
+  <section id="qkv">
+    <h2>Queries, keys and values</h2>
+    <p>Three names. In an attention <span class="term">head</span>, every token's vector is multiplied by three learned matrices, giving three shorter vectors. The <span class="term">query</span> says what this token is looking for. The <span class="term">key</span> says what this token contains. The <span class="term">value</span> is what this token will hand over if another token attends to it. Karpathy's wording: "the query vector, roughly speaking, is what am I looking for? And the key vector, roughly speaking, is what do I contain?"<a class="cite" href="#src-k5">k5</a></p>
+    <p>The score between an asking token and another token is the dot product of the asker's query with the other's key: "to measure how well each key matches each query you compute a DOT product between each possible key query pair".<a class="cite" href="#src-v16">v16</a> Chapter 1's alignment test, used as a relevance test. Softmax over a row of scores gives the weights, and the output for the asking token is the weighted sum of the <em>values</em>:</p>
+    <div class="math-block">out<sub>t</sub> = Σ<sub>s ≤ t</sub> w<sub>ts</sub> · value<sub>s</sub>, &nbsp; w<sub>t</sub> = softmax(query<sub>t</sub> · key<sub>s</sub> / √d)</div>
+    <p>The division by <span class="math">√d</span>, where <span class="math">d</span> is the length of the query and key vectors, is explained in the next section. The whole table of weights, one row per asking token, is called the <span class="term">attention pattern</span>.<a class="cite" href="#src-v16">v16</a></p>
+    <div class="recall" data-prompt="foundations.attention.weights"></div>
+
+    <h3>Worked example: one row of attention</h3>
+    <p>The asking token is the second of three. Its query is (1, 2). The keys are (1, 0) for token 1, (0, 1) for token 2 (itself) and (1, 1) for token 3. The values are (10, 0), (0, 10) and (5, 5). Skip the scaling for this example.</p>
+    <ol class="worked">
+      <li><p>Scores: (1, 2)·(1, 0) = 1; (1, 2)·(0, 1) = 2; (1, 2)·(1, 1) = 3.</p>
+        <p class="why">One dot product per key: how well does each token's "what I contain" match this token's "what I am looking for".</p></li>
+      <li><p>Mask: token 3 comes after the asking token, so its score becomes −∞. Scores: (1, 2, −∞).</p>
+        <p class="why">It had the best score, and it is exactly the information the model is not allowed to have.</p></li>
+      <li><p>Softmax: e¹ = 2.718, e² = 7.389, e<sup>−∞</sup> = 0; sum 10.107. Weights: 0.269, 0.731, 0.</p>
+        <p class="why">Turns scores into weights that are positive and sum to 1.</p></li>
+      <li><p>Output: 0.269·(10, 0) + 0.731·(0, 10) = (2.69, 7.31).</p>
+        <p class="why">The weighted sum is taken over values, not over keys or the original vectors. Keys and queries only decide the weights.</p></li>
+    </ol>
+
+    <div class="predict" id="predict-attn" data-for="fig-attn">
+      <p class="ask">A token's query is an arrow; the keys of the tokens it may look at are other arrows. You make the query arrow twice as long without turning it. What happens to its attention weights?</p>
+      <ul class="options">
+        <li>Nothing: only the direction of the query matters</li>
+        <li data-correct>They become more extreme: the best match takes a larger share</li>
+        <li>They become more equal</li>
+      </ul>
+      <div class="reveal"><p>More extreme. Doubling the query doubles every score, which doubles every difference between scores, and softmax responds to differences: it is the same as halving the temperature. In the figure, press "query ×2" and watch the largest bar grow. Then drag the query around, and switch the mask off to see how much weight the future token would take.</p></div>
+    </div>
+    <figure id="fig-attn" data-caption="The token 'sat' is asking. Its query is the dark arrow; the coloured arrows are the keys of 'the', 'cat', 'sat' itself and the later token 'on'. Bars: the attention weights. Drag any arrow tip."></figure>
+    <script>
+    (function () {
+      var NAMES = ['the', 'cat', 'sat', 'on'];
+      var s = Viz.state({ qx: 0.8, qy: 1.2, k0x: 1.5, k0y: 0.5, k1x: 0.5, k1y: 2, k2x: -1.5, k2y: 1, k3x: 2, k3y: 1.5, mask: true });
+      var f = Viz.figure('#fig-attn', { title: 'One row of attention: query · key → softmax' });
+      var c = Viz.canvas(f.stage, { height: 290, label: 'A query vector and four key vectors, all draggable' });
+      var p = Viz.plot(c, { x: [-4.2, 4.2], y: [-1.6, 4.4], equal: true });
+      var c2 = Viz.canvas(f.stage, { height: 150, label: 'Attention weights of the asking token over four tokens' });
+      var p2 = Viz.plot(c2, { x: [0, 4], y: [0, 1.12], pad: { l: 30, r: 8, t: 8, b: 22 } });
+      function calc() {
+        var sc = [0, 1, 2, 3].map(function (i) { return s.qx * s['k' + i + 'x'] + s.qy * s['k' + i + 'y']; });
+        var live = sc.map(function (v, i) { return (s.mask && i === 3) ? -Infinity : v; });
+        var m = Math.max.apply(null, live), e = live.map(function (v) { return Math.exp(v - m); }), sum = e.reduce(function (a, b) { return a + b; }, 0);
+        return { scores: sc, w: e.map(function (v) { return v / sum; }) };
+      }
+      c.draw = function () {
+        var t = Viz.theme(), r = calc();
+        p.grid({ step: 1 }).axes({ ticks: false });
+        [0, 1, 2, 3].forEach(function (i) {
+          var x = s['k' + i + 'x'], y = s['k' + i + 'y'], off = s.mask && i === 3;
+          p.arrow(0, 0, x, y, { color: off ? t.muted : t.series[i], width: 2.5, alpha: off ? 0.6 : 1 });
+          p.dot(x, y, { r: 7, color: off ? t.muted : t.series[i] });
+          p.text(x, y, 'key ' + NAMES[i] + (i === 3 ? ' (later)' : ''), { dx: 10, dy: -12 });
+        });
+        p.arrow(0, 0, s.qx, s.qy, { color: t.ink, width: 4 });
+        p.dot(s.qx, s.qy, { r: 8, color: t.ink });
+        p.text(s.qx, s.qy, 'query of sat', { dx: 10, dy: 14, bold: true });
+        f.readout.textContent = 'scores q·k: ' + r.scores.map(function (v, i) { return NAMES[i] + ' ' + (s.mask && i === 3 ? '−∞ (masked)' : Viz.fmt(v, 2)); }).join(', ') +
+          '   weights: ' + r.w.map(function (v) { return Viz.fmt(v, 3); }).join(', ');
+      };
+      c2.draw = function () {
+        var t = Viz.theme(), r = calc();
+        p2.grid({ step: 0.25 }).axes({ yLabel: 'weight' });
+        r.w.forEach(function (v, i) {
+          p2.poly([[i + 0.2, 0], [i + 0.8, 0], [i + 0.8, v], [i + 0.2, v]], { fill: t.series[i], fillAlpha: 0.85 });
+          p2.text(i + 0.5, v, NAMES[i] + ' ' + Viz.fmt(v, 2), { dy: -10, align: 'center' });
+        });
+      };
+      s.$on(function () { c.redraw(); c2.redraw(); });
+      function snap(v, lo, hi) { return Math.round(Viz.clamp(v, lo, hi) * 10) / 10; }
+      Viz.pointer(c, { plot: p,
+        hit: function (x, y, px, py) {
+          var hs = [{ id: 'q', x: s.qx, y: s.qy }];
+          [0, 1, 2, 3].forEach(function (i) { hs.push({ id: 'k' + i, x: s['k' + i + 'x'], y: s['k' + i + 'y'] }); });
+          return Viz.nearest(p, hs, px, py, 28);
+        },
+        drag: function (id, x, y) { var o = {}; o[id + 'x'] = snap(x, -4, 4); o[id + 'y'] = snap(y, -1.4, 4.2); s.$set(o); } });
+      Viz.toggle(f.controls, { label: 'causal mask (hide later tokens)', state: s, key: 'mask' });
+      Viz.button(f.controls, 'query ×2', function () { if (Math.abs(s.qx) <= 2 && Math.abs(s.qy) <= 2.1) s.$set({ qx: s.qx * 2, qy: s.qy * 2 }); });
+      Viz.button(f.controls, 'query ÷2', function () { s.$set({ qx: s.qx / 2, qy: s.qy / 2 }); });
+      Viz.button(f.controls, 'Reset', function () { s.$set({ qx: 0.8, qy: 1.2, k0x: 1.5, k0y: 0.5, k1x: 0.5, k1y: 2, k2x: -1.5, k2y: 1, k3x: 2, k3y: 1.5, mask: true }); });
+    })();
+    </script>
+    <p>Your sketch from the start: <span class="echo" data-from="open"></span>. Compare it with what the figure does. Relevance is a dot product between two vectors that the model computes from the tokens themselves; softmax turns relevance into shares; the shares weight a sum. Every part is an operation from an earlier chapter, and every part is differentiable, so the three matrices that produce queries, keys and values are trained by backpropagation like any other weights. Nobody writes down what a head should look for.</p>
+    <p>This is one attention head, complete, from the code of Karpathy's "Let's build GPT" lecture:<a class="cite" href="#src-ng-video">ng-video</a></p>
+    <pre data-lang="python"><code>def forward(self, x):
+    B,T,C = x.shape
+    k = self.key(x)   <span class="c"># (B,T,hs)</span>
+    q = self.query(x) <span class="c"># (B,T,hs)</span>
+    <span class="c"># compute attention scores ("affinities")</span>
+    wei = q @ k.transpose(-2,-1) * k.shape[-1]**-0.5 <span class="c"># (B, T, hs) @ (B, hs, T) -> (B, T, T)</span>
+    wei = wei.masked_fill(self.tril[:T, :T] == 0, float('-inf')) <span class="c"># (B, T, T)</span>
+    wei = F.softmax(wei, dim=-1) <span class="c"># (B, T, T)</span>
+    wei = self.dropout(wei)
+    <span class="c"># perform the weighted aggregation of the values</span>
+    v = self.value(x) <span class="c"># (B,T,hs)</span>
+    out = wei @ v <span class="c"># (B, T, T) @ (B, T, hs) -> (B, T, hs)</span>
+    return out</code></pre>
+    <p>Read it against the worked example. <code>self.key</code>, <code>self.query</code> and <code>self.value</code> are three matrices without biases. <code>q @ k.transpose(-2,-1)</code> computes every query-key dot product at once: a (T, T) table of scores for each sequence in the batch. Then the mask, the softmax, and the weighted sum of values. (<code>dropout</code> randomly zeroes some weights during training to reduce overfitting; ignore it on a first reading.) The shape comments are the ones the first chapter told you to look for.</p>
+    <div class="recall" data-prompt="foundations.attention.value"></div>
+
+    <div class="practice" id="practice-attn">
+      <div class="problem" data-answer="0.5" data-tolerance="0.005">
+        <p>A token's query is (2, 1). It may look at two tokens with keys (1, 0) and (0, 2). No scaling. What weight does the first one get?</p>
+        <ol class="steps">
+          <li>Scores: (2, 1)·(1, 0) = 2 and (2, 1)·(0, 2) = 2.</li>
+          <li class="blank">Equal scores give equal weights: 0.5 each.</li>
+        </ol>
+        <div class="solution"><p>Both scores are 2, so softmax gives <strong>0.5</strong> to each. Two very different keys can match a query equally well.</p></div>
+      </div>
+      <div class="problem" data-answer="0.75" data-tolerance="0.005">
+        <p>Query (ln 3, 0). Keys (1, 5) for token 1 and (0, 9) for token 2. No scaling. What weight does token 1 get? (e<sup>ln 3</sup> = 3.)</p>
+        <ol class="steps">
+          <li class="blank">Scores: ln 3·1 + 0·5 = ln 3, and ln 3·0 + 0·9 = 0.</li>
+          <li class="blank">Softmax: 3 / (3 + 1) = 0.75.</li>
+        </ol>
+        <div class="solution"><p>Scores (ln 3, 0), exponentials (3, 1), weight <strong>0.75</strong>. The second components of the keys, 5 and 9, played no part: this query has a zero there, so it does not ask about that direction.</p></div>
+      </div>
+      <div class="problem" data-answer="1" data-tolerance="0.005">
+        <p>No steps given. In a causal attention head, what weight does the <em>first</em> token of a sequence give to itself, whatever its query and key are?</p>
+        <div class="solution"><p><strong>1.</strong> Everything after it is masked, so softmax runs over a single score, and a single number always gets the whole probability. The first row of every causal attention pattern is 1, 0, 0, …; the lab prints exactly that.</p></div>
+      </div>
+    </div>
+  </section>
+
+  <section id="scale">
+    <h2>Why the scores are divided by a square root</h2>
+    <p>The figure showed that longer vectors give more extreme weights. The same thing happens, without anyone lengthening anything, when queries and keys simply have more elements: a dot product of two vectors with <span class="math">d</span> elements is a sum of <span class="math">d</span> terms, and sums of more terms spread more widely. Karpathy measures it for a head size of 16: unscaled, the variance of the scores "will be on the order of head size", and after multiplying by one over the square root of the head size it "will be one".<a class="cite" href="#src-k5">k5</a></p>
+    <p>Widely spread scores are a problem because of softmax: it "will actually converge towards one-hot vectors", so that "every node just aggregates information from a single other node".<a class="cite" href="#src-k5">k5</a> The original transformer paper gives the consequence for training: large dot products push "the softmax function into regions where it has extremely small gradients", and "to counteract this effect, we scale the dot products by 1/√dk".<a class="cite" href="#src-attention-paper">attention-paper</a> It is the saturation problem of the chapter on backpropagation, in a different function.</p>
+    <div class="recall" data-prompt="foundations.attention.scale"></div>
+
+    <section class="lab" data-tier="laptop-cpu" data-time="1 min" data-tested="2026-12-10 · i5-8350U, Python 3.12, numpy 2.5" data-script="labs/foundations/attention_numpy.py">
+      <h3>Lab: an attention head in numpy, checked four ways</h3>
+      <p>The script computes the running average three ways, builds one attention head both with explicit loops and with matrix products, measures the effect of the square-root scaling for head sizes from 4 to 1,024, and tests whether attention notices the order of its inputs. It needs numpy; the weights are random, not trained, so the pattern has no meaning.</p>
+      <div class="predict" id="predict-lab-attn">
+        <p class="ask">Part 3 draws random queries and keys of size 1,024, lets one token attend over 8 others, and reports the largest of the 8 weights, averaged over many trials. Eight equal weights would be 0.125 each. Without the scaling, what is the largest weight on average?</p>
+        <ul class="options">
+          <li>About 0.2: random scores are roughly equal</li>
+          <li>About 0.5</li>
+          <li data-correct>Above 0.95: one token takes nearly everything</li>
+        </ul>
+        <div class="reveal"><p>0.968. With 1,024 elements the raw scores have a spread of about 32, and softmax of numbers that far apart is almost one-hot. Scaled by 1/√1024 the spread is 1 and the largest weight is 0.361: uneven enough to be selective, even enough for gradients to flow.</p></div>
+      </div>
+      <pre data-lang="shell"><code>.venv/bin/python labs/foundations/attention_numpy.py</code></pre>
+      <p>What I measured (parts 3 and 4):</p>
+      <pre data-lang="text" data-nocopy><code><span class="o">3. why divide by sqrt(d_k)
+   d_k    spread of q.k   after /sqrt(d_k)   largest of 8 weights: raw scores   scaled scores
+   4            2.01            1.00                    0.529           0.345
+   16           3.99            1.00                    0.746           0.355
+   64           8.03            1.00                    0.873           0.361
+   256         15.99            1.00                    0.936           0.361
+   1024        32.03            1.00                    0.968           0.361
+
+4. attention has no sense of order
+   shuffle the tokens, no position information: outputs are the same vectors, shuffled: True
+   with a position vector added to each slot:                                          False</span></code></pre>
+      <div class="practice" id="practice-lab-attn">
+        <div class="problem" data-answer="4" data-tolerance="0.05">
+          <p>After you ran it: the spread of the raw scores is 2.01 at d_k = 4 and 8.03 at d_k = 64. By what factor does the spread grow each time d_k is multiplied by 16?</p>
+          <div class="solution"><p>8.03 / 2.01 ≈ <strong>4</strong> = √16. The spread grows with the square root of d_k, which is why dividing by √d_k brings it back to 1 at every size.</p></div>
+        </div>
+      </div>
+    </section>
+  </section>
+
+  <section id="position">
+    <h2>Attention is blind to order, so order must be added</h2>
+    <p>One name. A <span class="term">positional encoding</span> is whatever is done to make a token's position available to the model.</p>
+    <p>Look again at the formula for the output of attention: a weighted sum over tokens, with weights from dot products. Nothing in it mentions where a token sits. Karpathy: "there's no notion of space. So attention simply acts over like a set of vectors", and the tokens "have no idea where they are positioned".<a class="cite" href="#src-k5">k5</a> Part 4 of the lab is the demonstration: with the mask switched off, shuffle the input tokens and the outputs are the same vectors, shuffled. Without help, "dog bites man" and "man bites dog" would differ only through the mask.</p>
+    <p>The fix used by GPT-1 and GPT-2 is as simple as it could be: a second embedding table, with one row per <em>position</em> instead of per token. "Each position from zero to block size minus one will also get its own embedding vector", and the input to the first layer is "the addition of the token embeddings with the positional embeddings".<a class="cite" href="#src-k5">k5</a></p>
+    <pre data-lang="python"><code>x = tok_emb + pos_emb    <span class="c"># (B,T,C): token identity plus position, added element by element</span></code></pre>
+    <p>The position vectors are learned like everything else. The original transformer paper used fixed patterns of sines and cosines instead; it also tried learned position embeddings "and found that the two versions produced nearly identical results".<a class="cite" href="#src-attention-paper">attention-paper</a> GPT-1 chose the learned kind.<a class="cite" href="#src-gpt1">gpt1</a> A learned table has one hard limit: it has a fixed number of rows, so the model cannot be given a text longer than the table.</p>
+    <div class="recall" data-prompt="foundations.positional-encoding.why"></div>
+  </section>
+
+  <section id="practice-today">
+    <h2>Costs, limits, and what current models do</h2>
+    <p><strong>Cost grows with the square of the length.</strong> An attention pattern has one entry for every pair of tokens: "its size is equal to the square of the context size so this is why context size can be a really huge bottleneck for large language models".<a class="cite" href="#src-v16">v16</a> Double the text, four times the scores. In exchange, any token can reach any earlier token in a single step, where the recurrent networks used before needed a number of sequential steps proportional to the distance.<a class="cite" href="#src-attention-paper">attention-paper</a></p>
+    <div class="recall" data-prompt="foundations.attention.quadratic"></div>
+    <p><strong>What a head looks for is not chosen and is hard to read off.</strong> Explanations such as "nouns asking for the adjectives in front of them" are illustrations. Sanderson, who uses that one, warns that the true behaviour "is much harder to parse".<a class="cite" href="#src-v16">v16</a> Treat any story about what a particular head does as a hypothesis.</p>
+    <p><strong>The mask is what makes it a GPT.</strong> Models that only need to read text, not generate it, drop the mask, "allowing all the nodes to completely talk to each other"; with the mask it is called a decoder block.<a class="cite" href="#src-k5">k5</a> Everything in this handbook is the decoder kind.</p>
+    <aside class="callout frontier">
+      <strong>Frontier, as of 2026-12</strong>
+      <p>Two parts of this chapter have been replaced in current code, and one has only been made faster. Position: Karpathy's nanochat lists "rotary embeddings (and no positional embeddings)".<a class="cite" href="#src-nanochat">nanochat</a> Rotary position embedding (RoPE) encodes position "with a rotation matrix" inside the self-attention computation, and its authors name "the flexibility of sequence length" as a benefit.<a class="cite" href="#src-rope">rope</a> This handbook has only read that paper's abstract, so it explains no more than that. Speed: FlashAttention computes exactly the same attention with fewer memory reads and writes, for a "3× speedup on GPT-2",<a class="cite" href="#src-flash">flash</a> and Karpathy's GPT-2 reproduction adopts it as one of its speed-ups.<a class="cite" href="#src-k7">k7</a> The query-key-value computation itself is unchanged since 2017.</p>
+    </aside>
+    <aside class="callout">
+      <strong>Watch</strong>
+      <ul>
+        <li>Andrej Karpathy, <a href="https://www.youtube.com/watch?v=kCc8FmEb1nY&amp;t=2533s">Let's build GPT: from scratch, in code, spelled out.</a>, 42:13 to 1:19:11. The averaging trick, then self-attention itself at 1:02:00 ("the crux of the video"), then six short notes including the square-root scaling at 1:16:56. This chapter follows that hour closely.</li>
+        <li>3Blue1Brown, <a href="https://www.youtube.com/watch?v=eMlx5fFNoYc&amp;t=99s">Attention in transformers, step-by-step | Deep Learning Chapter 6</a>, 1:39 to 15:44: the same mechanism in pictures, with the attention pattern as a grid, masking at 11:08 and values at 13:10.</li>
+      </ul>
+    </aside>
+    <aside class="callout">
+      <strong>Read the source</strong>
+      <p><a href="https://github.com/karpathy/ng-video-lecture">karpathy/ng-video-lecture</a>, file <code>gpt.py</code>, class <code>Head</code>: the code quoted in this chapter, with its constructor, which creates the three bias-free linear layers and the triangular mask. Compare it with the same computation written for single numbers in <code>microgpt.py</code>, where one line computes the scores of one head: <code>attn_logits = [sum(q_h[j] * k_h[t][j] for j in range(head_dim)) / head_dim**0.5 for t in range(len(k_h))]</code>.<a class="cite" href="#src-microgpt">microgpt</a> That file has no mask at all: it processes one token at a time and a token can only see the keys already stored, so the future is simply not there yet.</p>
+    </aside>
+  </section>
+
+  <section class="sources" id="sources">
+    <h2>Sources</h2>
+    <ol>
+      <li id="src-k5"><a href="https://www.youtube.com/watch?v=kCc8FmEb1nY">Andrej Karpathy, "Let's build GPT: from scratch, in code, spelled out." (video)</a>. <span class="where">Captions at 24:14 and 41:59 (bigram baseline), 43:08 to 44:25 (averaging the past), 54:07 to 57:23 (weights from a matrix, data-dependent affinities), 1:04:02 (query and key), 1:12:49 (no notion of space), 1:00:30 and 1:01:16 (position table), 1:14:52 (decoder block), 1:17:27 to 1:19:02 (scaling). Retrieved 2026-12-10.</span>
+        <span class="extract">research/foundations.md § 2.4 K5</span></li>
+      <li id="src-v16"><a href="https://www.youtube.com/watch?v=eMlx5fFNoYc">3Blue1Brown, "Attention in transformers, step-by-step | Deep Learning Chapter 6" (video)</a>. <span class="where">Captions at 8:27 (dot products), 10:12 (attention pattern), 12:25 (quadratic size), 6:14 (caveat on interpretation). Retrieved 2026-12-10.</span>
+        <span class="extract">research/foundations.md § 2.3 V16</span></li>
+      <li id="src-ng-video"><a href="https://github.com/karpathy/ng-video-lecture">karpathy/ng-video-lecture (repository; the code written in "Let's build GPT")</a>. <span class="where">gpt.py, class Head and GPTLanguageModel.forward. Retrieved 2026-12-10.</span>
+        <span class="extract">research/foundations.md § 2.5b R13</span></li>
+      <li id="src-attention-paper"><a href="https://arxiv.org/abs/1706.03762">Vaswani et al., "Attention Is All You Need" (2017)</a>. <span class="where">Section 3.2.1 with its footnote (scaling), section 3.5 (positional encodings), Table 1 (path lengths). Retrieved 2026-12-10.</span>
+        <span class="extract">research/foundations.md § 2.6 P1</span></li>
+      <li id="src-gpt1"><a href="https://cdn.openai.com/research-covers/language-unsupervised/language_understanding_paper.pdf">Radford et al., "Improving Language Understanding by Generative Pre-Training" (GPT-1, 2018)</a>. <span class="where">Section "Model specifications". Retrieved 2026-12-10.</span>
+        <span class="extract">research/foundations.md § 2.6 P10</span></li>
+      <li id="src-nanochat"><a href="https://github.com/karpathy/nanochat">karpathy/nanochat (repository)</a>. <span class="where">nanochat/gpt.py, module docstring. Retrieved 2026-12-10.</span>
+        <span class="extract">research/foundations.md § 2.5 R8 and § 2.5b R16</span></li>
+      <li id="src-rope"><a href="https://arxiv.org/abs/2104.09864">Su et al., "RoFormer: Enhanced Transformer with Rotary Position Embedding" (2021)</a>. <span class="where">Abstract. Retrieved 2026-12-10.</span>
+        <span class="extract">research/foundations.md § 2.6 P20</span></li>
+      <li id="src-flash"><a href="https://arxiv.org/abs/2205.14135">Dao et al., "FlashAttention: Fast and Memory-Efficient Exact Attention with IO-Awareness" (2022)</a>. <span class="where">Abstract. Retrieved 2026-12-10.</span>
+        <span class="extract">research/foundations.md § 2.6 P23</span></li>
+      <li id="src-k7"><a href="https://www.youtube.com/watch?v=l8pRSuU81PU">Andrej Karpathy, "Let's reproduce GPT-2 (124M)" (video)</a>. <span class="where">Captions at 2:00:29; chapter "flash attention, 96ms" at 2:00:18. Retrieved 2026-12-10.</span>
+        <span class="extract">research/foundations.md § 2.4 K7</span></li>
+      <li id="src-microgpt"><a href="https://karpathy.github.io/2026/02/12/microgpt/">Andrej Karpathy, "microgpt" (blog post, 2026-02-12) and its microgpt.py</a>. <span class="where">microgpt.py, function gpt. Retrieved 2026-12-10.</span>
+        <span class="extract">research/foundations.md § 2.5 R9 and § 2.5b R10</span></li>
+    </ol>
+  </section>
+
+</article>
+</body>
+</html>

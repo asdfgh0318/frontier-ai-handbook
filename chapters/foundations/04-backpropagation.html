@@ -1,0 +1,335 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Backpropagation: every slope in one backward pass · Frontier AI Handbook</title>
+<link rel="stylesheet" href="../../assets/style.css">
+<script src="../../assets/core.js"></script>
+<script src="../../data/map-foundations.js"></script>
+<script src="../../data/map-training.js"></script>
+<script src="../../data/map-compression.js"></script>
+<script src="../../data/map-inference.js"></script>
+<script src="../../data/map-harness.js"></script>
+<script src="../../data/map-compute.js"></script>
+<script src="../../assets/viz.js"></script>
+<script src="../../assets/lesson.js"></script>
+<script src="../../assets/chapter.js"></script>
+</head>
+<body>
+<article class="chapter">
+
+  <header>
+    <h1>Backpropagation: every slope in one backward pass</h1>
+    <p class="lede">After this chapter you can compute by hand the gradient of a small expression by walking it backwards, explain what <code>loss.backward()</code> does, and recognise two classic bugs: a saturated neuron and a gradient that was never reset.</p>
+  </header>
+
+  <section id="question">
+    <h2>What should a million slopes cost?</h2>
+    <p>Gradient descent needs the slope of the loss with respect to every parameter, at every step. The previous chapter measured slopes by nudging: change one parameter, run the whole network again, see how the loss moved. For a network with a million parameters that is 1,000,001 runs of the network for a single step of training.</p>
+    <div class="predict" id="open">
+      <p class="ask">Call one run of the network "one forward pass". Nudging needs 1,000,001 forward passes to get all million slopes. How many forward passes' worth of work do you think the best known method needs? Give a number and a reason.</p>
+      <div class="reveal"><p>Keep your number. The section on the backward pass answers it, and the answer is the reason deep learning is practical at all.</p></div>
+    </div>
+  </section>
+
+  <section id="chain">
+    <h2>The chain rule: rates multiply along a chain</h2>
+    <p>One name. The <span class="term">chain rule</span> says how slopes combine when one quantity depends on another through an intermediate step.</p>
+    <p>Suppose <span class="math">y = 3x</span> and <span class="math">z = −2y</span>. Raise <span class="math">x</span> by a small amount: <span class="math">y</span> rises 3 times as much, and <span class="math">z</span> falls by twice <em>that</em>. So <span class="math">z</span> changes −6 times as fast as <span class="math">x</span>: the two rates multiply. Karpathy states the setting, "if a variable z depends on a variable y which itself depends on the variable x then z depends on x as well", and the recipe: "we just go through and recursively multiply on the local derivatives".<a class="cite" href="#src-k1">k1</a> 3Blue1Brown gives the textbook form: the derivative of a composition is "the derivative of g evaluated on h multiplied by the derivative of h".<a class="cite" href="#src-v9">v9</a></p>
+    <div class="math-block"><span class="frac"><span>dz</span><span>dx</span></span> = <span class="frac"><span>dz</span><span>dy</span></span> · <span class="frac"><span>dy</span><span>dx</span></span></div>
+    <p>There is a second half, for when a variable acts along more than one route. If <span class="math">x</span> feeds into the output through two separate paths, the effects of the two paths <em>add</em>. A neuron in a network "influences the cost function through multiple different paths",<a class="cite" href="#src-v13">v13</a> and its total slope is the sum over them.</p>
+    <p>Multiply along a path, add across paths. Nothing else from calculus is needed for the rest of this handbook.</p>
+    <div class="recall" data-prompt="foundations.chain-rule.multiply"></div>
+    <div class="recall" data-prompt="foundations.chain-rule.paths-add"></div>
+  </section>
+
+  <section id="backward">
+    <h2>The backward pass</h2>
+    <p>Three names. A <span class="term">computation graph</span> is an expression drawn as a diagram: one node per number, with arrows from the numbers an operation reads to the number it produces. The <span class="term">forward pass</span> computes every node's value from the inputs to the output. <span class="term">Backpropagation</span> then walks the graph from the output back to the inputs and computes, for every node, the slope of the final output with respect to that node. That slope is called the node's gradient, written <code>grad</code>.</p>
+    <p>The expression Karpathy uses to introduce it is <span class="math">L = (a·b + c)·f</span> with <span class="math">a = 2, b = −3, c = 10, f = −2</span>.<a class="cite" href="#src-k1">k1</a> Forward: <span class="math">e = a·b = −6</span>, then <span class="math">d = e + c = 4</span>, then <span class="math">L = d·f = −8</span>.</p>
+    <p>Backward, one node at a time, starting at the output:</p>
+    <ul>
+      <li><span class="math">L</span> itself: the slope of L with respect to L is 1.</li>
+      <li><span class="math">d</span> and <span class="math">f</span> meet in a product, <span class="math">L = d·f</span>. For a product, the local slope for one factor is the other factor. So <code>d.grad</code> = <span class="math">f</span> = −2 and <code>f.grad</code> = <span class="math">d</span> = 4.</li>
+      <li><span class="math">e</span> and <span class="math">c</span> meet in a sum, <span class="math">d = e + c</span>. For a sum the local slope is 1 for each input. Chain rule: <code>e.grad</code> = <code>d.grad</code> · 1 = −2, and the same for <code>c.grad</code>.</li>
+    </ul>
+    <p>Each step uses only two things: the gradient already computed at the node's output, and the local slope of one small operation. That is the whole algorithm.</p>
+    <div class="math-block">input.grad += (local slope) × output.grad</div>
+    <div class="recall" data-prompt="foundations.backpropagation.local-rule"></div>
+
+    <div class="predict" id="predict-graph" data-for="fig-graph" data-answer="6" data-min="-8" data-max="12" data-step="1">
+      <p class="ask">One step is left: a and b meet in the product e = a·b, and you know e.grad = −2, a = 2, b = −3. What is a.grad, the slope of L with respect to a?</p>
+      <div class="reveal"><p>The local slope of e = a·b for a is the other factor, b = −3. Times the gradient at the output of that node: (−3)·(−2) = 6. Check it by nudging: with a = 2.001, L = (2.001·(−3) + 10)·(−2) = −7.994, a rise of 0.006. In the figure, step through the backward pass, then change the inputs and predict each gradient before you reveal it.</p></div>
+    </div>
+    <figure id="fig-graph" data-caption="Each box shows a value (top) and, once the backward pass has reached it, its gradient (bottom). Use the stepper to walk backwards one node at a time. The sliders change the four inputs."></figure>
+    <script>
+    (function () {
+      var s = Viz.state({ a: 2, b: -3, c: 10, f: -2, step: 0, guess: null });
+      var fg = Viz.figure('#fig-graph', { title: 'Backpropagation through L = (a·b + c)·f' });
+      var c = Viz.canvas(fg.stage, { height: 300, label: 'Computation graph with values and gradients of each node' });
+      // node layout in fractions of the canvas
+      var N = { a: [0.11, 0.2], b: [0.11, 0.5], e: [0.38, 0.35], c: [0.38, 0.8], d: [0.64, 0.55], f: [0.64, 0.14], L: [0.89, 0.36] };
+      var E = [['a', 'e'], ['b', 'e'], ['e', 'd'], ['c', 'd'], ['d', 'L'], ['f', 'L']];
+      var OPS = { e: '×', d: '+', L: '×' };
+      var ORDER = ['L', 'd', 'f', 'e', 'c', 'a', 'b'];   // order in which gradients appear
+      var SAY = {
+        L: 'L.grad = 1 (the slope of L with respect to itself)',
+        d: 'd.grad = f × L.grad: for a product, the local slope is the other factor',
+        f: 'f.grad = d × L.grad: the other factor again',
+        e: 'e.grad = 1 × d.grad: a sum passes the gradient on unchanged',
+        c: 'c.grad = 1 × d.grad: the other input of the sum gets the same',
+        a: 'a.grad = b × e.grad: local slope of a·b for a is b',
+        b: 'b.grad = a × e.grad: local slope of a·b for b is a'
+      };
+      function compute() {
+        var v = { a: s.a, b: s.b, c: s.c, f: s.f }; v.e = v.a * v.b; v.d = v.e + v.c; v.L = v.d * v.f;
+        var g = { L: 1 }; g.d = v.f; g.f = v.d; g.e = g.d; g.c = g.d; g.a = v.b * g.e; g.b = v.a * g.e;
+        return { v: v, g: g };
+      }
+      c.draw = function () {
+        var t = Viz.theme(), ctx = c.ctx, r = compute(), bw = Math.min(74, c.w * 0.19), bh = 50;
+        function pos(k) { return [N[k][0] * c.w, N[k][1] * c.h]; }
+        ctx.save(); ctx.lineWidth = 1.5;
+        E.forEach(function (e) {
+          var p0 = pos(e[0]), p1 = pos(e[1]);
+          var lit = ORDER.indexOf(e[0]) < s.step;
+          ctx.strokeStyle = lit ? t.series[1] : t.axis; ctx.lineWidth = lit ? 2.5 : 1.5;
+          ctx.beginPath(); ctx.moveTo(p0[0] + bw / 2, p0[1]); ctx.lineTo(p1[0] - bw / 2, p1[1]); ctx.stroke();
+        });
+        Object.keys(N).forEach(function (k) {
+          var q = pos(k), shown = ORDER.indexOf(k) < s.step, now = ORDER.indexOf(k) === s.step - 1;
+          ctx.fillStyle = t.surface; ctx.strokeStyle = now ? t.series[1] : t.axis; ctx.lineWidth = now ? 3 : 1.5;
+          ctx.beginPath(); ctx.rect(q[0] - bw / 2, q[1] - bh / 2, bw, bh); ctx.fill(); ctx.stroke();
+          ctx.textAlign = 'center'; ctx.textBaseline = 'middle';
+          ctx.fillStyle = t.ink; ctx.font = '600 13px ' + t.font;
+          ctx.fillText(k + (OPS[k] ? ' (' + OPS[k] + ')' : '') + ' = ' + Viz.fmt(r.v[k], 1), q[0], q[1] - 11);
+          ctx.font = '12px ' + t.mono; ctx.fillStyle = shown ? t.series[1] : t.muted;
+          ctx.fillText(shown ? 'grad ' + Viz.fmt(r.g[k], 1) : 'grad ?', q[0], q[1] + 12);
+        });
+        ctx.restore();
+        var msg = s.step === 0 ? 'forward pass done: L = ' + Viz.fmt(r.v.L, 1) + '. Step backwards to fill in the gradients.' : 'step ' + s.step + ' of 7: ' + SAY[ORDER[s.step - 1]] + ' = ' + Viz.fmt(r.g[ORDER[s.step - 1]], 1);
+        if (s.guess != null && s.step >= 6 && s.a === 2 && s.b === -3 && s.c === 10 && s.f === -2) msg += '   (you predicted a.grad = ' + s.guess + ')';
+        fg.readout.textContent = msg;
+      };
+      s.$on(c.redraw);
+      Viz.stepper(fg.controls, { label: 'backward step', min: 0, max: 7, step: 1, state: s, key: 'step' });
+      ['a', 'b', 'c', 'f'].forEach(function (k) {
+        Viz.slider(fg.controls, { label: k, min: -5, max: k === 'c' ? 10 : 5, step: 1, state: s, key: k });
+      });
+      Viz.button(fg.controls, 'Reset', function () { s.$set({ a: 2, b: -3, c: 10, f: -2, step: 0 }); });
+      document.getElementById('predict-graph').addEventListener('handbook:predict', function (e) { if (!e.detail.skipped) s.guess = e.detail.value; });
+    })();
+    </script>
+    <p>The full result for the starting values is <code>f.grad</code> = 4, <code>d.grad</code> = −2, <code>a.grad</code> = 6, <code>b.grad</code> = −4, the numbers Karpathy derives by hand in the lecture.<a class="cite" href="#src-k1">k1</a></p>
+    <p>Now count the work. The backward pass visited each node once and did one multiplication per arrow. That is about as much arithmetic as the forward pass, whatever the number of inputs. The scaling-laws paper of Kaplan and colleagues puts a number on it for transformers: the backward pass is "approximately twice the compute as the forwards pass".<a class="cite" href="#src-kaplan">kaplan</a></p>
+    <p>Your guess at the start was: <span class="echo" data-from="open"></span>. The answer is about three: one forward pass, plus a backward pass that costs about two. Not a million and one. All the slopes come out together because every intermediate gradient is computed once and reused by everything upstream of it. Karpathy's definition: backpropagation "allows you to efficiently evaluate the gradient of some kind of a loss function with respect to the weights of a neural network".<a class="cite" href="#src-k1">k1</a></p>
+    <div class="recall" data-prompt="foundations.backpropagation.add-node"></div>
+
+    <h3>Worked example: backpropagation through a neuron</h3>
+    <p>The neuron from the chapter on <a class="node" data-node="foundations.neuron"></a>: inputs <span class="math">x₁ = 2, x₂ = 0</span>, weights <span class="math">w₁ = −3, w₂ = 1</span>, bias 6.88, so <span class="math">n = 0.88</span> and the output is <span class="math">o = tanh(n) ≈ 0.707</span>. Find the slope of <span class="math">o</span> with respect to each weight.<a class="cite" href="#src-k1">k1</a></p>
+    <ol class="worked">
+      <li><p><code>o.grad</code> = 1.</p>
+        <p class="why">Start at the output: its slope with respect to itself is 1.</p></li>
+      <li><p><code>n.grad</code> = (1 − o²)·1 = 1 − 0.5 = 0.5.</p>
+        <p class="why">The local slope of tanh is 1 minus its output squared. That is a fact about tanh you look up once; 0.707² is 0.5.</p></li>
+      <li><p>The sum n = x₁w₁ + x₂w₂ + b passes 0.5 on to each of its three terms.</p>
+        <p class="why">A sum has local slope 1 for every input, so it hands the gradient on unchanged.</p></li>
+      <li><p><code>w₁.grad</code> = x₁·0.5 = 2·0.5 = 1.</p>
+        <p class="why">The term x₁w₁ is a product; the local slope for w₁ is the other factor, x₁.</p></li>
+      <li><p><code>w₂.grad</code> = x₂·0.5 = 0·0.5 = 0.</p>
+        <p class="why">Same rule. The input x₂ is zero, so changing its weight cannot change the output at all.</p></li>
+    </ol>
+    <p>Step 5 holds a general lesson: a weight only gets a gradient when its input is not zero. And the gradients for the inputs themselves come out the same way: <code>x₁.grad</code> = w₁·0.5 = −1.5 and <code>x₂.grad</code> = w₂·0.5 = 0.5. In a network those are what gets passed back to the layer before.</p>
+
+    <div class="practice" id="practice-backward">
+      <div class="problem" data-answer="12" data-tolerance="0.001">
+        <p>Same expression L = (a·b + c)·f, new values: a = 1, b = 4, c = −2, f = 3. What is a.grad?</p>
+        <ol class="steps">
+          <li>Forward: e = 4, d = 2, L = 6.</li>
+          <li>d.grad = f = 3, so e.grad = 3 (the sum passes it on).</li>
+          <li class="blank">a.grad = b × e.grad = 4 × 3 = 12.</li>
+        </ol>
+        <div class="solution"><p>a.grad = b·e.grad = 4·3 = <strong>12</strong>. Set these values in the figure to check.</p></div>
+      </div>
+      <div class="problem" data-answer="-10" data-tolerance="0.001">
+        <p>L = (a·b + c)·f with a = 2, b = 1, c = 0, f = −5. What is b.grad?</p>
+        <ol class="steps">
+          <li>Forward: e = 2, d = 2, L = −10.</li>
+          <li class="blank">d.grad = f = −5, so e.grad = −5.</li>
+          <li class="blank">b.grad = a × e.grad = 2 × (−5) = −10.</li>
+        </ol>
+        <div class="solution"><p>b.grad = a·e.grad = 2·(−5) = <strong>−10</strong>.</p></div>
+      </div>
+      <div class="problem" data-answer="7" data-tolerance="0.001">
+        <p>No steps given. y = a·a + a, at a = 3. The variable a is used three times. What is a.grad (the slope of y with respect to a)?</p>
+        <div class="solution"><p>The product a·a gives a two contributions, each "the other factor" = 3, so 6. The plain + a gives a third contribution of 1. Paths add: 3 + 3 + 1 = <strong>7</strong>. (Calculus agrees: the derivative of a² + a is 2a + 1.) The next section is about what happens when code forgets to add.</p></div>
+      </div>
+    </div>
+  </section>
+
+  <section id="saturation">
+    <h2>When the gradient dies on the way back</h2>
+    <p>One name. A neuron is <span class="term">saturated</span> when its weighted sum is so large, positive or negative, that the activation function is on its flat part.</p>
+    <p>Backpropagation multiplies by a local slope at every node, so a local slope near zero blocks everything behind it. For tanh the local slope is <span class="math">1 − t²</span>, where <span class="math">t</span> is the output.</p>
+    <div class="predict" id="predict-tanh" data-for="fig-tanh">
+      <p class="ask">A tanh neuron's weighted sum is n = 3, so its output is tanh(3) = 0.995. A gradient arrives at its output. Roughly what fraction of it gets passed back through the tanh?</p>
+      <ul class="options">
+        <li>About half</li>
+        <li>About a tenth</li>
+        <li data-correct>About a hundredth</li>
+      </ul>
+      <div class="reveal"><p>1 − 0.995² = 0.0099: about 1%. Three such neurons in a row would pass on one millionth. Drag the point in the figure: the pass-through is 100% at n = 0 and collapses quickly on both sides.</p></div>
+    </div>
+    <figure id="fig-tanh" data-caption="Upper curve: the output tanh(n). Lower curve: the local slope 1 − tanh²(n), the fraction of an incoming gradient that passes back. Drag the point."></figure>
+    <script>
+    (function () {
+      var s = Viz.state({ n: 3 });
+      var f = Viz.figure('#fig-tanh', { title: 'How much gradient passes through a tanh' });
+      var c = Viz.canvas(f.stage, { height: 260, label: 'The tanh function and its local derivative with a draggable input' });
+      var p = Viz.plot(c, { x: [-5, 5], y: [-1.25, 1.25], pad: { l: 30, r: 8, t: 8, b: 22 } });
+      c.draw = function () {
+        var t = Viz.theme(), o = Math.tanh(s.n), d = 1 - o * o;
+        p.grid({ step: 1 }).axes({ xLabel: 'n = w·x + b' });
+        p.fn(Math.tanh, { color: t.series[0], width: 3 });
+        p.fn(function (x) { var u = Math.tanh(x); return 1 - u * u; }, { color: t.series[1], width: 3 });
+        p.line([[s.n, 0], [s.n, o]], { color: t.muted, dash: [3, 3], width: 1.5 });
+        p.dot(s.n, d, { r: 6, color: t.series[1], label: 'slope' });
+        p.dot(s.n, o, { r: 8, color: t.series[0], label: 'output' });
+        f.readout.textContent = 'n = ' + Viz.fmt(s.n, 2) + '   output tanh(n) = ' + Viz.fmt(o, 4) + '   local slope 1 − t² = ' + Viz.fmt(d, 4) + '   → ' + Viz.fmt(d * 100, d < 0.1 ? 2 : 0) + '% of the gradient passes';
+      };
+      s.$on(c.redraw);
+      Viz.pointer(c, { plot: p,
+        hit: function (x, y, px, py) { return Viz.nearest(p, [{ id: 'n', x: s.n, y: Math.tanh(s.n) }], px, py, 32); },
+        drag: function (id, x) { s.n = Math.round(Viz.clamp(x, -4.5, 4.5) * 10) / 10; } });
+      Viz.slider(f.controls, { label: 'n', min: -4.5, max: 4.5, step: 0.1, state: s, key: 'n', format: function (v) { return Viz.fmt(v, 1); } });
+    })();
+    </script>
+    <p>Karpathy, looking at a freshly initialised network in which most tanh outputs sit near −1 or 1: "we are killing the gradient and we're stopping effectively the back propagation through this" unit.<a class="cite" href="#src-k4">k4</a> In the extreme, a neuron that is saturated for every training example "will never learn it is a dead neuron".<a class="cite" href="#src-k4">k4</a> The cure is to keep the weighted sums in a sensible range from the start: initialise weights with a standard deviation that shrinks with the number of inputs ("divide by the square root of the fan in"<a class="cite" href="#src-k4">k4</a>), and, in deep networks, add the normalization and residual connections of <a class="node" data-node="foundations.residual-connections"></a>.</p>
+    <div class="recall" data-prompt="foundations.backpropagation.saturation"></div>
+  </section>
+
+  <section id="autograd">
+    <h2>Autograd: let the program keep the books</h2>
+    <p>One name. <span class="term">Automatic differentiation</span>, autograd for short, is a library that does the backward pass for you. While your code computes the forward pass with ordinary-looking arithmetic, the library records the graph; afterwards one call walks it backwards.</p>
+    <p>To do that, each number must remember two things: which numbers it was computed from, and how to pass a gradient back to them. This is multiplication in Karpathy's micrograd, complete:<a class="cite" href="#src-micrograd">micrograd</a></p>
+    <pre data-lang="python"><code>def __mul__(self, other):
+    other = other if isinstance(other, Value) else Value(other)
+    out = Value(self.data * other.data, (self, other), '*')
+
+    def _backward():
+        self.grad += other.data * out.grad
+        other.grad += self.data * out.grad
+    out._backward = _backward
+
+    return out</code></pre>
+    <p>Read the two lines inside <code>_backward</code> against this chapter's rule: local slope (the other factor) times the gradient at the output, added to the input's gradient. The <code>backward()</code> method of the final value then sorts the graph so that every node comes after the nodes it was computed from, sets its own gradient to 1, and calls each node's <code>_backward</code> in reverse order.<a class="cite" href="#src-micrograd">micrograd</a> Addition, tanh and ReLU get the same treatment with their own local slopes. That is the engine. PyTorch's is the same idea on whole tensors instead of single numbers: "none of the math changes this is done purely for efficiency".<a class="cite" href="#src-k1">k1</a></p>
+    <div class="recall" data-prompt="foundations.autograd.records"></div>
+
+    <div class="explain" id="explain-plus-equals">
+      <p class="ask">The code says <code>self.grad += …</code>, not <code>self.grad = …</code>. Explain why, using y = a·a + a from the practice set.</p>
+      <div class="model">
+        <p>The variable a reaches y along three routes: as the left factor of the product, as its right factor, and through the plus. The chain rule says contributions from separate routes add. With <code>=</code>, each route would overwrite the one before, and a.grad would end up as whatever the last route wrote (3 or 1) instead of the sum, 7. With <code>+=</code> every route adds its share. Karpathy hit this bug on camera and fixed it the same way: "these gradients add and so instead of setting those gradients we can simply do plus equals".<a class="cite" href="#src-k1">k1</a></p>
+      </div>
+    </div>
+    <aside class="callout warn">
+      <strong>Common mistake</strong>
+      <p>The price of <code>+=</code>: gradients keep accumulating until someone resets them. A training loop that never resets adds this step's gradients onto all earlier ones. Karpathy made this mistake in the same lecture: "all the backward operations do a plus equals on the grad and so these gradients just add up and they never get reset to zero".<a class="cite" href="#src-k1">k1</a> In PyTorch the reset is <code>optimizer.zero_grad()</code>, called once per step, before <code>loss.backward()</code>.<a class="cite" href="#src-ng-video">ng-video</a></p>
+    </aside>
+    <div class="recall" data-prompt="foundations.autograd.zero-grad"></div>
+
+    <section class="lab" data-tier="laptop-cpu" data-time="1 min" data-tested="2026-12-10 · i5-8350U, Python 3.12" data-script="labs/foundations/autograd_micro.py">
+      <h3>Lab: an autograd engine, checked against nudging, then used to train</h3>
+      <p>The script defines a <code>Value</code> class of about 70 lines (add, multiply, power, tanh), checks its gradients against the nudging method of the previous chapter, shows the <code>+=</code> bug, and trains the 2-8-8-1 network (105 parameters) from the chapter on networks to separate two interleaved half-moons of points. Pure Python, about half a minute on the reference laptop.</p>
+      <div class="predict" id="predict-lab-autograd">
+        <p class="ask">Part 2 computes the slope of a·a + a at a = 3 twice: once with <code>+=</code> and once with the bug, <code>=</code>. The correct value is 7. What does the buggy version print?</p>
+        <ul class="options">
+          <li>7.0, the bug only matters in larger graphs</li>
+          <li data-correct>3.0</li>
+          <li>0.0</li>
+        </ul>
+        <div class="reveal"><p>3.0. The last contribution written to a.grad comes from the product (the other factor, 3) and it overwrites the rest. The result is plausible-looking and wrong, which is what makes this bug dangerous: nothing crashes.</p></div>
+      </div>
+      <pre data-lang="shell"><code>python3 labs/foundations/autograd_micro.py</code></pre>
+      <p>What I measured:</p>
+      <pre data-lang="text" data-nocopy><code><span class="o">1. gradient of f(a,b,c) = tanh(a*b + c) * (a + c)^2 at [0.5, -1.2, 0.8]
+   value of f: 0.333564
+   d f / d a   backprop -1.435819   numerical -1.435819
+   d f / d b   backprop +0.812081   numerical +0.812081
+   d f / d c   backprop +2.137338   numerical +2.137338
+
+2. f(a) = a * a + a, at a = 3. The true derivative is 2a + 1 = 7.
+   grad += ... (correct)  f = 12.0  df/da = 7.0
+   grad  = ... (bug)      f = 12.0  df/da = 3.0
+
+3. training a 2-8-8-1 network on 80 points; parameters: 105
+   step   0   loss 2.6362   accuracy  14/80
+   step  20   loss 0.3131   accuracy  72/80
+   step 100   loss 0.1676   accuracy  77/80</span></code></pre>
+      <div class="practice" id="practice-lab-autograd">
+        <div class="problem" data-answer="77" data-tolerance="0.5">
+          <p>After you ran it: how many of the 80 points does the network classify correctly after 100 steps?</p>
+          <div class="solution"><p><strong>77</strong> of 80, up from 14 of 80 before training. Every one of the 105 gradients behind every step came from the 70-line engine at the top of the file.</p></div>
+        </div>
+      </div>
+    </section>
+  </section>
+
+  <section id="practice-today">
+    <h2>What changes at scale, and what does not</h2>
+    <p>Backpropagation is not one technique among several. Sanderson, on the whole family of models this handbook is about: "what unifies them is that they all use the same training algorithm it's called back propagation".<a class="cite" href="#src-v15">v15</a> A complete training step of a GPT in PyTorch is four lines, and you can now say what each does:<a class="cite" href="#src-ng-video">ng-video</a></p>
+    <pre data-lang="python"><code>logits, loss = model(xb, yb)             <span class="c"># forward pass, records the graph</span>
+optimizer.zero_grad(set_to_none=True)    <span class="c"># reset the accumulated gradients</span>
+loss.backward()                          <span class="c"># backward pass</span>
+optimizer.step()                         <span class="c"># gradient-descent update (AdamW)</span></code></pre>
+    <p>Three things are different in practice. The nodes are tensors, so one node stands for millions of numbers and the local rules are matrix operations. The graph must be kept in memory until the backward pass is over, which is one reason training needs more memory than running a model; when no gradients are needed, <code>torch.no_grad()</code> tells PyTorch not to record anything.<a class="cite" href="#src-k5">k5</a> And the engine does not protect you from saturation, bad initialisation or a forgotten reset. Karpathy calls backpropagation "a leaky abstraction": it "doesn't just make your neural networks just work magically".<a class="cite" href="#src-k11">k11</a></p>
+    <aside class="callout frontier">
+      <strong>Frontier, as of 2026-12</strong>
+      <p>The algorithm itself has not changed. Karpathy's 2026 microgpt is a complete GPT in 200 lines of dependency-free Python, and its autograd is the same <code>Value</code> class as micrograd; its backward pass ends in the line <code>child.grad += local_grad * v.grad</code>.<a class="cite" href="#src-microgpt">microgpt</a> In his words, that file "is the complete algorithm. Everything else is just efficiency."<a class="cite" href="#src-microgpt">microgpt</a></p>
+    </aside>
+    <aside class="callout">
+      <strong>Watch</strong>
+      <ul>
+        <li>Andrej Karpathy, <a href="https://www.youtube.com/watch?v=VMj-3S1tku0&amp;t=1930s">The spelled-out intro to neural networks and backpropagation: building micrograd</a>, 32:10 to 1:39:31. Manual backpropagation of this chapter's expression and neuron, then the engine, then the <code>+=</code> bug at 1:22:28. This is the best single hour on the subject; if you watch one video for this chapter, watch this part.</li>
+        <li>3Blue1Brown, <a href="https://www.youtube.com/watch?v=Ilg3gGewQ5U&amp;t=187s">Backpropagation, intuitively | Deep Learning Chapter 3</a>, 3:07 to 9:33: the same algorithm with no formulas, on the digit network.</li>
+        <li>3Blue1Brown, <a href="https://www.youtube.com/watch?v=tIeHLnjs5U8&amp;t=38s">Backpropagation calculus | Deep Learning Chapter 4</a>, 0:38 to 6:42: the chain rule on a network with one neuron per layer.</li>
+        <li>3Blue1Brown, <a href="https://www.youtube.com/watch?v=YG15m2VwSjA&amp;t=521s">Visualizing the chain rule and product rule | Chapter 4, Essence of calculus</a>, 8:41 to 14:36, for the chain rule alone.</li>
+      </ul>
+    </aside>
+    <aside class="callout">
+      <strong>Read the source</strong>
+      <p><a href="https://github.com/karpathy/micrograd">karpathy/micrograd</a>, file <code>micrograd/engine.py</code>. Read <code>__add__</code>, <code>__mul__</code> and <code>relu</code> and find the local slope in each <code>_backward</code>; then read <code>backward</code>, whose comments say what it does: "topological order all of the children in the graph", then "go one variable at a time and apply the chain rule to get its gradient".<a class="cite" href="#src-micrograd">micrograd</a> The repository's README puts the engine at about 100 lines.</p>
+    </aside>
+  </section>
+
+  <section class="sources" id="sources">
+    <h2>Sources</h2>
+    <ol>
+      <li id="src-k1"><a href="https://www.youtube.com/watch?v=VMj-3S1tku0">Andrej Karpathy, "The spelled-out intro to neural networks and backpropagation: building micrograd" (video)</a>. <span class="where">Captions at 42:12 and 50:59 (chain rule), 14:19 to 49:32 (the expression and its gradients), 1:01:03 to 1:17:19 (the neuron), 0:57 (definition), 6:04 (tensors), 1:25:23 (plus-equals), 2:11:01 (zero grad). Retrieved 2026-12-10.</span>
+        <span class="extract">research/foundations.md § 2.4 K1 and § 2.8</span></li>
+      <li id="src-v9"><a href="https://www.youtube.com/watch?v=YG15m2VwSjA">3Blue1Brown, "Visualizing the chain rule and product rule | Chapter 4, Essence of calculus" (video)</a>. <span class="where">Captions at 12:30. Retrieved 2026-12-10.</span>
+        <span class="extract">research/foundations.md § 2.2 V9</span></li>
+      <li id="src-v13"><a href="https://www.youtube.com/watch?v=tIeHLnjs5U8">3Blue1Brown, "Backpropagation calculus | Deep Learning Chapter 4" (video)</a>. <span class="where">Captions at 8:37. Retrieved 2026-12-10.</span>
+        <span class="extract">research/foundations.md § 2.3 V13</span></li>
+      <li id="src-kaplan"><a href="https://arxiv.org/abs/2001.08361">Kaplan et al., "Scaling Laws for Neural Language Models" (2020)</a>. <span class="where">Section 2.1. Retrieved 2026-12-10.</span>
+        <span class="extract">research/foundations.md § 2.6 P2</span></li>
+      <li id="src-k4"><a href="https://www.youtube.com/watch?v=P6sfmUTpUmc">Andrej Karpathy, "Building makemore Part 3: Activations &amp; Gradients, BatchNorm" (video)</a>. <span class="where">Captions at 16:02 (killing the gradient), 19:39 (dead neuron), 30:39 (fan-in). Retrieved 2026-12-10.</span>
+        <span class="extract">research/foundations.md § 2.4 K4</span></li>
+      <li id="src-micrograd"><a href="https://github.com/karpathy/micrograd">karpathy/micrograd (repository)</a>. <span class="where">micrograd/engine.py, class Value; README. Retrieved 2026-12-10.</span>
+        <span class="extract">research/foundations.md § 2.5 R1 and § 2.5b R11</span></li>
+      <li id="src-ng-video"><a href="https://github.com/karpathy/ng-video-lecture">karpathy/ng-video-lecture (repository; the code written in "Let's build GPT")</a>. <span class="where">gpt.py, training loop at the end of the file. Retrieved 2026-12-10.</span>
+        <span class="extract">research/foundations.md § 2.5b R13</span></li>
+      <li id="src-v15"><a href="https://www.youtube.com/watch?v=wjZofJX0v4M">3Blue1Brown, "Transformers, the tech behind LLMs | Deep Learning Chapter 5" (video)</a>. <span class="where">Captions at 9:08. Retrieved 2026-12-10.</span>
+        <span class="extract">research/foundations.md § 2.3 V15</span></li>
+      <li id="src-k5"><a href="https://www.youtube.com/watch?v=kCc8FmEb1nY">Andrej Karpathy, "Let's build GPT: from scratch, in code, spelled out." (video)</a>. <span class="where">Captions at 41:11. Retrieved 2026-12-10.</span>
+        <span class="extract">research/foundations.md § 2.4 K5</span></li>
+      <li id="src-k11"><a href="https://www.youtube.com/watch?v=q8SA3rM6ckI">Andrej Karpathy, "Building makemore Part 4: Becoming a Backprop Ninja" (video)</a>. <span class="where">Captions at 1:00. Retrieved 2026-12-10.</span>
+        <span class="extract">research/foundations.md § 2.4 K11</span></li>
+      <li id="src-microgpt"><a href="https://karpathy.github.io/2026/02/12/microgpt/">Andrej Karpathy, "microgpt" (blog post, 2026-02-12) and its microgpt.py</a>. <span class="where">microgpt.py, Value.backward and module docstring. Retrieved 2026-12-10.</span>
+        <span class="extract">research/foundations.md § 2.5 R9 and § 2.5b R10</span></li>
+    </ol>
+  </section>
+
+</article>
+</body>
+</html>

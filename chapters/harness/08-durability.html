@@ -87,8 +87,8 @@
       var NAMES = { none: 'nothing stored', result: 'result-only', key: 'intent + key (replay-safe)', intent: 'intent, no key (replay-unsafe)' };
       var s = Viz.state({ design: 'result', pos: 5 });          // pos 0..11: step = floor(pos/2)+1, odd = after the effect
       var f = Viz.figure('#fig-crash', { title: 'Where the process dies, and what the restart does' });
-      var c = Viz.canvas(f.stage, { height: 230, label: 'Timeline of six steps with a draggable crash marker' });
-      var p = Viz.plot(c, { x: [0, 6], y: [0, 5], pad: { l: 10, r: 10, t: 8, b: 8 } });
+      var c = Viz.canvas(f.stage, { height: 210, label: 'Timeline of six steps with a draggable crash marker' });
+      var p = Viz.plot(c, { x: [0, 6], y: [0.9, 5], pad: { l: 10, r: 10, t: 8, b: 8 } });
       function show(parts) { f.readout.textContent = ''; parts.forEach(function (x) { var e = document.createElement('span'); e.textContent = x; f.readout.appendChild(e); }); }
       function crashX(pos) { var st = Math.floor(pos / 2); return st + (pos % 2 ? 0.66 : 0.34); }
       function outcome(design, pos) {

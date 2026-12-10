@@ -1,0 +1,340 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Tokens and embeddings: how text becomes vectors · Frontier AI Handbook</title>
+<link rel="stylesheet" href="../../assets/style.css">
+<script src="../../assets/core.js"></script>
+<script src="../../data/map-foundations.js"></script>
+<script src="../../data/map-training.js"></script>
+<script src="../../data/map-compression.js"></script>
+<script src="../../data/map-inference.js"></script>
+<script src="../../data/map-harness.js"></script>
+<script src="../../data/map-compute.js"></script>
+<script src="../../assets/viz.js"></script>
+<script src="../../assets/lesson.js"></script>
+<script src="../../assets/chapter.js"></script>
+</head>
+<body>
+<article class="chapter">
+
+  <header>
+    <h1>Tokens and embeddings: how text becomes vectors</h1>
+    <p class="lede">After this chapter you can run byte-pair encoding by hand, work out a tokenizer's vocabulary size, explain several odd failures of language models by pointing at the tokenizer, and say what an embedding table is and why similar tokens end up close together in it.</p>
+  </header>
+
+  <section id="question">
+    <h2>Why would a strong model miscount letters?</h2>
+    <p>A network computes with vectors. Text is a string. Two steps connect them, and both happen before the first layer of any language model: the string is cut into pieces and each piece is replaced by a number, then each number is replaced by a vector.</p>
+    <p>The first step has visible consequences. In his lecture on tokenizers, Karpathy picks a long programming identifier, which he reads out as "default style", and asks a chat model: "how many letters L are there in the word default style". The model's answer: "it thinks there are three and actually there are four".<a class="cite" href="#src-k6">k6</a></p>
+    <div class="predict" id="open">
+      <p class="ask">The same model can write working programs and explain them. Why might counting four letters in one word be hard for it? Write your best guess.</p>
+      <div class="reveal"><p>Keep your guess. The section on what tokenization explains returns to it.</p></div>
+    </div>
+  </section>
+
+  <section id="bpe">
+    <h2>Tokenization: text to integers and back</h2>
+    <p>Two names. To <span class="term">tokenize</span> is to "convert raw text as a string to some sequence of integers" according to a fixed vocabulary.<a class="cite" href="#src-k5">k5</a> The program that does it, and the reverse, is the <span class="term">tokenizer</span>. It is not part of the neural network: it is "a translation layer between raw text" and token sequences, trained separately and used before and after the model.<a class="cite" href="#src-k6">k6</a></p>
+    <p>The simplest tokenizer gives every character its own integer. Karpathy's first GPT does that: the Shakespeare text has 65 distinct characters, so the vocabulary is 65.<a class="cite" href="#src-k5">k5</a> One step more general is to use the bytes of the text's UTF-8 encoding: 256 possible values, and every string in every language can be written.</p>
+    <p>Small vocabularies have a cost. There is a trade: "you can have very long sequences of integers with very small vocabularies, or you can have short sequences of integers with very large vocabularies".<a class="cite" href="#src-k5">k5</a> Long sequences are a problem because a model can only look at a limited number of tokens at once. With bytes as tokens, "the embedding table is going to be tiny" but "our sequences are very long and remember that we have pretty finite context length".<a class="cite" href="#src-k6">k6</a></p>
+
+    <h3>Byte-pair encoding</h3>
+    <p>One name. <span class="term">Byte-pair encoding</span> (BPE) builds a vocabulary between the two extremes. It began as a compression method that "iteratively replaces the most frequent pair of bytes in a sequence with a single, unused byte".<a class="cite" href="#src-bpe-paper">bpe-paper</a> The version used for language models is the same loop, with new token numbers instead of unused bytes:</p>
+    <pre data-lang="python"><code>ids = list(text.encode("utf-8"))          <span class="c"># start: one token per byte, values 0..255</span>
+for i in range(num_merges):
+    stats = get_stats(ids)                <span class="c"># count every adjacent pair</span>
+    pair = max(stats, key=stats.get)      <span class="c"># the most frequent one</span>
+    ids = merge(ids, pair, 256 + i)       <span class="c"># replace it everywhere with a new token</span>
+    merges[pair] = 256 + i                <span class="c"># remember the rule</span></code></pre>
+    <p>That is the training loop of Karpathy's minbpe, lightly condensed.<a class="cite" href="#src-minbpe">minbpe</a> The list of merges, in order, <em>is</em> the tokenizer. To encode new text, start from its bytes and apply the same merges in the same order. To decode, look each token up and join the bytes.</p>
+    <div class="recall" data-prompt="foundations.tokenization.bpe-step"></div>
+
+    <h3>Worked example: two merges by hand</h3>
+    <p>The text is <code>banana_bandana</code>, 14 characters, so 14 tokens to start.</p>
+    <ol class="worked">
+      <li><p>Count adjacent pairs. <code>an</code> occurs 4 times, <code>na</code> 3 times, <code>ba</code> twice, the rest once.</p>
+        <p class="why">The algorithm needs the most frequent pair, so it needs all the counts.</p></li>
+      <li><p>Merge the winner: every <code>a</code>,<code>n</code> becomes one new token, call it X = <code>an</code>. The text is now <code>b X X a _ b X d X a</code>: 10 tokens.</p>
+        <p class="why">Each merged occurrence removes one token: 14 − 4 = 10. The vocabulary grew by one.</p></li>
+      <li><p>Count again on the new sequence. <code>bX</code> occurs twice and so does <code>Xa</code>; everything else once. Take the first one found, <code>bX</code>, and merge it into Y = <code>ban</code>: <code>Y X a _ Y d X a</code>, 8 tokens.</p>
+        <p class="why">Merges can build on earlier merges. That is how tokens grow from letters to syllables to whole words.</p></li>
+    </ol>
+    <p>After two merges the vocabulary has the original characters plus <code>an</code> and <code>ban</code>, and the text is 8 tokens instead of 14.</p>
+
+    <div class="predict" id="predict-bpe" data-for="fig-bpe">
+      <p class="ask">The text is "the cat sat on the mat. the rat sat on the cat." Which pair of characters will byte-pair encoding merge first?</p>
+      <ul class="options">
+        <li>"t" + "h", from the four copies of "the"</li>
+        <li data-correct>"a" + "t"</li>
+        <li>"e" + " " (e followed by a space)</li>
+      </ul>
+      <div class="reveal"><p>"a" + "t": it occurs 6 times (cat, sat, mat, rat, sat, cat), against 4 for "t" + "h". BPE has no idea what a word is; it only counts neighbours. Step through the merges in the figure and watch "the " assemble itself over the next three steps.</p></div>
+    </div>
+    <figure id="fig-bpe" data-caption="Each box is one token. Step the number of merges up and down; the newest token is outlined. Choose another text from the menu."></figure>
+    <script>
+    (function () {
+      var TEXTS = ['the cat sat on the mat. the rat sat on the cat.', 'low lower lowest slow slower slowest', 'she sells sea shells by the sea shore', 'banana_bandana'];
+      var s = Viz.state({ text: '0', n: 0 });
+      var f = Viz.figure('#fig-bpe', { title: 'Byte-pair encoding, one merge at a time' });
+      var c = Viz.canvas(f.stage, { height: 250, label: 'A text shown as a row of token boxes that merge step by step' });
+      function run(text, n) {
+        var toks = text.split(''), log = [];
+        for (var m = 0; m < n; m++) {
+          var cnt = {}, order = [], i, k;
+          for (i = 0; i + 1 < toks.length; i++) { k = toks[i] + '\u0001' + toks[i + 1]; if (!(k in cnt)) { cnt[k] = 0; order.push(k); } cnt[k]++; }
+          var best = null, bc = 1;
+          order.forEach(function (key) { if (cnt[key] > bc) { bc = cnt[key]; best = key; } });
+          if (!best) break;
+          var ab = best.split('\u0001'), nt = [];
+          for (i = 0; i < toks.length; i++) { if (i + 1 < toks.length && toks[i] === ab[0] && toks[i + 1] === ab[1]) { nt.push(ab[0] + ab[1]); i++; } else nt.push(toks[i]); }
+          toks = nt; log.push({ a: ab[0], b: ab[1], count: bc });
+        }
+        return { toks: toks, log: log };
+      }
+      function show(t) { return t.replace(/ /g, '␣'); }
+      c.draw = function () {
+        var t = Viz.theme(), ctx = c.ctx, text = TEXTS[+s.text], r = run(text, s.n);
+        var last = r.log.length ? r.log[r.log.length - 1] : null, newest = last ? last.a + last.b : null;
+        ctx.save(); ctx.font = '14px ' + t.mono; ctx.textBaseline = 'middle'; ctx.textAlign = 'center';
+        var x = 6, y = 8, H = 28;
+        r.toks.forEach(function (tk) {
+          var label = show(tk), w = Math.max(18, ctx.measureText(label).width + 10);
+          if (x + w > c.w - 6) { x = 6; y += H + 6; }
+          var merged = tk.length > 1, isNew = tk === newest;
+          ctx.fillStyle = merged ? t.series[0] : t.surface; ctx.globalAlpha = merged ? 0.28 : 1; ctx.fillRect(x, y, w, H); ctx.globalAlpha = 1;
+          ctx.strokeStyle = isNew ? t.series[1] : t.axis; ctx.lineWidth = isNew ? 2.5 : 1; ctx.strokeRect(x + 0.5, y + 0.5, w - 1, H - 1);
+          ctx.fillStyle = t.ink; ctx.fillText(label, x + w / 2, y + H / 2 + 1);
+          x += w + 4;
+        });
+        ctx.restore();
+        var distinct = {}; text.split('').forEach(function (ch) { distinct[ch] = 1; });
+        var base = Object.keys(distinct).length;
+        f.readout.textContent = (last ? 'merge ' + r.log.length + ': "' + show(last.a) + '" + "' + show(last.b) + '" (seen ' + last.count + ' times)   ' : 'no merges yet   ') +
+          r.toks.length + ' tokens for ' + text.length + ' characters   vocabulary: ' + base + ' characters + ' + r.log.length + ' merges = ' + (base + r.log.length) +
+          (r.log.length < s.n ? '   (no pair occurs twice any more)' : '');
+      };
+      s.$on(c.redraw);
+      Viz.stepper(f.controls, { label: 'merges', min: 0, max: 16, step: 1, state: s, key: 'n' });
+      Viz.select(f.controls, { label: 'Text', state: s, key: 'text', options: TEXTS.map(function (t, i) { return { value: String(i), label: t.length > 30 ? t.slice(0, 28) + '…' : t }; }) });
+      Viz.button(f.controls, 'Reset', function () { s.$set({ n: 0 }); });
+    })();
+    </script>
+    <p>Two things to take from the figure. Frequent chunks become single tokens and rare ones stay in pieces, so the tokenizer adapts to its training text. And the token count falls with every merge while the vocabulary grows by one: that is the trade from the start of this section, with a dial.</p>
+
+    <div class="practice" id="practice-bpe">
+      <div class="problem" data-answer="276" data-tolerance="0.5">
+        <p>A byte-level BPE tokenizer starts from the 256 byte values and performs 20 merges. How large is its vocabulary?</p>
+        <ol class="steps">
+          <li>Start: 256 tokens, one per byte value.</li>
+          <li class="blank">Each merge adds exactly one token: 256 + 20 = 276.</li>
+        </ol>
+        <div class="solution"><p>256 + 20 = <strong>276</strong>. Karpathy does this sum in the lecture: "to reach 276 we have to do 20 merges".<a class="cite" href="#src-k6">k6</a></p></div>
+      </div>
+      <div class="problem" data-answer="50257" data-tolerance="0.5">
+        <p>GPT-2's tokenizer has the 256 byte tokens, 50,000 merges, and one special token that marks the end of a text. How large is the vocabulary?</p>
+        <ol class="steps">
+          <li class="blank">Bytes plus merges: 256 + 50,000 = 50,256.</li>
+          <li class="blank">Plus the special token: 50,257.</li>
+        </ol>
+        <div class="solution"><p>256 + 50,000 + 1 = <strong>50,257</strong>, the number you will meet in every description of GPT-2 and GPT-3. The comment in Karpathy's reproduction spells it out: "50,000 BPE merges + 256 bytes tokens + 1 &lt;|endoftext|&gt; token".<a class="cite" href="#src-build-nanogpt">build-nanogpt</a></p></div>
+      </div>
+      <div class="problem">
+        <p>You retrain a tokenizer with a vocabulary ten times larger, on the same text. Which statement is right?</p>
+        <ul class="options">
+          <li data-correct>Texts become shorter in tokens, and each individual token is seen less often in training</li>
+          <li data-why="More merges mean longer chunks per token, so fewer tokens for the same text, not more.">Texts become longer in tokens</li>
+          <li data-why="The embedding table has one row per token, so it grows with the vocabulary.">The model's embedding table shrinks</li>
+        </ul>
+        <div class="solution"><p><strong>Shorter texts, rarer tokens.</strong> With a very large vocabulary "every one of these tokens is going to come up more and more rarely in the training data",<a class="cite" href="#src-k6">k6</a> so the model has less to learn each one from. Vocabulary size is a compromise, chosen by experiment.</p></div>
+      </div>
+    </div>
+    <div class="recall" data-prompt="foundations.tokenization.vocab-count"></div>
+
+    <section class="lab" data-tier="laptop-cpu" data-time="1 min" data-tested="2026-12-10 · i5-8350U, Python 3.12" data-script="labs/foundations/bpe.py">
+      <h3>Lab: train a tokenizer on 856 bytes</h3>
+      <p>The script trains byte-level BPE with 30 merges on the "Zen of Python" (the text that <code>import this</code> prints), shows every merge, then encodes two sentences with the result. Pure Python, no downloads.</p>
+      <div class="predict" id="predict-lab-bpe">
+        <p class="ask">After training, the script encodes "Beautiful is better than ugly" (a line of the training text) and "Transformers read tokens, not words" (not in it). The first is 29 bytes, the second 35. Which needs more tokens, and by how much?</p>
+        <ul class="options">
+          <li>About the same: roughly one token per 1.5 bytes for both</li>
+          <li data-correct>The second needs more than twice as many</li>
+          <li>The first, because it is from the training text and was merged away</li>
+        </ul>
+        <div class="reveal"><p>13 tokens against 30. The tokenizer has seen "is better than" many times and gives the whole phrase one token. It has never seen "Transformers" and falls back to single letters. A tokenizer is efficient on text that resembles its training text and wasteful elsewhere.</p></div>
+      </div>
+      <pre data-lang="shell"><code>python3 labs/foundations/bpe.py</code></pre>
+      <p>What I measured (merges 3 to 18 and 22 to 30 left out):</p>
+      <pre data-lang="text" data-nocopy><code><span class="o">training text: 856 characters, 856 bytes
+
+  merge  1: 's'      + ' '      -> token 256 's '         (pair seen 21 times, text is now 835 tokens)
+  merge  2: ' '      + 't'      -> token 257 ' t'         (pair seen 21 times, text is now 814 tokens)
+  merge 19: 'bett'   + 'er'     -> token 274 'better'     (pair seen 8 times, text is now 625 tokens)
+  merge 20: 'better' + ' tha'   -> token 275 'better tha' (pair seen 8 times, text is now 617 tokens)
+  merge 21: 'better tha' + 'n'      -> token 276 'better than' (pair seen 8 times, text is now 609 tokens)
+
+after 30 merges: 856 bytes -> 554 tokens, 1.55 bytes per token, vocabulary 286
+round trip exact: True
+
+'Beautiful is better than ugly' -> 13 tokens (29 bytes)
+   pieces: ['B', 'ea', 'u', 't', 'i', 'f', 'u', 'l', ' is better than ', 'u', 'g', 'l', 'y']
+
+'Transformers read tokens, not words' -> 30 tokens (35 bytes)</span></code></pre>
+      <div class="practice" id="practice-lab-bpe">
+        <div class="problem" data-answer="286" data-tolerance="0.5">
+          <p>After you ran it: what vocabulary size does the script report after its 30 merges, and does it match the rule from the practice set?</p>
+          <div class="solution"><p><strong>286</strong> = 256 + 30. The rule holds: one new token per merge.</p></div>
+        </div>
+      </div>
+    </section>
+  </section>
+
+  <section id="consequences">
+    <h2>What tokenization explains</h2>
+    <p>Your guess at the start was: <span class="echo" data-from="open"></span>. The model never sees letters. A word reaches it as one token or a few, each standing for a chunk of several characters, and nothing in a token's number says how it is spelled. Karpathy chose his example for that reason: he "went to the gp4 vocabulary" and found that the whole identifier "turns out to be a single individual token".<a class="cite" href="#src-k6">k6</a> To count its letters the model would have to have learned, from other text, how that one token is spelled. Sometimes a model has; often not.</p>
+    <p>The same cause is behind several other oddities:</p>
+    <ul>
+      <li><strong>Arithmetic.</strong> Numbers are cut arbitrarily: "127 is feeding in as a single token" while "677 will actually feed in as two separate tokens".<a class="cite" href="#src-k6">k6</a> Digit-by-digit procedures are hard to learn on top of that.</li>
+      <li><strong>Code and whitespace.</strong> With the GPT-2 tokenizer, indentation in Python is costly: "every single space is an individual token and this dramatically reduces the context length that the model can attend to".<a class="cite" href="#src-k6">k6</a> The later GPT-4 tokenizer fixed much of this; on Karpathy's example text the count dropped from 300 tokens to 185.<a class="cite" href="#src-k6">k6</a></li>
+      <li><strong>Cost and limits.</strong> Prices and context limits are counted in tokens, so the same text costs a different amount under different tokenizers.</li>
+    </ul>
+    <p>Real tokenizers add two refinements to plain BPE. The text is first split into words, numbers and punctuation with a pattern, and merges never cross those boundaries; without that, merges would end up "combining kind of semantics" with punctuation.<a class="cite" href="#src-k6">k6</a> And <span class="term">special tokens</span> are added by hand for things that are not text, such as the end-of-text marker that tells the model "where a new document begins".<a class="cite" href="#src-k10">k10</a></p>
+    <div class="recall" data-prompt="foundations.tokenization.spelling"></div>
+    <div class="recall" data-prompt="foundations.tokenization.tradeoff"></div>
+  </section>
+
+  <section id="embeddings">
+    <h2>Embeddings: one learned vector per token</h2>
+    <p>Two names. An <span class="term">embedding</span> is the vector that stands for a token inside the model. The <span class="term">embedding table</span> (or embedding matrix) is a matrix with one row per token in the vocabulary, holding all those vectors.</p>
+    <p>A token id such as 4,871 is a label, not a quantity: token 4,872 is not "a bit more" of anything. So the model's first step replaces each id by a vector, by plain lookup. Karpathy: "we're taking the integer associated with every single token we're using that as a lookup into this table and we're plucking out the corresponding row", and the row consists of "trainable parameters that we're going to train using back propagation".<a class="cite" href="#src-k6">k6</a></p>
+    <pre data-lang="python"><code>table = [[random.gauss(0, 1) for _ in range(n_embd)] for _ in range(vocab_size)]
+x = [table[t] for t in tokens]        <span class="c"># a (sequence length, n_embd) array of vectors</span></code></pre>
+    <p>The lookup is a matrix product in disguise. Write token 5 as a <span class="term">one-hot</span> vector, "all zeros except for" position 5, "which we turn to a one";<a class="cite" href="#src-k2">k2</a> multiplying that vector by the table "ends up plucking out the fifth row".<a class="cite" href="#src-k2">k2</a> So an embedding table is an ordinary weight matrix, and its gradients come from backpropagation like any others. Indexing is just the fast way to multiply by a vector that is almost all zeros.</p>
+    <div class="recall" data-prompt="foundations.embeddings.lookup"></div>
+    <p>The rows start as random numbers. What training does to them is the interesting part, and you can watch it. The figure trains a complete, tiny language model in your browser: 7 tokens, each with an embedding of just 2 numbers (so it can be drawn), a second matrix that turns an embedding into 7 logits, softmax, cross-entropy, gradient descent. The training text is eight sentences such as "the cat sat ." and "a dog ran .".</p>
+
+    <div class="predict" id="predict-embed" data-for="fig-embed">
+      <p class="ask">In the training sentences, "cat" and "dog" are each followed by "sat" half the time and "ran" half the time. The seven embeddings start at random positions. After training, which token's point will be nearest to "cat"?</p>
+      <ul class="options">
+        <li>"sat", because it follows "cat"</li>
+        <li data-correct>"dog"</li>
+        <li>"the", because it comes before "cat"</li>
+      </ul>
+      <div class="reveal"><p>"dog". Press Play and watch three pairs form: cat with dog, the with a, sat with ran. No rule about nouns or verbs was given. Tokens that are followed by the same things need the same output, and the embedding is the only thing the output is computed from. Then drag any point away and press Play again: training pulls it back.</p></div>
+    </div>
+    <figure id="fig-embed" data-caption="Each point is the 2-number embedding of one token, trained live by gradient descent on next-token prediction. Play, Step or Reset the training; drag a point to disturb it."></figure>
+    <script>
+    (function () {
+      var TOK = ['the', 'a', 'cat', 'dog', 'sat', 'ran', '.'];
+      var SENT = ['the cat sat .', 'the dog sat .', 'a cat ran .', 'a dog ran .', 'the cat ran .', 'a dog sat .', 'the dog ran .', 'a cat sat .'];
+      var seq = SENT.join(' ').split(' ').map(function (w) { return TOK.indexOf(w); });
+      var pairs = seq.map(function (a, i) { return [a, seq[(i + 1) % seq.length]]; });
+      var E, U, B, steps, L, seed = 1;
+      function init() {
+        var sd = seed; function rnd() { sd = (sd * 1664525 + 1013904223) % 4294967296; return sd / 4294967296 - 0.5; }
+        E = TOK.map(function () { return [rnd() * 2, rnd() * 2]; });
+        U = TOK.map(function () { return [rnd() * 2, rnd() * 2]; });
+        B = TOK.map(function () { return 0; }); steps = 0; L = pass(false);
+      }
+      function pass(update) {
+        var gE = TOK.map(function () { return [0, 0]; }), gU = TOK.map(function () { return [0, 0]; }), gB = TOK.map(function () { return 0; }), loss = 0, lr = 1;
+        pairs.forEach(function (pr) {
+          var a = pr[0], b = pr[1], z = U.map(function (u, j) { return u[0] * E[a][0] + u[1] * E[a][1] + B[j]; });
+          var m = Math.max.apply(null, z), e = z.map(function (v) { return Math.exp(v - m); }), sum = e.reduce(function (x, y) { return x + y; }, 0);
+          loss -= Math.log(e[b] / sum);
+          for (var j = 0; j < 7; j++) {
+            var d = (e[j] / sum - (j === b ? 1 : 0)) / pairs.length;
+            gU[j][0] += d * E[a][0]; gU[j][1] += d * E[a][1]; gB[j] += d; gE[a][0] += d * U[j][0]; gE[a][1] += d * U[j][1];
+          }
+        });
+        if (update) for (var j = 0; j < 7; j++) { E[j][0] -= lr * gE[j][0]; E[j][1] -= lr * gE[j][1]; U[j][0] -= lr * gU[j][0]; U[j][1] -= lr * gU[j][1]; B[j] -= lr * gB[j]; }
+        return loss / pairs.length;
+      }
+      var f = Viz.figure('#fig-embed', { title: 'Seven 2-D embeddings, trained live' });
+      var c = Viz.canvas(f.stage, { height: 320, label: 'Scatter plot of seven token embeddings that move as training proceeds' });
+      var p = Viz.plot(c, { x: [-3.4, 3.4], y: [-3.2, 3.2], equal: true });
+      function nearest(i) { var best = -1, bd = 1e9; for (var j = 0; j < 7; j++) if (j !== i) { var d = Math.hypot(E[i][0] - E[j][0], E[i][1] - E[j][1]); if (d < bd) { bd = d; best = j; } } return best; }
+      c.draw = function () {
+        var t = Viz.theme(), col = [t.series[0], t.series[0], t.series[1], t.series[1], t.series[2], t.series[2], t.muted];
+        p.grid({ step: 1 }).axes({ ticks: false });
+        TOK.forEach(function (name, i) { p.dot(E[i][0], E[i][1], { r: 8, color: col[i] }); p.text(E[i][0], E[i][1], name, { dx: 12, dy: -10, bold: true }); });
+        f.readout.textContent = 'step ' + steps + '   loss ' + Viz.fmt(L, 4) + ' (uniform guess 1.9459, best possible 0.5199)   nearest to cat: ' + TOK[nearest(2)] + '   nearest to the: ' + TOK[nearest(0)] + '   nearest to sat: ' + TOK[nearest(4)];
+      };
+      var loop = Viz.loop({ tick: function () { pass(true); steps++; L = pass(false); c.redraw(); return steps < 2000; }, interval: 50 });
+      Viz.pointer(c, { plot: p,
+        hit: function (x, y, px, py) { return Viz.nearest(p, TOK.map(function (n, i) { return { id: i, x: E[i][0], y: E[i][1] }; }), px, py, 28); },
+        drag: function (id, x, y) { E[id][0] = Viz.clamp(x, -3.2, 3.2); E[id][1] = Viz.clamp(y, -3, 3); L = pass(false); c.redraw(); } });
+      Viz.playbar(f.controls, loop, { reset: function () { init(); c.redraw(); } });
+      Viz.button(f.controls, 'New random start', function () { loop.pause(); seed = seed % 6 + 1; init(); c.redraw(); });
+      init(); c.redraw();
+    })();
+    </script>
+    <div class="explain" id="explain-embed">
+      <p class="ask">Nobody told the model that "cat" and "dog" are alike. Explain, in terms of the loss and gradient descent, why their embeddings moved together.</p>
+      <div class="model">
+        <p>The model's prediction after a token is computed only from that token's embedding. After "cat" the data says: "sat" half the time, "ran" half the time. After "dog" it says the same. The loss is lowest when both predictions match the data, so both embeddings are pushed, step by step, towards a place that produces that half-and-half output. Two vectors pushed towards producing the same output end up close to each other. Similarity of embeddings is a by-product of having to make similar predictions.</p>
+      </div>
+    </div>
+    <p>This is the original argument for learned embeddings. Bengio and colleagues proposed in 2003 to "associate with each word in the vocabulary a distributed word feature vector" and to learn the vectors together with the rest of the model; a sentence never seen before then gets a sensible probability "if it is made of words that are similar (in the sense of having a nearby representation) to words forming an already seen sentence".<a class="cite" href="#src-bengio">bengio</a> In large models the effect goes further: "directions in the space have a kind of semantic meaning", so that the step from "man" to "woman" is roughly the step from "king" to "queen". Sanderson adds the caveat that the real embedding of queen is "a little farther off than this would suggest".<a class="cite" href="#src-v15">v15</a></p>
+    <div class="recall" data-prompt="foundations.embeddings.why-nearby"></div>
+  </section>
+
+  <section id="practice-today">
+    <h2>Sizes and choices in real models</h2>
+    <p>Real embeddings are much longer than 2 numbers. GPT-3's are 12,288 numbers each, for 50,257 tokens: "about 617 million weights" in the embedding table alone.<a class="cite" href="#src-v15">v15</a> At the other end of the model a second matrix of the same shape turns the final vector back into one logit per token. GPT-2 uses the same tensor for both, a trick called weight tying that saves "like 30% of the parameters" in the 124-million-parameter model.<a class="cite" href="#src-k7">k7</a></p>
+    <p>An embedding from the table says only which token is present. It does not yet know its position in the text or anything about its neighbours; the same "bank" vector is looked up in "river bank" and "bank account". Sanderson describes the vectors as starting from that lookup and then having "the capacity to soak in context".<a class="cite" href="#src-v15">v15</a> How they soak it in is the next chapter, <a class="node" data-node="foundations.attention"></a>.</p>
+    <p>Vocabulary sizes in practice: GPT-1 used 40,000 merges,<a class="cite" href="#src-gpt1">gpt1</a> GPT-2 and GPT-3 have 50,257 tokens,<a class="cite" href="#src-gpt2">gpt2</a> and Karpathy's 2023 summary is "usually a couple 10,000 tokens".<a class="cite" href="#src-k10">k10</a> Many details of production tokenizers are undocumented choices. On one rule of the GPT-4 tokenizer Karpathy says: "we don't really know why they do any of this stuff".<a class="cite" href="#src-k6">k6</a></p>
+    <aside class="callout frontier">
+      <strong>Frontier, as of 2026-12</strong>
+      <p>Byte-pair encoding is still the method in the small-model code this handbook reads. Karpathy's nanochat trains its own BPE tokenizer with a vocabulary of 32,768, and its CPU demo script trains it on about 2 billion characters in "~34 seconds on my MacBook Pro M3 Max". It also un-ties the two matrices: its model file lists "untied weights for token embedding and lm_head".<a class="cite" href="#src-nanochat">nanochat</a></p>
+    </aside>
+    <aside class="callout">
+      <strong>Watch</strong>
+      <ul>
+        <li>Andrej Karpathy, <a href="https://www.youtube.com/watch?v=zduSFxRajkE&amp;t=1430s">Let's build the GPT Tokenizer</a>, 23:50 to 42:47: BPE explained and implemented. Then 1:51:41 to 2:10:20 for the failures tokenization causes, including the letter-counting example.</li>
+        <li>3Blue1Brown, <a href="https://www.youtube.com/watch?v=wjZofJX0v4M&amp;t=747s">Transformers, the tech behind LLMs | Deep Learning Chapter 5</a>, 12:27 to 18:25: word embeddings and directions in the space.</li>
+        <li>Andrej Karpathy, <a href="https://www.youtube.com/watch?v=TCH_1BHY58I&amp;t=739s">Building makemore Part 2: MLP</a>, 12:19 to 18:35, and 1:05:27 to the end for a plot of trained 2-D character embeddings.</li>
+      </ul>
+    </aside>
+    <aside class="callout">
+      <strong>Read the source</strong>
+      <p><a href="https://github.com/karpathy/minbpe">karpathy/minbpe</a>. Start with <code>minbpe/base.py</code>: the two functions <code>get_stats</code> and <code>merge</code> are the whole algorithm. Then <code>minbpe/basic.py</code>, whose <code>train</code> method is the loop quoted in this chapter. The file <code>exercise.md</code> walks you through writing your own, up to a tokenizer that reproduces GPT-4's.<a class="cite" href="#src-minbpe">minbpe</a></p>
+    </aside>
+  </section>
+
+  <section class="sources" id="sources">
+    <h2>Sources</h2>
+    <ol>
+      <li id="src-k6"><a href="https://www.youtube.com/watch?v=zduSFxRajkE">Andrej Karpathy, "Let's build the GPT Tokenizer" (video)</a>. <span class="where">Captions at 1:52:10 to 1:52:53 (letter counting), 40:22 (separate stage), 21:49 (byte-level trade-off), 36:13 (20 merges), 1:45:35 (rare tokens), 7:34 (numbers), 1:57:00 and 12:31 (whitespace, token counts), 58:52 (pre-splitting), 1:48 (embedding lookup), 1:14:23 (undocumented rules). Retrieved 2026-12-10.</span>
+        <span class="extract">research/foundations.md § 2.4 K6</span></li>
+      <li id="src-k5"><a href="https://www.youtube.com/watch?v=kCc8FmEb1nY">Andrej Karpathy, "Let's build GPT: from scratch, in code, spelled out." (video)</a>. <span class="where">Captions at 9:33 (definition), 9:12 (65 characters), 12:06 (the trade-off). Retrieved 2026-12-10.</span>
+        <span class="extract">research/foundations.md § 2.4 K5</span></li>
+      <li id="src-bpe-paper"><a href="https://arxiv.org/abs/1508.07909">Sennrich et al., "Neural Machine Translation of Rare Words with Subword Units" (2015)</a>. <span class="where">Section 3.2. Retrieved 2026-12-10.</span>
+        <span class="extract">research/foundations.md § 2.6 P5</span></li>
+      <li id="src-minbpe"><a href="https://github.com/karpathy/minbpe">karpathy/minbpe (repository)</a>. <span class="where">minbpe/base.py and minbpe/basic.py; README. Retrieved 2026-12-10.</span>
+        <span class="extract">research/foundations.md § 2.5 R5</span></li>
+      <li id="src-build-nanogpt"><a href="https://github.com/karpathy/build-nanogpt">karpathy/build-nanogpt (repository)</a>. <span class="where">train_gpt2.py, comment on vocab_size. Retrieved 2026-12-10.</span>
+        <span class="extract">research/foundations.md § 2.5 R4, § 2.5b R15 and § 2.4 K7 step counts</span></li>
+      <li id="src-k10"><a href="https://www.youtube.com/watch?v=bZQun8Y4L2A">Andrej Karpathy, "State of GPT | BRK216HFS" (video, Microsoft Build 2023)</a>. <span class="where">Captions at 5:28 (end-of-text token) and 3:44 (vocabulary size). Retrieved 2026-12-10.</span>
+        <span class="extract">research/foundations.md § 2.4 K10</span></li>
+      <li id="src-k2"><a href="https://www.youtube.com/watch?v=PaCmpygFfXo">Andrej Karpathy, "The spelled-out intro to language modeling: building makemore" (video)</a>. <span class="where">Captions at 1:10:47 (one-hot) and 1:48:21 (selecting a row). Retrieved 2026-12-10.</span>
+        <span class="extract">research/foundations.md § 2.4 K2 and § 2.8</span></li>
+      <li id="src-bengio"><a href="https://www.jmlr.org/papers/volume3/bengio03a/bengio03a.pdf">Bengio et al., "A Neural Probabilistic Language Model" (2003)</a>. <span class="where">Abstract and section 1.1. Retrieved 2026-12-10.</span>
+        <span class="extract">research/foundations.md § 2.6 P9</span></li>
+      <li id="src-v15"><a href="https://www.youtube.com/watch?v=wjZofJX0v4M">3Blue1Brown, "Transformers, the tech behind LLMs | Deep Learning Chapter 5" (video)</a>. <span class="where">Captions at 14:30 and 15:30 (directions), 17:58 (embedding matrix size), 18:24 (soaking in context). Retrieved 2026-12-10.</span>
+        <span class="extract">research/foundations.md § 2.3 V15</span></li>
+      <li id="src-k7"><a href="https://www.youtube.com/watch?v=l8pRSuU81PU">Andrej Karpathy, "Let's reproduce GPT-2 (124M)" (video)</a>. <span class="where">Captions at 1:07:57 and 1:12:59. Retrieved 2026-12-10.</span>
+        <span class="extract">research/foundations.md § 2.4 K7</span></li>
+      <li id="src-gpt1"><a href="https://cdn.openai.com/research-covers/language-unsupervised/language_understanding_paper.pdf">Radford et al., "Improving Language Understanding by Generative Pre-Training" (GPT-1, 2018)</a>. <span class="where">Section "Model specifications". Retrieved 2026-12-10.</span>
+        <span class="extract">research/foundations.md § 2.6 P10</span></li>
+      <li id="src-gpt2"><a href="https://cdn.openai.com/better-language-models/language_models_are_unsupervised_multitask_learners.pdf">Radford et al., "Language Models are Unsupervised Multitask Learners" (GPT-2, 2019)</a>. <span class="where">Section 2.3. Retrieved 2026-12-10.</span>
+        <span class="extract">research/foundations.md § 2.6 P11</span></li>
+      <li id="src-nanochat"><a href="https://github.com/karpathy/nanochat">karpathy/nanochat (repository)</a>. <span class="where">nanochat/gpt.py (config and docstring); runs/runcpu.sh; README file listing (tokenizer.py). Retrieved 2026-12-10.</span>
+        <span class="extract">research/foundations.md § 2.5 R8 and § 2.5b R16</span></li>
+    </ol>
+  </section>
+
+</article>
+</body>
+</html>

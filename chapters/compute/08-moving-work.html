@@ -1,0 +1,332 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Work that survives a disconnect · Frontier AI Handbook</title>
+<link rel="stylesheet" href="../../assets/style.css">
+<script src="../../assets/core.js"></script>
+<script src="../../data/map-foundations.js"></script>
+<script src="../../data/map-training.js"></script>
+<script src="../../data/map-compression.js"></script>
+<script src="../../data/map-inference.js"></script>
+<script src="../../data/map-harness.js"></script>
+<script src="../../data/map-compute.js"></script>
+<script src="../../assets/viz.js"></script>
+<script src="../../assets/lesson.js"></script>
+<script src="../../assets/chapter.js"></script>
+</head>
+<body>
+<article class="chapter">
+
+  <header>
+    <h1>Work that survives a disconnect</h1>
+    <p class="lede">After this chapter you can write a training loop that continues after being killed as if nothing had happened, choose how often to save, get results off a Colab machine before it is deleted, and run a Colab job from a laptop terminal.</p>
+  </header>
+
+  <section id="question">
+    <h2>Hour seven of ten</h2>
+    <p>A training job needs ten hours on a Colab accelerator. Chapter 4 gave the terms: a session runs "at most 12 hours", an idle machine is deleted, and Colab's resources "are not guaranteed" (<a class="node" data-node="compute.session-limits"></a>). At hour seven the browser shows "Runtime disconnected". When you reconnect, you get a new, empty machine.</p>
+    <div class="predict" id="open">
+      <p class="ask">You want to be back where you were within twenty minutes, and you want the finished model to be exactly the one an uninterrupted run would have produced. List what must have been saved before the disconnect, and say where it must have been saved.</p>
+      <div class="reveal"><p>Keep your list. "What a checkpoint must contain" checks its first half, and "Getting it off the machine" its second.</p></div>
+    </div>
+  </section>
+
+  <section id="checkpoint">
+    <h2>What a checkpoint must contain</h2>
+    <p>One name. A <span class="term">checkpoint</span> is a file from which a running job can be restarted: a snapshot of every piece of state the job would need to carry on.</p>
+    <p>The test for "every piece" is strict and easy to state: a run that is killed and resumed must end with the same result as a run that was never interrupted. The weights are the obvious part. A training loop has more state than that (see <a class="node" data-node="foundations.training-loop"></a>):</p>
+    <ul>
+      <li><strong>The weights.</strong></li>
+      <li><strong>The optimizer's state.</strong> An optimizer that keeps running averages for every weight (the TPU notebook's hand-written Adam does) would restart those averages from zero.</li>
+      <li><strong>The step counter.</strong> The learning-rate schedule and the stopping condition depend on it.</li>
+      <li><strong>The random generator's state.</strong> It decides which data the next batch contains.</li>
+    </ul>
+    <p>The lab script for this chapter makes the last item visible. It trains a three-weight model for 1,000 steps with a checkpoint every 100, and prints a fingerprint (a hash) of the final weights. Run without interruption, the fingerprint is <code>07478e4ffdaf</code>. Killed at step 750 and resumed, it is <code>07478e4ffdaf</code> again. Killed and resumed with the weights and the step restored but the random generator started afresh, it is <code>0d670abd7a99</code>.<a class="cite" href="#src-lab-record">lab-record</a> That third model is not worse in any way you could see: its weights are as close to the truth as the others'. It is just not the same model, and the difference appeared without any error or warning.</p>
+    <div class="recall" data-prompt="compute.checkpointing.contents"></div>
+    <h3>Writing it so that a crash cannot corrupt it</h3>
+    <p>One name. An operation is <span class="term">atomic</span> when it either happens completely or not at all, with no state in between that anyone can observe.</p>
+    <p>The machine can die at any moment, including the moment you are writing the checkpoint. A half-written file that replaced the previous good one would leave you with nothing. The cure is two steps: write to a temporary name, then rename.</p>
+<pre data-lang="python"><code>import os, pickle
+
+def save_checkpoint(path, state):
+    tmp = path + ".tmp"
+    with open(tmp, "wb") as f:
+        pickle.dump(state, f)       <span class="c"># a crash here leaves the old checkpoint untouched</span>
+    os.replace(tmp, path)           <span class="c"># atomic: the old file or the new one, never half of each</span></code></pre>
+    <p>Python's documentation for <code>os.replace</code>: "If successful, the renaming will be an atomic operation (this is a POSIX requirement)", with one condition: "The operation may fail if src and dst are on different filesystems."<a class="cite" href="#src-python-os">python-os</a> So the temporary file goes in the same directory as the final one, on the VM's own disk. No source retrieved for this handbook says whether a rename inside a mounted Google Drive folder is atomic, so do not rely on it: write and rename locally, then copy.</p>
+    <div class="recall" data-prompt="compute.checkpointing.atomic"></div>
+    <aside class="callout warn">
+      <strong>Common mistake</strong>
+      <p>Saving only at the end. A job that writes its result in the last cell has saved nothing for 100% of its running time, and on Colab the end may never come.</p>
+    </aside>
+  </section>
+
+  <section id="interval">
+    <h2>How often to save</h2>
+    <p>Saving costs time, and not saving costs the work done since the last save. Call the time to write one checkpoint <span class="math">C</span>, the stretch of work between two checkpoints <span class="math">τ</span>, and the average time between losses of the machine <span class="math">M</span>.</p>
+    <ol class="worked">
+      <li><p>Time spent writing: one write of <span class="math">C</span> per stretch of <span class="math">τ</span>, so a fraction of about <span class="math">C / τ</span> of the run. With <span class="math">C</span> = 30 s and <span class="math">τ</span> = 10 min: 30 / 600 = 5%.</p>
+        <p class="why">This part shrinks as you save less often.</p></li>
+      <li><p>Work lost: when the machine goes, it takes on average half a stretch with it, <span class="math">τ / 2</span>. That happens once per <span class="math">M</span>, so the fraction lost is about <span class="math">τ / (2M)</span>. With <span class="math">M</span> = 6 h: 600 / 43,200 = 1.4%.</p>
+        <p class="why">This part grows as you save less often.</p></li>
+      <li><p>Add them: 5% + 1.4% = 6.4% overhead.</p>
+        <p class="why">Both are time in which the job makes no progress.</p></li>
+      <li><p>The sum is smallest where the two parts are equal: <span class="math">C / τ = τ / (2M)</span>, which gives <span class="math">τ</span> = √(2 · C · M) = √(2 × 30 × 21,600) = 1,138 s, about 19 minutes, for 2.6% + 2.6% = 5.3%.</p>
+        <p class="why">A sum of one falling and one rising term of this form has its minimum where they cross.</p></li>
+    </ol>
+    <p class="math-block">τ<sub>best</sub> ≈ √( 2 · C · M )</p>
+    <p>This is my own derivation from the two assumptions in steps 1 and 2 (losses arrive at random; a write is short next to the stretch between writes), not a quotation. The number it needs, <span class="math">M</span>, is not published for Colab by anyone. Chapter 4's 12-hour ceiling is an upper bound for it; your own experience of disconnects is the estimate.</p>
+    <div class="predict" id="predict-interval" data-for="fig-interval"
+         data-answer="25" data-tolerance="2" data-min="0" data-max="100" data-step="1" data-unit="%">
+      <p class="ask">To be safe, someone saves a 30-second checkpoint after every 2 minutes of training. The machine is lost about once in 6 hours. What percentage of the run's time goes into writing checkpoints?</p>
+      <div class="reveal"><p>25%: 30 seconds of writing for every 120 seconds of work. The protection it buys is small, because losing one minute of work every six hours costs under 0.3%. In the figure this is the steep left side of the curve. Drag the dot to the right and find the bottom; then make the checkpoint ten times bigger and see how far the bottom moves.</p></div>
+    </div>
+    <figure id="fig-interval" data-caption="Share of a run's time that makes no progress, against the stretch of work between checkpoints (logarithmic axis). The falling dashed line is time spent writing checkpoints, the rising one is work lost when the machine goes, and the solid line is their sum. Drag the dot. Computed from the two formulas in the worked example; the time between losses is an assumption you set."></figure>
+    <script>
+    (function () {
+      var s = Viz.state({ lt: Math.log(120) / Math.LN10, C: 30, M: 6 });
+      var f = Viz.figure('#fig-interval', { title: 'Too often against too rarely' });
+      var c = Viz.canvas(f.stage, { height: 290, label: 'Overhead against checkpoint interval: high on the left where saving dominates, high on the right where lost work dominates, lowest where the two are equal' });
+      var X0 = 1, X1 = Math.log(43200) / Math.LN10;
+      var p = Viz.plot(c, { x: [X0, X1], y: [0, 40], pad: { l: 40, r: 12, t: 12, b: 30 } });
+      function parts(tau) { var m = s.M * 3600; return { save: Math.min(100, 100 * s.C / tau), lost: Math.min(100, 100 * tau / (2 * m)) }; }
+      function dur(sec) { return sec < 90 ? Math.round(sec) + ' s' : sec < 5400 ? Viz.fmt(sec / 60, sec < 600 ? 1 : 0) + ' min' : Viz.fmt(sec / 3600, 1) + ' h'; }
+      c.draw = function () {
+        var t = Viz.theme(), ctx = c.ctx, b = p.box(), best = Math.sqrt(2 * s.C * s.M * 3600);
+        [0, 10, 20, 30, 40].forEach(function (y) {
+          p.line([[X0, y], [X1, y]], { color: t.grid, width: 1 });
+          p.text(X0, y, y + '%', { dx: -6, align: 'right', color: t.muted, size: 11, halo: false });
+        });
+        [[10, '10 s'], [60, '1 min'], [600, '10 min'], [3600, '1 h'], [21600, '6 h']].forEach(function (g) {
+          var x = Math.log(g[0]) / Math.LN10;
+          p.line([[x, 0], [x, 40]], { color: t.grid, width: 1 });
+          p.text(x, 0, g[1], { dy: 13, align: 'center', color: t.muted, size: 11, halo: false });
+        });
+        var sv = [], ls = [], tot = [];
+        for (var x = X0; x <= X1 + 0.001; x += 0.02) { var q = parts(Math.pow(10, x)); sv.push([x, q.save]); ls.push([x, q.lost]); tot.push([x, q.save + q.lost]); }
+        ctx.save(); ctx.beginPath(); ctx.rect(b.l, b.t, b.w, b.h); ctx.clip();
+        p.line(sv, { color: t.series[1], width: 2, dash: [5, 4] });
+        p.line(ls, { color: t.series[2], width: 2, dash: [5, 4] });
+        p.line(tot, { color: t.series[0], width: 3.5 });
+        ctx.restore();
+        var lb = Math.log(best) / Math.LN10;
+        if (lb > X0 && lb < X1) {
+          var qb = parts(best);
+          p.line([[lb, 0], [lb, Math.min(40, qb.save + qb.lost)]], { color: t.axis, width: 1, dash: [2, 3] });
+          p.text(lb, Math.min(36, qb.save + qb.lost), 'best ≈ ' + dur(best), { dy: -14, align: 'center', bold: true, size: 12 });
+        }
+        p.text(X0 + 0.45, 33, 'writing', { size: 12 });
+        p.text(X1 - 0.05, Math.min(37, parts(43200).lost), 'lost work', { dy: -12, align: 'right', size: 12 });
+        var tau = Math.pow(10, s.lt), q = parts(tau);
+        p.dot(s.lt, Math.min(40, q.save + q.lost), { r: 9, color: t.series[0] });
+        f.readout.textContent = 'save every ' + dur(tau) + ' · writing ' + Viz.fmt(q.save, 1) + '% + lost work ' + Viz.fmt(q.lost, 1) + '% = ' + Viz.fmt(Math.min(100, q.save + q.lost), 1) + (tau > s.M * 1800 || tau < 2 * s.C ? '% (outside the range where the two formulas are good approximations)' : '%') +
+          ' of the run · best interval √(2 × ' + s.C + ' s × ' + Viz.fmt(s.M, 1) + ' h) ≈ ' + dur(best);
+      };
+      s.$on(c.redraw);
+      function setT(x) { s.lt = Math.round(Viz.clamp(x, X0, X1) * 50) / 50; }
+      Viz.pointer(c, { plot: p,
+        hit: function (x, y, px) { return Math.abs(p.X(s.lt) - px) < 30 ? 't' : null; },
+        drag: function (h, x) { setT(x); },
+        click: function (x) { setT(x); } });
+      Viz.slider(f.controls, { label: 'Work between checkpoints', min: X0, max: X1, step: 0.02, state: s, key: 'lt', format: function (v) { return dur(Math.pow(10, v)); } });
+      Viz.slider(f.controls, { label: 'Time to write one checkpoint', min: 1, max: 600, step: 1, state: s, key: 'C', format: function (v) { return dur(v); } });
+      Viz.slider(f.controls, { label: 'Average time between losses (assumed)', min: 0.5, max: 12, step: 0.5, state: s, key: 'M', format: function (v) { return Viz.fmt(v, 1) + ' h'; } });
+    })();
+    </script>
+    <p>Two things the curve shows that the formula hides. The bottom is flat: saving twice as often or half as often as the optimum costs only a quarter more overhead, so a rough estimate of <span class="math">M</span> is good enough. And the left wall is steep: saving far too often is much worse than saving somewhat too rarely.</p>
+    <div class="recall" data-prompt="compute.checkpointing.interval"></div>
+    <div class="practice" id="practice-interval">
+      <div class="problem" data-answer="10" data-tolerance="0.3" data-unit="min">
+        <p>A checkpoint takes 10 s to write and the machine is lost about once every 5 hours (18,000 s). What is the best stretch of work between checkpoints, in minutes?</p>
+        <ol class="steps">
+          <li>2 · C · M = 2 × 10 × 18,000 = 360,000.</li>
+          <li class="blank">Square root: 600 s.</li>
+          <li class="blank">In minutes: 10.</li>
+        </ol>
+        <div class="solution"><p>√(2 × 10 × 18,000) = √360,000 = 600 s = <strong>10</strong> minutes.</p></div>
+      </div>
+      <div class="problem" data-answer="60" data-tolerance="2" data-unit="min">
+        <p>The model grows and a checkpoint now takes 5 minutes (300 s) to write and copy. The machine is lost about once every 6 hours (21,600 s). What is the best stretch between checkpoints, in minutes?</p>
+        <ol class="steps">
+          <li class="blank">2 · C · M = 2 × 300 × 21,600 = 12,960,000.</li>
+          <li class="blank">Square root: 3,600 s = 60 minutes.</li>
+        </ol>
+        <div class="solution"><p>√12,960,000 = 3,600 s = <strong>60</strong> minutes, and the overhead at that point is 300 / 3,600 + 3,600 / 43,200 = 8.3% + 8.3% ≈ 17%. Large checkpoints are expensive either way, which is a reason to make writing them fast before tuning how often.</p></div>
+      </div>
+      <div class="problem">
+        <p>A job checkpoints every 20 minutes to <code>/content/ckpt</code> on the VM's disk and never copies anything elsewhere. At hour seven the runtime is deleted. What has it lost?</p>
+        <ul class="options">
+          <li data-why="That would be true if the checkpoint had been somewhere that outlives the VM.">At most the last 20 minutes</li>
+          <li data-correct>Everything: the checkpoints were on the machine that was deleted</li>
+          <li data-why="The interval is not the problem here; no interval helps if the file dies with the VM.">Nothing, if it had saved every 10 minutes instead</li>
+        </ul>
+        <div class="solution"><p><strong>Everything.</strong> A checkpoint protects against the <em>process</em> dying. On Colab the usual failure is the <em>machine</em> going away, disk included, and against that only a copy somewhere else helps. A checkpoint on the VM is half a checkpoint.</p></div>
+      </div>
+    </div>
+  </section>
+
+  <section id="storage">
+    <h2>Getting it off the machine</h2>
+    <p>Two places outlive a Colab VM and can be reached from both the VM and your laptop: Google Drive and the Hugging Face Hub. They have different manners.</p>
+    <h3>Google Drive</h3>
+    <p>Colab can attach your Drive to the VM's file system. The snippet from Colab's own notebook on external data:<a class="cite" href="#src-colab-io">colab-io</a></p>
+<pre data-lang="python"><code>from google.colab import drive
+drive.mount('/content/drive')          <span class="c"># asks for permission once</span>
+
+<span class="c"># your files are now under /content/drive/My Drive/</span>
+
+drive.flush_and_unmount()              <span class="c"># make sure everything written has reached Drive</span></code></pre>
+    <p>The mount looks like a folder and is not a disk. Colab's FAQ: "Files stored in Google Drive may be stored in a distant region from your Colab runtime. To maximize performance, reduce read/writes from Drive." And specifically: "Avoid making many small I/O reads, instead opting to copy data from Drive to the Colab VM in an archive format (e.g. .zip or .tar.gz files) and unarchive the data locally on the VM instead of in the mounted Drive directory."<a class="cite" href="#src-colab-faq">colab-faq</a> A second limit from the same page: "storing more than approximately ten thousand items in the root directory can cause mounting to fail."<a class="cite" href="#src-colab-faq">colab-faq</a></p>
+    <p>So the pattern is: checkpoint to the VM's local disk, then copy one file to Drive.</p>
+    <div class="recall" data-prompt="compute.off-vm-storage.archive"></div>
+    <p>Writes to the mount are not instantly in Drive. The notebook's last line, after <code>drive.flush_and_unmount()</code>, prints: "All changes made in this colab session should now be visible in Drive."<a class="cite" href="#src-colab-io">colab-io</a> A copy made seconds before a VM is deleted, without that call, may not have arrived.</p>
+    <div class="recall" data-prompt="compute.off-vm-storage.flush"></div>
+    <h3>Hugging Face Hub</h3>
+    <p>The Hub is a hosting service for models and datasets with a command-line tool, <code>hf</code>. For this job its important property is that uploads resume: "if the upload is interrupted for any reason, simply re-run the same call. Files already committed are detected and skipped, and chunks already uploaded are deduplicated", and "No local state is involved: you can even resume from a different machine."<a class="cite" href="#src-hf-upload">hf-upload</a></p>
+<pre data-lang="shell"><code>hf auth login                                    <span class="c"># once per machine; paste a token when asked</span>
+hf upload your-name/your-run ./ckpt .            <span class="c"># on the Colab VM: send the folder</span>
+hf download your-name/your-run                   <span class="c"># on the laptop: fetch it</span></code></pre>
+    <p>All three commands are from the Hub's guides, with a placeholder repository name; from Python, <code>snapshot_download()</code> "downloads an entire repository at a given revision."<a class="cite" href="#src-hf-upload">hf-upload</a><a class="cite" href="#src-hf-cli">hf-cli</a><a class="cite" href="#src-hf-download">hf-download</a> Make the repository private unless you mean to publish, and never write the token into a notebook cell: notebooks get shared, and Colab stores them in Drive.</p>
+    <div class="table-wrap">
+      <table>
+        <thead><tr><th></th><th>Google Drive</th><th>Hugging Face Hub</th></tr></thead>
+        <tbody>
+          <tr><td>Reached from the VM by</td><td>a mounted folder</td><td>the <code>hf</code> command or the Python library</td></tr>
+          <tr><td>Interrupted transfer</td><td>no statement retrieved</td><td>re-run the same call; it resumes</td></tr>
+          <tr><td>Many small files</td><td>slow; the FAQ says to use archives</td><td>folders are uploaded "in several commits"</td></tr>
+          <tr><td>Works outside Colab's managed runtimes</td><td>no: "Google Drive mounting on the runtime filesystem will not work" there</td><td>yes</td></tr>
+        </tbody>
+      </table>
+    </div>
+    <p>The last row's quotation is from the FAQ's passage on dedicated machines.<a class="cite" href="#src-colab-faq">colab-faq</a></p>
+    <p>That completes the opening question. Your list was: <span class="echo" data-from="open"></span>. The full answer has two halves. What: the weights, the optimizer's state, the step counter and the random generator's state, written atomically. Where: on the VM's disk first, and then somewhere that outlives the VM, often enough that the newest copy there is less than twenty minutes old.</p>
+    <div class="explain" id="explain-two-layers">
+      <p class="ask">A colleague says: "I checkpoint straight into the mounted Drive folder every 100 steps, so I am covered." Explain two separate ways this can still lose the run, using what this chapter said about atomic writes and about how Drive behaves.</p>
+      <div class="model">
+        <p>First, the write itself. If the checkpoint is written directly over the previous one and the machine dies mid-write, the only copy is now a damaged file; the safe pattern of temporary file plus rename is only guaranteed atomic on a local file system, and nothing says it is on a mounted Drive. Second, the transfer. A file written to the mount has not necessarily reached Drive yet, so a VM deleted right after the write can take the newest checkpoint with it. Writing and renaming on local disk, then copying the finished file to Drive and flushing, closes both gaps: there is always one complete checkpoint locally and one complete, slightly older one in Drive.</p>
+      </div>
+    </div>
+  </section>
+
+  <section id="cli">
+    <h2>Running Colab from a terminal</h2>
+    <p>One name. The <span class="term">Colab CLI</span> is Google's command-line program <code>colab</code>, which starts Colab runtimes and runs code on them without a browser.</p>
+    <p>A notebook is a good place to explore and a poor place to run a ten-hour job: it invites leaving a tab open and hoping. Since June 2026 there is an alternative from Colab's own team, announced on the Google Developers Blog.<a class="cite" href="#src-colab-cli-blog">colab-cli-blog</a> Its README describes the one-command form: "Provision a fresh VM, execute a local script with forwarded arguments, retrieve output files, and automatically tear down the runtime in a single command."<a class="cite" href="#src-colab-cli">colab-cli</a></p>
+<pre data-lang="shell"><code>uv tool install google-colab-cli       <span class="c"># once, on the laptop</span>
+colab run --gpu T4 train.py            <span class="c"># the README's example: run a local script on a fresh GPU VM</span></code></pre>
+    <p>The same thing in steps, when you want the machine to stay up between commands (the README's example, with an A100):<a class="cite" href="#src-colab-cli">colab-cli</a></p>
+<pre data-lang="shell"><code>colab new -s trainer --gpu A100
+colab install -s trainer torch transformers
+colab exec -s trainer -f train.py
+colab download -s trainer checkpoints/model.bin ./model.bin
+colab stop -s trainer</code></pre>
+    <p>The README lists the accelerators this track cares about, "GPU (T4, L4, G4, H100, A100), or TPU (v5e1, v6e1)", so <code>--gpu G4</code>, <code>--gpu H100</code> and <code>--tpu v6e1</code> are the forms for chapters 3 and 7.<a class="cite" href="#src-colab-cli">colab-cli</a> Four facts to know before relying on it:</p>
+    <ul>
+      <li>The three runtimes of this track come in one size: a <code>--high-mem</code> option exists, but "Single-shape runtimes (G4, L4, H100, v5e1, v6e1) ignore this flag."<a class="cite" href="#src-colab-cli">colab-cli</a></li>
+      <li>"the Colab CLI currently supports <strong>Linux and macOS</strong> only."<a class="cite" href="#src-colab-cli">colab-cli</a></li>
+      <li><code>colab exec -f file.py</code> needs no upload step: "the CLI reads the file locally and transmits its content to the remote kernel."<a class="cite" href="#src-colab-cli">colab-cli</a></li>
+      <li>Nothing on your laptop keeps the VM alive. "The CLI runs no keep-alive daemon. A session persists until explicitly terminated via <code>colab stop</code> or until the backend reclaims it due to inactivity."<a class="cite" href="#src-colab-cli-design">colab-cli-design</a> Every limit of chapter 4 still applies, so everything in this chapter still applies.</li>
+    </ul>
+    <p>I had no Colab account to run these commands with; they are quoted from the project's documentation, not tested. <code>colab usage</code>, from chapter 4, belongs to the same tool, and <code>colab stop</code> is how you stop paying.</p>
+    <div class="recall" data-prompt="compute.colab-cli.run"></div>
+  </section>
+
+  <section id="lab">
+    <h2>Kill a training run and bring it back</h2>
+    <section class="lab" data-tier="laptop-cpu" data-time="2 min" data-tested="2026-12-10 · reference laptop, Python 3.12.3, numpy 2.5.5" data-script="labs/compute/resume_demo.py">
+      <h3>Lab: the same fingerprint after a crash</h3>
+      <p>The script fits three weights with 1,000 steps of gradient descent on random data and checkpoints every 100 steps with the temporary-file-and-rename pattern. Run plainly, it "crashes" on purpose at step 750; run again, it finds the checkpoint and finishes. A flag makes it resume without the random generator's state. It needs numpy, downloads nothing, and writes only to <code>labs/compute/out/</code>.</p>
+      <div class="predict" id="predict-lab-resume">
+        <p class="ask">Before you run it: the crash comes at step 750 and checkpoints are written every 100 steps. When you run the script the second time, which step does training continue from?</p>
+        <ul class="options">
+          <li>Step 751: it carries on where it stopped</li>
+          <li data-correct>Step 701: the 50 steps after the last checkpoint are redone</li>
+          <li>Step 1: a crashed run has to start again</li>
+        </ul>
+        <div class="reveal"><p>Step 701. The last checkpoint was written at step 700; steps 701 to 750 lived only in the memory of the process that died. They are computed again, and because the random generator's state was restored, they are computed with exactly the same data as the first time.</p></div>
+      </div>
+<pre data-lang="shell"><code>python3 -m venv .venv &amp;&amp; .venv/bin/pip install numpy    <span class="c"># once</span>
+.venv/bin/python labs/compute/resume_demo.py --fresh    <span class="c"># reference: no interruption</span>
+.venv/bin/python labs/compute/resume_demo.py            <span class="c"># crashes at step 750</span>
+.venv/bin/python labs/compute/resume_demo.py            <span class="c"># resumes and finishes</span></code></pre>
+<pre data-lang="text" data-nocopy><code><span class="o">no checkpoint: starting from step 0
+  step 100: checkpoint written, w = [ 1.9972 -1.0052  0.5033]
+  ...
+  step 700: checkpoint written, w = [ 1.9927 -1.0009  0.4943]
+  simulated crash at step 750 (the VM was recycled); steps 701 to 750 are lost
+
+resuming from checkpoint at step 700
+  step 800: checkpoint written, w = [ 2.0014 -0.9996  0.4941]
+  step 900: checkpoint written, w = [ 1.9958 -0.9955  0.4987]
+  step 1000: checkpoint written, w = [ 2.0066 -1.0017  0.4946]
+finished. final w = [ 2.006633 -1.0017    0.494647]   true w = [ 2.  -1.   0.5]
+fingerprint of the final weights: 07478e4ffdaf</span></code></pre>
+      <p>Real output of the second and third commands on the reference laptop (five checkpoint lines replaced by "..."). The <code>--fresh</code> run ends with the same fingerprint, <code>07478e4ffdaf</code>. Everything is seeded, so yours should match to the last digit.</p>
+      <p>Then break it on purpose. Crash it again and resume with the generator left out:</p>
+<pre data-lang="shell"><code>.venv/bin/python labs/compute/resume_demo.py                 <span class="c"># crashes at step 750 again</span>
+.venv/bin/python labs/compute/resume_demo.py --forget-rng    <span class="c"># resumes with a fresh random generator</span></code></pre>
+      <div class="practice" id="practice-lab-resume">
+        <div class="problem">
+          <p>After you ran it: the <code>--forget-rng</code> run printed final weights and a fingerprint. Compared with the uninterrupted run, what did you see?</p>
+          <ul class="options">
+            <li data-why="The weights and the step were restored, but the data drawn after the resume was different, so the result cannot be identical.">The same fingerprint</li>
+            <li data-correct>A different fingerprint, with weights still close to 2, −1 and 0.5</li>
+            <li data-why="The run did not fail; nothing told the script that state was missing.">An error about a missing generator state</li>
+          </ul>
+          <div class="solution"><p>A <strong>different fingerprint</strong> (<code>0d670abd7a99</code> on the reference laptop), and weights that look just as good: [1.998697, −0.999998, 0.508973]. A resume that forgets part of the state fails without any error. The only way to catch it is the test this script performs: compare a resumed run with an uninterrupted one.</p></div>
+        </div>
+      </div>
+    </section>
+  </section>
+
+  <section id="today">
+    <h2>What production code uses</h2>
+    <p>The hand-written pattern in this chapter is the whole idea; libraries add bookkeeping. In the JAX world the library is Orbax, which is installed on Colab's TPU image.<a class="cite" href="#src-backend-info">backend-info</a> Its manager keeps a rolling set of checkpoints and knows which is newest: the guide's example creates one with <code>ocp.CheckpointManagerOptions(max_to_keep=3, save_interval_steps=2)</code> and later calls <code>mngr.latest_step()</code> and <code>mngr.restore(10)</code>.<a class="cite" href="#src-orbax">orbax</a> One sentence in that guide matters for this chapter: "Beware: CheckpointManager.save(...) happens in a background thread by default."<a class="cite" href="#src-orbax">orbax</a> So before copying an Orbax directory off the VM, call <code>mngr.wait_until_finished()</code>, or you may copy a checkpoint that is still being written.</p>
+    <p>Compiled programs are state too, of a kind: losing them costs time, not correctness. Chapter 5 showed JAX's on-disk cache. TorchTPU has tiers, and the PyTorch team's post names this use: a "Persistent cache backed by a remote file system (e.g., Google Cloud Storage), allowing reuse across hosts, programs, and job restarts. This is useful when running TPU programs in execution environments like Colab and data centers." It is off unless you ask: "Tier-3 is disabled by default, but can be explicitly enabled by specifying a shared storage path."<a class="cite" href="#src-pytorch-blog">pytorch-blog</a></p>
+    <aside class="callout frontier">
+      <strong>Frontier, as of 2026-12</strong>
+      <p>The command line is turning Colab into something scripts and agents can drive. The CLI's SSH mode "turns <code>colab ssh</code> into a transport any SSH-based tool can drive", which makes <code>rsync</code> and remote editors work against a runtime; its changelog shows the edges still moving, with an unreleased entry about per-plan SSH session limits.<a class="cite" href="#src-colab-cli-design">colab-cli-design</a> Remember chapter 4: SSH into a runtime is allowed only while your compute-unit balance is positive.</p>
+    </aside>
+    <aside class="callout">
+      <strong>Read the source</strong>
+      <p>In <code>googlecolab/google-colab-cli</code>: <code>README.md</code> for the command table, then <code>examples/finetune_run.py</code>, a complete script meant to be passed to <code>colab exec -f</code>, and <code>docs/06_ssh_access.md</code> for the SSH configuration block.<a class="cite" href="#src-colab-cli">colab-cli</a><a class="cite" href="#src-colab-cli-design">colab-cli-design</a> For checkpointing, the Orbax guide "Checkpointing with Orbax" is one page of runnable examples.<a class="cite" href="#src-orbax">orbax</a></p>
+    </aside>
+  </section>
+
+  <section class="sources" id="sources">
+    <h2>Sources</h2>
+    <ol>
+      <li id="src-python-os"><a href="https://docs.python.org/3/library/os.html#os.replace">Python documentation, standard library, module os</a>. <span class="where">Entry for os.replace. Retrieved 2026-12-10.</span>
+        <span class="extract">research/compute.md § S63</span></li>
+      <li id="src-colab-io"><a href="https://colab.research.google.com/notebooks/io.ipynb">Google Colab, notebook of recipes for loading and saving data from external sources (io.ipynb)</a>. <span class="where">Section on mounting Google Drive. Retrieved 2026-12-10.</span>
+        <span class="extract">research/compute.md § S42</span></li>
+      <li id="src-colab-faq"><a href="https://research.google.com/colaboratory/faq.html">Google Colab, "Frequently Asked Questions"</a>. <span class="where">The answers on Google Drive performance and mounting, and on dedicated machines. The page carries no date. Retrieved 2026-12-10.</span>
+        <span class="extract">research/compute.md § S1 and "S1 addendum"</span></li>
+      <li id="src-hf-upload"><a href="https://huggingface.co/docs/huggingface_hub/guides/upload">Hugging Face Hub documentation, "Upload files to the Hub"</a>. <span class="where">The passages on resumable uploads and on hf upload. Retrieved 2026-12-10.</span>
+        <span class="extract">research/compute.md § S31-S33</span></li>
+      <li id="src-hf-download"><a href="https://huggingface.co/docs/huggingface_hub/guides/download">Hugging Face Hub documentation, "Download files from the Hub"</a>. <span class="where">The description of snapshot_download. Retrieved 2026-12-10.</span>
+        <span class="extract">research/compute.md § S31-S33</span></li>
+      <li id="src-hf-cli"><a href="https://huggingface.co/docs/huggingface_hub/guides/cli">Hugging Face Hub documentation, "Command Line Interface (CLI)"</a>. <span class="where">hf auth login. Retrieved 2026-12-10.</span>
+        <span class="extract">research/compute.md § S31-S33</span></li>
+      <li id="src-colab-cli"><a href="https://github.com/googlecolab/google-colab-cli">googlecolab/google-colab-cli, README.md</a>. <span class="where">Feature list, command table, quick-start examples and platform note. Retrieved 2026-12-10.</span>
+        <span class="extract">research/compute.md § S6 and "S6 addendum and S46/S47"</span></li>
+      <li id="src-colab-cli-blog"><a href="https://developers.googleblog.com/introducing-the-google-colab-cli/">Google Developers Blog, "Introducing the Google Colab CLI"</a>. <span class="where">Whole post. Dated 2026-06-05. Retrieved 2026-12-10.</span>
+        <span class="extract">research/compute.md § "S6 addendum and S46/S47"</span></li>
+      <li id="src-colab-cli-design"><a href="https://github.com/googlecolab/google-colab-cli/tree/main/docs">googlecolab/google-colab-cli, design documents and changelog</a>. <span class="where">docs/01_session_management.md (liveness), docs/06_ssh_access.md (proxy mode), CHANGELOG.md (unreleased SSH entry). Retrieved 2026-12-10.</span>
+        <span class="extract">research/compute.md § "S6 addendum and S46/S47"</span></li>
+      <li id="src-orbax"><a href="https://orbax.readthedocs.io/en/latest/guides/checkpoint/orbax_checkpoint_101.html">Orbax documentation, "Checkpointing with Orbax"</a>. <span class="where">The CheckpointManager examples and the note on background saving. Retrieved 2026-12-10.</span>
+        <span class="extract">research/compute.md § S58</span></li>
+      <li id="src-backend-info"><a href="https://github.com/googlecolab/backend-info">googlecolab/backend-info</a>. <span class="where">File pip-freeze.tpu.txt (orbax-checkpoint), latest commit 2026-12-08. Retrieved 2026-12-10.</span>
+        <span class="extract">research/compute.md § S44</span></li>
+      <li id="src-pytorch-blog"><a href="https://pytorch.org/blog/introducing-torchtpu/">PyTorch blog, "Introducing TorchTPU"</a>. <span class="where">The passage on compilation cache tiers. Retrieved 2026-12-10.</span>
+        <span class="extract">research/compute.md § S25</span></li>
+      <li id="src-lab-record"><a href="https://github.com/asdfgh0318/frontier-ai-handbook/blob/main/labs/compute/resume_demo.py">This handbook, labs/compute/resume_demo.py</a>. <span class="where">Output of runs on the reference laptop, 2026-12-10.</span>
+        <span class="extract">research/compute.md § L1</span></li>
+    </ol>
+  </section>
+
+</article>
+</body>
+</html>

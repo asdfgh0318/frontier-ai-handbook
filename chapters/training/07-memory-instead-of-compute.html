@@ -1,0 +1,327 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Parameters that cost no compute · Frontier AI Handbook</title>
+<link rel="stylesheet" href="../../assets/style.css">
+<script src="../../assets/core.js"></script>
+<script src="../../data/map-foundations.js"></script>
+<script src="../../data/map-training.js"></script>
+<script src="../../data/map-compression.js"></script>
+<script src="../../data/map-inference.js"></script>
+<script src="../../data/map-harness.js"></script>
+<script src="../../data/map-compute.js"></script>
+<script src="../../assets/viz.js"></script>
+<script src="../../assets/lesson.js"></script>
+<script src="../../assets/chapter.js"></script>
+</head>
+<body>
+<article class="chapter">
+
+  <header>
+    <h1>Parameters that cost no compute</h1>
+    <p class="lede">After this chapter you can read a model description such as "125B parameters, 6B activated, plus 51B of n-gram embeddings" and say what each number costs in memory and in compute, explain how a mixture-of-experts layer and a hashed n-gram table each add parameters that most tokens never touch, and say what the evidence for the newest of these ideas does and does not show.</p>
+  </header>
+
+  <section id="question">
+    <h2>Sixty-five billion parameters in forty seconds</h2>
+    <p>The first chapter's bill for a training run was 6 · N · D floating-point operations: every parameter touched by every token. The speedrun record of the previous chapter breaks it. That model has about 65.3 billion parameters and sees under 330 million tokens.<a class="cite" href="#src-anvil">anvil</a><a class="cite" href="#src-mng">mng</a> By the formula that is about 1.3 × 10<sup>20</sup> operations, 17 times the bill of the 45-minute baseline. It runs in 40 seconds on the same eight GPUs.</p>
+    <div class="predict" id="open">
+      <p class="ask">The formula is not wrong about what a multiplication costs. So what must be true of most of those 65 billion parameters during any one training step?</p>
+      <div class="reveal"><p>Keep your answer. The next section works out, for an earlier and smaller case, how many parameters one token really uses.</p></div>
+    </div>
+  </section>
+
+  <section id="two-counts">
+    <h2>Two counts for one model</h2>
+    <p>Two names. A model's <span class="term">total parameters</span> are all the numbers that have to be stored. Its <span class="term">active parameters</span> (also "activated") are the ones a single token is actually computed with. The Engram paper puts the consequence in one sentence: activated parameters per token are the quantity that "determines the training cost (FLOPs)".<a class="cite" href="#src-engram">engram</a></p>
+    <p>You have met the simplest case already. An embedding table has one row per token in the vocabulary. A token reads its own row and no arithmetic touches the others. That is why the 2020 scaling-law paper counted parameters "excluding embeddings", and why the speedrun record that untied the embedding from the output layer could add 39 million parameters and note that this "doesn't change the number of active parameters".<a class="cite" href="#src-kaplan">kaplan</a><a class="cite" href="#src-rec-untie">rec-untie</a></p>
+    <h3>Worked example: value embeddings</h3>
+    <p>Speedrun record 14 added twelve new embedding tables, one per layer, whose rows are mixed into the attention values. The vocabulary is 50,304 and the width 768.<a class="cite" href="#src-rec-ve">rec-ve</a></p>
+    <ol class="worked">
+      <li><p>One table: 50,304 × 768 = 38.6 million parameters.</p>
+        <p class="why">One row per token, one number per dimension.</p></li>
+      <li><p>Twelve tables: 12 × 38.6M = 463.6 million parameters, on top of a 124M-parameter model.</p>
+        <p class="why">Total parameters: all of them must be stored and all can be updated.</p></li>
+      <li><p>Read per token: one row from each table, 12 × 768 = 9,216 numbers.</p>
+        <p class="why">Active parameters. The README states both counts: "463M new parameters, of which 9216 are active per token".</p></li>
+      <li><p>Active share: 9,216 ÷ 463.6 million ≈ 0.002%.</p>
+        <p class="why">The compute added is one addition per number read. The memory added is the whole table.</p></li>
+    </ol>
+    <p>That answers the opening question. You wrote: <span class="echo" data-from="open"></span>. More than 99% of the record's 65.3 billion parameters are one lookup table, of which each step reads a few rows; in its author's words, "The table is a lookup: no FLOPs, sparse row updates".<a class="cite" href="#src-anvil">anvil</a></p>
+    <div class="practice" id="practice-counts">
+      <div class="problem" data-answer="193" data-tolerance="2" data-unit="million">
+        <p>Speedrun record 62 added a table with 5 × 50,304 rows. Take the row width as 768. How many parameters is that, in millions?</p>
+        <ol class="steps">
+          <li>Rows: 5 × 50,304 = 251,520.</li>
+          <li class="blank">251,520 × 768 = 193,167,360 ≈ 193 million.</li>
+        </ol>
+        <div class="solution"><p>251,520 × 768 ≈ <strong>193</strong> million. The record's author remarked that the model "now has more parameters than training tokens".<a class="cite" href="#src-rec-bigram">rec-bigram</a></p></div>
+      </div>
+      <div class="problem" data-answer="130" data-tolerance="3" data-unit="GB">
+        <p>Record 92's table has 84.6 million rows of width 768, stored in a 16-bit format. How many gigabytes is that? (1 GB = 10<sup>9</sup> bytes.)</p>
+        <ol class="steps">
+          <li class="blank">Numbers: 84.6 × 10<sup>6</sup> × 768 ≈ 65.0 × 10<sup>9</sup>.</li>
+          <li class="blank">Bytes: 65.0 × 10<sup>9</sup> × 2 = 130 × 10<sup>9</sup>.</li>
+        </ol>
+        <div class="solution"><p>65 billion numbers at 2 bytes each: <strong>130</strong> GB. The code's own comment gives the same figure and its consequence: no single GPU can hold a copy, so the table is split in eight.<a class="cite" href="#src-mngcode">mngcode</a></p></div>
+      </div>
+      <div class="problem">
+        <p>Which of these changes raises the number of floating-point operations per token?</p>
+        <ul class="options">
+          <li data-why="A token still reads the same number of rows; only the number of rows it chooses from grows.">Doubling the number of rows in an embedding table</li>
+          <li data-correct>Doubling the width of every layer</li>
+          <li data-why="If each token is still sent to the same number of experts, the active parameters are unchanged.">Doubling the number of experts in a mixture-of-experts layer while each token still uses 10</li>
+        </ul>
+        <div class="solution"><p>Only <strong>doubling the width</strong> changes what a token is multiplied through. The other two add parameters that a given token does not use. They cost memory, and they cost training data: a row or an expert learns only from the tokens that reach it.</p></div>
+      </div>
+    </div>
+    <div class="recall" data-prompt="training.total-vs-active.which-sets-compute"></div>
+  </section>
+
+  <section id="moe">
+    <h2>Mixture of experts: many feed-forward blocks, a few per token</h2>
+    <p>Two names. In a <span class="term">mixture-of-experts</span> (MoE) layer the single feed-forward block of a transformer layer is replaced by many parallel ones, the <span class="term">experts</span>. A small trainable <span class="term">router</span> (or gating network) scores the experts for each token and sends the token through only the best few.</p>
+    <p>The idea in its modern form is from 2017: a layer "consisting of up to thousands of feed-forward sub-networks", where a "trainable gating network determines a sparse combination of these experts to use for each example". Its stated purpose is capacity "without a proportional increase in computation".<a class="cite" href="#src-moe">moe</a></p>
+    <pre data-lang="python"><code>scores = router(x)                        <span class="c"># one score per expert, from the token's own vector</span>
+top = scores.topk(k).indices              <span class="c"># for example k = 10 of 512</span>
+weights = softmax(scores[top])
+y = sum(w * experts[i](x) for w, i in zip(weights, top))   <span class="c"># the other experts are never run</span></code></pre>
+    <p>Two current models, by their own descriptions. DeepSeek-V3 has 671 billion parameters in total, "with 37B activated for each token".<a class="cite" href="#src-dsv3">dsv3</a> Qwen3.8-Flash-Next has 125 billion with 6 billion activated; each of its MoE layers routes a token to 10 of 512 experts plus one shared expert that every token uses.<a class="cite" href="#src-qwencard">qwencard</a><a class="cite" href="#src-chen">chen</a></p>
+    <div class="recall" data-prompt="training.mixture-of-experts.router"></div>
+    <p>What is the catch? The parameters still have to be stored, and stored on the GPU, because which experts a token needs is known only after the router has seen that token's vector at that layer. The winners of ARC Prize 2026 ran this Qwen model under a fixed hardware limit and had to shrink it: they kept 320 of the 512 experts in every layer. Their report says what that did and did not buy. Pruning "did not improve decoding speed at batch 1 (216.0→214.0 tok/s)"; its purpose was to fit the model "alongside concurrent agent sessions".<a class="cite" href="#src-chen">chen</a> Another team measured the memory directly: 74.3 GiB for the unpruned checkpoint against 49.0 GiB with 307 experts per layer.<a class="cite" href="#src-tufa">tufa</a></p>
+    <div class="recall" data-prompt="training.mixture-of-experts.pruning"></div>
+    <aside class="callout warn">
+      <strong>Common mistake</strong>
+      <p>Comparing models by total parameter count. "671B" and "405B" (Llama 3, a dense model in which every parameter is active) are not sizes on one scale: the first computes with 37B per token, the second with all 405B. State both counts, or the one that matters for the question: active for speed and compute, total for memory.</p>
+    </aside>
+  </section>
+
+  <section id="engram">
+    <h2>A table addressed by the last few tokens</h2>
+    <p>Two names. An <span class="term">n-gram</span> is a run of n consecutive tokens: a bigram is two, a trigram three. A <span class="term">hash</span> is a cheap function that turns any input, here a few token ids, into a number in a fixed range, here a row number.</p>
+    <p>Mixture of experts makes the feed-forward computation sparse. In early 2026 a paper published in the <code>deepseek-ai</code> repository proposed a second kind of sparsity, which it named conditional memory and built as a module called Engram: it "modernizes classic N-gram embedding for O(1) lookup".<a class="cite" href="#src-engram">engram</a> The motivation is that a transformer has no built-in way to look something up. To recognize a multi-token name it has to spend several early layers of attention and feed-forward computation assembling it.<a class="cite" href="#src-engram">engram</a> A table could hand over a vector for the whole n-gram at once.</p>
+    <p>A table with one row per possible bigram is out of reach: 50,000 tokens give 2.5 billion pairs. So the n-gram is hashed. The speedrun's version of the idea is one line: multiply the current token id by one constant and the previous one by another, combine them bitwise, and take the remainder modulo the table size.<a class="cite" href="#src-rec-bigram">rec-bigram</a></p>
+    <pre data-lang="python"><code>row = (36313 * token[t] ^ 27191 * token[t - 1]) % table_rows    <span class="c"># ^ is bitwise XOR</span>
+x[t] = x[t] + table[row]                                        <span class="c"># added to the residual stream</span></code></pre>
+    <div class="recall" data-prompt="training.ngram-memory.address"></div>
+    <p>The price of hashing is the <span class="term">collision</span>: two different n-grams that get the same row and so the same vector. The figure hashes the 220 distinct word pairs of a short passage into a table you can resize.</p>
+    <div class="predict" id="predict-hash" data-for="fig-hash"
+         data-answer="30" data-tolerance="8" data-min="0" data-max="100" data-step="1" data-unit="%">
+      <p class="ask">220 different pairs are hashed into one table with 211 rows: nearly one row per pair. What percentage of the pairs get a row that no other pair uses?</p>
+      <div class="reveal"><p>30.5%. A hash scatters pairs like darts thrown at random: with as many rows as pairs, about a third of the rows stay empty, a third get one pair, and the rest get several. In this default view 153 of the 220 pairs share their row with another pair and cannot be told apart by the table. Now set "Hash heads" to 2, keeping the same total number of rows.</p></div>
+    </div>
+    <figure id="fig-hash" data-caption="Each square is one row of the first hash table, shaded by how many of the passage's 220 distinct word pairs land on it. Change the total number of rows and the number of hash heads that share them; tap a square to see which pairs collide there."></figure>
+    <script>
+    (function () {
+      var TEXT = "a model has to know that new york is a city and that the new york times is a paper and it has to work this out from the tokens one at a time " +
+        "the first layers of a transformer spend much of their effort on exactly this kind of work joining the pieces of a name or a common phrase into one thing " +
+        "a lookup table can do the same job with no arithmetic at all take the last two tokens turn the pair into a row number and read that row " +
+        "the row is a vector that the model has learned for that pair of tokens and it is added to what the model already knows about the position " +
+        "the trouble is the number of pairs with fifty thousand tokens there are more than two billion possible pairs and no table has a row for each of them " +
+        "so the pair is hashed a simple function turns the two token numbers into one row number in a table of a fixed size and two different pairs can land on the same row " +
+        "when they do the row has to serve both of them and the model cannot tell from that row alone which pair it is looking at " +
+        "a bigger table makes this less likely and so does reading several smaller tables each with its own hash because two pairs that share a row in one table will almost never share a row in all of them";
+      var words = TEXT.split(' '), vocab = {}, names = [], ids = words.map(function (w) {
+        if (!(w in vocab)) { vocab[w] = names.length; names.push(w); }
+        return vocab[w];
+      });
+      var seen = {}, pairs = [];
+      for (var i = 1; i < ids.length; i++) { var key = ids[i - 1] * 1000 + ids[i]; if (!seen[key]) { seen[key] = true; pairs.push([ids[i - 1], ids[i]]); } }
+      var MULT = [[36313, 27191], [50021, 19937], [65537, 40009], [12289, 31337]];
+      function isPrime(n) { if (n < 2) return false; for (var d = 2; d * d <= n; d++) if (n % d === 0) return false; return true; }
+      function primeBelow(n, skip) { for (var q = n; ; q--) if (isPrime(q)) { if (skip === 0) return q; skip--; } }
+      function hash(pr, k, m) { return ((MULT[k][0] * (pr[1] + 1)) ^ (MULT[k][1] * (pr[0] + 1))) % m; }
+      function build(total, K) {
+        var ms = [], occ = [], k;
+        for (k = 0; k < K; k++) { ms.push(primeBelow(Math.floor(total / K), k)); occ.push([]); }
+        var rows = pairs.map(function (pr, idx) {
+          return ms.map(function (m, k) { var r = hash(pr, k, m); (occ[k][r] = occ[k][r] || []).push(idx); return r; });
+        });
+        var sig = {}, alone = 0, same = 0;
+        rows.forEach(function (r) { var sg = r.join(','); sig[sg] = (sig[sg] || 0) + 1; });
+        rows.forEach(function (r) {
+          if (r.some(function (x, k) { return occ[k][x].length === 1; })) alone++;
+          if (sig[r.join(',')] > 1) same++;
+        });
+        return { ms: ms, occ: occ, alone: alone, same: same };
+      }
+      var s = Viz.state({ total: 220, K: 1, cell: -1 });
+      var cache = { key: '', t: null }, geo = null;
+      function table() { var key = s.total + '/' + s.K; if (cache.key !== key) { cache.key = key; cache.t = build(s.total, s.K); } return cache.t; }
+      var f = Viz.figure('#fig-hash', { title: '220 word pairs hashed into a table' });
+      var c = Viz.canvas(f.stage, { height: 300, label: 'Grid of table rows shaded by the number of word pairs hashed to each row' });
+      c.draw = function () {
+        var t = Viz.theme(), tb = table(), m = tb.ms[0], occ = tb.occ[0], ctx = c.ctx;
+        var cols = Math.ceil(Math.sqrt(m * (c.w - 16) / 270)), rws = Math.ceil(m / cols), size = Math.min((c.w - 16) / cols, 270 / rws);
+        geo = { cols: cols, size: size, m: m };
+        for (var r = 0; r < m; r++) {
+          var n = occ[r] ? occ[r].length : 0, x = 8 + (r % cols) * size, y = 8 + Math.floor(r / cols) * size;
+          ctx.fillStyle = Viz.scale.sequential(Math.min(n, 4) / 4);
+          ctx.fillRect(x, y, Math.max(1, size - 1.5), Math.max(1, size - 1.5));
+          if (r === s.cell) { ctx.strokeStyle = t.ink; ctx.lineWidth = 2; ctx.strokeRect(x - 1, y - 1, size + 0.5, size + 0.5); }
+        }
+        var txt = s.total + ' rows in ' + s.K + ' head' + (s.K > 1 ? 's of ' + tb.ms.join(', ') + ' rows' : ' of ' + m + ' rows') + '. Pairs with a private row in some head: ' +
+          tb.alone + ' of 220 (' + (100 * tb.alone / 220).toFixed(1) + '%). Pairs the table cannot tell from another pair: ' + tb.same + '.';
+        if (s.cell >= 0 && s.cell < m) {
+          var list = (occ[s.cell] || []).map(function (ix) { return '"' + names[pairs[ix][0]] + ' ' + names[pairs[ix][1]] + '"'; });
+          txt += ' Row ' + s.cell + ' of head 1: ' + (list.length ? list.join(', ') : 'empty') + '.';
+        }
+        f.readout.textContent = txt;
+      };
+      s.$on(c.redraw);
+      Viz.pointer(c, { click: function (x, y, px, py) {
+        if (!geo) return;
+        var col = Math.floor((px - 8) / geo.size), row = Math.floor((py - 8) / geo.size), r = row * geo.cols + col;
+        s.cell = (col >= 0 && col < geo.cols && r >= 0 && r < geo.m) ? r : -1;
+      } });
+      Viz.legend(f.controls, { scale: Viz.scale.sequential, domain: [0, 4], label: 'pairs on a row (4 = four or more)', digits: 0 });
+      Viz.slider(f.controls, { label: 'Total rows', min: 60, max: 1760, step: 20, state: s, key: 'total', format: function (v) { return String(v); } });
+      Viz.stepper(f.controls, { label: 'Hash heads', min: 1, max: 4, step: 1, state: s, key: 'K' });
+      s.$on(function () { if (geo && s.cell >= geo.m) s.cell = -1; });
+    })();
+    </script>
+    <p>With two heads the same 220 rows are split into two tables of 109 and 107 rows, each with its own hash, and every pair reads one row from each. Each table is now more crowded, yet only 6 pairs remain indistinguishable from another, down from 153: two pairs that collide in one table almost never collide in the other, so the two vectors they read differ in at least one half. Engram is built this way: "K distinct hash heads for each N-gram order", in its main experiments 8 heads, n-grams up to length 3, and modules at layers 2 and 15 of a 30-layer model.<a class="cite" href="#src-engram">engram</a></p>
+    <div class="recall" data-prompt="training.ngram-memory.hash-heads"></div>
+    <p>Engram adds two things around the lookup. The retrieved vector depends on the last few tokens and on nothing else, so it can be wrong for the context: the paper calls it a "context-independent prior". A gate computed from the model's current hidden state scales it, and "if the retrieved memory … contradicts the current context …, the gate … tends toward zero".<a class="cite" href="#src-engram">engram</a> And because the row numbers depend only on the input token ids, the rows can be fetched before the model has computed anything: the paper's "prefetch-and-overlap strategy". It reports that keeping a 100-billion-parameter table in ordinary host memory slowed generation by at most 2.8% across its two test models (on the smaller one, 9,032 to 8,858 tokens per second).<a class="cite" href="#src-engram">engram</a></p>
+    <div class="explain" id="explain-offload">
+      <p class="ask">An n-gram table can live in host RAM and be fetched ahead of time. The experts of a mixture-of-experts layer cannot be handled the same way. Explain the difference, starting from what each one's "address" is computed from.</p>
+      <div class="model">
+        <p>The table's address is a hash of the last two or three token ids. Those are part of the input: they are known for every position before the first layer runs, so the rows can be requested from slow memory immediately and arrive while the early layers compute. An expert's address is the router's output, and the router reads the token's hidden vector at that layer, which exists only after all the layers before it have run. By the time the model knows which experts it needs, it needs them now, and waiting for a transfer from host memory would stall the GPU. So expert weights have to sit in GPU memory even though most are idle for any one token, while a table many times larger can sit in host RAM. The Qwen model card makes the same comparison: embeddings are "more amenable to offloading than Mixture-of-Experts".<a class="cite" href="#src-qwencard">qwencard</a></p>
+      </div>
+    </div>
+    <div class="recall" data-prompt="training.ngram-memory.offload"></div>
+    <section class="lab" data-tier="laptop-cpu" data-time="1 min" data-tested="2026-12-10 · i5-8350U, Python 3.12" data-script="labs/training/ngram_hash_table.py">
+      <h3>Lab: collisions at a more realistic ratio</h3>
+      <p>Hashes the 3,527 distinct word bigrams of <code>labs/training/corpus.txt</code> with the speedrun's two multipliers, into tables from 1 to 50 times the vocabulary size, then splits a fixed number of rows across 1, 2 and 4 heads. Standard library only; nothing downloaded; under a second.</p>
+      <div class="predict" id="predict-lab-hash">
+        <p class="ask">The speedrun's first bigram table had 5 times as many rows as the vocabulary has entries. With one head at that ratio, 1,624 of this text's 3,527 bigrams are indistinguishable from another. Split the same rows across 2 heads. How many remain?</p>
+        <ul class="options">
+          <li>About 800: half as many</li>
+          <li>About 100</li>
+          <li data-correct>Fewer than 10</li>
+        </ul>
+        <div class="reveal"><p>2. For two bigrams to be confused they now have to collide in both tables, and the chance of that is roughly the square of the chance of colliding in one. Note the other column too: the share of bigrams with a completely private row falls (54% to 50% to 29%) as the heads get smaller. Multi-head hashing does not avoid collisions; it makes them harmless.</p></div>
+      </div>
+      <pre data-lang="shell"><code>python3 labs/training/ngram_hash_table.py</code></pre>
+      <pre data-lang="text" data-nocopy><code><span class="o">text: corpus.txt, 4244 tokens, vocabulary 1136 words
+distinct bigrams: 3527  (0.83 per position)
+
+same total number of rows, split across K heads (own multipliers, prime sizes):
+  K = 1 head(s) of 5683 rows   private row on some head:  54.0%  indistinguishable from another bigram:  1624
+  K = 2 head(s) of 2843 rows   private row on some head:  49.8%  indistinguishable from another bigram:     2
+  K = 4 head(s) of 1423 rows   private row on some head:  28.8%  indistinguishable from another bigram:     0</span></code></pre>
+      <p>An excerpt of what I measured on the reference laptop on 2026-12-10, with one column removed to fit the page (full output in <code>labs/training/out/ngram_hash_table.out</code>).</p>
+      <div class="practice" id="practice-lab-hash">
+        <div class="problem" data-answer="75.6" data-tolerance="0.5" data-unit="%">
+          <p>After you ran it: with one head and a table 10 times the vocabulary size, what percentage of bigrams have a private row?</p>
+          <div class="solution"><p><strong>75.6%</strong>. Doubling the table from 5 to 10 times the vocabulary moved it from 54.0%; even at 50 times it is 94.2%. Buying privacy with table size alone is expensive.</p></div>
+        </div>
+      </div>
+    </section>
+  </section>
+
+  <section id="evidence">
+    <h2>Does the memory help? Four pieces of evidence</h2>
+    <p>The idea is new enough that the evidence can be listed in full, and it does not all point the same way.</p>
+    <p><strong>The Engram paper.</strong> Its main comparison holds three things equal: total parameters (27 billion), activated parameters (3.8 billion) and training tokens (262 billion). The baseline is a mixture-of-experts model; the Engram model gives up some experts (72 become 55) to pay for a 5.7-billion-parameter table.<a class="cite" href="#src-engram">engram</a></p>
+    <div class="table-wrap">
+      <table>
+        <thead><tr><th>Benchmark</th><th>MoE-27B</th><th>Engram-27B</th></tr></thead>
+        <tbody>
+          <tr><td>Validation loss (lower is better)</td><td>1.634</td><td>1.622</td></tr>
+          <tr><td>MMLU</td><td>57.4</td><td>60.4</td></tr>
+          <tr><td>BBH</td><td>50.9</td><td>55.9</td></tr>
+          <tr><td>HumanEval</td><td>37.8</td><td>40.8</td></tr>
+          <tr><td>GSM8K</td><td>58.4</td><td>60.6</td></tr>
+          <tr><td>MATH</td><td>28.3</td><td>30.7</td></tr>
+        </tbody>
+      </table>
+    </div>
+    <p>These are rows of the paper's Table 1. (Its abstract gives the MMLU gain as +3.4; the table gives 57.4 and 60.4, a gain of 3.0. This handbook quotes the table.) All of these numbers come from the team that proposed the method.</p>
+    <p><strong>The speedrun.</strong> A contributor who read the Engram discussion tried the idea on the 124M model. He tested "gating, trigrams, and multiple hashes" and found that "very simple direct addition to the residual stream outperformed by a decent margin".<a class="cite" href="#src-rec-bigram">rec-bigram</a> Seven months later record 92 scaled that plain table to 84.6 million rows and reported a dose-response: with 377,280 rows the run ended at a loss of about 3.315, with a quarter-size table at 3.2825 and 3.2863, with the full table under the 3.28 target.<a class="cite" href="#src-anvil">anvil</a> The table also replaced computation: a whole layer and two further attention sublayers were deleted in the same record.<a class="cite" href="#src-anvil">anvil</a></p>
+    <p><strong>Qwen.</strong> The Qwen team built an n-gram embedding layer into Qwen3.8-Flash-Next (20 million rows of bigrams and trigrams at layer 2, 51 billion parameters, held in host memory) and published what it measured.<a class="cite" href="#src-qwencard">qwencard</a><a class="cite" href="#src-qwen">qwen</a> Its paper describes multi-head hashing and a contextual gate, citing the Engram paper for the gate; neither the paper nor the model card calls the component Engram. Added on top of a model, the layer lowered the loss from 1.585 to 1.541 and raised the benchmark average from 45.44 to 47.94. But under a fixed total budget, with table size traded against experts, the loss was best at a 25% share while "downstream benchmarks show no clear improvement over the MoE-only baseline".<a class="cite" href="#src-qwen">qwen</a></p>
+    <div class="recall" data-prompt="training.ngram-memory.evidence"></div>
+    <p><strong>A model in use.</strong> The ARC Prize 2026 winners tested whether the trained model relies on its table: zeroing it dropped their score from 88.61% to 71.11%, so they kept all 51 GB of it in host memory.<a class="cite" href="#src-chen">chen</a> That shows the trained model uses the table. It does not show that a model trained without one, with the same budget spent elsewhere, would have been worse.</p>
+    <aside class="callout key">
+      <strong>Key idea</strong>
+      <p>Lookup memory reliably lowers loss per unit of compute. Whether it raises capability under a fixed parameter budget is reported as yes by its inventors and as unclear by the one independent large-scale test read for this chapter.</p>
+    </aside>
+  </section>
+
+  <section id="loops">
+    <h2>Two more ways to spend less: loops and hybrids</h2>
+    <p>Two names. A <span class="term">looped transformer</span> applies the same stack of layers several times in a row, with the same weights, before producing its output. A <span class="term">hybrid stack</span> mixes layer types: a few full attention layers among cheaper sequence-mixing layers.</p>
+    <p>Looping is the mirror image of a lookup table. A table adds parameters without adding compute; a loop adds compute without adding parameters. The clearest measurement in the sources of this track is from a small-model entry to ARC Prize 2026, whose model, in the organizers' words, "reuses the same transformer layers before predicting the next cell". On a benchmark its author set up for models trained from scratch on about 2 million tokens of puzzles, an 8.4-million-parameter model went from 47.44 to 66.25 when looped. He also reports that his non-looped models of a billion parameters had plateaued at 30 to 32% on the competition leaderboard, and that a looped model about a tenth that size passed them.<a class="cite" href="#src-looped">looped</a> The official leaderboard figure for the looped model is 35.69%.<a class="cite" href="#src-arcblog">arcblog</a> These are one author's measurements on one family of puzzles.</p>
+    <div class="recall" data-prompt="training.looped-and-hybrid.looped"></div>
+    <p>The hybrid is how Qwen3.8-Flash-Next handles long inputs. Its 48 layers are 12 groups of four: three recurrent layers of a type called Gated DeltaNet, then one sparse attention layer, each followed by a mixture-of-experts block.<a class="cite" href="#src-qwencard">qwencard</a> The paper describes it as "one full-attention layer in every four".<a class="cite" href="#src-qwen">qwen</a> A recurrent layer passes a state along the sequence instead of comparing every position with every earlier one, which is what makes a context of 262,144 tokens affordable.<a class="cite" href="#src-qwencard">qwencard</a></p>
+  </section>
+
+  <section id="practice-today">
+    <h2>Where this sits in current practice</h2>
+    <p>Put the pieces together and you can read the parameter line of the model card that won ARC Prize 2026: "125B with 6B activated, plus 51B n-gram embedding and 4B MTP".<a class="cite" href="#src-qwencard">qwencard</a> 125 billion are the mixture-of-experts model, on the GPU. 6 billion is what one token is computed with, and sets the speed. 51 billion are a lookup table in host RAM. (MTP is a multi-token-prediction module.)</p>
+    <aside class="callout frontier">
+      <strong>Frontier, as of 2026-12</strong>
+      <p>The Qwen team reports that this model leads its 397B-parameter, 17B-activated predecessor on eight of fourteen pre-training benchmarks and trails by at most 2.6 points on the rest, "at 1/3 the activated parameters, 1/3 the training tokens, and roughly 1/9 the training FLOPs".<a class="cite" href="#src-qwen">qwen</a> That is the vendor's own comparison. The same paper is the source of the caution in the evidence section: making the table larger kept lowering the loss "while downstream accuracy saturates".<a class="cite" href="#src-qwen">qwen</a> The model card calls the model an experimental preview of the architecture intended for Qwen4.<a class="cite" href="#src-qwencard">qwencard</a></p>
+    </aside>
+    <p>How such a model is then compressed to fit a competition's GPUs (pruning experts, 3-bit weights) belongs to the compression track, and how host-memory prefetching is scheduled belongs to the inference track.</p>
+    <aside class="callout">
+      <strong>Watch</strong>
+      <p>None of the Karpathy or 3Blue1Brown videos indexed for this handbook covers mixture of experts or n-gram memory. The closest foundation is 3Blue1Brown, "How might LLMs store facts", 0:00 to 15:38: where a transformer keeps what it knows, which is the job a lookup table takes over.<a class="cite" href="#src-3b1b-facts">3b1b-facts</a> For the model of this chapter in use: "ARC Prize 2026 (ARC-AGI-2) Grand Prize Yi-Chia Chen @ Fields Model", an interview with the winning team.<a class="cite" href="#src-t-arc1">t-arc1</a></p>
+    </aside>
+    <aside class="callout">
+      <strong>Read the source</strong>
+      <p><a href="https://github.com/deepseek-ai/Engram">deepseek-ai/Engram</a>: <code>Engram_paper.pdf</code> sections 2.2 and 2.3, and <code>engram_demo_v1.py</code>, which the README describes as a demonstration of the data flow with attention and MoE mocked (it is not a trainable model, and it downloads a tokenizer when run).<a class="cite" href="#src-engram-repo">engram-repo</a> Then the five-line version: <code>records/track_1_short/2026-01-19_BigramHashEmbedding/README.md</code> in <a href="https://github.com/KellerJordan/modded-nanogpt">modded-nanogpt</a>.<a class="cite" href="#src-rec-bigram">rec-bigram</a> For a looped model small enough to train yourself on a single large GPU: the README of <a href="https://github.com/mvakde/mdlARC">mvakde/mdlARC</a>.<a class="cite" href="#src-mdlarc">mdlarc</a></p>
+    </aside>
+  </section>
+
+  <section class="sources" id="sources">
+    <h2>Sources</h2>
+    <ol>
+      <li id="src-engram"><a href="https://github.com/deepseek-ai/Engram/blob/main/Engram_paper.pdf">Cheng et al., "Conditional Memory via Scalable Lookup: A New Axis of Sparsity for Large Language Models"</a>. <span class="where">Abstract, sections 1, 2.2, 2.3, 2.5, 3.1, 4.1, Table 1 and section 6.4. Retrieved 2026-12-10.</span>
+        <span class="extract">research/training.md § ENGPAPER (ENGPAPER-1, 2, 8, 10 to 15, 21 to 30, 42, 44, 46) and § 6 (ENGPAPER-54)</span></li>
+      <li id="src-engram-repo"><a href="https://github.com/deepseek-ai/Engram">deepseek-ai/Engram, README and engram_demo_v1.py</a>. <span class="where">README section 5 "Quick Start"; the demo script was read, not run. Retrieved 2026-12-10.</span>
+        <span class="extract">research/training.md § ENGREADME (ENGREADME-7) and § ENGDEMO (ENGDEMO-1)</span></li>
+      <li id="src-anvil"><a href="https://github.com/KellerJordan/modded-nanogpt/tree/master/records/track_1_short/2026-08-30_ANVIL2">modded-nanogpt, record README "2026-08-30_ANVIL2"</a>. <span class="where">Parameter count, table-size grid and depth reduction. Retrieved 2026-12-10.</span>
+        <span class="extract">research/training.md § MNGREC (MNGREC-117, 119, 120, 121, 123)</span></li>
+      <li id="src-mng"><a href="https://github.com/KellerJordan/modded-nanogpt">KellerJordan/modded-nanogpt, README</a>. <span class="where">Introduction. Retrieved 2026-12-10.</span>
+        <span class="extract">research/training.md § MNG (MNG-3)</span></li>
+      <li id="src-mngcode"><a href="https://github.com/KellerJordan/modded-nanogpt">modded-nanogpt, <code>ngram_table.py</code> at the record-92 tree</a>. <span class="where">Module docstring (read, not run). Retrieved 2026-12-10.</span>
+        <span class="extract">research/training.md § MNGCODE (MNGCODE-5)</span></li>
+      <li id="src-rec-untie"><a href="https://github.com/KellerJordan/modded-nanogpt/tree/master/records/track_1_short/2024-11-03_UntieEmbed">modded-nanogpt, record README "2024-11-03_UntieEmbed"</a>. <span class="where">Whole file. Retrieved 2026-12-10.</span>
+        <span class="extract">research/training.md § MNGREC (MNGREC-50, 51)</span></li>
+      <li id="src-rec-ve"><a href="https://github.com/KellerJordan/modded-nanogpt/tree/master/records/track_1_short/2024-12-04_ValueEmbed">modded-nanogpt, record README "2024-12-04_ValueEmbed"</a>. <span class="where">Change list. Retrieved 2026-12-10.</span>
+        <span class="extract">research/training.md § MNGREC (MNGREC-64)</span></li>
+      <li id="src-rec-bigram"><a href="https://github.com/KellerJordan/modded-nanogpt/tree/master/records/track_1_short/2026-01-19_BigramHashEmbedding">modded-nanogpt, record README "2026-01-19_BigramHashEmbedding"</a>. <span class="where">Whole file. Retrieved 2026-12-10.</span>
+        <span class="extract">research/training.md § MNGREC (MNGREC-1, 2, 3, 4, 5, 34, 36, 37)</span></li>
+      <li id="src-kaplan"><a href="https://arxiv.org/abs/2001.08361">Kaplan et al., "Scaling Laws for Neural Language Models"</a>. <span class="where">Section 1.1. Retrieved 2026-12-10.</span>
+        <span class="extract">research/training.md § KAPLAN (KAPLAN-6)</span></li>
+      <li id="src-moe"><a href="https://arxiv.org/abs/1701.06538">Shazeer et al., "Outrageously Large Neural Networks: The Sparsely-Gated Mixture-of-Experts Layer"</a>. <span class="where">Abstract. Retrieved 2026-12-10.</span>
+        <span class="extract">research/training.md § 6, MOE (MOE-1, 2)</span></li>
+      <li id="src-dsv3"><a href="https://arxiv.org/abs/2412.19437">DeepSeek-AI, "DeepSeek-V3 Technical Report"</a>. <span class="where">Abstract. Retrieved 2026-12-10.</span>
+        <span class="extract">research/training.md § DSV3 (DSV3-1)</span></li>
+      <li id="src-qwen"><a href="https://arxiv.org/abs/2608.30320">Qwen Team, "On the Design of Qwen3.8-Next Architecture: Evaluation, Efficiency, and Training Stability"</a>. <span class="where">Abstract, section 2.3 and Table 7. Retrieved 2026-12-10.</span>
+        <span class="extract">research/training.md § QWEN (QWEN-1 to 5, 7 to 12, 14, 15)</span></li>
+      <li id="src-qwencard"><a href="https://huggingface.co/Qwen/Qwen3.8-Flash-Next">Qwen3.8-Flash-Next model card</a>. <span class="where">"Highlights" and "Model Overview". Retrieved 2026-12-10.</span>
+        <span class="extract">research/training.md § QWENCARD (QWENCARD-1 to 6, 8)</span></li>
+      <li id="src-chen"><a href="https://github.com/ycchen-tw/ARC-Forge-2026">Chen and Frieder, "No Silver Bullets for Top-Ranked ARC-AGI-2 &amp; 3 Agents"</a>. <span class="where">Abstract, sections 3.1, 7, 7.1 and 7.2. Retrieved 2026-12-10.</span>
+        <span class="extract">research/training.md § CHEN (CHEN-3, 12, 17, 18, 20, 23)</span></li>
+      <li id="src-tufa"><a href="https://tufalabs.github.io/arc-writeups/supplementary/overview.html">Tufa Labs, ARC Prize 2026 supplementary material, page "Throughput and serving"</a>. <span class="where">Pruning and memory figures. The site states that it was written by AI agents and reviewed by people. Retrieved 2026-12-10.</span>
+        <span class="extract">research/training.md § TUFA (TUFA-1, 12, 13)</span></li>
+      <li id="src-looped"><a href="https://mvakde.github.io/blog/looped-mdlarc/">Mithil Vakde, "Looped mdlARC: 37% on ARC-AGI-2 Kaggle with a 100M transformer trained from scratch"</a>. <span class="where">Main text. Retrieved 2026-12-10.</span>
+        <span class="extract">research/training.md § LOOPED (LOOPED-1, 3, 4, 5)</span></li>
+      <li id="src-arcblog"><a href="https://arcprize.org/blog/arc-prize-2026-results-analysis">Mike Knoop, "ARC Prize 2026 Results &amp; Analysis"</a>. <span class="where">Section on the paper awards. Retrieved 2026-12-10.</span>
+        <span class="extract">research/training.md § ARCBLOG (ARCBLOG-11, 12)</span></li>
+      <li id="src-mdlarc"><a href="https://github.com/mvakde/mdlARC">mvakde/mdlARC, README</a>. <span class="where">Quick start. Retrieved 2026-12-10.</span>
+        <span class="extract">research/training.md § MDLREADME (MDLREADME-1, 2)</span></li>
+      <li id="src-3b1b-facts"><a href="https://www.youtube.com/watch?v=9-Jl0dxWQs8">3Blue1Brown, "How might LLMs store facts | Deep Learning Chapter 7"</a>. <span class="where">Chapter list. Retrieved 2026-12-10.</span>
+        <span class="extract">research/3b1b-chapters.txt</span></li>
+      <li id="src-t-arc1"><a href="https://youtu.be/AKI9uF1UUsw">ARC Prize, "ARC Prize 2026 (ARC-AGI-2) Grand Prize Yi-Chia Chen @ Fields Model"</a>. <span class="where">Whole interview (transcript read). Retrieved 2026-12-10.</span>
+        <span class="extract">research/training.md § T_ARC1 and § 6 (video titles)</span></li>
+    </ol>
+  </section>
+
+</article>
+</body>
+</html>
